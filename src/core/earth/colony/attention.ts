@@ -9,6 +9,7 @@
  * the player, and nothing that chases, aims or commands reads it.
  */
 import type { Spot } from '../openGround';
+import type { Shown } from './company';
 import type { Channel, Sensed } from './evidence';
 
 /** Starting values (colony-v2.md, section 9): to be tuned on development scenes, then pinned. In ticks, but where said. */
@@ -37,8 +38,8 @@ export const ATTENTION = {
 	louder: 0.3
 } as const;
 
-/** How a thing came to it, the first way there is: all it can tell of what kind it was. */
-export type Family = 'seen' | 'felt' | 'heard' | 'shaken';
+/** How a thing came to it, the first way there is: all it can tell of what kind it was. `shown`: it only saw another at it (./company). */
+export type Family = 'seen' | 'felt' | 'heard' | 'shaken' | 'shown';
 export type Where = Sensed['where'];
 
 /** Something it has met before, and how used to it it is. */
@@ -106,6 +107,8 @@ export interface Noticing {
 	readonly tick: number;
 	readonly from: Spot;
 	readonly senses: readonly Sensed[];
+	/** What others it sees have plainly noticed (./company). */
+	readonly shown?: readonly Shown[];
 	/** An older path has it (its `alert` is up): what it senses now is that path's to answer. */
 	readonly alerted: boolean;
 }
@@ -140,9 +143,13 @@ function near(a: Where, b: Where, from: Spot): boolean {
 }
 
 type Thing = Pick<Known, 'family' | 'where' | 'onset'>;
-/** One thing: about the same place, and of one kind or of one moment (heard that way, then seen there). */
+/**
+ * Whether `b` is `a` over again: about the same place, and of one kind or of one moment (heard that
+ * way, then seen there). That another looks at a place it knows of itself is nothing new to it.
+ */
 const same = (a: Thing, b: Thing, from: Spot): boolean =>
-	(a.family === b.family || a.onset === b.onset) && near(a.where, b.where, from);
+	(a.family === b.family || a.onset === b.onset || b.family === 'shown') &&
+	near(a.where, b.where, from);
 
 /** How used to `k` it is at `tick`: quiet wears it off, and what goes on without a break is no quiet. */
 function usedTo({ count, last }: Known, tick: number): number {
@@ -176,7 +183,8 @@ function met(
 		answered: used
 	};
 	const k: Known = {
-		...{ family: f.family, where: f.where },
+		// What it once had by its own senses it goes on knowing so.
+		...(was && f.family === 'shown' ? was : { family: f.family, where: f.where }),
 		onset: Math.max(f.onset, was?.onset ?? -Infinity),
 		last: Math.max(f.last, was?.last ?? -Infinity),
 		count: { harmless, harmful, answered }[how],
@@ -201,9 +209,9 @@ function made(a: { -readonly [K in keyof Attention]: Attention[K] | undefined })
 /** `was` a tick on; undefined for one with nothing on its mind and used to nothing. */
 export function notice(
 	was: Attention | undefined,
-	{ tick, from, senses, alerted }: Noticing
+	{ tick, from, senses, shown = [], alerted }: Noticing
 ): Attention | undefined {
-	if (!was && !senses.length) return undefined;
+	if (!was && !senses.length && !shown.length) return undefined;
 	const { forget, recover, episode, dwell, margin, strong, least, louder, tired } = ATTENTION;
 	let { focus, doing, before, ended } = was ?? {};
 	let known: readonly Known[] = (was?.known ?? []).filter(
@@ -219,8 +227,15 @@ export function notice(
 
 	let best: { readonly focus: Focus; readonly worth: number } | undefined;
 	let fresh = false;
-	for (const { by, where, salience, age, echo } of senses) {
-		const c = { family: FAMILY[by[0]!], where, onset: tick - age, salience, last: tick };
+	const own = senses.map(({ by, echo, ...s }) => ({ ...s, family: FAMILY[by[0]!], echo }));
+	// One with an alert up has no mind for what the others look at.
+	const others = (alerted ? [] : shown).map((s) => ({
+		...s,
+		family: 'shown' as const,
+		echo: undefined
+	}));
+	for (const { family, where, salience, age, echo } of [...own, ...others]) {
+		const c = { family, where, onset: tick - age, salience, last: tick };
 		// An older path has answered it, or is about it now: it is no news here, nor is what is left of it.
 		if (echo || alerted) {
 			known = met(known, c, 'answered', from, tick);
@@ -229,7 +244,15 @@ export function notice(
 		const k = known.find((o) => same(o, c, from));
 		const novelty = () =>
 			!k || salience >= k.peak + louder ? 1 : Math.max(0, 1 - usedTo(k, tick) / tired);
+		// It has come to sense for itself what it had only seen another at: from here on it goes by that.
+		if (focus?.family === 'shown' && family !== 'shown' && near(focus.where, where, from)) {
+			focus = { ...focus, ...c };
+			fresh = true;
+			continue;
+		}
 		if (focus && same(focus, c, from)) {
+			// ...and what it has before it itself, no other need show it.
+			if (family === 'shown' && focus.family !== 'shown') continue;
 			if (c.onset > focus.onset + episode) {
 				// Again, and nothing came of the last: it thinks afresh, but for what it is in the middle of.
 				known = met(known, focus, 'harmless', from, tick);
@@ -250,7 +273,10 @@ export function notice(
 			fresh = true;
 			continue;
 		}
+		// What another looks at does not keep fresh what it knows for itself, nor wear it out.
+		const hearsay = family === 'shown' && !!k && k.family !== 'shown';
 		if (k && c.onset <= k.onset + episode) {
+			if (hearsay) continue;
 			known = met(known, c, 'answered', from, tick);
 			continue;
 		}
@@ -258,7 +284,7 @@ export function notice(
 		const worth = salience * novel;
 		if (worth < least) {
 			// It is so used to that by now that it does not look up.
-			if (k) known = met(known, c, 'harmless', from, tick);
+			if (k && !hearsay) known = met(known, c, 'harmless', from, tick);
 			continue;
 		}
 		if (best && worth <= best.worth) continue;

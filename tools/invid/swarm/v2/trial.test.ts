@@ -23,8 +23,8 @@ const caseOf = (kind: KindName, variant: string, total: number, leaders: 0 | 1 =
 describe('the scripts', () => {
 	it('are one a split, none of them told twice', () => {
 		const all = KIND_NAMES.flatMap((k) => SPLITS.map((s) => scriptHash(k, s)));
-		expect(new Set(all.map(([id]) => id)).size).toBe(36);
-		expect(new Set(all.map(([, hash]) => hash)).size).toBe(36);
+		expect(new Set(all.map(([id]) => id)).size).toBe(40);
+		expect(new Set(all.map(([, hash]) => hash)).size).toBe(40);
 		for (const k of KIND_NAMES) {
 			const four = SPLITS.map((s) => JSON.stringify(SCRIPTS[k][s]));
 			expect(new Set(four).size, k).toBe(4);
@@ -55,6 +55,24 @@ describe('the staging', () => {
 		expect(at('broken').hidden).toEqual({ from: 3, of: 2 });
 		expect([at('linked').hidden, at('muted').hidden]).toEqual([undefined, undefined]);
 	});
+});
+
+it('the pilot who passes is out of sight of them all while something goes off before two (#4297)', () => {
+	const c = caseOf('passing', 'play', 5, 1);
+	const f = stage(c, groundOf(seed)).fixture!;
+	const { waitMs } = SCRIPTS.passing.development;
+	expect(f.staging.cues[0]).toMatchObject({ as: 'real', witnesses: [1, 2] });
+	const out = Math.min(...f.hands.map((b) => b.from));
+	expect(msAt(out)).toBeCloseTo(msAt(FIRST) + waitMs, 0);
+	const run = (arm: 'directed' | 'candidate') => tell(c, f, seed, { arm, ticks: out });
+	const [was, now] = [run('directed'), run('candidate')];
+	expect(now.encounter.before).toBe(was.encounter.before);
+	for (const t of [was, now]) {
+		expect(t.playing.run.scouts!.map((s) => s.alert.sees)).toEqual(Array(5).fill(false));
+		expect(only(t.encounter.events, 'fail')).toEqual([]);
+	}
+	// Curiosity has its say before anybody has seen the pilot, and in today's Scouts there is none.
+	expect([was.provenance.choices, now.provenance.choices > 0]).toEqual([0, true]);
 });
 
 describe('a chain, played', () => {
@@ -97,7 +115,15 @@ describe('a chain, played', () => {
 		}
 		expect(only(events, 'fail')).toEqual([]);
 		expect(linked.provenance.strays).toEqual([]);
-		expect(causesOf(linked).map((e) => [e.id, e.cause])).toEqual([[1, 'own senses']]);
+		// The other two never had it, and took notice each of the one before it (#4297).
+		const muted = play('muted');
+		expect(causesOf(linked, muted).map((e) => [e.id, e.cause])).toEqual([
+			[1, 'own senses'],
+			[2, 'passed on'],
+			[3, 'passed on']
+		]);
+		expect(causesOf(muted).map((e) => e.id)).toEqual([1]);
+		expect(only(play('broken').encounter.events, 'link').filter((v) => v.id === 3)).toEqual([]);
 	});
 	it('is the same whoever is not there, and replays to the last bit', () => {
 		const c = caseOf('relay', 'linked', 3);
@@ -245,8 +271,10 @@ describe('a chain, link by link', () => {
 		expect(outcomes({ cue: direct })[0]).toBe('direct');
 		// It moves as soon with nobody in view: a plant booked, say.
 		expect(outcomes({ mutedCue: made({ moved: { 1: 2, 2: 4 } }) })[0]).toBe('another way');
-		// Before it could have seen the first move.
-		expect(outcomes({ cue: made({ moved: { 1: 2, 2: 3 }, saw }) })[0]).toBe('another way');
+		// Before it had seen the first move; as a step begins is soon enough for that step (#4297).
+		const late = { ...saw, '2 1': [4] };
+		expect(outcomes({ cue: made({ moved: { 1: 2, 2: 3 }, saw: late }) })[0]).toBe('another way');
+		expect(outcomes({ cue: made({ moved: { 1: 2, 2: 3 }, saw }) })[0]).toBe('by sight');
 		// The third moves with its link hidden.
 		const leaks = outcomes({ cutCue: made({ moved: { 1: 2, 2: 4, 3: 6 } }) });
 		expect(leaks).toEqual(['by sight', 'another way', false, true]);

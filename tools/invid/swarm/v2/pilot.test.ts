@@ -180,11 +180,11 @@ it('guardrails need towns enough for how far apart the towns are', () => {
 it('a search has to fit its time, and so does what comes after it', () => {
 	const pace = { 1: 4000, 3: 3500, 5: 3000, 10: 2000, 16: 1500 };
 	const per = fitCases([TOWNS_PLAYED[0]!]).length;
-	const quick = capacityOf({ runs: 324, seconds: 360 }, per, pace);
+	const quick = capacityOf({ runs: 342, seconds: 360 }, per, pace);
 	// 9 vectors, 2 towns, 10 generations: ten times the one that was timed.
 	expect(quick.search.hours).toBeCloseTo(1, 6);
 	expect(capacityGate(quick).ok).toBe(true);
-	const slow = capacityOf({ runs: 324, seconds: 900 }, per, pace);
+	const slow = capacityOf({ runs: 342, seconds: 900 }, per, pace);
 	expect(capacityGate(slow).why[0]).toContain('too long');
 });
 

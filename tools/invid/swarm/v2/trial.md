@@ -6,7 +6,7 @@ changed, and Earth's Directed C plays as it did.
 
 | File | What it holds |
 |---|---|
-| `trial.scripts.ts` | The 36 scripts, four a kind, as data. `scriptHash` is what the manifest pins |
+| `trial.scripts.ts` | The 40 scripts, four a kind, as data. `scriptHash` is what the manifest pins |
 | `trial.lay.ts`, `trial.quarry.ts` | Where each finds ground: nobody there, and with a player |
 | `trial.sites.ts` | A town's sites, found once, and whether a case is fair |
 | `trial.play.ts` | One case in one arm: Directed for 5 s, then the arm's own rules |
@@ -62,8 +62,8 @@ npx vitest run tools/invid/swarm/v2/trial
 
 ## What is told, and what is not
 
-- A `link` is told only when a Scout **came to a choice** with a neighbor on the move in its view. To have
-  been able to see one is not enough.
+- A `link` is told only when a Scout **came to a choice** with a neighbor on the move in its view, or its mind went
+  to what it saw one look at (#4297). To have been able to see one is not enough.
 - An `exposure` is the game's own answer to what it sensed. Older senses (a cell, a plant) count too.
 - What it is still at after an order wears off is the order's.
 - **Resting is not being stuck.** `jammed` is a Scout that means to go on, has more than 1.5 m to go and
@@ -86,10 +86,13 @@ Only `passed on` can ever be the swarm's own, and one run makes it a `candidate`
 
 **A chain** is six runs: with its cue and without, each as it is, with nobody in view, and with the last
 link hidden. A Scout was moved *by sight* only if the cue moved it, it never had the cue, it had
-seen the one before it move first, and it does not move as soon in the blind runs. Only the first tick
+seen the one before it move, or stand at something, first, and it does not move as soon in the blind runs. What it sees as a
+step begins it can go by in that step (#4297). Only the first tick
 that differs is judged: after it, the two are different days.
 
 ## What came of it
+
+Before #4297, which gave Scouts the sight of each other's notice; [`pilot.md`](pilot.md) has it since.
 
 Development towns, at `39f21ff5` (2026-12-31), Node 22.24. `reference` is the hand-set v2.
 
@@ -149,4 +152,5 @@ It came to no lock: [`pilot.md`](pilot.md) says why. These were its questions.
 - Protected scripts were only laid out on development ground. No Invid has played one.
 - A claw takes a third of the player's health and a laser all of it, once in each spell of invincibility, though the
   player cannot die here.
-- `escaped` is v1's: out of every sense for 20 s and 60 m off.
+- `escaped` is v1's: out of every sense for 20 s and 60 m off. In `passing` that only counts from when somebody is first
+  roused: one that nobody ever looked for has not got away.

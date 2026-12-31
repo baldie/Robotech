@@ -48,7 +48,7 @@ function locked(ineligible: Manifest['ineligible'] = []): Manifest {
 
 describe('the colony scorecard is settled beforehand (#4055)', () => {
 	it('is frozen: a change here needs a new VERSION and a reason in scorecard.md', () => {
-		expect(protocolHash()).toBe('84ddf1784b72751d');
+		expect(protocolHash()).toBe('e05a0a50c954bb39');
 	});
 
 	it('keeps back towns that are neither v1’s nor the development ones, told by hash alone', () => {
@@ -104,7 +104,7 @@ describe('the colony scorecard is settled beforehand (#4055)', () => {
 		expect(new Set([...cases, ...past].map(cellOf)).size).toBeGreaterThan(by.size);
 		// The search's share: every kind with all its controls, at one size.
 		const fit = fitCases(['development-01']);
-		expect([fit.length, new Set(fit.map((c) => c.kind)).size]).toEqual([18, KIND_NAMES.length]);
+		expect([fit.length, new Set(fit.map((c) => c.kind)).size]).toEqual([19, KIND_NAMES.length]);
 		expect(() => casesOf('development', ['v2-final-01'])).toThrow('not a development town');
 	});
 });

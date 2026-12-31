@@ -138,7 +138,7 @@ describe('whoever gets one (#4060)', () => {
 	});
 });
 
-it('is read by nothing in core that decides anything: a gesture is no order', () => {
+it('is no order: nothing in core reads a signal, and a bearing only as a thing seen', () => {
 	const files = (dir: string): string[] =>
 		readdirSync(dir, { withFileTypes: true }).flatMap((f) =>
 			f.isDirectory() ? files(join(dir, f.name)) : [join(dir, f.name)]
@@ -149,8 +149,11 @@ it('is read by nothing in core that decides anything: a gesture is no order', ()
 			.filter((f) => what.test(readFileSync(f, 'utf8')))
 			.map((f) => f.replaceAll('\\', '/').replace('src/core/', ''))
 			.sort();
-	// The one that does only says that it changed, for the ear (#4064)...
-	expect(readers(/from '[^']*\/(signals|expression)'/)).toEqual([
+	expect(readers(/from '[^']*\/signals'/)).toEqual([]);
+	expect(readers(/from '[^']*\/expression'/)).toEqual([
+		// What another Scout can see of it, as one more thing to notice (#4297)...
+		'earth/colony/company.ts',
+		// ...one that says that it changed, for the ear (#4064)...
 		'earth/colony/cues.ts',
 		// ...and one that hands a page what shows, in place of the mind (#4065).
 		'earth/colony/shown.ts'
