@@ -86,7 +86,7 @@ const HULL_ROW = { label: 'Hull', name: 'Hull and shield' } as const;
 const TANK_LABEL = 'Protoculture';
 /** A tick part full shows in so many steps (#3436): what a droplet adds is seen. */
 const PARTS = 4;
-/** How long the tank's row shows it refused a press (ms): a ui guess. */
+/** How long the tank's row shows it is empty to whoever gets on (ms): a ui guess. */
 const REFUSED_MS = 450;
 
 /**
@@ -271,7 +271,7 @@ export function createMeterBars(
 				bay.row.setAttribute('aria-label', name);
 			}
 		},
-		/** The tank took no rider, being empty (#2897): its row says so a moment, without words. */
+		/** Someone got on with the tank empty (#2897, #4095): its row says so a moment. */
 		refuse(why: 'empty') {
 			if (!tankRow) return;
 			tankRow.row.dataset['refused'] = why;

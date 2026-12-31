@@ -17,14 +17,14 @@
  *   and an Invid near by, and no Invid's eyes ever ask about dust.
  *
  * View only: render/city/dustView reads the run and draws this; nothing here
- * changes it. Engine-free, on a seeded stream and the caller's clock.
+ * changes it. Where and how hard dust is raised is ./dustRaised's, which the run
+ * may ask too. Engine-free, on a seeded stream and the caller's clock.
  *
  * Taste call (pacing): every number a guess, not yet seen by David.
  */
 import type { CityLayout } from '../city/layout';
-import { landTop, RINGS, outwards } from '../earth/land';
-import { tunnelAt } from '../earth/passage';
 import type { Vec3 } from '../math';
+import { DUST_RAISED, dustGround, raisedAt } from './dustRaised';
 import {
 	addEmitter,
 	createSmokeSystem,
@@ -36,6 +36,8 @@ import {
 	type Sprite
 } from './system';
 
+export { dustGround, onStreet } from './dustRaised';
+
 /** `slide`: thrown off the side of a Cyclone sliding round (#3587); `land`: kicked up at Cyclone armour's feet on touchdown (#3695). */
 export type DustKind = 'cyclone' | 'slide' | 'land' | 'near' | 'far';
 
@@ -45,16 +47,14 @@ export const DUST_TRAILS = {
 		desktop: { cyclone: 84, near: 24, far: 24 },
 		lowPower: { cyclone: 28, near: 8, far: 18 }
 	},
-	/** Speeds (m/s): nothing up to the first, the most from the second. */
-	speed: { cyclone: [8, 50], invid: [5.5, 13] },
+	/** Speeds (m/s): nothing up to the first, the most from the second (./dustRaised). */
+	speed: DUST_RAISED.speed,
 	/** How many Invid have a trail of their own, the nearest, and none further off than this (m). */
 	trails: { desktop: 3, lowPower: 1, within: 130 },
 	/** Big puffs a second from each of the others: one or two in the air at once, so the biggest wave (16, #3417) has room for all. */
 	farRate: 0.3,
 	/** An Invid first met far off has walked a while already: puffs this old (s) hang behind it. */
 	walked: { desktop: [2], lowPower: [2] },
-	/** Further over the ground than this (m), nothing is raised. */
-	low: 0.6,
 	/** An Invid nearer the eye than this (m) is seen through the dust, which keeps this share of itself in the way. */
 	clear: { within: 110, keep: 0.1, feather: 2 },
 	/** Small puff kicked up at Cyclone armour's feet on jump landing (#3695): count [min, max] by impact strength and ring radius (m). */
@@ -107,35 +107,8 @@ export function dustTrailPuffs(lowPower: boolean): number {
 }
 
 /** 0 to 1: how hard something of `kind` going `speed` (m/s) raises dust. */
-export function dustDrive(kind: DustKind, speed: number): number {
-	const [from, full] =
-		DUST_TRAILS.speed[kind === 'cyclone' || kind === 'slide' ? 'cyclone' : 'invid'];
-	return ramp(Math.abs(speed), from, full);
-}
-
-/** Whether `at` is on a street's paving, on plan. */
-export function onStreet(layout: Pick<CityLayout, 'streets'>, { x, z }: Vec3): boolean {
-	return layout.streets.some((s) => {
-		const [along, across] = s.axis === 'x' ? [x, z] : [z, x];
-		return Math.abs(across - s.at) < s.width / 2 && along > s.from && along < s.to;
-	});
-}
-
-/**
- * 0 to 1: how dusty the ground under `at` is. The land's rings wander as they
- * are drawn (render/city/land), so it starts where the last of the green has
- * given out and is all there by the sand. The storm needs no word here: its air
- * hides what is in it as it hides everything (render/sky/stormAir).
- */
-export function dustGround(layout: Pick<CityLayout, 'land' | 'streets'>, at: Vec3): number {
-	const { x, z } = at;
-	if (!layout.land) return 0;
-	const bare = ramp(outwards(x, z), RINGS.green[1], RINGS.sand[0]);
-	if (bare <= 0 || tunnelAt(x, z)) return 0;
-	if (onStreet(layout, at)) return 0;
-	if (at.y - landTop(layout, x, z) > DUST_TRAILS.low) return 0;
-	return bare;
-}
+export const dustDrive = (kind: DustKind, speed: number): number =>
+	raisedAt(kind === 'cyclone' || kind === 'slide' ? 'cyclone' : 'invid', speed);
 
 /** Something that may raise dust this frame. */
 export interface DustSource {
