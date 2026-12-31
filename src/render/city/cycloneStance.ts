@@ -24,6 +24,7 @@ import {
 	tippedBy,
 	type ArmourMoves
 } from './armourMoves';
+import { ARMOUR_SALVO, NO_SALVO, type SalvoPose } from './armourSalvo';
 import { back, carry, turnAbout, unit, within, type JointAt } from './cycloneRider';
 
 export const STANCE = {
@@ -149,6 +150,8 @@ export interface StancePose {
 	readonly slash?: number;
 	/** A boot drop, a bank, a knock or the change's end (#4087, ./armourMoves). Absent: as it was before them. */
 	readonly moves?: ArmourMoves;
+	/** Bracing for its missiles, rocked back by them, and their panels (#4088, ./armourSalvo). Absent: none of it. */
+	readonly salvo?: SalvoPose;
 	/** Seconds, for its breathing. */
 	readonly time: number;
 	/** Out of the change's last moment and into its own stance: 0 .. 1. */
@@ -323,6 +326,10 @@ export function cycloneStance(
 		const m = p.moves ?? NO_MOVES;
 		const { kneel, shove } = m;
 		const M = ARMOUR_MOVES;
+		// Square on to its salvo (#4088), and rocked back by it.
+		const S = ARMOUR_SALVO;
+		const { rock } = p.salvo ?? NO_SALVO;
+		const square = (p.salvo ?? NO_SALVO).square * (1 - skid);
 		// Off the ground in a jump, that is all it is.
 		const hover = (p.hover ?? 0) * (1 - air);
 		const feet = (1 - air) * (1 - skid) * (1 - kneel) * (1 - m.caught);
@@ -358,7 +365,8 @@ export function cycloneStance(
 		// Its change ends in the same stance (#4087), a skid's legs as wide as they can be.
 		const ready = m.ready * p.settle;
 		const stood = (1 - air) * (1 - hover) * (1 - going) * (1 - kneel);
-		const planted = Math.max(brace, ready * (1 - skid)) * stood * (1 - m.caught * m.boot.out);
+		const legs = stood * (1 - m.caught * m.boot.out);
+		const planted = Math.max(brace, ready * (1 - skid), square) * legs;
 		const wide = Math.max(planted, ready * skid * M.ready.skid * (1 - air));
 		const gunSign = arms.gun === 'L' ? 1 : -1;
 		const squat = clamp(p.squat ?? 0, 0, 1);
@@ -380,14 +388,15 @@ export function cycloneStance(
 					squatDrop -
 					braceDrop -
 					0.06 * hurt -
+					S.sink * square * (1 - 0.5 * rock) * legs * (1 - squat) -
 					M.kneel.sink * kneel -
 					M.shove.give * m.boot.out -
 					M.ready.dip * m.dip * ready * (1 - air) * (1 - going) * (1 - hover) +
 					M.pivot.rise * Math.abs(m.tip.right),
-				z: -jolt * 0.2 + shove.ahead * M.shove.by
+				z: -jolt * 0.2 + shove.ahead * M.shove.by - S.rock.by * rock * legs
 			}
 		};
-		const hipYaw = sway - gunSign * STANCE.brace.yaw.hips * planted;
+		const hipYaw = sway - gunSign * STANCE.brace.yaw.hips * planted * (1 - square);
 		const tilt = multiply(
 			tippedBy({ ahead: lean.ahead * 0.4, right: shove.right * M.shove.lean * 0.4 }),
 			turnAbout(Y, hipYaw)
@@ -402,12 +411,18 @@ export function cycloneStance(
 		const bend =
 			lean.ahead * 0.6 +
 			STANCE.brace.lean * brace +
-			M.ready.lean * ready * (1 - brace) * (1 - skid) -
+			M.ready.lean * ready * (1 - brace) * (1 - skid) +
+			S.lean * square * (1 - rock) -
+			S.rock.lean * rock -
 			p.pitch * STANCE.bend -
 			jolt;
 		const chestYaw =
 			-2 * sway -
-			gunSign * STANCE.brace.yaw.chest * Math.max(brace, planted) * (1 - 0.45 * going) +
+			gunSign *
+				STANCE.brace.yaw.chest *
+				Math.max(brace, planted) *
+				(1 - 0.45 * going) *
+				(1 - square) +
 			// Its shoulders go round with the blade (#3817).
 			slash.held * slash.yaw * 0.3;
 		const twist = multiply(
@@ -580,8 +595,9 @@ export function cycloneStance(
 			const mine = guns ? Math.max(p.aim, launch) : launch;
 			// Thrown off its balance, or ready for a fight, that arm is out too (#4087).
 			const rocked = Math.hypot(shove.ahead, shove.right);
-			const free = Math.max(brace, 0.8 * planted, 0.7 * rocked) * (1 - kneel);
-			const freeBrace = guns ? 0 : free * (1 - mine);
+			const free = Math.max(brace, 0.8 * planted, 0.7 * rocked, 0.8 * square) * (1 - kneel);
+			// Squaring its shoulders, both are.
+			const freeBrace = (guns ? 0.8 * square * (1 - kneel) : free) * (1 - mine);
 			const swept = guns ? 0 : kneel * (1 - mine);
 			const held = STANCE.ready * (guns ? 1 : 0.7) * p.settle;
 			const up = held + (1 - held) * mine;

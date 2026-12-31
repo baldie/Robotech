@@ -330,6 +330,8 @@
 				<p class="biome-card-line"></p>
 				<p class="biome-card-slow" hidden>Loading…</p>
 			</div>
+			<!-- A tip about the place that is loading (#4108, src/ui/tips): under #loading, then the card. -->
+			<p id="tip" role="status"><span></span></p>
 			<script>
 				// Continue to next level (#2907): the card is up from the first paint, over the
 				// whole load, as it was when the city's page let go (core/continue). Its name is
@@ -345,6 +347,10 @@
 					card.querySelector('.biome-card-name').textContent = 'Earth';
 					card.querySelector('.biome-card-slow').hidden = false;
 					card.hidden = false;
+					// The tip the page before left up (#4108, src/ui/tips/tipLine TIP_KEY) stays put.
+					var tip = document.getElementById('tip');
+					var words = sessionStorage.getItem('robotech.tip');
+					if (tip && words) tip.firstElementChild.textContent = words;
 				})();
 			</script>
 			<!-- The wave cutscene's film bars (#834, #849 C): slid in by style.css while
@@ -716,6 +722,8 @@
 					line.textContent = 'The game could not load. Reload to retry.';
 					var card = document.getElementById('biome-card');
 					if (card) card.hidden = true;
+					var tip = document.getElementById('tip');
+					if (tip) tip.hidden = true;
 					var bar = prompt && document.querySelector('#intro .intro-progress');
 					if (bar) bar.hidden = true;
 				},

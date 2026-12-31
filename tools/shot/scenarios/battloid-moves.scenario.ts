@@ -82,9 +82,9 @@ const blow = (side: string, camera: string) =>
 
 export default {
 	...moment('battloid-land', 'A Battloid landing from a full hop', HOP, 43, LEFT),
-	...moment('battloid-land-short', 'A Battloid landing from a short hop', SHORT, 61, BACK, UNDER),
-	...moment('battloid-slide', 'A Battloid sliding in from a change at speed', SLIDE, 33, LEFT),
-	'battloid-slide-slow': shot('The same change from a stand: no slide', SLOW, 33, LEFT),
+	...moment('battloid-land-short', 'A Battloid landing from a short hop', SHORT, 61, LEFT, UNDER),
+	...moment('battloid-slide', 'A Battloid sliding in from a change at speed', SLIDE, 35, LEFT),
+	'battloid-slide-slow': shot('The same change from a stand: no slide', SLOW, 35, LEFT),
 	...blow('front', LEFT),
 	...blow('back', LEFT),
 	...blow('left', BACK),

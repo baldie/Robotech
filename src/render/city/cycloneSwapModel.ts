@@ -12,6 +12,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { add, multiply, slerp, type Quat } from '../../core/math';
 import { createBladeArc } from './armBladeArc';
+import { createArmourPanels } from './armourPanels';
 import { swingAt } from './armBladeSwing';
 import { RIDER_JOINTS, type RiderJoint } from './armouredRiderModel';
 import { createRiderRig, RAND } from './armouredRiderMoves';
@@ -131,6 +132,8 @@ export function createCycloneSwapModel(
 
 	// Its arm blade's one white arc (#3817), in the frame its joints are in.
 	const arc = createBladeArc(scene, suit.get('hips')!.parent as TransformNode);
+	// Its missiles' panels (#4088), on the housings outside its wheels.
+	const panels = createArmourPanels(scene, suit.get('pack')!, armour.stands('chest').at);
 
 	let turned = 0;
 	let rides: Parameters<CycloneModel['ride']> | null = null;
@@ -196,6 +199,7 @@ export function createCycloneSwapModel(
 	const change = (k: number, stance = stanceOf(RISEN)) => {
 		stood = false;
 		arc.frame(undefined, null);
+		panels.frame(undefined);
 		if (k > 0) pose(k, stance);
 		else if (changed > 0) ridden();
 		changed = k;
@@ -207,7 +211,7 @@ export function createCycloneSwapModel(
 		behind,
 		lock: swap.lock,
 		arc: arc.mesh,
-		meshes: [...bare.meshes, ...armour.meshes],
+		meshes: [...bare.meshes, ...armour.meshes, panels.mesh],
 		// Lost in armour, it is the armour that lies there (#2902).
 		burn(k) {
 			bare.burn(k);
@@ -228,6 +232,7 @@ export function createCycloneSwapModel(
 			if (changed !== 1 || !stood) show(1);
 			armour.glow('flash', to.kick > 0.5 ? 1 : 0);
 			arc.frame(to.slash, off);
+			panels.frame(to.salvo);
 			changed = 1;
 			stood = true;
 		},
@@ -258,6 +263,7 @@ export function createCycloneSwapModel(
 		},
 		dispose() {
 			arc.dispose();
+			panels.dispose();
 			armour.dispose();
 			bare.dispose();
 		}

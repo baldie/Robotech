@@ -52,7 +52,7 @@ const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(
  * no entry. One missing here is counted as "not shown", never copied.
  */
 export const LINK_SWITCHES = list(`
-	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour armourjets armourmoves arrival at atrium
+	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour armourjets armourmoves armoursalvo arrival at atrium
 	autopilot avenue bakedcollision barragewarn battle battloidmoves battloidpace bay beacon beaconcut beaconfire
 	beaconpose beam beams bigboom bigger billboard biome biomecard birds boomat boostwake bootdrop bossmoves bosszoom
 	brakeslide breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm
@@ -75,7 +75,7 @@ export const LINK_SWITCHES = list(`
 	shotlift shotmastmarks shotmines shotpeek shotpilot shotregis shotroyal shotruin shotscrap shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
 	signals signband skid skill skybattle slantroof smoketime songnote songrun songverb spacetransform
 	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies supplydraw supplyseed swarm tactics
-	takeoffhint tapeshow telemetry thing tiltall timings touch trampose tramride treefire tunnel tvs unhangar
+	takeoffhint tapeshow telemetry thing tiltall timings tips touch trampose tramride treefire tunnel tvs unhangar
 	unstick usekey wave waves wheel wheelie whoosh windowsight wingsweep worldnoise wounded wreck
 `);
 
