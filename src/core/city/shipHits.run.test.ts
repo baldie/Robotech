@@ -6,6 +6,7 @@ import { buildSpaceRules, cityRulesData, spaceRulesData } from '../net/rules';
 import { handoffStart, startRun, type RunStart } from '../net/start';
 import * as onFoot from '../onfoot';
 import { createRun, stepRun, type Run, type RunInput } from '../run';
+import { runSoundEnded } from '../../ui/soundWire';
 import { SHIP_HITS, shipHitsArmed, startShipHits, stepShipHits } from './shipHits';
 
 // Ship hits (#743) in a real run (#3089): a run that came in keeps its arrival,
@@ -81,5 +82,18 @@ describe('ship hits in a run that flew in (#3089)', () => {
 		expect(shipHitsArmed({ ...on, inCity: false })).toBe(false);
 		expect(shipHitsArmed({ ...on, ended: true })).toBe(false);
 		expect(shipHitsArmed({ ...on, mia: true })).toBe(false);
+	});
+
+	// #4189: main.ts armed on the space mission's end only, so Victory and End run kept hitting.
+	it('not under End run, as main derives it from the run (#4189)', () => {
+		const run = createRun(city, 'deck');
+		const quit = { ...run, waves: { ...run.waves!, quit: true as const } };
+		expect(runSoundEnded(run, city)).toBe(false);
+		expect(runSoundEnded(quit, city)).toBe(true);
+		const ended = (r: Run) => runSoundEnded(r, city);
+		const on = (r: Run) =>
+			shipHitsArmed({ inCity: true, arrival: r.arrival, ended: ended(r), mia: false });
+		expect(on(run)).toBe(true);
+		expect(on(quit)).toBe(false);
 	});
 });
