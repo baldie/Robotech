@@ -80,6 +80,9 @@ const MOVES: Readonly<
 	shovedleft: shoved(0, -1),
 	ready: { seconds: 0.5, at: (k) => ({ moves: { ...NO_MOVES, ready: k } }) },
 	readyair: { seconds: 0.5, at: (k) => ({ air: 1, moves: { ...NO_MOVES, ready: k } }) },
+	// #4088: braced with its panels open, then rocked back as they leave.
+	braces: { seconds: 0.3, at: (k) => ({ salvo: { square: k, rock: 0, open: k, left: 4 } }) },
+	rocks: { seconds: 0.3, at: (k) => ({ salvo: { square: 1, rock: k, open: 1, left: 0 } }) },
 	burnt: { seconds: 1, at: () => ({}) }
 };
 const POSES: readonly (readonly [string, string, number])[] = [
@@ -121,6 +124,9 @@ const POSES: readonly (readonly [string, string, number])[] = [
 	['Hit from its right', 'shovedleft', 0.22],
 	['Ready', 'ready', 1],
 	['Ready in the air', 'readyair', 1],
+	['Braced for its missiles', 'braces', 1],
+	['Panels half open', 'braces', 0.5],
+	['Rocked back by them', 'rocks', 1],
 	['Burnt out', 'burnt', 0]
 ];
 

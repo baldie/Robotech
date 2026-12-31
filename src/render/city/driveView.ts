@@ -183,6 +183,7 @@ export function createDriveView(
 		cyclones = [],
 		newArmour = true,
 		armourMoves = true,
+		armourSalvo = true,
 		ridePose = true,
 		pushOff = true,
 		legSwing = false,
@@ -201,6 +202,8 @@ export function createDriveView(
 		newArmour?: boolean;
 		/** Whether the armour has the four moves of #4087 (./armourMoves `pickArmourMoves`). */
 		armourMoves?: boolean;
+		/** Whether it braces and opens up for its missiles (#4088, ./armourSalvo `pickArmourSalvo`). */
+		armourSalvo?: boolean;
 		/** Whether a rider works the Cyclone (#4085, ./rideLook `pickRidePose`), or sits still on it. */
 		ridePose?: boolean;
 		/** Whether they push off from a stop with their feet (#4086, ./rideLook `pickPushOff`). */
@@ -237,7 +240,7 @@ export function createDriveView(
 	const bikes = cyclones.map((cyclone) => ({
 		cyclone,
 		view: createCycloneView(scene, look, cycloneFiles, armourFile),
-		armour: createArmourLook({ moves: armourMoves }),
+		armour: createArmourLook({ moves: armourMoves, salvo: armourSalvo }),
 		ride: createRideLook({ pushes: pushOff }),
 		/** Its rider getting off it this frame (#4086). */
 		off: null as RideLook | null,
