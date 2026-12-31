@@ -1,6 +1,7 @@
 // What one Invid makes of a cue (#4052): how little of it, and nothing of who did it.
 import { describe, expect, it } from 'vitest';
-import type { Cue } from './evidence';
+import { seeded } from '../../breach/random';
+import { CHANNELS, type Channel, type Cue, type Payload } from './evidence';
 import { project, type Refusal } from './project';
 import type { Acuity, Place } from './senses';
 
@@ -126,5 +127,39 @@ describe('what one Invid makes of it (#4052)', () => {
 		expect(ask(cell, royal)).toEqual({ pulse: 'not for it', sound: 'not for it' });
 		const told: Acuity = { ...ALL, pulse: { gain: 1, not: [], leave: [cell.at] } };
 		expect(ask(cell, told)).toEqual({ pulse: 'left alone' });
+	});
+
+	it('passes over what cannot reach one and nothing else: the same as weighing every way (#4066)', () => {
+		const rnd = seeded(4066);
+		const some = <T>(...of: readonly T[]): T => of[Math.floor(rnd() * of.length)]!;
+		let [told, not] = [0, 0];
+		for (let n = 0; n < 4000; n++) {
+			const ways = CHANNELS.filter(() => rnd() < 0.5);
+			const channels = Object.fromEntries(
+				ways.map((c): [Channel, Payload] => {
+					const of = c === 'pulse' || c === 'sound' ? some(undefined, 'shot', 'cell') : undefined;
+					return [c, { strength: rnd(), reach: some(20, 60, 90), ...(of ? { of } : {}) }];
+				})
+			);
+			// On whole metres straight ahead too, where a reach ends to the last bit.
+			const at = { x: some(0, 60, rnd() * 120), y: some(0, 0, 8), z: some(0, 20, 90, rnd() * 120) };
+			const c = cue({ at, channels, life: 9, radius: some(0, 3) });
+			const who: Acuity = {
+				up: some(0, 1.6),
+				eyes: some(null, { range: some(60, 70), cone: some(60, 180), near: 3 }),
+				pulse: some(null, { gain: some(1, 1.5), not: some([], ['cell']), leave: some([], [at]) }),
+				sound: some(null, { shots: some(null, 45, 90) }),
+				shake: some(null, { range: some(25, Infinity), least: some(0, 0.5) }),
+				blind: some(0, 5)
+			};
+			const [age, left] = some([0, 1] as const, [4, 0.5] as const);
+			// Asked why, it goes the long way round.
+			const fixed = rnd() < 0.7 ? yes : no;
+			const long = project(c, HERE, 0.5, who, fixed, age, left, () => undefined);
+			expect(project(c, HERE, 0.5, who, fixed, age, left)).toEqual(long);
+			if (long) told++;
+			else not++;
+		}
+		expect(Math.min(told, not)).toBeGreaterThan(300);
 	});
 });

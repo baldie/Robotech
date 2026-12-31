@@ -69,13 +69,12 @@ export function sensesOf(
 	const out: Sensed[] = [];
 	const take = (o: Occurrence, left = 1) => {
 		if (o.by === s.id) return asking?.(o, null, 'its own');
-		const missed: Partial<Record<Channel, Refusal>> = {};
-		const sensed = project(
-			...([o.cue, s.position, s.heading, acuity, place, tick - o.onset, left] as const),
-			asking && ((way, why) => (missed[way] = why))
-		);
+		const missed: Partial<Record<Channel, Refusal>> | undefined = asking && {};
+		const why = missed && ((way: Channel, no: Refusal) => void (missed[way] = no));
+		const age = tick - o.onset;
+		const sensed = project(o.cue, s.position, s.heading, acuity, place, age, left, why);
 		if (sensed) out.push(sensed);
-		asking?.(o, sensed, missed);
+		if (missed) asking!(o, sensed, missed);
 	};
 	for (const o of sealed) take(o);
 	for (const p of lying) take(p, leftOf(p, tick));
