@@ -295,7 +295,8 @@ def fighter_parts(parts):
 	out = {}
 	for part in sorted(set(name) - {'glass', ''}):
 		those = np.isin(of, np.flatnonzero(name == part)) & ~floor
-		out[part] = (turned(t[those], np.diag(FLIP), np.zeros(3)), m[those])
+		# Today's missile racks came up through these thinner wings: they go where today's wings are.
+		out[part] = (turned(t[those], np.diag(FLIP), np.array((0, .13 * part.startswith('wing'), 0))), m[those])
 	return out
 
 

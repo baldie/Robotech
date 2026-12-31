@@ -73,4 +73,4 @@ export const BACK_NOZZLES: readonly Nozzle[] = [-1.7, 1.84].flatMap((x) =>
 );
 
 /** Its right wingtip in the flight frame, wings spread (metres). */
-export const WINGTIP: Vec3 = { x: 5.98, y: -0.18, z: -4.65 };
+export const WINGTIP: Vec3 = { x: 5.98, y: -0.05, z: -4.65 };
