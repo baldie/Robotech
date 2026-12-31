@@ -1,18 +1,18 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-31T22:07:12.051Z",
+  "updated_at": "2026-12-31T22:17:13.708Z",
   "five_hour": null,
   "seven_day": {
-    "used_percentage": 52,
+    "used_percentage": 53,
     "resets_at": "2027-01-03T21:00:00.000Z"
   },
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2026-12-31T22:01:58.994Z",
+    "updated_at": "2026-12-31T22:07:13.038Z",
     "five_hour": {
       "remaining_percentage": 100,
-      "resets_at": "2027-01-01T03:02:02Z"
+      "resets_at": "2027-01-01T03:07:15Z"
     },
     "seven_day": {
       "remaining_percentage": 14,
@@ -24,14 +24,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-30T22:07:12.468Z",
+      "since": "2026-12-30T22:17:15.914Z",
       "by_agent": {
         "tower": {
-          "input": 2322,
-          "output": 716103,
-          "cache_write": 7639128,
-          "cache_read": 141724097,
-          "messages": 1003
+          "input": 2330,
+          "output": 717568,
+          "cache_write": 7641110,
+          "cache_read": 142420717,
+          "messages": 1006
         }
       }
     },
@@ -40,11 +40,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 7968,
-          "output": 3048009,
-          "cache_write": 29144189,
-          "cache_read": 519206186,
-          "messages": 3540
+          "input": 7976,
+          "output": 3049474,
+          "cache_write": 29146171,
+          "cache_read": 519902806,
+          "messages": 3543
         }
       }
     }
