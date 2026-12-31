@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -98,6 +99,26 @@ describe('the New Veritech on today’s clip (#4282)', () => {
 			const on = steps.map((k) => (at(k), picture()));
 			const back = [...steps].reverse().map((k) => (at(k), picture()));
 			expect(back.reverse()).toEqual(on);
+		}
+	});
+
+	it('is drawn in one shader the whole way, and the load sees it, shown or not', async () => {
+		// Babylon builds another shader for a mesh scaled unevenly: every part is, as it changes over.
+		const rig = await rigOf(scene, 'new-veritech');
+		const all = rig.transformNodes.filter((n) => /^New:[FB]:\w+$/.test(n.name));
+		const meshes = all.map((n) => {
+			const mesh = new Mesh(n.name, scene);
+			mesh.parent = n;
+			return mesh;
+		});
+		const own = createTransformView(rig.animationGroups)!;
+		const uneven = () => meshes.filter((m) => m.nonUniformScaling).map((m) => m.name);
+		// As the loading card asks for its shaders, before anything is posed or drawn. (The wings never change.)
+		const asked = uneven();
+		for (let i = 0; i <= 80; i++) {
+			own.pose(Math.min(1, i / 40), STILL, Math.max(0, i / 40 - 1));
+			for (const m of meshes) m.computeWorldMatrix(true);
+			expect(uneven(), `step ${i}`).toEqual(asked);
 		}
 	});
 
