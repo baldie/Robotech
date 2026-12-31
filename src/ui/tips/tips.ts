@@ -40,7 +40,7 @@ export const TIPS: readonly Tip[] = [
 
 	// The example is David's own.
 	{ id: 'E1', place: 'earth', issue: 3586, words: 'Hide in a Flower of Life and most Invid won’t attack you. Don’t stay too long.' },
-	{ id: 'E2', place: 'earth', issue: 3438, words: 'Look for parts that shine. Scrap from them is your money here.' },
+	{ id: 'E2', place: 'earth', issue: 3438, words: 'Look for parts that shine. Scrap from them is your money here. They show on your radar.' },
 	{ id: 'E3', place: 'earth', issue: 3439, words: 'Spend your scrap at the trucks. They only sell between waves.' },
 	{ id: 'E4', place: 'earth', issue: 3435, words: 'Fuel won’t repair the Cyclone. Look for a repair kit on the bench beside a garage.' },
 	{ id: 'E5', place: 'earth', issue: 3439, words: 'In the Cyclone’s armour, missiles reload by themselves and never run out.' },

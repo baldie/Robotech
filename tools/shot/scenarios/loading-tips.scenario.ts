@@ -5,7 +5,7 @@ export const order = 900;
 /** The longest tip of each place (#4108), under its card. Space's card is gone before one shows here. */
 const PLACES = {
 	city: { query: `${SHOT_CITY}&tips=c2`, frame: 30 },
-	earth: { query: `${EARTH}&tips=e11`, frame: 30 }
+	earth: { query: `${EARTH}&tips=e2`, frame: 30 }
 };
 const DEVICES = {
 	'': {},

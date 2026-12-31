@@ -66,7 +66,7 @@ import {
 	type RunStep
 } from '../../core/run';
 import { placeMarker } from '../hud/targetMarker';
-import { pickSpareRadar } from '../../core/onfoot/radar';
+import { createRadar, pickSpareRadar, RADAR } from '../../core/onfoot/radar';
 
 /** Built once, the first time one is asked for. */
 function once<T>(make: () => T): () => T {
@@ -337,8 +337,17 @@ export const PROOFS: Readonly<Record<string, () => void>> = {
 	E2: () => {
 		const run = beginBy(scrapRules);
 		expect(live(run).length, 'some shine from the start').toBeGreaterThan(3);
+		// On the radar, too (#4098): one in reach of somebody on foot is a mark on it.
+		const { salvageOnRadar } = scrapRules.scrap!.code;
 		const there = atScrap(places().findIndex((p) => 'part' in p));
 		expect(useOffer(there, scrapRules)).toBe('salvage');
+		const { position, yaw } = there.foot!;
+		const marks = createRadar(
+			{ known: () => [], collected: new Set<string>() },
+			{ at: () => [] } as never,
+			() => []
+		).foot(position, yaw, STEP_MS, [], null, RADAR.range, salvageOnRadar(there, scrapRules));
+		expect(marks.contacts.map((c) => c.kind)).toContain('salvage');
 		expect(last(play(there, TAKE_MS, held(Infinity))).scrap!.have).toBeGreaterThan(
 			there.scrap!.have
 		);
