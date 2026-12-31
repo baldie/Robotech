@@ -65,6 +65,71 @@ export function isLegPart(node: Node, root: Node | null): boolean {
 	return false;
 }
 
+/**
+ * A limb of the Veritech that is merged apart from the rest (#2230, #4077): the
+ * legs, which walk; and on a craft that takes aim, the torso (`body`) and the
+ * arms with the gun, each turning whole on a pivot, and the hips that stay.
+ */
+export type Limb = 'body' | 'leg' | 'arms' | 'hips';
+
+interface Hung {
+	readonly limb: Limb;
+	/** The pivot it turns on, whole; null: it hangs from the craft's own root. */
+	readonly on: TransformNode | null;
+}
+
+const hung = new WeakMap<AbstractMesh, Hung>();
+
+/**
+ * Tells the merges what turns as a Battloid takes aim (#4077), before they are
+ * made: each merge hangs on the pivot its parts turn on, so it goes with the
+ * aim and stands while it moves. Only the frames that bring the hands together
+ * or part them draw the arms live.
+ */
+export function letBodyTurn(
+	meshes: readonly AbstractMesh[],
+	{ torso, arms }: { readonly torso: TransformNode; readonly arms: TransformNode }
+): void {
+	for (const m of meshes) {
+		let on: TransformNode | null = null;
+		for (let n: Node | null = m.parent; n && !on; n = n.parent)
+			if (n === arms || n === torso) on = n as TransformNode;
+		hung.set(m, { limb: on === arms ? 'arms' : on ? 'body' : 'hips', on });
+	}
+}
+
+/** The limb `mesh` is on under `root`, and the pivot it turns on. */
+export function limbOf(mesh: AbstractMesh, root: Node | null): Hung {
+	if (isLegPart(mesh, root)) return { limb: 'leg', on: null };
+	return hung.get(mesh) ?? { limb: 'body', on: null };
+}
+
+/** `meshes` by limb, in the order the limbs are met. */
+export function splitLimbs(
+	meshes: readonly AbstractMesh[],
+	root: Node | null
+): (Hung & { readonly meshes: AbstractMesh[] })[] {
+	const out = new Map<Limb, Hung & { readonly meshes: AbstractMesh[] }>();
+	for (const m of meshes) {
+		const at = limbOf(m, root);
+		const there = out.get(at.limb);
+		if (there) there.meshes.push(m);
+		else out.set(at.limb, { ...at, meshes: [m] });
+	}
+	return [...out.values()];
+}
+
+/**
+ * Which way `gun`'s barrels point in the world, as last posed: along the rig's
+ * nose (the glTF's -z) as the hand holding it is turned (#4077), not down the
+ * bone's own axes, which the clip turns.
+ */
+export function barrelOf(gun: TransformNode, out: Vector3): Vector3 {
+	const holds = (gun.parent as TransformNode).getWorldMatrix();
+	Vector3.TransformNormalFromFloatsToRef(0, 0, -1, holds, out);
+	return out.normalize();
+}
+
 /** The head's pivots, its lasers' with it (#2603): `Bone.Head_…`, `Bone.Head_Lasers_…`. */
 export const HEAD_PART = /Bone\.Head_/;
 

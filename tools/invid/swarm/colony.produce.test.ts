@@ -6,7 +6,7 @@ import { footprintOf } from '../../../src/core/city/ruin';
 import { ARMOUR, standsArmoured } from '../../../src/core/drive/armour';
 import { withColony } from '../../../src/core/earth/colony';
 import type { Occurrence } from '../../../src/core/earth/colony/evidence';
-import { houseFell } from '../../../src/core/earth/colony/blasts';
+import { wentOff } from '../../../src/core/earth/colony/bangs';
 import { MINE } from '../../../src/core/earth/mines';
 import { royalAt } from '../../../src/core/earth/royal';
 import { scoutAt } from '../../../src/core/earth/scout';
@@ -98,7 +98,8 @@ describe('the Cyclone’s guns and missiles (#4057)', () => {
 		const steps = playOn(riding, rules, [press('shoot')], 60);
 		const shot = steps[0]!.blaster!;
 		expect(shot).toMatchObject({ saddle: true });
-		const [gun, ...rest] = all(steps);
+		const [gun] = of(steps, 'weapon');
+		const rest = of(steps, 'impact');
 		expect(gun).toMatchObject({ key: 'saddle:muzzle', source: 'weapon' });
 		expect(Object.keys(gun!.cue.channels)).toEqual(['flash', 'sound']);
 		expect(gun!.cue.echo).toEqual(['sound']);
@@ -129,8 +130,12 @@ describe('blasts (#4057)', () => {
 		const blew = steps.flatMap((s, t) => (s.mines?.blew ?? []).map((at) => ({ t: t + 1, at })));
 		expect(blew).toHaveLength(2);
 		const blasts = of(steps, 'blast');
-		expect(blasts.map((o) => o.key)).toEqual(['mine:0', 'mine:1']);
+		expect(blasts.map((o) => o.key)).toEqual(blew.map((b) => `mine:${b.t}:0`));
 		expect(blasts.map((o) => ({ t: o.onset, at: o.cue.at }))).toEqual(blew);
+		// The bang and its smoke are one, and there is more to see of it after.
+		expect(all(steps).filter((o) => o.key.startsWith('mine'))).toHaveLength(2);
+		expect(Object.keys(blasts[0]!.cue.channels)).toEqual(['sight', 'flash', 'sound', 'shake']);
+		expect(blasts[0]!.cue.life).toBeGreaterThan(60);
 		expect(blasts[1]!.onset - blasts[0]!.onset).toBeGreaterThanOrEqual(
 			Math.floor(MINE.chainMs / STEP_MS)
 		);
@@ -149,7 +154,7 @@ describe('blasts (#4057)', () => {
 		const steps = playOn(start, rules, [], 60);
 		expect(steps.flatMap((s) => s.carBlasts ?? [])).toHaveLength(1);
 		const [fuel, next, ...more] = of(steps, 'blast');
-		expect([fuel!.key, next!.key, more]).toEqual([`car:${car.id}`, 'mine:0', []]);
+		expect([fuel!.key, next!.key, more]).toEqual([`car:${car.id}`, `mine:${next!.onset}:0`, []]);
 		expect(next!.onset).toBeGreaterThan(fuel!.onset);
 		// A Soldier has heard nothing of a car by any older path, and the ground shook for both.
 		expect([fuel!.cue.echo, next!.cue.echo]).toEqual([['shake'], ['sound', 'shake']]);
@@ -171,7 +176,7 @@ describe('blasts (#4057)', () => {
 		const south = { ...scoutAt(world, { x: x + 14, z: p.z0 - 7 }, -Math.PI / 2), id: 2 };
 		const start = { ...mined(away(run, rules), [at], 0), scouts: [north, south] };
 		const [step] = playOn(start, rules, [], 1);
-		expect(keys([step!])).toContain('mine:0');
+		expect(keys([step!])).toContain('mine:1:0');
 		const [hid, saw] = step!.run.scouts!;
 		// Of the blast; what windows it broke round the corner are another matter.
 		expect(hid!.senses ?? []).not.toContainEqual(
@@ -246,12 +251,14 @@ describe('who has it (#4058)', () => {
 			...{ cars: [burning], scouts: [under] }
 		};
 		const steps = playOn(start, rules, [], 20);
-		expect(waysOf(steps, 'mine:0')).toEqual([['shake']]);
+		expect(waysOf(steps, of(steps, 'blast').find((o) => o.key.startsWith('mine'))!.key)).toEqual([
+			['shake']
+		]);
 		expect(waysOf(steps, `car:${car.id}`)).toEqual([['shake']]);
 		// Any house at all, told as it starts down.
 		world.layout.buildings.forEach((_, building) => {
 			const events = [{ kind: 'fall' as const, building }];
-			const [fact] = houseFell({
+			const [fact] = wentOff({
 				...{ was: run, rules, tick: 1 },
 				step: { run, contact: null, hit: null, ruins: { events } }
 			});

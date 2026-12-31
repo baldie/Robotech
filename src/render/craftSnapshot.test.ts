@@ -9,7 +9,13 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import { craftStandIns } from './casters';
-import { keepHeadLive, letWingsSweep, placeUnder, POSE_SETTLE_FRAMES } from './craftPose';
+import {
+	keepHeadLive,
+	letBodyTurn,
+	letWingsSweep,
+	placeUnder,
+	POSE_SETTLE_FRAMES
+} from './craftPose';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
 
 const HIDDEN = 0x10000000;
@@ -80,6 +86,49 @@ describe('createCraftSnapshot', () => {
 			expect(snap.standing).toBe(true);
 			expect(head.layerMask).not.toBe(HIDDEN);
 		}
+	});
+
+	it('keeps a torso and arms that take aim merged while they turn on their pivots (#4077)', () => {
+		const { engine, scene, pivot, root, paint, a, b, frame, settle } = rig();
+		dispose = () => engine.dispose();
+		const torso = new TransformNode('Aim.Torso', scene);
+		torso.parent = root;
+		const arms = new TransformNode('Aim.Arms', scene);
+		arms.parent = torso;
+		const box = (name: string, parent: TransformNode) => {
+			const m = CreateBox(name, { size: 1 }, scene);
+			m.material = paint;
+			m.parent = parent;
+			m.position.set(1, name.length, 2);
+			return m;
+		};
+		const parts = [
+			a,
+			b,
+			box('ch', torso),
+			box('back', torso),
+			box('arm', arms),
+			box('gun..', arms)
+		];
+		letBodyTurn(parts, { torso, arms });
+		const snap = ready(createCraftSnapshot(scene, pivot, root, parts));
+		expect(snap.meshes.map((m) => m.parent)).toEqual(expect.arrayContaining([root, torso, arms]));
+		settle(POSE_SETTLE_FRAMES + 1);
+		expect(snap.standing).toBe(true);
+		for (let k = 1; k < 5; k++) {
+			torso.rotation.y = k * 0.1;
+			arms.rotation.x = k * 0.07;
+			frame();
+			expect(snap.standing).toBe(true);
+		}
+		// Each merge draws where its live parts are.
+		const merged = snap.meshes.find((m) => m.parent === arms)!;
+		merged.computeWorldMatrix(true);
+		const first = Vector3.FromArray(merged.getVerticesData(VertexBuffer.PositionKind)!);
+		const own = Vector3.FromArray(parts[4]!.getVerticesData(VertexBuffer.PositionKind)!);
+		const at = Vector3.TransformCoordinates(first, merged.getWorldMatrix());
+		const live = Vector3.TransformCoordinates(own, parts[4]!.computeWorldMatrix(true));
+		expect(Vector3.Distance(at, live)).toBeLessThan(1e-5);
 	});
 
 	it('takes sweeping wings in while they hold still, and leaves them live only while they turn (#3021)', () => {

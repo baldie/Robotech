@@ -11,13 +11,15 @@
  */
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Node } from '@babylonjs/core/node';
 import type { Gait } from '../core/guardian/guardian';
 import { ARMS_AT_EASE } from './armRest';
 import { HEAD_PART, legOf, WING_PART } from './craftPose';
+import { AIM_KICK, AIM_REACH, solveHold, WIDE_FEET, type GunHold, type Joints } from './gunHold';
 import { AHEAD, easeHead, headTurnTo, type HeadLook, type HeadTurn } from './headLook';
 
+import type { AimPose } from './takeAim';
 import {
 	AIR_STRAFE,
 	BATTLOID_CLIP,
@@ -58,7 +60,9 @@ export interface TransformView {
 	 * `reach` (#701) carries a Battloid's free left hand out toward a point in
 	 * `rest`, 0..1 (#2885), takes a Battloid's arms from the clip's pose to
 	 * standing at ease. `airStrafe`, -1..1 (#3657, + right, - left), poses a
-	 * Battloid's legs asymmetrically while strafing in the air.
+	 * Battloid's legs asymmetrically while strafing in the air. `aim` (#4077)
+	 * puts both a Battloid's hands on the gun, the barrel at a point in the
+	 * world: call it once the craft is placed.
 	 */
 	pose(
 		progress: number,
@@ -68,7 +72,8 @@ export interface TransformView {
 		crouch?: number,
 		reach?: ArmReach | null,
 		rest?: number,
-		airStrafe?: number
+		airStrafe?: number,
+		aim?: AimPose | null
 	): void;
 	/**
 	 * Turns a Battloid's head toward a point in the world (#2603), eased, on top
@@ -84,6 +89,10 @@ export interface TransformView {
 	sweep(angle: number): void;
 	/** The head's turn as last looked (#2603): for a headless check. */
 	head(): HeadTurn;
+	/** What turns whole as a Battloid takes aim (#4077), for the merges (craftPose `letBodyTurn`); null without its clip. */
+	readonly turning: BodyTurn | null;
+	/** How far the feet standing wide (#4077) take the soles off the street, metres: the model comes down by it. */
+	sink(): number;
 	/** Where the left fist is in the world, this pose (#701): for a headless check. */
 	fist(): Vector3 | null;
 }
@@ -221,11 +230,12 @@ const ARM = {
  * holding the gun"). During the reach it comes down to the Battloid's side,
  * the pod still in its hand, eased with the left arm.
  */
+const GUN_POD = /GUN_Bone/;
 const GUN_ARM = {
 	upper: /Right Shoulder_\d+$/,
 	fore: /Right Shoulder\.001_/,
 	hand: /Wrist_STATIC\.R_/,
-	rides: [/GUN\.R\.001_/, /GUN_Bone/]
+	rides: [/GUN\.R\.001_/, GUN_POD]
 } as const;
 
 /**
@@ -275,6 +285,22 @@ function hangNoseGear(tracks: readonly Track[]): void {
 		(part as TransformNode).position.subtractInPlace(at);
 	}
 }
+
+/** The pivots a Battloid's upper body turns on (#4077), and what of the craft stays with the hips. */
+export interface BodyTurn {
+	readonly torso: TransformNode;
+	/** Under the torso: both arms and the gun. */
+	readonly arms: TransformNode;
+}
+
+/** The wrists (#4077), off the hands' own pivots: where each forearm ends, in the clip's Battloid pose. */
+const WRISTS = { gun: [5.05, -1.35, -5.95], free: [-4.24, -1.5, -5.95] } as const;
+/** The middle of the left palm there. */
+/** The street under its feet there. */
+const SOLE_Y = -14.4;
+const PALM = [-4.24, -1.5, -6.4] as const;
+/** The spine the torso turns and leans about: over the hips, ahead of the backpack. */
+const SPINE = [0, -3.3, -1.9] as const;
 
 /** No turn: what the feet's levelling eases from (#2573). */
 const LEVEL = Quaternion.Identity();
@@ -384,6 +410,17 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		c.addToRef(offset, node.position);
 		hipTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 	};
+	/** One part of a leg out to its own side by `angle` about the hip (#4077), the foot turned back flat. */
+	const spread = (track: Track, leg: 'R' | 'L', angle: number) => {
+		const { node } = track;
+		Quaternion.RotationAxisToRef(Vector3.Forward(), leg === 'R' ? angle : -angle, rollTurn);
+		const c = centre[leg];
+		node.position.subtractToRef(c, offset);
+		offset.rotateByQuaternionToRef(rollTurn, offset);
+		c.addToRef(offset, node.position);
+		// The flaps of the foot are carried out, not tilted: their soles stay on the street.
+		if (!track.plant) rollTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+	};
 	const armTrack = (re: RegExp) => tracks.find((t) => re.test(t.node.name));
 	/** One arm's chain off the clip: two bones and the hand, and what rides the forearm. */
 	const chainOf = (bones: typeof ARM | typeof GUN_ARM) => ({
@@ -444,10 +481,9 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	};
 	/** The torso turned `angle` over the hips (#2843), + to the right. The head goes with it but keeps facing ahead. */
 	const twistTorso = (angle: number) => {
-		const parent = arm.upper?.node.parent as TransformNode | null | undefined;
-		if (!parent) return;
+		if (!rigRoot) return;
 		// The craft's pivot in the parts' own frame: the model's root sits off it.
-		const { position: p, scaling: k } = parent;
+		const { position: p, scaling: k } = rigRoot;
 		twistAt.copyFromFloats(-p.x / k.x, 0, -p.z / k.z);
 		Quaternion.RotationAxisToRef(Vector3.Up(), -angle, twistQ);
 		moveTorso();
@@ -457,6 +493,212 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		Vector3.CenterToRef(centre.R, centre.L, twistAt);
 		Quaternion.RotationAxisToRef(Vector3.Right(), -angle, twistQ);
 		moveTorso();
+	};
+	// Taking aim (#4077): the torso, the arms and each piece of an arm hung on pivots of
+	// their own, so a turn moves a pivot and never the parts under it.
+	const rigRoot = (() => {
+		// A second view of the same rig finds the pivots the first hung it on.
+		let node = arm.upper?.node.parent ?? null;
+		while (node?.name.startsWith('Aim.')) node = node.parent;
+		return node as TransformNode | null;
+	})();
+	const pivot = (name: string, parent: TransformNode) => {
+		const there = parent.getChildren((n) => n.name === name)[0] as TransformNode | undefined;
+		if (there) return there;
+		const node = new TransformNode(name, parent.getScene());
+		node.parent = parent;
+		node.rotationQuaternion = Quaternion.Identity();
+		return node;
+	};
+	const hang = (parts: readonly (Track | undefined)[], on: TransformNode) => {
+		for (const part of parts) if (part && part.node !== on) part.node.parent = on;
+		return on;
+	};
+	const hung = (() => {
+		const whole = [arm, gunArm].every((a) => a.upper && a.fore && a.hand);
+		if (!battloid || !rigRoot || !whole) return null;
+		const body = pivot('Aim.Torso', rigRoot);
+		hang(torso, body);
+		const arms = pivot('Aim.Arms', body);
+		const limb = (chain: Chain, side: string) => {
+			const held = chain.rides.filter((t) => GUN_POD.test(t.node.name));
+			const worn = chain.rides.filter((t) => !held.includes(t));
+			return {
+				chain,
+				upper: hang([chain.upper], pivot(`Aim.Upper.${side}`, arms)),
+				fore: hang([chain.fore, ...worn], pivot(`Aim.Fore.${side}`, arms)),
+				hand: hang([chain.hand, ...held], pivot(`Aim.Hand.${side}`, arms))
+			};
+		};
+		const gun = limb(gunArm, 'R');
+		const free = limb(arm, 'L');
+		const at = (t: Track) => t.position?.evaluate(last).clone() ?? t.node.position.clone();
+		const joints = (chain: Chain, wrist: readonly [number, number, number]): Joints => ({
+			shoulder: at(chain.upper!),
+			elbow: at(chain.fore!),
+			wrist: Vector3.FromArray(wrist)
+		});
+		const pod = gunArm.rides.find((t) => GUN_POD.test(t.node.name));
+		const stood = { gun: joints(gunArm, WRISTS.gun), free: joints(arm, WRISTS.free) };
+		const hold: GunHold = solveHold(
+			stood.gun,
+			stood.free,
+			pod ? at(pod) : stood.gun.wrist,
+			Vector3.FromArray(PALM)
+		);
+		const shoulders = Vector3.Center(stood.gun.shoulder, stood.free.shoulder);
+		return { body, arms, gun, free, hold, stood, shoulders };
+	})();
+	/** The torso's turn and lean and the arms' tilt after the aim, eased; and whether it is aiming at all. */
+	const swung = { on: false, turn: 0, tilt: 0 };
+	/** The torso's turn this pose and at the last look: the head keeps its own facing through it. */
+	let turned = 0;
+	let looked = 0;
+	let sunk = 0;
+	const jointQ = new Quaternion();
+	const jointAt = new Vector3();
+	const wristAt = new Vector3();
+	/** Hangs `node` so what is under it turns by `q` about `from`, and `from` ends at `to`. */
+	const hinge = (node: TransformNode, q: Quaternion, from: Vector3, to: Vector3) => {
+		node.rotationQuaternion!.copyFrom(q);
+		from.rotateByQuaternionToRef(q, offset);
+		to.subtractToRef(offset, node.position);
+	};
+	/** One arm `k` of the way from wherever its parts are to its place in the hold. */
+	const reachHold = (
+		{ chain, upper, fore, hand }: NonNullable<typeof hung>['gun'],
+		turns: GunHold['gun'],
+		stood: Joints,
+		k: number
+	) => {
+		s.copyFrom(chain.upper!.node.position);
+		e.copyFrom(chain.fore!.node.position);
+		// The wrist rides the forearm, wherever the arms at ease or a reach has it.
+		const bone = chain.fore!;
+		const was = bone.rotation?.evaluate(last) ?? bone.node.rotationQuaternion!;
+		stood.wrist.subtractToRef(stood.elbow, f);
+		f.rotateByQuaternionToRef(Quaternion.InverseToRef(was, jointQ), f);
+		f.rotateByQuaternionToRef(bone.node.rotationQuaternion!, f);
+		e.addToRef(f, f);
+		hinge(upper, Quaternion.SlerpToRef(LEVEL, turns.upper, k, jointQ), s, s);
+		e.subtractToRef(s, jointAt);
+		jointAt.rotateByQuaternionToRef(jointQ, jointAt).addInPlace(s);
+		hinge(fore, Quaternion.SlerpToRef(LEVEL, turns.fore, k, jointQ), e, jointAt);
+		f.subtractToRef(e, wristAt);
+		wristAt.rotateByQuaternionToRef(jointQ, wristAt).addInPlace(jointAt);
+		hinge(hand, Quaternion.SlerpToRef(LEVEL, turns.hand, k, jointQ), f, wristAt);
+	};
+	/** The torso's turn as it aims, and that turn undone for the head: only while it aims (`headHeld`). */
+	const torsoQ = new Quaternion();
+	const headBack = new Quaternion();
+	let headHeld = false;
+	/** The head and its lasers turned by `q` about the neck. */
+	const turnHead = (q: Quaternion) => {
+		if (!neck) return;
+		neckAt.copyFrom(neck.position);
+		for (const { node } of headParts) {
+			node.position.subtractToRef(neckAt, offset);
+			offset.rotateByQuaternionToRef(q, offset);
+			neckAt.addToRef(offset, node.position);
+			q.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		}
+	};
+	const spine = Vector3.FromArray(SPINE);
+	const turnQ = new Quaternion();
+	const leanQ = new Quaternion();
+	const tiltQ = new Quaternion();
+	const muzzleAt = new Vector3();
+	const barrel = new Vector3();
+	/** The torso's turn and lean into `twistQ`: it turns over the hips, then leans the way the hips face. */
+	const poise = (turn: number, lean: number) => {
+		Quaternion.RotationAxisToRef(Vector3.Up(), -turn, turnQ);
+		Quaternion.RotationAxisToRef(Vector3.Right(), lean, leanQ);
+		leanQ.multiplyToRef(turnQ, twistQ);
+	};
+	/** The lean that goes with an aim `up` radians over level. */
+	const leanFor = (up: number) =>
+		Math.min(AIM_REACH.back, Math.max(-AIM_REACH.fore, up * AIM_REACH.lean));
+	/** Both hands on the gun, its barrel at `target` (#4077). */
+	const takeAim = (aim: AimPose | null, freeHand: number) => {
+		turned = 0;
+		headHeld = false;
+		if (!hung || !rigRoot) return;
+		const { body, arms, gun, free, hold, stood, shoulders } = hung;
+		const k = aim ? aim.amount * freeHand : 0;
+		if (!aim || k <= 0) {
+			if (!swung.on) return;
+			swung.on = false;
+			for (const n of [
+				body,
+				arms,
+				gun.upper,
+				gun.fore,
+				gun.hand,
+				free.upper,
+				free.fore,
+				free.hand
+			]) {
+				n.position.setAll(0);
+				n.rotationQuaternion!.copyFrom(LEVEL);
+			}
+			return;
+		}
+		invertAfresh(rigRoot);
+		const { x, y, z } = aim.target;
+		Vector3.TransformCoordinatesFromFloatsToRef(x, y, z, inv, goal);
+		// Turned and tilted till the barrel's own line runs through the point: a few rounds settle it.
+		let turn = hold.across;
+		let tilt = 0;
+		const { min, max } = Math;
+		for (let i = 0; i < 6; i++) {
+			const up = Math.atan2(goal.y - shoulders.y, Math.hypot(goal.x, goal.z - shoulders.z));
+			poise(turn, leanFor(up));
+			Quaternion.RotationAxisToRef(Vector3.Right(), tilt, tiltQ);
+			hold.from.subtractToRef(shoulders, muzzleAt);
+			muzzleAt
+				.rotateByQuaternionToRef(tiltQ, muzzleAt)
+				.addInPlace(shoulders)
+				.subtractInPlace(spine);
+			muzzleAt.rotateByQuaternionToRef(twistQ, muzzleAt).addInPlace(spine);
+			hold.along.rotateByQuaternionToRef(tiltQ, barrel).rotateByQuaternionToRef(twistQ, barrel);
+			goal.subtractToRef(muzzleAt, down);
+			const far = down.length();
+			if (far < AIM_REACH.nearest / rigRoot.scaling.x) {
+				// Too near to swing to: along the line from the shoulders instead.
+				goal.subtractToRef(shoulders, down);
+			}
+			const over = Math.atan2(down.y, Math.hypot(down.x, down.z));
+			const has = Math.atan2(barrel.y, Math.hypot(barrel.x, barrel.z));
+			let round = Math.atan2(down.x, -down.z) - Math.atan2(barrel.x, -barrel.z);
+			if (round > Math.PI) round -= 2 * Math.PI;
+			if (round < -Math.PI) round += 2 * Math.PI;
+			tilt = min(AIM_REACH.up, max(-AIM_REACH.down, tilt + (over - has) / Math.cos(hold.across)));
+			turn = min(hold.across + AIM_REACH.turn, max(hold.across - AIM_REACH.turn, turn + round));
+		}
+		// After an aim that jumps, quickly, and there exactly once close: the merges wait on a pose that holds.
+		const by = swung.on ? -Math.expm1(-max(0, aim.dtMs) / 1000 / AIM_REACH.tau) : 1;
+		const near = (now: number, to: number) => {
+			const next = now + (to - now) * by;
+			return Math.abs(to - next) < AIM_REACH.there ? to : next;
+		};
+		swung.turn = near(swung.turn, turn);
+		swung.tilt = near(swung.tilt, tilt);
+		swung.on = true;
+		const rise = swung.tilt * Math.cos(hold.across);
+		const lean = leanFor(rise / (1 - AIM_REACH.lean));
+		turned = (swung.turn + aim.kick * AIM_KICK.turn) * k;
+		poise(turned, (lean + aim.kick * AIM_KICK.lean) * k);
+		hinge(body, twistQ, spine, spine);
+		// The head is carried round, not turned: with nothing to look at (another player's) it faces on ahead.
+		torsoQ.copyFrom(twistQ);
+		Quaternion.InverseToRef(torsoQ, headBack);
+		turnHead(headBack);
+		headHeld = true;
+		Quaternion.RotationAxisToRef(Vector3.Right(), swung.tilt * k, tiltQ);
+		hold.along.rotateByQuaternionToRef(tiltQ, barrel).scaleInPlace(-AIM_KICK.back * aim.kick * k);
+		hinge(arms, tiltQ, shoulders, barrel.addInPlace(shoulders));
+		reachHold(gun, hold.gun, stood.gun, k);
+		reachHold(free, hold.free, stood.free, k);
 	};
 	let fistAt: Vector3 | null = null;
 	/** The fist's point: past the wrist along the forearm, FIST of the model's units. */
@@ -534,7 +776,8 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	 */
 	const reachOut = (reach: ArmReach) => {
 		const { upper, fore, hand } = arm;
-		const parent = upper?.node.parent as TransformNode | null | undefined;
+		// The torso's frame, whatever pivot each part hangs on (#4077).
+		const parent = hung?.body ?? rigRoot;
 		if (!upper || !fore || !hand || !parent) return;
 		// Its lean (render/scene) moved a node above it this frame.
 		invertAfresh(parent);
@@ -553,7 +796,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		// The gun arm down to its side: the world's down in the arm's frame, and the
 		// nose (the glTF's -z, where the clip points both arms) level across it.
 		const g = gunArm;
-		if (!g.upper || !g.fore || !g.hand || g.upper.node.parent !== parent) return;
+		if (!g.upper || !g.fore || !g.hand) return;
 		Vector3.TransformNormalFromFloatsToRef(0, -1, 0, inv, down);
 		if (down.lengthSquared() < 1e-12) return;
 		down.normalize();
@@ -571,12 +814,20 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		carry(g, goal, Math.max(0, Math.min(1, reach.gun ?? k)));
 	};
 	return {
+		turning: hung && { torso: hung.body, arms: hung.arms },
+		sink: () => sunk,
 		fist: () => fistAt,
 		head: () => headTurn,
 		look({ target, dtMs }, stand) {
 			const parent = neck?.parent as TransformNode | null | undefined;
 			if (!neck || !parent) return;
+			// From the torso's own facing, which the neck's limits are off (#4077).
+			if (headHeld) turnHead(torsoQ);
+			headHeld = false;
 			neckAt.copyFrom(neck.position);
+			// The torso turned under it (#4077): the head goes on facing where it did.
+			if (turned !== looked) headTurn = { ...headTurn, yaw: headTurn.yaw - (turned - looked) };
+			looked = turned;
 			let to = AHEAD;
 			if (target && stand >= 1) {
 				invertAfresh(parent);
@@ -590,12 +841,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			Quaternion.RotationAxisToRef(Vector3.Up(), -headTurn.yaw, headQ);
 			Quaternion.RotationAxisToRef(Vector3.Right(), headTurn.pitch, headPitch);
 			headQ.multiplyInPlace(headPitch);
-			for (const { node } of headParts) {
-				node.position.subtractToRef(neckAt, offset);
-				offset.rotateByQuaternionToRef(headQ, offset);
-				neckAt.addToRef(offset, node.position);
-				headQ.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
-			}
+			turnHead(headQ);
 		},
 		sweep(angle) {
 			if (angle === 0 && swept === 0) return;
@@ -610,8 +856,23 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				wingTurn.multiplyToRef(clip, node.rotationQuaternion!);
 			}
 		},
-		pose(progress, gait, stand = 0, park = 0, crouch = 0, reach = null, rest = 0, airStrafe = 0) {
+		pose(
+			progress,
+			gait,
+			stand = 0,
+			park = 0,
+			crouch = 0,
+			reach = null,
+			rest = 0,
+			airStrafe = 0,
+			aim = null
+		) {
 			fistAt = null;
+			// The feet wide as it takes aim (#4077), on a Battloid stood on both.
+			const wide =
+				aim && aim.feet > 0 && stand >= 1
+					? WIDE_FEET * aim.feet * (1 - kneelAmount(stand, crouch))
+					: 0;
 			const seconds = clipSeconds(battloid, progress, stand);
 			const frame =
 				seconds === null
@@ -644,6 +905,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 					plantTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 					node.position.y -= track.plant.drop * planted;
 				}
+				if (wide > 0 && track.leg && hips[track.leg]) spread(track, track.leg, wide);
 				if (eased > 0 && track.leg && hips[track.leg])
 					bend(track, track.leg, STANCE.hip * eased, STANCE.knee * eased);
 				if (kneel > 0 && track.leg && hips[track.leg]) {
@@ -675,6 +937,9 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				c.addToRef(offset, node.position);
 				swing.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 			}
+			// Its soles come up as the legs go out: what the model comes down by.
+			sunk =
+				wide > 0 && rigRoot ? (centre.R.y - SOLE_Y) * (1 - Math.cos(wide)) * rigRoot.scaling.y : 0;
 			// Standing at ease (#2885), first: a reach starts from wherever the arms are.
 			if (rest > 0 && stand >= 1) {
 				ease(gunArm, ARMS_AT_EASE.gun, Math.min(1, rest));
@@ -683,6 +948,11 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			// A throw's turn (#2843), before the arm goes out from the shoulder it turned.
 			if (reach?.twist && stand >= 1) twistTorso(reach.twist);
 			if (reach?.bend && stand >= 1) bendTorso(reach.bend);
+			// Taking aim (#4077), but for a hand that is wanted elsewhere. As it folds, out with the stand.
+			const hands = reach
+				? 1 - Math.max(0, Math.min(1, Math.max(reach.amount, reach.gun ?? 0)))
+				: 1;
+			takeAim(stand > 0 ? aim : null, hands);
 			// Reaching in (#701): only stood up in the Battloid pose.
 			if (reach && reach.amount > 0 && stand >= 1) reachOut(reach);
 			for (const { node, clip } of wings) clip.copyFrom(node.rotationQuaternion!);

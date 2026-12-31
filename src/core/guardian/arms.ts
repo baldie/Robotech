@@ -35,6 +35,8 @@ export interface ArmsSeen {
 	readonly threw?: number;
 	/** Left hand reaching into an opening (#701) or gripping a foe (#2313). */
 	readonly reach?: SeenReach;
+	/** Where its last round was going (#4077): both hands point the gun there while it fires. Absent: none fired yet. */
+	readonly aim?: Vec3;
 }
 
 /** The walk (`ModeState.gait`, 0..1) below which it counts as stood still. A taste guess (silhouettes). */
@@ -60,6 +62,8 @@ export function standsIdle(mode: ModeState): boolean {
 const tenth = (ms: number) => Math.round(ms * 10) / 10;
 /** To a millimetre, or a thousandth of a unit. */
 const mm = (n: number) => Math.round(n * 1000) / 1000 || 0;
+/** To a centimetre: a hair's turn of a gun that points at it. */
+const cm = (n: number) => Math.round(n * 100) / 100 || 0;
 
 /**
  * The left hand's reach into an opening (#701) or onto a grappled foe (#2313,
@@ -104,12 +108,19 @@ export function reachSeen(
 export function armsSeen(
 	mode: ModeState | null,
 	fired: number,
-	reach?: SeenReach
+	reach?: SeenReach,
+	/** Where the last of them was going (#4077, `GunState.last`). */
+	aim?: Vec3
 ): ArmsSeen | undefined {
 	if (!mode || (mode.form === 'fighter' && mode.stand < 1)) return undefined;
 	if (mode.stand < 1) return { idle: false, fired };
 	const { carry, threw } = mode;
-	const said = { idle: standsIdle(mode), fired, ...(reach ? { reach } : {}) };
+	const said = {
+		idle: standsIdle(mode),
+		fired,
+		...(reach ? { reach } : {}),
+		...(aim ? { aim: { x: cm(aim.x), y: cm(aim.y), z: cm(aim.z) } } : {})
+	};
 	if (carry) {
 		const { car, ms, from, throwMs } = carry;
 		const rising = ms < CAR_THROW.liftMs;

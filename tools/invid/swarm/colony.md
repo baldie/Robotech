@@ -10,7 +10,8 @@ because nothing reads what they sensed yet (#4059).
 npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180
 npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180 --script my-events.json
 npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --soldiers 1 --ticks 60 --script tools/invid/swarm/colony.blast.json --shake on
-npx vitest run src/core/earth/colony tools/invid/swarm/colony.inject tools/invid/swarm/colony.produce
+npx tsx tools/invid/swarm/colony.inject.ts --scene dust
+npx vitest run src/core/earth/colony tools/invid/swarm/colony.inject tools/invid/swarm/colony.produce tools/invid/swarm/colony.scenes
 ```
 
 The first prints one JSON line: the revision, the command, what happened, how much was
@@ -18,7 +19,8 @@ sensed and dropped, and a digest of the final run. The pilot fires three shots. 
 Soldier, `--shake on` the trial of a Scout's feet (below), and `by` in what it prints is how
 often each kind was told of something, by the way it came. A
 `--script` is a list of `Injected` (`colony.inject.ts`): a `Fact` without its `source`,
-and the ledger tick it happens on.
+and the ledger tick it happens on. A `--scene` is one of the short scenes in
+[`colony.scenes.ts`](colony.scenes.ts) (#4056): `dust`, `bail`, `mine`, `flock`, `loss`.
 
 ## The tick contract
 
@@ -124,10 +126,10 @@ Invid is never told it.
 |---|---|---|---|
 | 0 | `weapon` | The player's guns and missiles going off | #4052, #4057 |
 | 1 | `impact` | Their rounds on a wall or the ground; any window breaking | #4052, #4057 |
-| 2 | `blast` | Missiles bursting, mines, cars | #4057 |
-| 3 | `collapse` | A house coming down | #4057 |
-| 4 | `trail` | nothing yet: dust, smoke | #4056 |
-| 5 | `life` | nothing yet: birds going up, one of theirs falling | #4056 |
+| 2 | `blast` | Missiles bursting, mines, cars, with the smoke of each | #4057, #4056 |
+| 3 | `collapse` | A house coming down, with its smoke | #4057, #4056 |
+| 4 | `trail` | `dust:<bike>:<tick>`, a Cyclone's dust. Smoke is reported here too, and is part of its blast | #4056 |
+| 5 | `life` | `flock:<n>`, birds going up; `fell:<id>`, one of theirs going down | #4056 |
 | 6 | `script` | whatever a tool says | `colony.inject.ts` |
 
 ### From source to event
@@ -144,11 +146,12 @@ strength is what it is on top of it; the distance is where it is nothing.
 | A round of the first two on a wall or the ground | `shot.lands`, `.to`, `.travelMs` | `hand:strike`, `saddle:strike` | | 0.4, 35 m | 0.3, 20 m | | | |
 | A round of the armour's there | the same | `armour:strike` | | 0.5, 45 m | 0.4, 30 m | | | |
 | Windows going from whole to broken, by anything: one for each house a step | `glass.broke` | `pane:<id>`, the nearest to the hit | | 0.6, 50 m | 0.6, 40 m | | | |
-| A missile bursting, on an Invid or not | `armour.bursts` | `missile:<place>` | 1, 150 m | 0.8, 100 m | 1, 150 m | | 1, 150 m | sound, shake |
-| A mine | `mines.blew` | `mine:<id>` | same | same | same | | same | sound, shake |
-| A car that was driven | `carBlasts` | `car:<id>` | same | same | same | | same | shake |
-| A car of the street's | `street.blasts` | `parked:<id>` | same | same | same | | same | shake |
-| A house starting down | `ruins.events`, `fall` | `house:<id>` | | 1, 120 m | 1, 150 m | | 1, 150 m | |
+| A missile bursting, on an Invid or not | `armour.bursts` | `burst:<tick>:<n>` | 1, 150 m | 0.5, 90 m | 1, 150 m | | 1, 150 m | sound, shake |
+| A mine | `mines.blew` | `mine:<tick>:<n>` | the same | the same | the same | | the same | sound, shake |
+| A car, driven or the street's | `carBlasts`, `street.blasts` | `car:<id>` | 1, 150 m | 0.6, 110 m | 1, 150 m | | 1, 150 m | shake |
+| A house starting down | `ruins.events`, `fall` | `house:<building>` | | 0.8, 160 m | 1, 150 m | | 1, 150 m | |
+| A Cyclone's dust (`trails.ts`) | | `dust:<bike>:<tick>` | | 0.25 to 0.7 by speed, 120 m | | | | |
+| Birds going up, one of theirs going down (`life.ts`) | | `flock:<n>`, `fell:<id>` | | 0.5, 90 m; 0.8, 60 m | | | | |
 
 The game's own numbers are how far a gun and a blast are heard (`HEARS`), a blast is felt
 in the ground (`SHAKES.blast`) and the blaster is felt (`BLASTER.ping`). The others are
@@ -161,6 +164,8 @@ starting guesses. Blasts and falls can hurt, so they are kept first.
   Glass already broken is not in `glass.broke` again.
 - **A round that breaks the window it struck is the window**, and not a strike as well. A
   blast beside a house and that house's windows are two things, in two places.
+- **A blast and its smoke are one.** `bangs.ts` says the flash, bang and shake, `aftermath.ts`
+  what stays to be seen, both under the key `blastsIn` gives it.
 - **Chains.** A mine set off by a car or a mine goes off on a later tick, as one of its own.
 - **Every gun, and a missile leaving, is `of: 'shot'`**, so that a Royal hears it as it does
   by the older path.
@@ -184,8 +189,7 @@ starting guesses. Blasts and falls can hurt, so they are kept first.
 | Who set off a car | The step has its kind (`who`) and not its id |
 | Windows with `?glass=off` | Nothing breaks: the round is a strike |
 | A house's rumble before it falls | An older path answers it already (`shakenBy`) |
-| A round or a blade on an Invid's body, one of them falling | #4056 has losses |
-| Smoke, dust and rubble after | #4056. All here have no `life`: over at once |
+| A round or a blade on an Invid's body | It knows by its own path, and the others see it go down (`fell`) |
 | Things ridden or kicked over, the Cyclone hitting a wall | No ticket yet. A window it goes through is reported |
 | A thrown cell cracking | The older pulse tells it (`pulsesOf`) |
 | The Veritech's guns and missiles, the beacon, a Zentraedi's fire | None of it is in the Earth town |
@@ -194,6 +198,42 @@ starting guesses. Blasts and falls can hurt, so they are kept first.
 (`src/core/earth/colony/index.ts`). It goes by the step's own facts and never by a camera,
 a particle, a sound or a graphics setting. Give one physical thing one `key` whoever
 reports it, so that a window the blaster and the glass both speak of is one occurrence.
+
+## Dust, smoke, birds and losses
+
+All of these are only there to be seen (#4056): a wall, the storm or a turned back hides
+them, and a Scout that comes late sees what is left. They fade evenly to nothing over
+their life, which counts from the last tick they were reported.
+
+| What | Life | Bound | When it is another |
+|---|---|---|---|
+| Dust | 192 ticks, as long as a puff is drawn | 10 patches, 20 m or more apart; flat out leaves about 9 | 20 m on from any patch still there |
+| Smoke of a mine or a missile | 92 ticks | one each | every blast |
+| Smoke of a car that blew | 780 ticks | one a car | never |
+| Smoke of a house that fell | 18,000 ticks, as long as its rubble smokes | one a house | never |
+| A flock going up | 90 ticks | one a flock, and there are five | after 30 s of nothing sending it up |
+| One of theirs going down | 120 ticks | one each | never |
+
+- **Dust** (`trails.ts`) goes by `smoke/dustRaised.ts`, the rule the picture goes by too:
+  how fast, sliding or not, on its wheels or its boots, on sand or bare earth. The town
+  has no water and no rain, so dry ground is what is neither grass nor paving. A graphics
+  setting changes how many puffs are drawn and nothing here.
+- **A bike with nobody on it** raises it as long as it rolls, its engine running or not.
+  Stopped, it leaves only what still hangs. Its engine is felt by the old path.
+- **Smoke** (`aftermath.ts`) is a sight and no more. The flash, bang and shake of the same
+  blast are `bangs.ts`' (#4057), and the two are one occurrence, placed where it went off.
+- **A flock** (`life.ts`) sent up only by Invid coming near is not reported. They see each
+  other move already, and this is to be told once. So their going about cannot keep the
+  birds, and with them each other, going: one mine and a minute after it is a test. A
+  blast or a house coming down is told whoever caused it, an Invid too: a car blows once
+  and a house falls once, so that ends. The price is that a flock they are told of was
+  never sent up just by one of them passing.
+- **A loss** says that one fell there. Under the ground, nobody sees it.
+
+Not reported: dust the Invid raise themselves, the puff at landing boots, a car burning
+on its fuse, the wisp a wreck keeps for good, and the Invid's own missiles. An engine, an
+open cell, a torn Flower and the others' movement keep their own paths, and are not told
+of here a second time.
 
 ## Room
 
@@ -219,3 +259,6 @@ in place and is the same episode; reported after it has gone, it is a new one.
 
 `run.colony` holds the exact causes. A page is sent its run through `core/net/view.ts`,
 so add `colony` to `KEPT` there first, and take `senses` off the Scouts sent.
+
+The picture draws no dust behind a Cyclone rolling with nobody on it, and the Invid would
+see some. Draw it (`render/city/dustView.ts`, by `raisedBy`) before a player can meet that.

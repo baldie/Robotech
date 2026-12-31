@@ -150,7 +150,7 @@ import { pickShotEnforcer } from './core/earth/enforcerPose';
 import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
-import { CELLS } from './core/earth/cells';
+import { CELLS, emptyWords } from './core/earth/cells';
 import { loadFullTank, saveFullTank } from './core/earth/fullTank';
 import { armourSalvoOf, truckLevel } from './core/earth/trucks';
 import { PICKUP } from './core/earth/pickups';
@@ -281,6 +281,7 @@ import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
 import { createMissionLine } from './ui/hud/missionLine';
+import { createTankWords } from './ui/hud/tankWords';
 import { loadTold, saveTold } from './core/nudge/told';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
@@ -616,6 +617,7 @@ import type { LanternView } from './render/city/lanternView';
 import { ARMS_OUT, easedRest, standsIdle, stepArmRest } from './render/armRest';
 import { battloidAirStrafeTarget, stepAirStrafe } from './render/airStrafe';
 import { lookPoint, pickHeadLook } from './render/headLook';
+import { aimPose, handsFree, NO_AIM, pickTakeAim, stepTakeAim } from './render/takeAim';
 import type { CarHopView } from './render/city/carHopView';
 import { CAR_HOP, craftHopWeight } from './core/city/carHop';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
@@ -1155,7 +1157,8 @@ if (pickMpGhosts(search) > 0)
 				undefined,
 				pickGhostPark(search),
 				null,
-				pickGhostStall(search)
+				pickGhostStall(search),
+				pickTakeAim(search)
 			);
 		})
 		.then((mp) => (mpTabs = mp))
@@ -1473,7 +1476,9 @@ if (overlay) {
 									chatOn ? joined.client : null,
 									(id) => builtCity.drive?.drawn(id) ?? null,
 									false,
-									craft
+									craft,
+									false,
+									pickTakeAim(search)
 								);
 								// Chat (#2239): Enter or the button, in this world only.
 								if (chatOn)
@@ -2775,6 +2780,7 @@ const marker = createTargetMarker(hud, {
 });
 const lockReticle = createLockReticle(hud);
 const missionLine = createMissionLine(hud, marker.element);
+const tankWords = createTankWords(document, hud);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
@@ -5038,6 +5044,11 @@ let bodyYaw = 0;
 /** The Battloid's arms at ease while it stands idle (#2885), eased frame by frame; and a round fired since the last. */
 let armRest = ARMS_OUT;
 let armFired = false;
+/** Both the Battloid's hands on the gun as it fires (#4077; `?takeaim=off`): `view`. The rounds fired since the last frame, and where the gun was last pointed. */
+const takesAim = pickTakeAim(search);
+let takenAim = NO_AIM;
+let aimRounds = 0;
+let aimedAt: Vec3 | null = null;
 /** The Battloid's airborne sideways leg pose (#3657), eased frame by frame (-1 left .. +1 right). */
 let airStrafe = 0;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
@@ -5395,9 +5406,9 @@ engine.runRenderLoop(() => {
 		if (cellsLeft.beads) shieldSound.gather(false);
 		// ...seen going in, under the lid (#2910).
 		if (step.cells?.poured) cityHere()?.drive?.filled();
-		if (step.cells?.refused) {
-			meterHud.refuse(step.cells.refused);
-		}
+		// On it with nothing in the tank (#4095): the bar says so, and each try of the throttle clicks.
+		if (step.drive?.in?.dry) meterHud.refuse('empty');
+		if (step.drive?.clicked) shieldSound.earthOverheat();
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -5788,6 +5799,7 @@ engine.runRenderLoop(() => {
 			if (gunShots.length) {
 				gunView.fire(gunShots, muzzleOf(step.run));
 				armFired = true;
+				aimRounds += gunShots.length;
 				thud = kick(thud, GUN.kick * gunShots.length);
 				if (gunBrassOn) casingShots += gunShots.length;
 			}
@@ -6797,8 +6809,9 @@ engine.runRenderLoop(() => {
 	const thumbs = touching && !run.drive;
 	// What they have instead (#3294): the button that drives it, not while the opening does.
 	const wheel = rules.drive;
-	const takesGas = !!wheel && !run.opening && wheel.code.takesGas(run.drive, wheel.tuning);
-	gasButton.show(touching && takesGas);
+	// In its yard they have the Cyclone, dry, to try (#4095).
+	const theirs = !run.opening || run.opening.phase === 'yard';
+	gasButton.show(touching && !!wheel && theirs && wheel.code.offersGas(run.drive, wheel.tuning));
 	hopButton.show(
 		// In the Cyclone's armour (#3299) it is its thrusters'.
 		(thumbs || (touching && armoured)) &&
@@ -7780,6 +7793,19 @@ engine.runRenderLoop(() => {
 			dtMs: frozen || paused ? 0 : fxDt
 		});
 		armFired = false;
+		// Where the player aims, for its head (#2603) and the gun in both hands (#4077).
+		const stoodUp = !!run.mode && run.mode.stand >= 1;
+		if (takesAim)
+			takenAim = stepTakeAim(takenAim, {
+				ready: handsFree(run.mode),
+				still: !!run.mode && standsIdle(run.mode),
+				rounds: aimRounds,
+				dtMs: frozen || paused ? 0 : fxDt
+			});
+		aimRounds = 0;
+		const aimPoint =
+			armed && stoodUp && (headLookOn || takenAim.amount > 0) ? headTarget(reticleAt) : null;
+		aimedAt = aimPoint ?? (takenAim.amount > 0 ? aimedAt : null);
 		// The Battloid's legs while strafing in the air (#3657).
 		airStrafe = stepAirStrafe(
 			airStrafe,
@@ -7856,10 +7882,11 @@ engine.runRenderLoop(() => {
 										),
 						rest: easedRest(armRest),
 						airStrafe,
+						aim: aimPose(takenAim, aimedAt, frozen || paused ? 0 : fxDt),
 						// Its head toward the reticle (#2603); home while the gun is away.
 						look: headLookOn
 							? {
-									target: armed && run.mode.stand >= 1 ? headTarget(reticleAt) : null,
+									target: aimPoint,
 									dtMs: frozen || paused ? 0 : fxDt
 								}
 							: null,
@@ -7947,6 +7974,7 @@ engine.runRenderLoop(() => {
 	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
 	const speaks = (sensors || !!run.opening) && ended === null;
 	missionLine.update(speaks ? (run.nudge?.line ?? null) : null);
+	tankWords.update(ended === null && !run.death.mia ? emptyWords(run) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
 	const marked = ended === null ? noted : [];

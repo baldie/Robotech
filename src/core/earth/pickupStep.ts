@@ -384,7 +384,7 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 }
 
 /** Run dry and still rolling, the engine catches once there is enough in the tank for it to be worth it. */
-function caught(run: Run): Run {
+export function caught(run: Run): Run {
 	const { drive: d, tank } = run;
 	if (!d?.dry || !tank || tank.level < PICKUP.catches) return run;
 	const { dry, ...drive } = d;

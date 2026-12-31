@@ -48,8 +48,9 @@ import type { Snapshot } from '../snapshots';
  * the guns fire along: a version 22 room refuses it at the door.
  * 24 (#4042): a pilot's `stance` may be `slide`, which a version 23 room refuses.
  * 25 (#4073): ...and `back` or `front`, lying where a throw left them, which a version 24 one refuses.
+ * 26 (#4077): a pose's `arms` may say where the gun points (`aim`), which a version 25 room refuses.
  */
-export const MP_VERSION = 25;
+export const MP_VERSION = 26;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -216,6 +217,8 @@ export interface PoseArms {
 		readonly target: { readonly x: number; readonly y: number; readonly z: number };
 		readonly lean: number;
 	};
+	/** Where its last round was going (#4077), to a centimetre: the gun is drawn pointing there while it fires. */
+	readonly aim?: { readonly x: number; readonly y: number; readonly z: number };
 }
 
 /** A pilot on foot's stance on the wire (#2348): crouched, in the air, sliding (#4042), or lying on their back or front (#4073). */
