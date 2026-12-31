@@ -126,6 +126,8 @@ export const ARMOUR = {
 		...MISSILE,
 		salvo: 4,
 		rippleMs: 70,
+		// Its panels open first (#4088): the first is away six steps, a tenth of a second, after the press.
+		openMs: 116,
 		reloadMs: 5000,
 		lockRange: 110,
 		// It has picked its target by then (`cone`), so these never turn one down.
