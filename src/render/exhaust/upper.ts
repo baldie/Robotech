@@ -16,6 +16,8 @@
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Nozzle } from '../../core/exhaust/nozzles';
 import type { CraftPlume } from '../../core/exhaust/plume';
+import { BACK_NOZZLES } from '../newVeritech';
+import { isNewVeritech } from '../partSwap';
 import type { CraftBurner, Exhaust } from './index';
 
 /** The torso's pivot, which carries the FAST pack on the back (not its cannon's child pivot). */
@@ -49,7 +51,8 @@ export function createUpperBurner(
 	if (!look) return null;
 	const pivot = nodes.find((node) => UPPER_PIVOT.test(node.name));
 	if (!pivot) return null;
-	const burner = exhaust.craft(`${pivot.name} upper`, pivot, UPPER_NOZZLES, look);
+	const nozzles = isNewVeritech(nodes) ? BACK_NOZZLES : UPPER_NOZZLES;
+	const burner = exhaust.craft(`${pivot.name} upper`, pivot, nozzles, look);
 	burner.mesh.setEnabled(false);
 	return burner;
 }

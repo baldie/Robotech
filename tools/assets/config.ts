@@ -1,6 +1,7 @@
 import { PIPE_TAIL, SLIM_PIPES } from '../../src/render/city/cyclonePipes';
 import { BATTLOID_CLIP, BATTLOID_MARKS } from '../../src/render/transformMarks';
 import type { BackPack, Repaint } from './backPack';
+import type { Graft } from './graft';
 import type { Pipes, Under } from './pipes';
 import type { TransformClip } from './transform';
 
@@ -97,6 +98,8 @@ export interface VariantConfig {
 	pipes?: Pipes;
 	/** What hangs under one of its parts, put on a joint of its own (#4276). */
 	under?: Under;
+	/** Another model's parts on this one's pivots (#4282, ./graft). */
+	graft?: Graft;
 	/** One joint's faces painted over (#3428). */
 	repaint?: Repaint;
 	compress: 'draco' | 'meshopt' | 'none';
@@ -267,6 +270,48 @@ const RAND_HELMET: Repaint = {
 	]
 };
 
+/**
+ * The New Veritech (#4282): the two painted models of #4281 on today's pivots. What stays of
+ * today's is what David asked for: its gear and doors, its cockpit, pilot and glass, and the
+ * missiles under its wings; and its gun.
+ */
+const NEW_VERITECH: Graft = {
+	parts: 'assets/source/vf1j-veritech/parts.glb',
+	keep: [
+		{ pivot: /^Gear/ },
+		{ pivot: /GUN_Bone/ },
+		{
+			pivot: /Bone\.Wing\./,
+			only: [
+				...['housing2.004_2', 'housing2.004_3', 'housing2.004_4', 'housing2.004_6'],
+				...['housing2.004_7', 'housing2.004_8', 'Black_.002', 'Yellow.001', 'Red.004'],
+				...['Gray', 'Rubber_Black', 'Skin.002']
+			]
+		},
+		{
+			pivot: /CockPit-Nose/,
+			only: [
+				...['Aircraft_BASE_Pilot', 'Pilot_COLOR.006', 'Black_.002', 'DarkGray.002'],
+				...['Window.008', 'housing2.004_1', 'housing2.004_13']
+			]
+		}
+	],
+	// Smaller and further forward: the new canopy is.
+	cockpit: {
+		pivot: /CockPit-Nose/,
+		part: 'nose',
+		size: 0.87,
+		from: [0, 0, -2.74],
+		to: [0, -0.07, -3.14],
+		gather: {
+			material: 'GrayGears.003',
+			into: 'DarkGray.002',
+			min: [-0.6, 0, -3.6],
+			max: [0.6, 1, -2.9]
+		}
+	}
+};
+
 // David's picks: hero #42 (A), Queadluun-Rau #46 (B), SDF-1 #47 (C). Decisions/0008.
 export const MODELS: ModelConfig[] = [
 	{
@@ -379,6 +424,48 @@ export const MODELS: ModelConfig[] = [
 				join: false,
 				bakePose: false,
 				compress: 'meshopt',
+				textureCompress: 'webp'
+			}
+		}
+	},
+	// The hero again, in the parts of two other models (#4282): Options > Experimental, off.
+	// One model for space and the city alike; the lite one's paint is half the size.
+	{
+		id: 'new-veritech',
+		source: 'assets/source/vermillion/scene.gltf',
+		realWorldLength: 14.23,
+		longestAxis: 'z',
+		variants: {
+			battloid: {
+				targetTriangles: 90_000,
+				maxTriangles: 160_000,
+				pivot: 'centre',
+				maxTextureSize: 2048,
+				keepMaps: ['baseColor'],
+				mask: DECAL_MASK,
+				graft: NEW_VERITECH,
+				vertexColours: { roughness: 0.15 },
+				join: true,
+				bakePose: true,
+				articulate: VF1_GEAR,
+				transform: VF1_BATTLOID,
+				compress: 'draco',
+				textureCompress: 'webp'
+			},
+			'battloid-lite': {
+				targetTriangles: 90_000,
+				maxTriangles: 160_000,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				mask: DECAL_MASK,
+				graft: NEW_VERITECH,
+				vertexColours: { roughness: 0.15 },
+				join: true,
+				bakePose: true,
+				articulate: VF1_GEAR,
+				transform: VF1_BATTLOID,
+				compress: 'draco',
 				textureCompress: 'webp'
 			}
 		}
