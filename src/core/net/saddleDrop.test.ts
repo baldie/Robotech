@@ -233,6 +233,17 @@ describe('jumping into the saddle (#4263)', () => {
 		expect(tried).toBeGreaterThan(1);
 	});
 
+	it('puts a pod they carry down beside the bike, never on it', () => {
+		const run = above(ON, {});
+		const carries = { ...run, cells: { ...run.cells!, pod: 5 } };
+		const end = lands(carries, ON).at(-1)!;
+		expect(end.run.drive?.cls).toBe('cyclone');
+		expect(end.hand?.dropped).toBe('cell');
+		const pod = end.run.hand!.dropped.at(-1)!;
+		expect(pod.item.kind).toBe('cell');
+		expect(pod.at.y).toBeCloseTo(0, 1);
+	});
+
 	it('gets off it with the button, as ever', () => {
 		const on = lands(above(ON, {}), ON).at(-1)!.run;
 		expect(on.drive?.cls).toBe('cyclone');

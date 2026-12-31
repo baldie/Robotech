@@ -24,6 +24,7 @@ import {
 } from '../../core/math';
 import type { Quat, Vec3 } from '../../core/math';
 import { back, carry, turnAbout, unit, within, type JointAt, type RiderBody } from './cycloneRider';
+import { overSaddle } from './saddleDrop';
 
 export const RIDE = {
 	/** Flat out: back in the seat and down behind the screen (m), and folded forward (radians). */
@@ -184,6 +185,7 @@ export function riderLegs(
 			/** The file's x toward the side they get on and off (#4086). */
 			const near = pose.side > 0 ? -1 : 1;
 			const { mount } = RIDE;
+			const falls = overSaddle(pose);
 			/** How far their weight has gone over to the leg they stand on. */
 			const stands = smoothstep(0.1, 0.85, beside);
 			/** How far the other has come over the seat; and at its highest there. */
@@ -235,7 +237,9 @@ export function riderLegs(
 							slerp(sat.turn, stoodHips.turn, stands)
 						)
 					}
-				: sat;
+				: falls
+					? { ...sat, at: falls.hips(sat.at) }
+					: sat;
 			const heightOf = (p: Vec3) => dot(p, road.up) + road.over;
 			const joints = new Map<string, JointAt>([['hips', hips]]);
 			for (const { side, sat: made, up } of legs) {
@@ -255,6 +259,7 @@ export function riderLegs(
 					y: heel.up * h,
 					z: heel.ahead * h
 				});
+				if (falls) ankle = falls.ankle(ankle, out);
 				let tread = ankle0.turn;
 				const boot = up![3]!;
 				const level = carry(Y, X, road.up, unit(sub(X, scale(road.up, road.up.x))));
@@ -357,7 +362,8 @@ export function riderLegs(
 						stands * mount.lean +
 						// Bent over the bars as the leg goes over.
 						high * 0.45 +
-						fold * RIDE.fold.lean,
+						fold * RIDE.fold.lean +
+						(falls?.lean ?? 0),
 					trunk: multiply(
 						turnAbout(Y, -hang * RIDE.hang.shoulders),
 						turnAbout(Z, hang * RIDE.hang.roll - over * stands)
@@ -368,12 +374,14 @@ export function riderLegs(
 						multiply(turnAbout(Y, -hang * 0.35), turnAbout(X, -sit * RIDE.sit.head))
 					),
 					elbows: { L: drawn(-1), R: drawn(1) },
-					upright: stands,
+					upright: falls?.k ?? stands,
 					// The hand by the bike keeps its grip the longest.
-					free: {
-						L: near > 0 ? smoothstep(0.55, 1, beside) : smoothstep(0.15, 0.6, beside),
-						R: near < 0 ? smoothstep(0.55, 1, beside) : smoothstep(0.15, 0.6, beside)
-					}
+					free: falls
+						? { L: falls.free, R: falls.free }
+						: {
+								L: near > 0 ? smoothstep(0.55, 1, beside) : smoothstep(0.15, 0.6, beside),
+								R: near < 0 ? smoothstep(0.55, 1, beside) : smoothstep(0.15, 0.6, beside)
+							}
 				}
 			};
 		}
