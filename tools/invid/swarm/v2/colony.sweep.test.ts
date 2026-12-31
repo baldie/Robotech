@@ -1,7 +1,7 @@
 // The whole five minutes with nobody watching (#4053), each played twice with the player missing from two places.
 import { describe, expect, it } from 'vitest';
 import { ACTS, caseNamed, playColony, totals } from './colony';
-import { PLACEHOLDERS } from './scene';
+import { PLACEHOLDERS } from './colony.scene';
 
 describe.each(['development-01/quiet/n5', 'development-02/mixed/n5', 'development-01/mixed/n16'])(
 	'%s',

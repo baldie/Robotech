@@ -205,4 +205,26 @@ describe("another player's contact shadow stays off a jumping pilot's boots (#30
 			for (const f of frames.slice(-20)) expect(f.floor).toBe(to);
 		}
 	);
+
+	it('slides with the gun hand up and no steps, then stands again (#4042)', () => {
+		const gait = createRemoteGait();
+		const from = walk(gait, { tick: 0, x: 0, z: 0 }, 60, 0, 5).end;
+		const { pose, end } = walk(gait, from, 40, 0, 18, 0, { stance: 'slide' });
+		expect(pose.slide ?? 0).toBeGreaterThan(0.95);
+		expect(pose).toMatchObject({ blaster: 'R' });
+		expect(pose.aim ?? 0).toBeGreaterThan(0.95);
+		const stride = pose.stride;
+		const on = walk(gait, end, 20, 0, 18, 0, { stance: 'slide' });
+		expect(on.pose.stride, 'no steps').toBe(stride);
+		// Something in the right hand: the gun is in the left, as the local pilot's.
+		const full = walk(gait, on.end, 5, 0, 18, 0, { stance: 'slide', held: 'kit' });
+		expect(full.pose.blaster).toBe('L');
+		const up = walk(gait, full.end, 90, 0, 0).pose;
+		expect(up.slide ?? 0).toBeLessThan(0.01);
+		expect(up).not.toHaveProperty('blaster');
+	});
+
+	it('is already down when first seen mid-slide (#4042)', () => {
+		expect(createRemoteGait().step(at(9, 0, 0, 0, { stance: 'slide' })).slide).toBe(1);
+	});
 });

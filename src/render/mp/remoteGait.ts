@@ -4,7 +4,7 @@
  * (render/city/footStage), worked out from the drawn poses alone. The pace,
  * which way it moves and how fast it rises come from how far the interpolated
  * pose moved since the last frame, in the sender's own ticks; the crouch and
- * the air from the pose's `stance`, the one thing the motion cannot say. No
+ * the air (and the slide, #4042) from the pose's `stance`, the one thing the motion cannot say. No
  * animation frame crosses the wire.
  *
  * Render only reads: this is the view's own easing, as footStage's is, and it
@@ -19,6 +19,7 @@ import {
 	easePace,
 	easeTravel,
 	isStill,
+	SLIDE_EASE,
 	stepBreath,
 	type BreathState
 } from '../../core/onfoot/pilotRig';
@@ -66,6 +67,8 @@ export function createRemoteGait(): RemoteGait {
 	let carry = 0;
 	/** 0 .. 1 pressing the suit radar button on the left cuff (#1158, #3646). */
 	let press = 0;
+	/** 0 .. 1 into the slide off the Cyclone (#4042). */
+	let slide = 0;
 	/** The sender's tick last drawn in the air; null for none. */
 	let airTick: number | null = null;
 	return {
@@ -86,6 +89,8 @@ export function createRemoteGait(): RemoteGait {
 				crouch = pose.stance === 'crouch' ? 1 : 0;
 				air = pose.stance === 'air' ? 1 : 0;
 				press = pose.radar ? 1 : 0;
+				slide = pose.stance === 'slide' ? 1 : 0;
+				if (slide) crouch = 1;
 			}
 			// A held stall, or the same pose again: the legs hold where they are.
 			if (last && dtMs > 0) {
@@ -96,7 +101,10 @@ export function createRemoteGait(): RemoteGait {
 				if (Math.hypot(vx, vz) > CUT_SPEED || Math.abs(rise) > CUT_SPEED) vx = vz = rise = 0;
 				const grounded = pose.stance !== 'air';
 				air = approach(air, grounded ? 0 : 1, dtMs, AIR_EASE);
-				crouch = approach(crouch, pose.stance === 'crouch' ? 1 : 0, dtMs, PILOT.crouchTime / 3);
+				const slides = pose.stance === 'slide';
+				slide = approach(slide, slides ? 1 : 0, dtMs, SLIDE_EASE);
+				const low = slides || pose.stance === 'crouch';
+				crouch = approach(crouch, low ? 1 : 0, dtMs, PILOT.crouchTime / 3);
 				carry = approach(carry, pose.held ? 1 : 0, dtMs, CARRY_EASE);
 				const pressRate = pose.radar
 					? dtMs / SUIT_PRESS.reachMs
@@ -105,7 +113,8 @@ export function createRemoteGait(): RemoteGait {
 				vy = rise;
 				// As core steps the local pilot's (core/onfoot/pilot): the gait toward the
 				// pace over the jog, the stride by the ground covered at that gait's length.
-				const speed = Math.hypot(vx, vz);
+				// A slide (#4042) takes no steps.
+				const speed = slides ? 0 : Math.hypot(vx, vz);
 				const gaitTarget = grounded ? Math.min(1, speed / PILOT.jog) : 0.3;
 				gait = approach(gait, gaitTarget, dtMs, GAIT_EASE);
 				if (grounded)
@@ -132,6 +141,15 @@ export function createRemoteGait(): RemoteGait {
 				pace,
 				carry,
 				...(press > 0 ? { press } : {}),
+				// The gun up in the hand that has nothing in it, level: where they look does not cross the wire.
+				...(slide > 0.01
+					? {
+							slide,
+							blaster: pose.held ? ('L' as const) : ('R' as const),
+							aim: slide,
+							aimPitch: 0
+						}
+					: {}),
 				...(breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
 				// The soles' height as the floor (#1737), for the contact shadow. In the air
 				// there is none (#3003): what is under a jump does not cross the wire.

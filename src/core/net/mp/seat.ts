@@ -47,10 +47,11 @@ export interface SeatSource {
 
 /**
  * What the pilot's motion cannot tell the other pages (#2348): in the air, or
- * crouched past halfway. Nothing on its feet, so a walking pose costs no byte.
+ * sliding off a Cyclone (#4042), or crouched past halfway. Nothing on its feet, so a walking pose costs no byte.
  */
 function stanceOf(foot: Pilot): { stance?: PilotStance } {
 	if (!foot.grounded) return { stance: 'air' };
+	if (foot.slide) return { stance: 'slide' };
 	return (foot.crouch ?? 0) >= 0.5 ? { stance: 'crouch' } : {};
 }
 

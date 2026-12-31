@@ -22,7 +22,7 @@ import type { Spot } from '../../../../src/core/earth/openGround';
 import { STEP_MS } from '../../../../src/core/loop';
 import type { Run } from '../../../../src/core/run';
 import { caseNamed, townOf } from './colony';
-import { begin, stepColony, TICKS, type ColonyCase } from './scene';
+import { begin, stepColony, TICKS, type ColonyCase } from './colony.scene';
 import { offBy, shownOf, type Shown } from './watch.page';
 
 const ROOT = resolve(import.meta.dirname, '../../../..');

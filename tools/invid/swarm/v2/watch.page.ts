@@ -16,7 +16,7 @@ import {
 	type WorldStep
 } from '../../../../src/core/players/world';
 import type { Run, RunRules } from '../../../../src/core/run';
-import { begin, HANDS, scriptAt, stepColony, type ColonyCase } from './scene';
+import { begin, HANDS, scriptAt, stepColony, type ColonyCase } from './colony.scene';
 import type { Unobserved } from './unobserved';
 
 // All else the server asks of that module is the game's own.
@@ -82,7 +82,7 @@ export function startRun(rules: RunRules): Run {
 	return run;
 }
 
-/** The world a tick on. The script's hand is put in as ./scene puts it. */
+/** The world a tick on. The script's hand is put in as ./colony.scene puts it. */
 export function stepWorld(world: World): WorldStep {
 	const { c, alone, tick } = on!;
 	const { run, did } = scriptAt(c, seatOf(world, SOLO), alone.rules, tick);

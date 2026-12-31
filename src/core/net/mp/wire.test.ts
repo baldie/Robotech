@@ -253,6 +253,12 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 		expect(isRoomUp(input([good], { ...foot, stance: 1 }))).toBe(false);
 	});
 
+	it('takes a sliding pilot, from a page that knows of it, and never a sliding craft (#4042)', () => {
+		expect(isRoomUp(input([good], { ...pose, body: 'pilot', stance: 'slide' }))).toBe(true);
+		expect(isRoomUp(input([good], { ...pose, stance: 'slide' }))).toBe(false);
+		expect(MP_VERSION).toBeGreaterThan(23);
+	});
+
 	it('refuses a room message of the wrong shape, and takes the right ones', () => {
 		expect(isRoomDown({ kind: 'snap', data: [1, 'x'] })).toBe(false);
 		expect(isRoomDown({ kind: 'welcome', v: MP_VERSION, you: 'one', tick: 0, roster: [] })).toBe(

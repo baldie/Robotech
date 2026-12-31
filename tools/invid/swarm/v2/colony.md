@@ -3,13 +3,13 @@
 Five minutes of the real Earth town with ordinary Scouts in it and **no player at
 all**: the scene [`../colony-v2.md`](../colony-v2.md) section 6 asks for before
 anything is tuned. It is quiet, or disturbed on a script. Everything is in this
-folder; nothing in `src/` knows of it, and Directed C is what plays.
+folder, beside the runner of #4051; nothing in `src/` knows of it, and Directed C is what plays.
 
 | File | What it holds |
 |---|---|
 | `unobserved.ts` | A run with nobody in it, and every sign that there was somebody after all |
 | `disturb.ts` | The disturbances and the scripts |
-| `scene.ts` | A case, its start, and one tick of it |
+| `colony.scene.ts` | A case, its start, and one tick of it |
 | `colony.ts` | Plays one without a screen and measures it |
 | `watch.ts`, `watch.page.ts` | The same one on the game's own page, by its own shot camera |
 | `towns.ts`, `towns.json` | Fingerprints of the 24 development towns as the game lays them now |

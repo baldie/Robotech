@@ -137,7 +137,7 @@ export function createInstruments(elements: {
 			waited = waiting;
 			if (outSince !== null && clock() - outSince >= HINT_FADE_MS) outSince = null;
 			const takeoff = waiting ? 'waiting' : outSince !== null ? 'out' : '';
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${!!now.blaster} ${!!now.armour} ${!!now.driving} ${!!now.passenger} ${!!now.bike} ${now.gasButton ?? true} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${!!now.blaster} ${!!now.armour} ${!!now.driving} ${!!now.passenger} ${!!now.bike} ${now.gasButton ?? true} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll} ${now.form ?? ''}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
@@ -165,7 +165,8 @@ export function createInstruments(elements: {
 												now.tiltUnavailable,
 												now.guardian,
 												now.fighterKeys ?? true,
-												now.slideRoll
+												now.slideRoll,
+												now.form
 											)
 				);
 			}

@@ -1,114 +1,96 @@
 /**
- * A colony to look at (#4053): what a case is, how it starts, and one tick of it. ./colony
- * measures one without a screen, and ./watch.page puts the same one on the game's own page,
- * so nothing here needs Node.
+ * Towns kept between runs (#4051). Laying one out is most of what a run costs before its
+ * first tick, and the ground worked out from it is most of what the first ticks do; both
+ * are the same every time. Only the town itself is kept: every run has rules, a street and
+ * a record of its own.
+ *
+ * A town is lent again only if the last run left it as it was made: every box where it was,
+ * nothing gone, nothing fallen. One that is not is thrown away, never mended.
  */
-import { seeded } from '../../../../src/core/breach/random';
-import type { InstinctTable } from '../../../../src/core/earth/instincts';
-import type { Spot } from '../../../../src/core/earth/openGround';
-import { scoutAt, type Scout } from '../../../../src/core/earth/scout';
-import { createSwarmProfile, withSwarm, type Mind } from '../../../../src/core/earth/swarm';
-import { STEP_MS } from '../../../../src/core/loop';
-import { startRun } from '../../../../src/core/net/start';
-import {
-	stepRun,
-	type Run,
-	type RunInput,
-	type RunRules,
-	type RunStep
-} from '../../../../src/core/run';
-import { disturb, SCRIPTS, type Done, type ScriptName } from './disturb';
-import { leaksOf, unobserved, withoutPilot, type Placeholder, type Unobserved } from './unobserved';
+import { citySim, type CitySim } from '../../../../src/core/city/simCity';
+import type { Box } from '../../../../src/core/collision/proxy';
+import type { SwarmProfile } from '../../../../src/core/earth/swarm';
+import type { Vec3 } from '../../../../src/core/math';
+import type { SwarmCase } from '../cases';
+import { runCase, type Sink, type Summary } from '../runner';
 
-/** Five minutes. */
-export const TICKS = Math.round(300_000 / STEP_MS);
-/** Two places for the player that is not there: in the middle of town, and well off to one side. */
-export const PLACEHOLDERS = [
-	{ x: 0, y: 0, z: 0 },
-	{ x: 120, y: 0, z: -60 }
-] as const satisfies readonly Placeholder[];
-/** Live totals, and two that are offline only. */
-export const COLONY_SIZES = [1, 3, 5, 10, 16, 20, 50] as const;
-
-export interface ColonyCase {
-	readonly id: string;
-	/** `?cityseed`. */
-	readonly town: number;
-	readonly rng: number;
-	readonly scouts: number;
-	readonly script: ScriptName;
-	/** Whose mind they have: `B` with its orders live is Directed C, which ships. */
-	readonly mind: Mind;
-	readonly table?: InstinctTable;
-	readonly ticks: number;
-	/** Changes nothing: a test proves it. */
-	readonly placeholder: Placeholder;
-}
-
-/** Nobody's. */
-export const HANDS: RunInput = {
-	launch: () => false,
-	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false })
-};
-
-// ---- Starting ----
-
-/** No two begin nearer than this (m), so nobody starts in a crowd. */
-const SPREAD = 12;
-
-/** `n` of them, each at a place on its own rounds, scattered over the town by the seed alone. */
-export function startsOf(rules: RunRules, n: number, seed: number): Scout[] {
-	const { world } = rules.scouts!;
-	const rnd = seeded((seed ^ 0x4053) >>> 0);
-	const left = world.places.rounds.filter((p) => p.plant === undefined);
-	const out: Scout[] = [];
-	while (out.length < n && left.length) {
-		const [p] = left.splice(Math.floor(rnd() * left.length), 1);
-		const s = scoutAt(world, p!, Math.atan2(p!.look.x - p!.x, p!.look.z - p!.z), out.length + 1);
-		if (out.every((o) => apart(o.position, s.position) >= SPREAD)) out.push(s);
+/** The numbers a run could change in a town, box by box: where each is, how big, how it is turned. */
+function boxesOf({ world }: CitySim): Float64Array {
+	const out: number[] = [];
+	for (const { box, layers } of world.boxes) {
+		out.push(layers);
+		const { center: c, half: h, orientation: o, slope, chamfer } = box;
+		out.push(c.x, c.y, c.z, h.x, h.y, h.z, o.x, o.y, o.z, o.w, slope?.drop ?? 0, chamfer ?? 0);
 	}
-	if (out.length < n) throw new Error(`Room for ${out.length} Scouts, not ${n}`);
-	return out;
-}
-const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
-
-/** A run of `c` in the town `base` is of, and the rules it goes by, ready for its first tick. */
-export function begin(
-	c: ColonyCase,
-	base: RunRules,
-	profile = createSwarmProfile()
-): { readonly alone: Unobserved; readonly run: Run } {
-	const { town, mind, table, placeholder } = c;
-	const plan = { mind, ...(table ? { table } : {}), tells: true, orderLog: true } as const;
-	const { rules: minded, why } = withSwarm(base, { ...plan, profile });
-	if (why) throw new Error(`${c.id}: ${why}`);
-	// The town is laid as for any run; the pilot it is laid for is taken out before the first tick.
-	const alone = unobserved(minded, placeholder);
-	const made = startRun(minded, { from: 'deck', speed: 0, stages: [] });
-	const scouts = startsOf(alone.rules, c.scouts, town);
-	return { alone, run: { ...withoutPilot(made, placeholder), scouts } };
+	return Float64Array.from(out);
 }
 
-/** `run` as `c`'s script leaves it just before its `t`th tick, from 0. */
-export function scriptAt(
-	c: ColonyCase,
-	run: Run,
-	rules: RunRules,
-	t: number
-): { readonly run: Run; readonly did: Done | null } {
-	const now = SCRIPTS[c.script].find((d) => Math.round((d.at * 1000) / STEP_MS) === t);
-	return now ? disturb(run, rules, now) : { run, did: null };
+interface Kept {
+	readonly sim: CitySim;
+	readonly made: Float64Array;
+	/** The rocks in the pass (#2905), each with the middle it was laid with. */
+	readonly rocks: readonly { readonly box: Box; readonly center: Vec3 }[];
+}
+const keep = (sim: CitySim): Kept => ({
+	...{ sim, made: boxesOf(sim) },
+	rocks: sim.world.boxes.flatMap(({ box, rock }) => (rock ? [{ box, center: box.center }] : []))
+});
+
+/** Every step puts the rocks where the pass is shut, which is where they were laid but for rounding (m). */
+const ROUNDING = 1e-9;
+
+/**
+ * Whether `sim` is as it was made. What a run breaks, fells or opens stays so to its end, so
+ * looking then is enough. The rocks' last bits are put back first: a new town would start with them.
+ */
+function unchanged({ sim, made, rocks }: Kept): boolean {
+	if (sim.world.gone?.size || sim.world.fallen?.size) return false;
+	for (const { box, center } of rocks)
+		if (Math.abs(box.center.y - center.y) < ROUNDING) box.center = center;
+	const now = boxesOf(sim);
+	return now.length === made.length && now.every((v, k) => Object.is(v, made[k]));
 }
 
-/** One tick of `c`, the `t`th from 0: what the script does, then the game's own step with nobody's hands on it. */
-export function stepColony(
-	c: ColonyCase,
-	run: Run,
-	{ rules, refused }: Unobserved,
-	t: number
-): { readonly step: RunStep; readonly did: Done | null; readonly leaks: readonly string[] } {
-	const { run: was, did } = scriptAt(c, run, rules, t);
-	refused();
-	const step = stepRun(was, HANDS, rules);
-	return { step, did, leaks: leaksOf(was, step, c.placeholder, refused()) };
+export class Scenes {
+	/** By what they were laid out from, the one used longest ago first. */
+	private readonly kept = new Map<string, Kept>();
+	/** How many towns were laid out, lent again, and thrown away because a run had changed them. */
+	readonly counts = { laid: 0, lent: 0, changed: 0 };
+
+	/** `most`: how many towns are held at once. */
+	constructor(private readonly most = 2) {
+		if (!(Number.isInteger(most) && most >= 0)) throw new Error(`No room for ${most} towns`);
+	}
+
+	get size(): number {
+		return this.kept.size;
+	}
+
+	/** `runCase` in every way, on a kept town where there is one. */
+	run(c: SwarmCase, sink?: Sink, tells = false, orderLog = false, profile?: SwarmProfile): Summary {
+		let used: { key: string; town: Kept } | null = null;
+		const lay: typeof citySim = (...asked) => {
+			const key = JSON.stringify(asked);
+			let town = this.kept.get(key);
+			// Out of the store while it is played on, so a run that throws leaves nothing behind.
+			this.kept.delete(key);
+			if (town) this.counts.lent++;
+			else {
+				const sim = citySim(...asked);
+				town = keep(sim);
+				this.counts.laid++;
+			}
+			used = { key, town };
+			return town.sim;
+		};
+		const summary = runCase(c, sink, tells, orderLog, profile, lay);
+		const { key, town } = used! as { key: string; town: Kept };
+		if (unchanged(town)) this.kept.set(key, town);
+		else this.counts.changed++;
+		for (const old of this.kept.keys()) {
+			if (this.kept.size <= this.most) break;
+			this.kept.delete(old);
+		}
+		return summary;
+	}
 }

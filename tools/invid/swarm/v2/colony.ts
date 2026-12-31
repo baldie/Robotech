@@ -18,7 +18,14 @@ import type { Run, RunRules, RunStep } from '../../../../src/core/run';
 import { seedsOf, townNames } from '../protocol';
 import { revision, rulesFor } from '../runner';
 import { SCRIPTS, type Done, type ScriptName } from './disturb';
-import { begin, COLONY_SIZES, PLACEHOLDERS, stepColony, TICKS, type ColonyCase } from './scene';
+import {
+	begin,
+	COLONY_SIZES,
+	PLACEHOLDERS,
+	stepColony,
+	TICKS,
+	type ColonyCase
+} from './colony.scene';
 import { movedIn, printOf } from './towns';
 import { worldOf } from './unobserved';
 

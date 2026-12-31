@@ -88,6 +88,7 @@ import {
 	easeTravel,
 	GUARD,
 	isStill,
+	SLIDE_EASE,
 	stepBreath,
 	type BreathState
 } from '../../core/onfoot/pilotRig';
@@ -327,6 +328,8 @@ export function createFootStage(
 	/** The hand blaster (#2896), and 0 at the side .. 1 held out, eased. */
 	let armed: Parameters<FootStage['blaster']>[0] = null;
 	let aimK = 0;
+	/** 0 .. 1 into the slide off the Cyclone (#4042), eased. */
+	let slideK = 0;
 	/** Ms since it last fired (#3245). */
 	let sinceShot = Infinity;
 	let inTram = false;
@@ -429,6 +432,7 @@ export function createFootStage(
 		travel = 0;
 		pace = 0;
 		breath = BREATH_START;
+		slideK = 0;
 		guardT = 0;
 		carryK = carrying ? 1 : 0;
 		floor = null;
@@ -570,7 +574,10 @@ export function createFootStage(
 			// Riding a car (#634), its floor is under the feet.
 			floor = floorUnder(floor, y, pilot.grounded || rideY !== null);
 			carryK = approach(carryK, carrying ? 1 : 0, dtMs, CARRY_EASE);
-			aimK = approach(aimK, armed?.out ? 1 : 0, dtMs, armed?.out ? AIM_EASE.up : AIM_EASE.down);
+			slideK = approach(slideK, pilot.slide ? 1 : 0, dtMs, SLIDE_EASE);
+			// Sliding off the Cyclone (#4042), the gun is up before any shot.
+			const gunUp = !!armed?.out || !!pilot.slide;
+			aimK = approach(aimK, gunUp ? 1 : 0, dtMs, gunUp ? AIM_EASE.up : AIM_EASE.down);
 			const kick = sinceShot < 1000 ? kickAt(sinceShot) : 0;
 			sinceShot += dtMs;
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
@@ -753,6 +760,7 @@ export function createFootStage(
 									: {}),
 								...(guardT > 0 ? { guard: smoothstep(0, 1, guardT) } : {}),
 								...(press > 0 ? { press } : {}),
+								...(slideK > 0.01 ? { slide: slideK } : {}),
 								// Its hand is on the suit's cuff while the radar's button is pressed.
 								...(armed && press < 0.2 ? { blaster: armed.side } : {}),
 								...(armed && aimK > 0.01 ? { aim: aimK, aimPitch: pilot.pitch + kick } : {}),

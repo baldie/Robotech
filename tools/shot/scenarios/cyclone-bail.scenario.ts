@@ -3,13 +3,18 @@ import { EARTH, type Scenario } from './common.ts';
 export const order = 1591;
 
 /**
- * Jumping off at speed (#3816, Experimental): on the Cyclone, two Scouts coming, floored down
- * the street at them from frame 3 and Get off pressed at 18, four steps of the run a frame.
- * The bike comes to a stop among them at about frame 84, its rider 44 m back.
+ * Jumping off at speed (#3816): on the Cyclone, floored down the street from frame 3 and
+ * Get off pressed at 18, four steps of the run a frame. Its rider slides after it (#4042).
+ * With `scouts`, two are coming: the bike comes to a stop among them at about frame 84.
  */
-const bail = (about: string, frame: number, on: boolean, camera: string | null): Scenario => ({
-	about: `${about} (#3816)`,
-	query: `${EARTH}&saddlegun=off&shotbunch=2${on ? '&bail=on' : ''}`,
+const bail = (
+	about: string,
+	frame: number,
+	camera: string | null,
+	{ issue = 4042, scouts = false } = {}
+): Scenario => ({
+	about: `${about} (#${issue})`,
+	query: `${EARTH}&saddlegun=off${scouts ? '&shotbunch=2' : '&scout=off&shotdrive=whole'}`,
 	steps: [
 		{ frame: 3, down: ['ShiftLeft'] },
 		{ frame: 18, press: ['KeyF'] },
@@ -22,36 +27,29 @@ const bail = (about: string, frame: number, on: boolean, camera: string | null):
 
 /** From behind the rider, looking down the street after the bike. */
 const BEHIND = 'pilot,5,~-15,-10';
+/** From ahead of them and to their left: the hand on the ground, and the gun. */
+const FRONT = 'pilot,4,~140,-12,-0.2';
 
 export default {
 	'cyclone-bail': bail(
-		'Jump off at speed on: just off it, the Cyclone rolling on by itself at the Invid',
-		22,
-		true,
+		'Jump off at speed: just off it, sliding, the Cyclone rolling on',
+		20,
 		BEHIND
 	),
 	'cyclone-bail-seat': bail(
-		'Jump off at speed on: at speed in the saddle, Get off is offered',
+		'Jump off at speed: at speed in the saddle, Get off is offered',
 		17,
-		true,
-		null
+		null,
+		{ issue: 3816 }
 	),
+	'cyclone-bail-slide': bail('The slide, half way: a hand on the ground, the gun up', 24, FRONT),
+	'cyclone-bail-slide-hud': bail('The slide as its player sees it', 24, null),
+	'cyclone-bail-slide-end': bail('The slide, about to stop', 28, FRONT),
+	'cyclone-bail-stood': bail('The slide over, on their feet', 36, FRONT),
 	'cyclone-bail-chase': bail(
-		'Jump off at speed on: the Invid on the empty Cyclone down the street, its rider left alone',
+		'Jump off at speed: the Invid on the empty Cyclone down the street, its rider left alone',
 		80,
-		true,
-		'4:1:0,24,262,-14'
-	),
-	'cyclone-bail-off': bail(
-		'Jump off at speed off: the same press does nothing, still riding',
-		22,
-		false,
-		BEHIND
-	),
-	'cyclone-bail-seat-off': bail(
-		'Jump off at speed off: at speed in the saddle, no Get off',
-		17,
-		false,
-		null
+		'4:1:0,24,262,-14',
+		{ issue: 3816, scouts: true }
 	)
 } satisfies Record<string, Scenario>;

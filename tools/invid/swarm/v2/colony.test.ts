@@ -7,7 +7,7 @@ import type { SwarmCase } from '../cases';
 import { runCase } from '../runner';
 import { caseNamed, planOf, playColony, settleBy, townOf } from './colony';
 import { disturb, LEAST, SCRIPTS, type Kind } from './disturb';
-import { begin, HANDS, PLACEHOLDERS, scriptAt, stepColony } from './scene';
+import { begin, HANDS, PLACEHOLDERS, scriptAt, stepColony } from './colony.scene';
 import { movedIn, printOf } from './towns';
 import pinned from './towns.json';
 import { leaksOf, unobserved, withoutPilot, worldOf } from './unobserved';
