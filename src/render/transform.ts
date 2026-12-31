@@ -18,6 +18,8 @@ import { HEAD_PART, legOf, WING_PART } from './craftPose';
 import { AIM_KICK, AIM_REACH, solveHold, WIDE_FEET, type GunHold, type Joints } from './gunHold';
 import { AHEAD, easeHead, headTurnTo, type HeadLook, type HeadTurn } from './headLook';
 
+import { BOOTS } from './newVeritech';
+import { createPartSwap } from './partSwap';
 import type { AimPose } from './takeAim';
 import { WEIGHT, type CarriedGait } from './weight';
 import {
@@ -200,6 +202,8 @@ interface Track {
 	readonly leg: 'R' | 'L' | null;
 	/** A foot's flap (#2573): the turn that levels its sole, and how far it then comes down. */
 	readonly plant: { readonly turn: Quaternion; readonly drop: number } | null;
+	/** The New Veritech's whole boot (#4282): the way its sole faces, in the part's own frame. */
+	readonly boot: Vector3 | null;
 }
 
 export { legOf };
@@ -256,6 +260,25 @@ function plantOf(name: string): Track['plant'] {
 	const turn = new Quaternion();
 	Quaternion.FromUnitVectorsToRef(Vector3.FromArray(flap.sole).normalize(), Vector3.Down(), turn);
 	return { turn, drop: flap.drop };
+}
+
+/** The New Veritech's boot on this pivot (#4282), by the way its sole faces. */
+function bootOf(name: string): Vector3 | null {
+	const boot = BOOTS.find((b) => b.pivot.test(name));
+	return boot ? new Vector3(boot.sole.x, boot.sole.y, boot.sole.z).normalize() : null;
+}
+
+/**
+ * How flat (0..1) a New Veritech's boots are turned as a Guardian (#4282). Today's feet are
+ * nozzles, which the clip points ahead; a boot stands on its sole. The Battloid's own pose has
+ * it flat already.
+ */
+export function bootLevel(progress: number, stand: number): number {
+	const ease = (x: number) => {
+		const k = Math.max(0, Math.min(1, x));
+		return k * k * (3 - 2 * k);
+	};
+	return ease((progress - 0.5) * 2) * (1 - ease(stand));
 }
 
 /**
@@ -408,11 +431,13 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		else if (animation.targetProperty === 'position') entry.position = animation;
 		byNode.set(node, entry);
 	}
+	const swap = createPartSwap([...byNode.keys()].flatMap((n) => n.getChildren()));
 	const tracks: Track[] = [...byNode].map(([node, a]) => ({
 		node,
 		...a,
 		leg: legOf(node.name),
-		plant: battloid ? plantOf(node.name) : null
+		plant: battloid && !swap ? plantOf(node.name) : null,
+		boot: swap && bootOf(node.name)
 	}));
 	for (const { node } of tracks) node.rotationQuaternion ??= Quaternion.Identity();
 	hangNoseGear(tracks);
@@ -513,7 +538,8 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		offset.rotateByQuaternionToRef(rollTurn, offset);
 		c.addToRef(offset, node.position);
 		// The flaps of the foot are carried out, not tilted: their soles stay on the street.
-		if (!track.plant) rollTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		if (!track.plant && !track.boot)
+			rollTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 	};
 	const armTrack = (re: RegExp) => tracks.find((t) => re.test(t.node.name));
 	/** One arm's chain off the clip: two bones and the hand, and what rides the forearm. */
@@ -987,6 +1013,8 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			// Sideways leg pose while strafing in the air (#3657): Battloid only.
 			const strafe =
 				airStrafe === 0 ? 0 : Math.max(-1, Math.min(1, airStrafe)) * strafeAmount(stand, crouch);
+			swap?.at(seconds ?? 0);
+			const level = swap ? bootLevel(progress, stand) : 0;
 			for (const track of tracks) {
 				const { node } = track;
 				const q = track.rotation?.evaluate(frame);
@@ -1000,6 +1028,15 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 					Quaternion.SlerpToRef(LEVEL, track.plant.turn, planted, plantTurn);
 					plantTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 					node.position.y -= track.plant.drop * planted;
+				}
+				if (track.boot && level > 0) {
+					// Down as it will be once the leg is in its standing pose, below.
+					const under = (STANCE.hip + STANCE.knee) * eased;
+					down.copyFromFloats(0, -Math.cos(under), Math.sin(under));
+					track.boot.rotateByQuaternionToRef(node.rotationQuaternion!, offset);
+					Quaternion.FromUnitVectorsToRef(offset, down, plantTurn);
+					Quaternion.SlerpToRef(LEVEL, plantTurn, level, plantTurn);
+					plantTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 				}
 				if (track.leg && legBent[track.leg].on) bentPart(track, track.leg);
 				const apart = wide + (gait.out ?? 0);

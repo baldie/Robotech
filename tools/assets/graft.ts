@@ -45,12 +45,10 @@ export interface Cockpit {
 }
 
 const NEW = 'New:';
+const APART = 'Apart';
 
 /** Keeps only the faces of `prim` whose every corner is in the box. */
-function cutToBox(
-	prim: Primitive,
-	inside: (p: readonly number[]) => boolean
-): number {
+function cutToBox(prim: Primitive, inside: (p: readonly number[]) => boolean): number {
 	const place = prim.getAttribute('POSITION')!;
 	const index = prim.getIndices()!;
 	const faces: number[] = [];
@@ -63,32 +61,30 @@ function cutToBox(
 	return faces.length / 3;
 }
 
-export async function graftParts(
-	doc: Document,
-	io: NodeIO,
-	path: string,
-	graft: Graft
-): Promise<{ kept: number; hung: number }> {
+/** The hero's own frame, and its pivots. */
+function rigOf(doc: Document, graft: Graft) {
 	const root = doc
 		.getRoot()
 		.listNodes()
 		.find((n) => n.getName() === 'AssetRoot');
 	if (!root) throw new Error('graft: the model is not at its size yet (no AssetRoot)');
-	const scale = root.getScale()[0]!;
-	const shift = root.getTranslation();
 	const pivots = root.listChildren();
-	const pivotOf = (name: string) => {
-		const pivot = pivots.find((n) => n.getName() === name);
-		if (!pivot) throw new Error(`graft: the model has no pivot '${name}'`);
-		return pivot;
-	};
+	const cockpit = pivots.find((n) => graft.cockpit.pivot.test(n.getName()));
+	if (!cockpit) throw new Error('graft: the model has no cockpit');
+	return { scale: root.getScale()[0]!, shift: root.getTranslation(), pivots, cockpit };
+}
+
+/**
+ * Takes today's hull off, all but what `graft` keeps. The cockpit's pieces each get a node of
+ * their own over them, so no join makes one of them: the pilot leaves the seat and the glass opens.
+ */
+export function stripHero(doc: Document, graft: Graft): number {
+	const { scale, shift, pivots, cockpit } = rigOf(doc, graft);
 	const materialOf = (node: Node) => {
 		const prims = node.getMesh()?.listPrimitives() ?? [];
 		if (prims.length !== 1) throw new Error(`graft: '${node.getName()}' is not one material`);
 		return prims[0]!.getMaterial()?.getName() ?? '';
 	};
-	const cockpit = pivots.find((n) => graft.cockpit.pivot.test(n.getName()));
-	if (!cockpit) throw new Error('graft: the model has no cockpit');
 
 	// The gloves off the gears' grey, before the rest of that goes.
 	const { gather } = graft.cockpit;
@@ -118,6 +114,27 @@ export async function graftParts(
 			else node.dispose();
 		}
 	}
+	for (const node of cockpit.listChildren()) {
+		const apart = doc.createNode(APART);
+		cockpit.addChild(apart);
+		apart.addChild(node);
+	}
+	return kept;
+}
+
+/** Hangs the parts, and puts the cockpit in the new nose. Returns how many meshes went on. */
+export async function hangParts(
+	doc: Document,
+	io: NodeIO,
+	path: string,
+	graft: Graft
+): Promise<number> {
+	const { scale, shift, pivots, cockpit } = rigOf(doc, graft);
+	const pivotOf = (name: string) => {
+		const pivot = pivots.find((n) => n.getName() === name);
+		if (!pivot) throw new Error(`graft: the model has no pivot '${name}'`);
+		return pivot;
+	};
 
 	// Metres as baked, into a pivot's own frame: `stretch` and `move` as its child has them.
 	const childOf = (
@@ -127,11 +144,14 @@ export async function graftParts(
 		child: Node
 	): Node => {
 		const home = pivot.getTranslation();
-		return child.setScale([stretch[0]!, stretch[1]!, stretch[2]!]).setTranslation(
-			[0, 1, 2].map(
-				(i) => (stretch[i]! * shift[i]! + move[i]! - shift[i]!) / scale + (stretch[i]! - 1) * home[i]!
-			) as [number, number, number]
-		);
+		return child
+			.setScale([stretch[0]!, stretch[1]!, stretch[2]!])
+			.setTranslation(
+				[0, 1, 2].map(
+					(i) =>
+						(stretch[i]! * shift[i]! + move[i]! - shift[i]!) / scale + (stretch[i]! - 1) * home[i]!
+				) as [number, number, number]
+			);
 	};
 	const { size, from: a, to: b, part } = graft.cockpit;
 	const fitted = [0, 1, 2].map((i) => b[i]! - size * a[i]!);
@@ -149,7 +169,12 @@ export async function graftParts(
 	let hung = 0;
 	for (const from of source.getRoot().listNodes()) {
 		const node = map.get(from) as Node;
-		const [name, which, swapped, what] = from.getName().split('|') as [string, string, string, string];
+		const [name, which, swapped, what] = from.getName().split('|') as [
+			string,
+			string,
+			string,
+			string
+		];
 		const pivot = pivotOf(name);
 		if (what === 'at') {
 			const when = (from.getExtras() as { at: number }).at;
@@ -175,12 +200,12 @@ export async function graftParts(
 		on.addChild(node.setName(`${NEW}${which}:${swapped}.${what}`));
 		hung++;
 	}
-	for (const scene of map.values())
-		if (scene.propertyType === 'Scene') scene.dispose();
+	for (const scene of map.values()) if (scene.propertyType === 'Scene') scene.dispose();
 
 	const seat = holderOf(cockpit, 'F', part);
-	for (const node of cockpit.listChildren()) {
-		if (node.getName().startsWith(NEW)) continue;
+	for (const apart of cockpit.listChildren()) {
+		if (apart.getName() !== APART) continue;
+		const node = apart.listChildren()[0]!;
 		const mesh = node.getMesh()!;
 		const box = childOf(cockpit, [size, size, size], fitted, doc.createNode());
 		const [s, t] = [box.getScale(), box.getTranslation()];
@@ -198,7 +223,8 @@ export async function graftParts(
 			prim.setAttribute('POSITION', place);
 		}
 		seat.addChild(node);
+		apart.dispose();
 	}
 	await doc.transform(prune({ keepLeaves: true, keepExtras: false }), dedup(), unpartition());
-	return { kept, hung };
+	return hung;
 }

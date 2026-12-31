@@ -465,6 +465,282 @@
 		}
 	},
 	{
+		"id": "new-veritech",
+		"variant": "battloid",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"baseColor_1.webp",
+			"baseColor_2.webp",
+			"license-parts.txt",
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 4322855,
+		"sourceTriangles": 231189,
+		"triangles": 119232,
+		"primitives": 77,
+		"images": 9,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"graft": {
+				"parts": "assets/source/vf1j-veritech/parts.glb",
+				"keep": [
+					{
+						"pivot": {}
+					},
+					{
+						"pivot": {}
+					},
+					{
+						"pivot": {},
+						"only": [
+							"housing2.004_2",
+							"housing2.004_3",
+							"housing2.004_4",
+							"housing2.004_6",
+							"housing2.004_7",
+							"housing2.004_8",
+							"Black_.002",
+							"Yellow.001",
+							"Red.004",
+							"Gray",
+							"Rubber_Black",
+							"Skin.002"
+						]
+					},
+					{
+						"pivot": {},
+						"only": [
+							"Aircraft_BASE_Pilot",
+							"Pilot_COLOR.006",
+							"Black_.002",
+							"DarkGray.002",
+							"Window.008",
+							"housing2.004_1",
+							"housing2.004_13"
+						]
+					}
+				],
+				"cockpit": {
+					"pivot": {},
+					"part": "nose",
+					"size": 0.87,
+					"from": [
+						0,
+						0,
+						-2.74
+					],
+					"to": [
+						0,
+						-0.07,
+						-3.14
+					],
+					"gather": {
+						"material": "GrayGears.003",
+						"into": "DarkGray.002",
+						"min": [
+							-0.6,
+							0,
+							-3.6
+						],
+						"max": [
+							0.6,
+							1,
+							-2.9
+						]
+					}
+				}
+			},
+			"vertexColours": {
+				"roughness": 0.15
+			},
+			"join": true,
+			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
+			"transform": {
+				"clip": "__ActionLegGERWALKgunner",
+				"from": 6.3,
+				"to": 15.999999999999998,
+				"step": 0.1,
+				"lead": 0.4,
+				"name": "Battloid",
+				"carry": [
+					"GearDoor.MainL",
+					"GearDoor.MainR"
+				]
+			},
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "new-veritech",
+		"variant": "battloid-lite",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"baseColor_1.webp",
+			"baseColor_2.webp",
+			"license-parts.txt",
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 2154253,
+		"sourceTriangles": 231189,
+		"triangles": 119232,
+		"primitives": 77,
+		"images": 9,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"graft": {
+				"parts": "assets/source/vf1j-veritech/parts.glb",
+				"keep": [
+					{
+						"pivot": {}
+					},
+					{
+						"pivot": {}
+					},
+					{
+						"pivot": {},
+						"only": [
+							"housing2.004_2",
+							"housing2.004_3",
+							"housing2.004_4",
+							"housing2.004_6",
+							"housing2.004_7",
+							"housing2.004_8",
+							"Black_.002",
+							"Yellow.001",
+							"Red.004",
+							"Gray",
+							"Rubber_Black",
+							"Skin.002"
+						]
+					},
+					{
+						"pivot": {},
+						"only": [
+							"Aircraft_BASE_Pilot",
+							"Pilot_COLOR.006",
+							"Black_.002",
+							"DarkGray.002",
+							"Window.008",
+							"housing2.004_1",
+							"housing2.004_13"
+						]
+					}
+				],
+				"cockpit": {
+					"pivot": {},
+					"part": "nose",
+					"size": 0.87,
+					"from": [
+						0,
+						0,
+						-2.74
+					],
+					"to": [
+						0,
+						-0.07,
+						-3.14
+					],
+					"gather": {
+						"material": "GrayGears.003",
+						"into": "DarkGray.002",
+						"min": [
+							-0.6,
+							0,
+							-3.6
+						],
+						"max": [
+							0.6,
+							1,
+							-2.9
+						]
+					}
+				}
+			},
+			"vertexColours": {
+				"roughness": 0.15
+			},
+			"join": true,
+			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
+			"transform": {
+				"clip": "__ActionLegGERWALKgunner",
+				"from": 6.3,
+				"to": 15.999999999999998,
+				"step": 0.1,
+				"lead": 0.4,
+				"name": "Battloid",
+				"carry": [
+					"GearDoor.MainL",
+					"GearDoor.MainR"
+				]
+			},
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "nupetiet",
 		"variant": "lite",
 		"source": "assets/source/Nupetitet/scene.gltf",

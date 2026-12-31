@@ -6,7 +6,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './config';
-import { graftParts } from './graft';
+import { hangParts, stripHero } from './graft';
 import { copyBrowserDecoders, DECODER_DIR } from './decoders';
 import { repaintJoint, splitBackPack } from './backPack';
 import { splitPipes, splitUnder } from './pipes';
@@ -353,10 +353,7 @@ async function processVariant(
 		const factor = await normaliseScale(doc, model.realWorldLength);
 		await centrePivot(doc, settings.pivot);
 		whole.push(...checkOutput(doc, model, settings, source, factor));
-		const path = join(REPO_ROOT, settings.graft.parts);
-		const { kept, hung } = await graftParts(doc, io, path, settings.graft);
-		await resizeTextures(doc, settings.maxTextureSize);
-		console.log(`assets: ${model.id}/${variant} keeps ${kept} parts and takes ${hung} new ones`);
+		console.log(`assets: ${model.id}/${variant} keeps ${stripHero(doc, settings.graft)} parts`);
 	}
 	// After the simplifier, so the lite form keeps exactly the geometry of the
 	// variant it stands in for (#258): merged first, the larger joined parts
@@ -365,6 +362,11 @@ async function processVariant(
 		const { before, after } = mergeByVertexColour(doc, settings.vertexColours);
 		await joinByMaterial(doc);
 		console.log(`assets: ${model.id}/${variant} materials ${before} -> ${after} by vertex colour`);
+	}
+	if (settings.graft) {
+		const hung = await hangParts(doc, io, join(REPO_ROOT, settings.graft.parts), settings.graft);
+		await resizeTextures(doc, settings.maxTextureSize);
+		console.log(`assets: ${model.id}/${variant} takes ${hung} new ones`);
 	}
 	let scaleFactor = 1;
 	if (!settings.graft) {

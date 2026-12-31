@@ -1,0 +1,72 @@
+/**
+ * The New Veritech (#4282) is two models taken for one: a fighter's parts and a
+ * battloid's, on the same pivots, one of the two shown for each part. Each part changes over
+ * as it swings fastest in the clip, and is drawn out or in over a moment either side, so both
+ * are one size where they change. All of it is a function of the clip's time alone, so it
+ * runs back, or turns round halfway, the same as it runs on.
+ *
+ * tools/assets/graft.ts writes the nodes: `New:F:<part>` and `New:B:<part>` hold the two, and
+ * an empty `New:F:<part>@<seconds>` beside each says when, and its stretch and shift then.
+ */
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Node } from '@babylonjs/core/node';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+
+/** How long (clip seconds) before and after its change a part is drawn out or in. A silhouettes guess. */
+export const SWAP_EASE = 0.6;
+
+const PART = /New:([FB]):(\w+)$/;
+const CHANGE = /New:([FB]):(\w+)@([\d.]+)$/;
+
+/** Whether these are the New Veritech's nodes. */
+export const isNewVeritech = (nodes: readonly Node[]): boolean =>
+	nodes.some((n) => PART.test(n.name));
+
+/** How much (0..1) of its stretch a part has at `t`, when it changes over at `at`: all of it there, none a moment off. */
+export function stretchAt(t: number, at: number): number {
+	const k = Math.max(0, 1 - Math.abs(t - at) / SWAP_EASE);
+	return k * k * (3 - 2 * k);
+}
+
+export interface PartSwap {
+	/** Shows the parts as they are `seconds` into the clip. */
+	at(seconds: number): void;
+}
+
+/** Null on any craft but the New Veritech. It starts as a Fighter. */
+export function createPartSwap(nodes: readonly Node[]): PartSwap | null {
+	const changes = new Map<string, { at: number; node: TransformNode }>();
+	for (const n of nodes) {
+		const [, which, part, at] = CHANGE.exec(n.name) ?? [];
+		if (part) changes.set(`${which}:${part}`, { at: Number(at), node: n as TransformNode });
+	}
+	const parts = nodes.flatMap((n) => {
+		const [, which, part] = PART.exec(n.name) ?? [];
+		const change = part && changes.get(`${which}:${part}`);
+		if (!change) return [];
+		return {
+			node: n as TransformNode,
+			fighter: which === 'F',
+			at: change.at,
+			size: change.node.scaling.clone(),
+			shift: change.node.position.clone(),
+			stretched: -1
+		};
+	});
+	if (parts.length === 0) return null;
+	const swap: PartSwap = {
+		at(seconds) {
+			for (const p of parts) {
+				const on = p.fighter === seconds < p.at;
+				if (p.node.isEnabled(false) !== on) p.node.setEnabled(on);
+				const k = on ? stretchAt(seconds, p.at) : 0;
+				if (k === p.stretched) continue;
+				p.stretched = k;
+				Vector3.LerpToRef(Vector3.OneReadOnly, p.size, k, p.node.scaling);
+				Vector3.LerpToRef(Vector3.ZeroReadOnly, p.shift, k, p.node.position);
+			}
+		}
+	};
+	swap.at(0);
+	return swap;
+}
