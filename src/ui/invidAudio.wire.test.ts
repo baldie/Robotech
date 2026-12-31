@@ -16,7 +16,7 @@ const node = () => ({ connect: (to: unknown) => to, disconnect: vi.fn() });
 
 function bus() {
 	const started = vi.fn();
-	const sources: { onended?: () => void }[] = [];
+	const sources: { onended: (() => void) | null }[] = [];
 	const ctx = {
 		...{ state: 'running', currentTime: 0 },
 		createBuffer: (_: number, n: number, rate: number) => ({
@@ -24,7 +24,7 @@ function bus() {
 			getChannelData: () => new Float32Array(n)
 		}),
 		createBufferSource: () => {
-			const s = { ...node(), playbackRate: param(), start: started, stop: vi.fn() };
+			const s = { ...node(), playbackRate: param(), onended: null, start: started, stop: vi.fn() };
 			sources.push(s);
 			return s;
 		},

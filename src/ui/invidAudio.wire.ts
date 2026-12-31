@@ -4,7 +4,7 @@
  * noticed (#4064) goes through it too: core/audio/invidReactions says which.
  */
 import { pickInvidVoice } from '../core/audio/invidPick';
-import { hearReactions, REACTIONS_UNHEARD } from '../core/audio/invidReactions';
+import type { ReactionHearing } from '../core/audio/invidReactions';
 import type { InvidAct } from '../core/earth/invidActs';
 import type { RunStep } from '../core/run';
 import { lazySound } from './lazySound';
@@ -16,15 +16,18 @@ export interface InvidAudioWire extends SoundWire {
 
 export function wireInvidAudio(deps: SoundWireDeps): InvidAudioWire {
 	const voice = deps.onEarth ? pickInvidVoice(deps.search) : null;
-	const invid = lazySound(
-		() =>
-			import('./invidAudio').then(({ createInvidAudio }) =>
-				createInvidAudio(deps.engine, voice!, { lowPower: deps.lowPower() })
-			),
-		'The Invid voice is unavailable:'
-	);
+	let reacting: typeof import('../core/audio/invidReactions') | null = null;
+	let reactions: ReactionHearing | null = null;
+	const invid = lazySound(async () => {
+		// Both behind the pick: the hearing brings the voices with it.
+		const [{ createInvidAudio }, hearing] = await Promise.all([
+			import('./invidAudio'),
+			import('../core/audio/invidReactions')
+		]);
+		reacting = hearing;
+		return createInvidAudio(deps.engine, voice!, { lowPower: deps.lowPower() });
+	}, 'The Invid voice is unavailable:');
 	if (voice) invid.want();
-	let reactions = REACTIONS_UNHEARD;
 	return {
 		stepVoiced(step) {
 			const audio = invid.current;
@@ -34,15 +37,21 @@ export function wireInvidAudio(deps: SoundWireDeps): InvidAudioWire {
 		},
 		step({ step, run, ear }) {
 			const audio = invid.current;
-			if (!audio?.ready) return;
+			if (!audio?.ready || !reacting) return;
 			const { invidCues: cues, invidActs: acts, scouts, invidWeapons } = step;
 			const told = { cues, acts, warned: !!(scouts?.spotted || invidWeapons) };
-			const heard = hearReactions(reactions, run.clock, told, ear, voice);
+			const heard = reacting.hearReactions(
+				reactions ?? reacting.REACTIONS_UNHEARD,
+				run.clock,
+				told,
+				ear,
+				voice
+			);
 			reactions = heard.state;
 			if (heard.play) audio.step([heard.play]);
 		},
 		reset() {
-			reactions = REACTIONS_UNHEARD;
+			reactions = null;
 		},
 		frame(ctx) {
 			const { run, inCity, paused, ear } = ctx;
