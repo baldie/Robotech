@@ -16,7 +16,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { chinOf, ENFORCER, lightsOf } from '../../core/earth/enforcer';
 import { BEAM, type BeamLine } from '../../core/earth/enforcerBeam';
-import { into } from '../../core/earth/enforcerBody';
+import { ENFORCER_FALL, into } from '../../core/earth/enforcerBody';
 import { swell } from '../../core/earth/invidDiscs';
 import type { RegisLine } from '../../core/earth/regis';
 import { scoutUp, type Scout } from '../../core/earth/scout';
@@ -74,7 +74,7 @@ const settledOn = (s: Scout): Motion => ({
 	bows: 0,
 	health: s.health.left,
 	fired: Infinity,
-	fallen: scoutUp(s) || s.drop ? 0 : EASE.gone,
+	fallen: scoutUp(s) || s.drop || s.enforcer?.fall?.hit === false ? 0 : EASE.gone,
 	says: saysNothing(),
 	minds: mindsNothing()
 });
@@ -90,7 +90,11 @@ function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null, mind?:
 	followRegard(m.minds, s, ms, line?.who === s.id ? undefined : mind, HEAVY);
 	followSays(m.says, line, s.id, ms);
 	if (!scoutUp(s)) {
-		if (!s.drop) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
+		// Over as far as core has it, so it is down as its crash is heard (#4167); in the air it goes over sooner, and no further.
+		const { hitMs, air } = ENFORCER_FALL;
+		const by = Math.max(1, ms);
+		const to = s.drop ? Math.min(hitMs, m.fallen + by * air) : m.fallen + by;
+		m.fallen = Math.min(EASE.gone, Math.max(m.fallen, to, s.enforcer!.fall?.ms ?? 0));
 		return;
 	}
 	const { phase, ms: into, gun, tread, treadBefore } = s.enforcer!;

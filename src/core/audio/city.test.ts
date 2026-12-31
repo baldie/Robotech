@@ -42,6 +42,19 @@ describe('which sound each event picks (#225)', () => {
 		expect([...used].sort()).toEqual([...CITY_CLIP_NAMES].sort());
 	});
 
+	it('an Enforcer hitting the ground is the heavy one, louder, lower and further than a slam (#4167)', () => {
+		const heard = (event: CityEvent, distance: number) =>
+			stepCity(CITY_IDLE, 0, [{ event, distance }], flat).plays[0];
+		const [crash, slam] = [heard('giantFalls', 60)!, heard('heavy', 60)!];
+		expect(crash.clip).toBe('heavy_concrete_damage');
+		expect(crash.gain).toBeGreaterThan(slam.gain * 1.4);
+		expect(crash.rate).toBeLessThan(slam.rate);
+		// The clip's quiet first moment is left out, so it is heard as it hits.
+		expect(crash.from).toBeGreaterThan(0.1);
+		expect(slam.from).toBeUndefined();
+		expect(heard('giantFalls', 600)).toBeDefined();
+	});
+
 	it('plays small_generic_damage for the poles, signs, bins and the rest', () => {
 		expect(run('prop', 1, 0)[0]).toMatch(/generic_damage/);
 	});
