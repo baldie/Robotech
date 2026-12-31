@@ -272,6 +272,7 @@ import {
 } from './core/biomeCard/card';
 import { createBiomeCardView, SLOW_MS } from './ui/biomeCard';
 import { createJoinCover } from './ui/mp/joinCover';
+import { createTipLine } from './ui/tips/tipLine';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
@@ -838,6 +839,19 @@ const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const biome = pickBiome(search);
+/** The tips while a place loads (#4108). With no title, up from here, under the loading line; space's wait for its card. `?tips=off` is the kill switch: `view`. */
+const tips = createTipLine(
+	{
+		root: document.querySelector<HTMLElement>('#tip')!,
+		local: browserStore(),
+		session: sessionStore(),
+		still: prefersReducedMotion,
+		away: () => document.hidden,
+		now: () => performance.now()
+	},
+	search
+);
+if (biome !== 'space' && !introEnabled(search)) tips.cover(biome, 1);
 /** The Earth town (#2889): the city's streets and rooms, with no ship round them and no Veritech. */
 const onEarth = biome === 'earth';
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
@@ -1056,6 +1070,7 @@ loading.textContent = loadingLine(biome);
 /** Say why the game stopped, on the title and on the loading line (?intro=0). */
 function failLoad(message: string, error: unknown): never {
 	loading.textContent = message;
+	tips.clear();
 	overlay?.fail(message);
 	throw error;
 }
@@ -1303,7 +1318,8 @@ overlay?.ready();
 /** The biome card's screen (#1756, #2006): the run's card's, or the join cover's while that is up. */
 const cardView = createBiomeCardView(
 	document.querySelector<HTMLElement>('#biome-card')!,
-	biomeName(biome)
+	biomeName(biome),
+	tips
 );
 /** Over a multiplayer join, from the click until its world is drawn (#2876). */
 const joinCover = createJoinCover(cardView, biomeName('city'), biomeName(biome));
@@ -1581,8 +1597,8 @@ function awaitBiome(inCity: boolean, join: JoinWait | null = null): Promise<void
 // With no title the card is up from here, over what is left of the boot, not from the first frame (#3304).
 if (cardOn && !intro) cardView.show(1, continued ? SLOW_MS : 0);
 if (cardOn) void awaitBiome(onGround(biome));
-// With no card to take over the one up since the first paint (#2907, index.html), it goes now.
-else if (continued) cardView.show(0, 0);
+// With no card to take over the one up since the first paint (#2907, index.html), it goes now, and any tip (#4108).
+else cardView.show(0, 0);
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).

@@ -119,6 +119,8 @@ as the comment is left alone. `failure` (changes requested) sends the PR to a
 follow-up. Waiting on review is not stuck. Reviewers read
 `docs/review/orientation.md`.
 
+**Loading tips** (#4108). A PR that changes how something plays asks: does it need a loading tip, or make one untrue? Tips are `src/ui/tips/tips.ts`; each has a proof in `proofs.checks.ts` that fails when its rule changes.
+
 **Builders start their own reviewer** (#1635). Tower briefs every builder with
 `tools/autonomy/builder-brief.md` and gives its trigger the Agent tool. Once its
 PR is green and needs review, the builder sets the `rv-<pr>` follow-up lease

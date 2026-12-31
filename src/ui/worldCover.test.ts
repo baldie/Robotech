@@ -419,7 +419,7 @@ describe('what the page hides under a cover (#3304)', () => {
 	it('is everything but the covers, so a new button waits without being told', () => {
 		expect(rule, 'the rule in ui/intro.css').not.toBeNull();
 		expect(list(rule![1]!)).toEqual(
-			['#biome-card', '#cut', '#door-flash', '#loading', '#scene', 'dialog', 'h1'].sort()
+			['#biome-card', '#cut', '#door-flash', '#loading', '#scene', '#tip', 'dialog', 'h1'].sort()
 		);
 		expect(list(rule![2]!)).toEqual(
 			['#boot-fail', '#cover-stuck', '#intro', 'dialog', 'main'].sort()

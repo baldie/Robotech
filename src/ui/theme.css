@@ -2280,6 +2280,21 @@ body[data-mission-flash] :is(#mission-line, #target) {
 	margin-right: -0.24em;
 	text-transform: uppercase;
 }
+/* A tip under it (#4108): plain sentences, so they read easily. It changes in steps. */
+#tip {
+	color: var(--ui-phos);
+	font-family: var(--ui-font);
+	/* A phone's 1rem is 14 px: these are read, not glanced at. */
+	font-size: max(16px, var(--ui-step-0));
+	font-weight: var(--ui-weight);
+	line-height: 1.4;
+}
+#tip > span {
+	transition: opacity 200ms var(--ui-steps);
+}
+#tip > .swap {
+	opacity: 0;
+}
 #biome-card .biome-card-slow {
 	margin-top: var(--ui-space-5);
 	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
