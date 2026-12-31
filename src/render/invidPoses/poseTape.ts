@@ -68,7 +68,7 @@ export interface PoseClip {
 	/** Open ground before it (m), for a claw put out. */
 	readonly room?: number;
 	readonly discs?: (body: Scout, ms: number) => readonly Disc[];
-	/** It shows what it notices and is told (#4060), which the game does not yet. */
+	/** It shows what it notices and is told (#4060), as the game does with `?colony=reference`. */
 	readonly minds?: true;
 	/** On the one tick it fires alone. */
 	readonly beams?: (body: Scout, ms: number) => readonly SoldierBeam[];

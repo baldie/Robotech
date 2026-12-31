@@ -14,7 +14,7 @@ import type { Drive } from '../../core/drive';
 import { atYard } from '../../core/earth/passage';
 import { SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
 import type { Vec3 } from '../../core/math';
-import { raisedBy, type Raised } from '../../core/smoke/dustRaised';
+import { looseBikes, raisedBy } from '../../core/smoke/dustRaised';
 import {
 	createDustTrails,
 	dustClear,
@@ -60,9 +60,11 @@ export interface DustView {
 		alpha: number,
 		clock: number,
 		eye: Vec3,
-		/** Cyclones that roll on with nobody on them (smoke/dustRaised `looseBikes`), where the Invid go by their dust (#4065). */
-		loose?: readonly { readonly id: number; readonly raised: Raised }[]
+		/** Cyclones that roll on with nobody on them, by `loose`, where the Invid go by their dust (#4065). */
+		loose?: ReturnType<typeof looseBikes>
 	): void;
+	/** For `frame`: the core's own word on which do. */
+	readonly loose: typeof looseBikes;
 	/** Whether `at` is a paved street, where a skid's boots (#3372) strike sparks and raise no dust. */
 	paved(at: Vec3): boolean;
 	/** Small puff of dust at Cyclone armour's feet on touchdown (#3695), `strength` 0..1 at `clock` (ms). */
@@ -107,7 +109,7 @@ export function createDustView(
 	let scuffed = 0;
 	return {
 		meshes: [view.mesh, ...(tyres?.meshes ?? [])],
-		frame(drive, rider, scouts, alpha, clock, eye) {
+		frame(drive, rider, scouts, alpha, clock, eye, loose = []) {
 			const now = clock / 1000;
 			// The clock went back: a new run.
 			if (now < last) {
@@ -128,6 +130,12 @@ export function createDustView(
 					cyclone: true,
 					...(raised.side ? { side: raised.side } : {})
 				});
+			if (tails)
+				for (const { id, raised: r } of loose)
+					sources.push({
+						...{ id: `loose:${id}`, at: r.at, speed: r.speed, cyclone: true },
+						...(r.side ? { side: r.side } : {})
+					});
 			const foes: Vec3[] = [];
 			for (const s of scouts) {
 				// A Shock Trooper (#3425) raises its own (./ridgeView).
@@ -166,6 +174,7 @@ export function createDustView(
 				(p) => dustClear(p, eye, foes) * (yard ? 1 : stormShows(p, eye))
 			);
 		},
+		loose: looseBikes,
 		paved: (at) => onStreet(layout, at),
 		land(at, strength, clock) {
 			const now = clock / 1000;

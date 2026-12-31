@@ -87,8 +87,10 @@ function together(moments: readonly PoseMoment[]): PoseMoment {
 	const [one, ...rest] = moments;
 	if (!rest.length) return one!;
 	const mind = moments.find((m) => m.mind !== undefined)?.mind;
+	const follow = moments.find((m) => m.follow !== undefined)?.follow;
 	return {
 		...(mind === undefined ? {} : { mind }),
+		...(follow === undefined ? {} : { follow }),
 		invid: moments.flatMap((m) => m.invid),
 		discs: moments.flatMap((m) => m.discs ?? []),
 		swarm: moments.flatMap((m) => m.swarm ?? []),

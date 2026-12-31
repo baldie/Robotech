@@ -1,11 +1,11 @@
 /**
  * World evidence for the Invid colony (#4052), put on a run's rules by a tool and by
- * nothing else yet: no link and no menu row turns it on. core/run knows it by one call,
+ * `?colony=reference` (../colonyOption, #4065), and off without. core/run knows it by one call,
  * `sealed`, the last thing a step does. A new source is a producer in `PRODUCERS`, and
  * what each Invid senses is ./senses': neither needs a line of core/run.
  *
  * With it on, the Invid still do just as they did: `Scout.senses` is there for their
- * attention (#4059, ./attend), which a tool puts on as well, and nothing else reads it.
+ * attention (#4059, ./attend), which goes on as well, and nothing else reads it.
  */
 import { worldHeld, type Run, type RunRules, type RunStep } from '../../run';
 import type { Scout } from '../scout';
@@ -19,6 +19,7 @@ import type { Producer } from './producers';
 import { project, type Refusal } from './project';
 import { calm, type Curiosity } from './attend';
 import { acuityOf, mediumOf, type Trials } from './senses';
+import { shown } from './shown';
 import { cycloneDust } from './trails';
 import { armourFired, blasterFired } from './weapons';
 
@@ -114,7 +115,7 @@ function sealed(was: Run, step: RunStep, rules: RunRules): RunStep {
 	return { ...step, run: { ...run, colony: after, ...(scouts ? { scouts } : {}) } };
 }
 
-export const COLONY_CODE = { sealed } as const;
+export const COLONY_CODE = { sealed, shown } as const;
 
 /** `rules` with the evidence kept, by `producers`, and `trials` on; the same `rules` where there are no Scouts. */
 export function withColony(

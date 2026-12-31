@@ -1,7 +1,7 @@
 /**
  * Attention in a run (#4059): each Invid's own (./attention), a tick on from what it sensed at
  * the end of the last, and what a Scout does about it (./curiosity) while nothing older has a
- * claim on it. A tool puts it on a run that keeps evidence, with `withCuriosity`; without it
+ * claim on it. `withCuriosity` puts it on a run that keeps evidence (../colonyOption); without it
  * the Invid sense and do nothing about it (./index).
  */
 import type { Run, RunRules } from '../../run';

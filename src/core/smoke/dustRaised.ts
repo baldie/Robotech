@@ -101,12 +101,22 @@ export function raisedBy(
 	return inArmour(d) ? null : { from: 'wheel', at: backWheel(at, facing), speed };
 }
 
-/** Stub (#4065). */
+/**
+ * The Cyclones of `cars` that roll on with nobody on them (#3816), and what each raises: the
+ * same for the picture and for whoever goes by the dust (#4056, #4065). `ridden` is the one with somebody on it.
+ */
 export function looseBikes(
 	cars: readonly MovedCar[] | undefined,
 	clsOf: (id: number) => Drive['cls'] | undefined,
 	ridden?: number
 ): readonly { readonly id: number; readonly raised: Raised }[] {
-	void [cars, clsOf, ridden];
-	return [];
+	return (cars ?? []).flatMap((m) => {
+		const cls = clsOf(m.id);
+		if (!m.loose || !cls || m.id === ridden) return [];
+		const { dead, vx = 0, vz = 0 } = m;
+		const rolling = { cls, dead: dead || !!m.blown, vx, vz };
+		const air = m.vy === undefined ? {} : { air: true as const };
+		const raised = raisedBy({ ...rolling, ...air }, m, m.heading);
+		return raised ? [{ id: m.id, raised }] : [];
+	});
 }
