@@ -42,6 +42,32 @@ export type Refused = (way: Channel, why: Refusal) => void;
 /** The ground shakes only with what is on it: no higher over it than this and its own spread (m). */
 const OFF = 1;
 
+/** A distance squared against a reach: this much over, no rounding of either makes it within. */
+const SLACK = 1 + 1e-9;
+const within = (sq: number, reach: number): boolean => sq <= reach * reach * SLACK;
+
+/**
+ * Whether any of `cue` could carry as far as one at `from` that has a sense for it. Only if not
+ * is there surely nothing. It makes no garbage: in a flood most of what happens is nothing to
+ * most of them, and what weighing it all threw away was the most of its cost (#4066).
+ */
+function carries({ at, channels }: Cue, from: Vec3, senses: Acuity, age: number): boolean {
+	const { eyes, pulse, sound, shake } = senses;
+	const x = at.x - from.x;
+	const z = at.z - from.z;
+	const y = at.y - from.y;
+	const flat = x * x + z * z;
+	const off = flat + (y - senses.up) * (y - senses.up);
+	const { sight, flash, pulse: felt, sound: heard, shake: shaken } = channels;
+	const sees = !!eyes && within(off, eyes.range);
+	if (sees && sight && within(off, sight.reach)) return true;
+	if (age > 0) return false;
+	if (sees && flash && within(off, flash.reach)) return true;
+	if (pulse && felt && within(off, felt.reach * pulse.gain)) return true;
+	if (sound && heard && within(off, sound.shots ?? heard.reach)) return true;
+	return !!shake && !!shaken && within(flat + y * y, Math.min(shake.range, shaken.reach));
+}
+
 /**
  * What one at `from`, facing `heading`, makes of `cue`, `age` ticks after it happened with
  * `left` (0..1) of it still to see; null for nothing. The `place` is asked last, once each
@@ -52,12 +78,28 @@ export function project(
 	cue: Cue,
 	from: Vec3,
 	heading: number,
-	{ up, eyes, pulse, sound, shake, blind }: Acuity,
+	acuity: Acuity,
 	place: Place,
 	age = 0,
 	left = 1,
 	refused?: Refused
 ): Sensed | null {
+	// A trace asks why, and goes the long way.
+	if (!refused && !carries(cue, from, acuity, age)) return null;
+	return weighed(cue, from, heading, acuity, place, age, left, refused);
+}
+
+function weighed(
+	cue: Cue,
+	from: Vec3,
+	heading: number,
+	acuity: Acuity,
+	place: Place,
+	age: number,
+	left: number,
+	refused: Refused | undefined
+): Sensed | null {
+	const { up, eyes, pulse, sound, shake, blind } = acuity;
 	const { at, radius, channels } = cue;
 	const x = at.x - from.x;
 	const z = at.z - from.z;
