@@ -28,6 +28,7 @@ const MOVES: Readonly<Record<string, (k: number) => Moment>> = {
 	mount: (k) => ({ pose: { beside: 1 - k, side: -1 }, roll: STAND_LEAN * (1 - k) }),
 	'mount right': (k) => ({ pose: { beside: 1 - k, side: 1 }, roll: STAND_LEAN * (1 - k) }),
 	air: (k) => ({ pose: { rise: wave(k) } }),
+	drop: (k) => ({ pose: { drop: 1.2 * (1 - k), dropRight: 0.25 * (1 - k) } }),
 	land: (k) => ({
 		pose: {
 			fold: Math.max(0, springAt(k)),
@@ -52,7 +53,8 @@ const POSES: readonly (readonly [string, string, number])[] = [
 	['Nearly on', 'mount', 0.75],
 	['From the right', 'mount right', 0.5],
 	['In the air', 'air', 0.5],
-	['Lands hard', 'land', 0.22]
+	['Lands hard', 'land', 0.22],
+	['Down into the saddle', 'drop', 0.15]
 ];
 
 const load: PreviewLoad = async (scene) => {
