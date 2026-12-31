@@ -81,7 +81,7 @@ export function holdAt(s: Pick<Scout, 'position' | 'heading'>): Vec3 {
 	const { side, ahead, up } = GRAB.hold;
 	const [sin, cos] = [Math.sin(s.heading), Math.cos(s.heading)];
 	const { x, y, z } = s.position;
-	return { x: x + sin * ahead + cos * side, y: y + up, z: z + cos * ahead - sin * side };
+	return { x: x + sin * ahead - cos * side, y: y + up, z: z + cos * ahead + sin * side };
 }
 
 type Holds = Pick<Run, 'scouts' | 'you'>;

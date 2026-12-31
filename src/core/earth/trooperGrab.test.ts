@@ -1,6 +1,7 @@
 // A Shock Trooper's grab and throw (#4073), played through `stepRun`.
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
+import { STAND_STILL } from '../onfoot';
 import { TOSSED, lyingOn } from '../onfoot/tossed';
 import { hands } from '../players/hands.checks';
 import { applyHit, driveOffer, stepRun, useOffer, type Run, type RunStep } from '../run';
@@ -225,6 +226,19 @@ describe('the Use near the bike (#4073)', () => {
 		const after = play(run, 0.2).run;
 		expect(after.tapOwed ?? false).toBe(false);
 		expect(after.presses).toBeUndefined();
+	});
+
+	it('and a gun just fired turns nobody round in its claw', () => {
+		const from = taken();
+		const shot = play({ ...from, scouts: [], foot: { ...facing(4).foot! } }, 0.1, () =>
+			hands({ shoot: () => true })
+		).run;
+		expect(shot.blaster).toBeDefined();
+		const spun = hands({ foot: () => ({ ...STAND_STILL, turn: 0.05 }) });
+		const held = { ...shot, scouts: from.scouts!, foot: from.foot! };
+		const { run } = play(held, 1, () => spun);
+		expect(run.foot!.yaw).not.toBeCloseTo(from.foot!.yaw, 1);
+		expect(run.foot!.facing).toBeCloseTo(from.foot!.facing, 9);
 	});
 
 	it('and no other press does anything meanwhile: no shot, no drop', () => {

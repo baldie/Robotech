@@ -10239,6 +10239,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZ
 		!run.drive &&
 		!run.tramRide &&
 		!run.lift &&
+		!pilot.tossed &&
 		!run.death.mia &&
 		!pilot.radar?.on &&
 		!hallucinationDisarms(run.hallucination) &&

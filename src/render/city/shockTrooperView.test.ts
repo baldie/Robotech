@@ -80,15 +80,20 @@ describe('the Shock Trooper’s body in a fight (#3425)', () => {
 			expect(clashes(t.model.meshes, meetings, trooperPiece)).toEqual([]);
 			expect(gaps(t.model.meshes, meetings, trooperPiece)).toEqual([]);
 		}
-		// Between its three claws, their chest: what they hang from.
-		const claws = [...t.parts()].filter(([name]) => /^Claw\d\.L$/.test(name)).map(([, p]) => p.box);
-		expect(claws).toHaveLength(3);
-		const mid = (a: number) => claws.reduce((sum, b) => sum + (b[a]! + b[a + 3]!) / 2, 0) / 3;
-		const soles = holdAt({ position: { x: 0, y: 0, z: 0 }, heading: 0 });
-		expect(Math.abs(mid(0) - soles.x)).toBeLessThan(0.2);
-		expect(Math.abs(mid(2) - soles.z)).toBeLessThan(0.3);
-		expect(mid(1) - soles.y).toBeGreaterThan(1.1);
-		expect(mid(1) - soles.y).toBeLessThan(1.5);
+		// Between its three claws, their chest, whichever way it faces: as drawn, not as the file has it.
+		for (const heading of [0, 0.7, Math.PI]) {
+			t.model.root.rotation.y = heading;
+			hold({ grip: 1 });
+			const claws = scene.transformNodes.filter((n) => /^Claw\d\.L$/.test(n.name) && n.isEnabled());
+			const at = claws.map((n) => n.getAbsolutePosition());
+			expect(at.length).toBeGreaterThan(2);
+			const mid = (k: 'x' | 'y' | 'z') => at.reduce((sum, v) => sum + v[k], 0) / at.length;
+			const soles = holdAt({ position: { x: 0, y: 0, z: 0 }, heading });
+			expect(Math.hypot(mid('x') - soles.x, mid('z') - soles.z), `${heading}`).toBeLessThan(0.35);
+			expect(mid('y') - soles.y).toBeGreaterThan(1.1);
+			expect(mid('y') - soles.y).toBeLessThan(1.6);
+		}
+		t.model.root.rotation.y = 0;
 	});
 
 	it('has its barrels where core lets its discs go from', () => {
