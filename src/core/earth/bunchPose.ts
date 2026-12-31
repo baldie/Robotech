@@ -33,7 +33,7 @@ const BUNCH = { off: 78, apart: 4, abreast: 3 } as const;
 /** The canister, so far down the street and across it. */
 const LYING = { off: 75.2, across: -4.3 } as const;
 
-/** How far off somebody on foot the Scout is (m), its claw as long from landing as the ride's. */
+/** How far off somebody on foot the Scout is (m). */
 const AFOOT = 2.4;
 
 /** `claw`: how fast they ride (m/s), and how far on and to the left the Scout is, its claw this many ms from landing. */
@@ -44,13 +44,14 @@ function swiping(
 	world: Parameters<typeof scoutAt>[0],
 	spot: { x: number; z: number },
 	heading = Math.PI,
-	at = { x: spot.x, y: 0, z: 0 }
+	at = { x: spot.x, y: 0, z: 0 },
+	claw: Scout['claw'] = { phase: 'swipe', ms: SCOUT.claw.swipeMs - CLAW.inMs }
 ): Scout {
 	const s = scoutAt(world, spot, heading, 1);
 	return {
 		...s,
 		alert: { ...s.alert, state: 'spotted', sees: true, at, unseenMs: 0 },
-		claw: { phase: 'swipe', ms: SCOUT.claw.swipeMs - CLAW.inMs }
+		claw
 	};
 }
 
@@ -87,7 +88,8 @@ function clawedAfoot(run: Run, rules: RunRules, deg: number): Run {
 	const { x, z, yaw } = AT;
 	const way = yaw + (deg * Math.PI) / 180;
 	const spot = { x: x + Math.sin(way) * AFOOT, z: z + Math.cos(way) * AFOOT };
-	const scout = swiping(world, spot, way + Math.PI, { x, y: 0, z });
+	// From the top of its swing: the page has the rider's model in by the time it lands.
+	const scout = swiping(world, spot, way + Math.PI, { x, y: 0, z }, { phase: 'raise', ms: 0 });
 	return { ...placePilot(run, rules, { x, y: 0, z }, yaw), scouts: [scout] };
 }
 

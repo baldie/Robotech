@@ -33,12 +33,11 @@ const through: Step[] = [
 	{ frame: 48, down: ['KeyW'] },
 	{ frame: 58, press: ['Space'] }
 ];
-/** The Earth town's window, shot out first. */
-const HOUSE = `${EARTH}&scout=off&shotpilot=-135.7:0:-6.6:180`;
-const shotOut: Step[] = [
-	{ frame: 4, press: ['KeyZ'] },
-	{ frame: 20, down: ['KeyW'] },
-	{ frame: 40, press: ['Space'] }
+/** A broken window of a home in the Earth town, with no glass from the start, run and jumped at. */
+const HOUSE = `${EARTH}&scout=off&shotpilot=-153.97:0:14.86:0`;
+const intoHome: Step[] = [
+	{ frame: 24, down: ['KeyW', 'ShiftLeft'] },
+	{ frame: 29, press: ['Space'] }
 ];
 const INTO = 'pilot,2.6,~60,-4,1';
 
@@ -52,13 +51,15 @@ const CAR = `${SHOT_CITY}&at=chase&death=off&shotpilot=133:0:281:120`;
 const BLOWN = 62;
 /** An Invid's claw from so far round to the rider's right. The eye is by the Invid, looking away from it. */
 const clawed = (deg: number, more = '') => `${EARTH}&shotbunch=claw:${deg}${more}`;
-const HIT = 10;
+const HIT = 21;
+/** From in front. The Invid beside them can be at the edge of it: crop that off before a picture is posted. */
+const FACE = 'pilot,2,~175,-4,1';
 
 export default {
 	'react-glass': pose('Through a broken shop window', SHOP, through, 71, INTO),
 	'react-glass-chase': pose('...as the player sees it', SHOP, through, 71),
 	'react-glass-off': pose('As react-glass-chase, off', SHOP + OFF, through, 71),
-	'react-glass-rider': pose('The rider through a window of the Earth town', HOUSE, shotOut, 52),
+	'react-glass-rider': pose('The rider through the window of a home', HOUSE, intoHome, 34, INTO),
 	'react-land': pose('Down off a storey', drop(4.4), [], DOWN, SIDE),
 	'react-land-front': pose('...from the front', drop(4.4), [], DOWN, FRONT),
 	'react-land-chase': pose('...as the player sees it', drop(4.4), [], DOWN),
@@ -82,6 +83,6 @@ export default {
 		200
 	),
 	'react-claw-front': pose('Clawed from in front', clawed(0), [], HIT, 'pilot,2.6,~150,-4,1'),
-	'react-claw-left': pose('Clawed from the left', clawed(-90), [], HIT, 'pilot,2.6,~40,-4,1'),
-	'react-claw-off': pose('As -left, off', clawed(-90, OFF), [], HIT, 'pilot,2.6,~40,-4,1')
+	'react-claw-left': pose('Clawed from the left', clawed(-90), [], HIT, FACE),
+	'react-claw-off': pose('As -left, off', clawed(-90, OFF), [], HIT, FACE)
 } satisfies Record<string, Scenario>;
