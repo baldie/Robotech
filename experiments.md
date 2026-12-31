@@ -82,7 +82,7 @@
 | PR #3977 (bigger Earth city) slows the town | 0 | closed on cloud: median +0.4 to +1.4 ms, +40 draws, +14 MB live heap | E52 |
 | The Earth plants and rocks are the town's cost at wave 11 | 0 | closed on cloud: 30 draws, about 50k triangles, 0.6-1.6 ms of 19 ms in town; not the main part | E53 |
 | Every `InstanceSet` item is drawn with all its instances out of view → a sphere per instance, asked per camera | 1 | kept (PR #4035, merged 2026-12-30): draws -36% in town, -22% at wave 11, pictures the same; trend draws 328 -> 287 at its merge | E54 |
-| Each Scout's and Soldier's body is made in the frame it first lands, and a Soldier's corners are searched again for each (#4134) → make them at load, measure once | 1 | open (PR #4139): wave 11's arrival, longest frame `106-124 -> 13-15 ms`, frames over 16.67 `7 -> 0`, 3 of 3 | E55 |
+| Each Scout's and Soldier's body is made in the frame it first lands, and a Soldier's corners are searched again for each (#4134) → make them at load, measure once | 1 | kept (PR #4139, merged 2026-12-31): wave 11's arrival, longest frame `106-124 -> 13-15 ms`, frames over 16.67 `7 -> 0`, 3 of 3 | E55 |
 
 ## Experiments
 
@@ -1340,3 +1340,8 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### E54 update — kept, 2026-12-30
 
 - Trend draws read 328 through `d5cb9c29` and 287 from `21f88a7e` (its merge) on; active meshes 190 to 161. Kept. Trend reviewed to `53d7fa1e`: draws flat at 287, no flags.
+
+### E55 update — kept, merged
+
+- PR #4139 merged as `d70c6c42` (2026-12-31T00:07:24Z), every `ci` and `visual` check green. Kept. Main itself not re-timed.
+- The full local `ci:fast` failed one test by timeout under load: `saddleGun.test.ts`, brings down no dead car, 35 s against a 30 s limit. Alone it takes 22 s and passes. Watch it for false reds.
