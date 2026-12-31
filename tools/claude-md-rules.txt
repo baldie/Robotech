@@ -20,6 +20,7 @@
 ## Pause and resume
 ## Queue
 ## The check sheet (#3246)
+## The Invid pose viewer (#4054)
 **A new model**
 ## Shot scenarios and URL words
 ## The bug loop

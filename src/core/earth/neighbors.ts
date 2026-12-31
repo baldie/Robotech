@@ -79,7 +79,7 @@ const STANDING = Object.freeze({ ahead: 0, right: 0 });
 const ON_TOP = 1e-6;
 
 /** Its eyes now, as ./scout has them: how far either side (degrees), and all round inside `near` (m). */
-function eyesNow({ mind }: Scout): { readonly cone: number; readonly near: number } {
+export function eyesNow({ mind }: Scout): { readonly cone: number; readonly near: number } {
 	if (mind.tends) return { cone: SCOUT.tend.cone, near: 0 };
 	if (mind.peek !== undefined) return { cone: PEEK.half, near: 0 };
 	return INVID_SCOUT;

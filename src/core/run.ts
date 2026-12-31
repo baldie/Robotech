@@ -372,6 +372,7 @@ import {
 	withFoe,
 	withFoes
 } from './body/foes';
+import { HEAL, healed, pilotHarm, type PilotHurt } from './onfoot/pilotHealth';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import {
@@ -388,6 +389,8 @@ import {
 } from './earth/scout';
 import type { Disc } from './earth/invidDiscs';
 import type { SoldierStep } from './earth/soldier';
+import type { Colony } from './earth/colony';
+import type { ColonyRun } from './earth/colony/evidence';
 import type { Regis, REGIS_CODE, RegisSaid } from './earth/regis';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
@@ -713,6 +716,8 @@ export interface RunRules {
 		readonly regis?: typeof REGIS_CODE;
 		/** The swarm mind (#3507, earth/swarm), Directed by default on Earth (#3734), or set by `?swarm=` / tools. Absent: the pre-swarm Scouts (`?swarm=current`). */
 		readonly swarm?: Swarm;
+		/** What happens in the town, written down for them to sense (#4052, earth/colony). Tools only: absent in every game. */
+		readonly colony?: Colony;
 	} | null;
 	/**
 	 * The Earth town's mines (#2901, earth/mines): where those a run starts with
@@ -1401,7 +1406,7 @@ export interface Run {
 	/**
 	 * Earth pilot harm and post-hit invincibility (#3739): damage accumulated
 	 * toward 1 (MIA) and sim clock ms until which attackers cannot deal damage
-	 * or knockback. Absent at full health with no active invincibility.
+	 * or knockback. It mends on the tick (#4072, onfoot/pilotHealth). Absent: never hurt.
 	 */
 	readonly pilotHurt?: PilotHurt;
 	/** Salvos and the gun pod's charge (#442); null with the meters off. */
@@ -1561,6 +1566,8 @@ export interface Run {
 	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
+	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules, which no game has. */
+	readonly colony?: ColonyRun;
 	/** The Regis (#3916, earth/regis): the one of them she is in, and what she says through it. Absent without her rules. */
 	readonly regis?: Regis;
 	/** The discs the armed Invid have in the air (#3425, earth/invidDiscs). Absent: none. */
@@ -2647,8 +2654,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	}
 	// ...and whether any is noticing the pilot on foot (#3468).
 	const told = missionTold(run, noticedStep(downed(run, withWeapons, rules)), rules);
-	// ...and last, the tank the Dev section keeps full (#4044, debug).
-	return told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
+	// ...and the tank the Dev section keeps full (#4044, debug).
+	const done = told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
+	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052, tools only).
+	return rules.scouts?.colony?.code.sealed(run, done, rules) ?? done;
 }
 
 /** Mission text (#3829, core/nudge): the line due now, everything having moved. A player alone in space only. */
@@ -2793,6 +2802,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (opening) return opening;
 	// Where the pilot is (#1763), and what that place allows: no weapon fires where it says not (#1731).
 	if (rules.places) ({ run, input } = placed(run, input, rules));
+	// The Earth rider mends (#4072), on foot, riding or in armour, before anything can hurt them again.
+	run = healed(run, STEP_MS);
+	// In a Shock Trooper's claw, or thrown (#4073): every press is the struggle's.
+	({ run, input } = rules.scouts?.troopers?.gripped(run, input) ?? { run, input });
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	const moveWorld = !worldDone(run);
@@ -4115,6 +4128,8 @@ export type UseOffer =
 	// A shining part (#3438): a hold salvages it, with something at the pilot's feet for a tap or not.
 	| 'salvage'
 	| 'pickSalvage'
+	// In a Shock Trooper's claw (#4073): pressed again and again, it breaks free.
+	| 'struggle'
 	| null;
 
 /**
@@ -4510,6 +4525,9 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !run.mode) return null;
+	// Held or thrown by a Shock Trooper (#4073), the Use is the way out, or nothing.
+	const caught = rules.scouts?.troopers?.caughtOffer(run);
+	if (caught !== undefined) return caught;
 	// In a car (#810) the Use gets out (#1383): the car's own prompt says so (`driveOffer`).
 	if (run.drive) return null;
 	// The tram (#932), first as its press is: beside the waiting train, Board;
@@ -5919,14 +5937,6 @@ export type Victim =
 /** Whose run this is (#2428): what they hit is theirs. */
 export const youOf = (run: Pick<Run, 'you'>): PlayerId => run.you ?? SOLO;
 
-/** Pilot harm and post-hit invincibility on Earth (#3739). */
-export interface PilotHurt {
-	/** Fraction of pilot health lost (0..1); reaching 1 is MIA. */
-	readonly damage: number;
-	/** Sim clock (ms) until which the player is invincible across all attackers; 0 for none. */
-	readonly safeUntil: number;
-}
-
 /** Whether the player is in the brief post-hit invincibility window (#3739). */
 export function pilotInvincible(run: Pick<Run, 'clock' | 'pilotHurt'>): boolean {
 	return !!run.pilotHurt && run.clock < run.pilotHurt.safeUntil - 1e-6;
@@ -6202,7 +6212,8 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 						took && hit.invid === 'scout'
 							? {
 									pilotHurt: {
-										damage: run.pilotHurt?.damage ?? 0,
+										...run.pilotHurt,
+										damage: pilotHarm(run),
 										safeUntil: run.clock + SCOUT.claw.invincibleMs
 									}
 								}
@@ -6237,7 +6248,8 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 					hit.invid === 'scout' && !struck.drive.blown
 						? {
 								pilotHurt: {
-									damage: run.pilotHurt?.damage ?? 0,
+									...run.pilotHurt,
+									damage: pilotHarm(run),
 									safeUntil: run.clock + SCOUT.claw.invincibleMs
 								}
 							}
@@ -6251,7 +6263,7 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 				};
 			}
 			if (!rules?.death) return { run, events: [], at, hull: false, shield: null };
-			const prevDamage = run.pilotHurt?.damage ?? 0;
+			const prevDamage = pilotHarm(run);
 			const fatal = !!hit.through || guarded || prevDamage + hit.damage >= 1 - 1e-6;
 			if (!fatal) {
 				if (!(hit.damage > 0)) return { run, events: [], at, hull: false, shield: null };
@@ -6260,7 +6272,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 					safeUntil:
 						hit.invid === 'scout' && !hit.light
 							? run.clock + SCOUT.claw.invincibleMs
-							: (run.pilotHurt?.safeUntil ?? 0)
+							: (run.pilotHurt?.safeUntil ?? 0),
+					// Any hurt puts the mending off (#4072).
+					healsAt: run.clock + HEAL.waitMs
 				};
 				let { drive, foot } = run;
 				if (hit.source && !hit.light) {
@@ -6723,7 +6737,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 								fallen,
 								rumbles,
 								shelter,
-								pulses
+								pulses,
+								troopers.graspOf(run)
 							)
 						: s.kind && soldiers
 							? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
@@ -9996,7 +10011,7 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 		return kit.code.slowEnoughToLeave(run.drive) || jumpsOffNow(run, run.drive, kit)
 			? 'out'
 			: 'slow';
-	if (!pilot.grounded) return null;
+	if (!pilot.grounded || pilot.tossed) return null;
 	// The beacon's hint (`roof`) takes no press, and a pull (#3227), a throw (#2900), a fill (#3436)
 	// or a salvage (#3438, #3942) alone takes only the hold, its tap left over (#3343; `useAtOnce`
 	// has no taps, and a Veritech in reach comes first): the car may have it. A repair's tap is the
@@ -10233,6 +10248,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZ
 		!run.drive &&
 		!run.tramRide &&
 		!run.lift &&
+		!pilot.tossed &&
 		!run.death.mia &&
 		!pilot.radar?.on &&
 		!hallucinationDisarms(run.hallucination) &&

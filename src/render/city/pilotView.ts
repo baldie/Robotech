@@ -66,6 +66,7 @@ import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import { coverMaterial, coverOptions } from './cover';
 import { pilotLivery } from './pilotLivery';
 import { EARTH_HELMET_ATTR, earthHelmetParts } from './earthHelmet';
+import { CLEAN, SMUDGE_UNIFORM, smudgesAt, wearSmudges } from './riderSmudges';
 import { CVR3_SHELL, HELMET_STRIPE, type AtlasRegion, type Livery } from '../../core/livery/livery';
 
 export interface PilotPose {
@@ -100,6 +101,8 @@ export interface PilotPose {
 	readonly press?: number;
 	/** 0 .. 1 into the slide off the Cyclone (#4042, pilotRig SLIDE_POSE): the hand without the gun on the ground. Absent: none. */
 	readonly slide?: number;
+	/** 0 .. 1 into lying where a throw left them (#4073, pilotRig SPRAWL), and on which side. Absent: not. */
+	readonly lying?: { readonly k: number; readonly side: 'back' | 'front' };
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */
@@ -155,6 +158,8 @@ export interface PilotView {
 	 * screen door: the camera pulled in to it. The cast and contact shadows stay.
 	 */
 	fade(k: number): void;
+	/** How hurt the Earth rider is (#4072, core pilotHarm), 0 .. 1: the smudges on their suit. Nothing on another's model. */
+	hurt(harm: number): void;
 	/** Settles once the model is in; `show` before then draws nothing. */
 	readonly ready: Promise<void>;
 	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
@@ -187,6 +192,9 @@ varying vec2 vFade;${full ? '\nvarying float vBase;' : ''}
 #ifdef EARTH_HELMET
 varying float vEarthHelmet;
 #endif
+#ifdef SMUDGES
+varying vec3 vSuit;
+#endif
 void main() {
 	mat4 finalWorld = world;
 #include<bonesVertex>
@@ -198,6 +206,9 @@ void main() {
 	vBary = bary;
 #ifdef EARTH_HELMET
 	vEarthHelmet = ${EARTH_HELMET_ATTR};
+#endif
+#ifdef SMUDGES
+	vSuit = position;
 #endif
 	// The camera close in (#1090): the screen door dissolves the pilot, 1 whole .. 0 gone.
 	vFade = vec2(fade, 1.0);${full ? '\n\t// No contact band at the feet: they have a shadow on the ground (#935).\n\tvBase = 1.0;' : ''}
@@ -306,13 +317,14 @@ function pilotMaterial(
 				...PILOT_LIGHT_UNIFORMS,
 				...(full ? SHADOW_UNIFORMS : []),
 				...cover.uniforms,
-				...paint.uniforms
+				...paint.uniforms,
+				...(earthHelmet ? [SMUDGE_UNIFORM] : [])
 			],
 			samplers: full ? ['map', ...SHADOW_SAMPLERS] : ['map'],
 			defines: [
 				...cover.defines,
 				...paint.defines,
-				...(earthHelmet ? ['#define EARTH_HELMET'] : [])
+				...(earthHelmet ? ['#define EARTH_HELMET', '#define SMUDGES'] : [])
 			]
 		}
 	);
@@ -321,6 +333,7 @@ function pilotMaterial(
 		// Not the pilots' own fine map: the body in it is this one.
 		m.setVector4('shadowInfo2', new Vector4(1, 1, 0, 0));
 	}
+	if (earthHelmet) wearSmudges(m, CLEAN);
 	m.setFloat('openAir', 1);
 	m.setVector3('roomTone', Vector3.One());
 	m.setArray4('lampAt', new Array<number>(PILOT_LAMPS * 4).fill(0));
@@ -458,6 +471,12 @@ export function createPilotView(
 	let muzzle: Vec3 | null = null;
 	/** How much of the model draws (#1090): materials made later take it too. */
 	let faded = 1;
+	/** How hurt they are (#4072): the suit, once it is in, wears it. */
+	let harm = 0;
+	const smudge = () => {
+		const suit = model === 'cvr3' && materials.get('body');
+		if (suit) wearSmudges(suit, smudgesAt(harm));
+	};
 	const gripAt = new Vector3();
 	const gripLocal = new Vector3(GRIP.x, GRIP.y, GRIP.z);
 	const contact = shadow ? contactDisc(scene) : null;
@@ -572,6 +591,7 @@ export function createPilotView(
 			materials.set(part.slot, material);
 			skinned(`Pilot ${part.slot}`, part, material, earthHelmet);
 		}
+		smudge();
 		remoteCaster?.add(meshes);
 		// The loader's own meshes and their PBR materials are not drawn.
 		for (const m of from) {
@@ -712,6 +732,7 @@ export function createPilotView(
 			...(pose.guard ? { guard: pose.guard } : {}),
 			...(pose.press ? { press: pose.press } : {}),
 			...(pose.slide ? { slide: pose.slide } : {}),
+			...(pose.lying ? { lying: pose.lying } : {}),
 			...(pose.blaster && pose.aim
 				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }
 				: {}),
@@ -757,6 +778,11 @@ export function createPilotView(
 			if (k === faded) return;
 			faded = k;
 			for (const m of materials.values()) m.setFloat('fade', k);
+		},
+		hurt(k) {
+			if (k === harm) return;
+			harm = k;
+			smudge();
 		},
 		dispose() {
 			disposed = true;

@@ -15,6 +15,7 @@ import type { Drive, ParkedCar } from '../../drive';
 import { heldOf } from '../../hand/hand';
 import type { Pilot } from '../../onfoot/pilot';
 import { suitPressOf } from '../../onfoot/suitRadar';
+import { lyingOn } from '../../onfoot/tossed';
 import { packArms } from './arms';
 import { carName, rideOf } from './cars';
 import type { PilotStance, Pose } from './messages';
@@ -47,11 +48,13 @@ export interface SeatSource {
 
 /**
  * What the pilot's motion cannot tell the other pages (#2348): in the air, or
- * sliding off a Cyclone (#4042), or crouched past halfway. Nothing on its feet, so a walking pose costs no byte.
+ * sliding off a Cyclone (#4042), or lying where a throw left them (#4073), or crouched past halfway. Nothing on its feet, so a walking pose costs no byte.
  */
 function stanceOf(foot: Pilot): { stance?: PilotStance } {
 	if (!foot.grounded) return { stance: 'air' };
 	if (foot.slide) return { stance: 'slide' };
+	const lies = lyingOn(foot.tossed);
+	if (lies) return { stance: lies };
 	return (foot.crouch ?? 0) >= 0.5 ? { stance: 'crouch' } : {};
 }
 

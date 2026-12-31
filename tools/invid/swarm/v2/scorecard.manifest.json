@@ -1,0 +1,367 @@
+{
+	"version": 2,
+	"protocol": "df6dc0a106849d1e",
+	"towns": [
+		{
+			"town": "v2-validation-01",
+			"seed": "d476e0d66d541192",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-02",
+			"seed": "1c8952a1a35a828a",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-03",
+			"seed": "32ca4b680ebae1a4",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-04",
+			"seed": "e33ca43207e70fbd",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-05",
+			"seed": "7789fcbe8cddba27",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-06",
+			"seed": "ca0d3a65a6c406b5",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-07",
+			"seed": "959f1e3f6e2c7e40",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-08",
+			"seed": "ec6d1207642fe833",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-09",
+			"seed": "aa23a01a49286414",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-10",
+			"seed": "ca173575809d9177",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-11",
+			"seed": "09a31760dd3d1457",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-12",
+			"seed": "75552602c321ac29",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-13",
+			"seed": "a14326bfe5076f94",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-14",
+			"seed": "a3e932fabbe1c658",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-15",
+			"seed": "50a3f1be43575001",
+			"layout": null
+		},
+		{
+			"town": "v2-validation-16",
+			"seed": "294e7a5b9aedc2fe",
+			"layout": null
+		},
+		{
+			"town": "v2-final-01",
+			"seed": "9d76c536199399e0",
+			"layout": null
+		},
+		{
+			"town": "v2-final-02",
+			"seed": "d1a4587e7e04d225",
+			"layout": null
+		},
+		{
+			"town": "v2-final-03",
+			"seed": "edadf293497f311d",
+			"layout": null
+		},
+		{
+			"town": "v2-final-04",
+			"seed": "260b0be97269dbd5",
+			"layout": null
+		},
+		{
+			"town": "v2-final-05",
+			"seed": "e67003a797523f02",
+			"layout": null
+		},
+		{
+			"town": "v2-final-06",
+			"seed": "85321ada71a73b68",
+			"layout": null
+		},
+		{
+			"town": "v2-final-07",
+			"seed": "f05cfe9315ae28f2",
+			"layout": null
+		},
+		{
+			"town": "v2-final-08",
+			"seed": "631e6aa17c247479",
+			"layout": null
+		},
+		{
+			"town": "v2-final-09",
+			"seed": "f2b67ab1022c8949",
+			"layout": null
+		},
+		{
+			"town": "v2-final-10",
+			"seed": "9212494c80d7dae9",
+			"layout": null
+		},
+		{
+			"town": "v2-final-11",
+			"seed": "d6e5c89011f0a705",
+			"layout": null
+		},
+		{
+			"town": "v2-final-12",
+			"seed": "f32a07866e843cef",
+			"layout": null
+		},
+		{
+			"town": "v2-final-13",
+			"seed": "cba38823264c7f4e",
+			"layout": null
+		},
+		{
+			"town": "v2-final-14",
+			"seed": "12ff690cb38376c2",
+			"layout": null
+		},
+		{
+			"town": "v2-final-15",
+			"seed": "163e2833ff59ae41",
+			"layout": null
+		},
+		{
+			"town": "v2-final-16",
+			"seed": "7298cf33e4270611",
+			"layout": null
+		},
+		{
+			"town": "v2-final-17",
+			"seed": "4e1e4e324d8d3e66",
+			"layout": null
+		},
+		{
+			"town": "v2-final-18",
+			"seed": "c41815bc6c2f5756",
+			"layout": null
+		},
+		{
+			"town": "v2-final-19",
+			"seed": "dee58740101ce05c",
+			"layout": null
+		},
+		{
+			"town": "v2-final-20",
+			"seed": "8d309e53975bdfe9",
+			"layout": null
+		},
+		{
+			"town": "v2-final-21",
+			"seed": "a4d5608e7e8e8096",
+			"layout": null
+		},
+		{
+			"town": "v2-final-22",
+			"seed": "b5aafa5d58938487",
+			"layout": null
+		},
+		{
+			"town": "v2-final-23",
+			"seed": "e96d6fe7169f79bf",
+			"layout": null
+		},
+		{
+			"town": "v2-final-24",
+			"seed": "ae4a32c13e795d5f",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-01",
+			"seed": "ff2444f4df7e0de7",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-02",
+			"seed": "1848717b840dcb2e",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-03",
+			"seed": "0b66555e55cfd52b",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-04",
+			"seed": "3dc7e884f7d8745e",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-05",
+			"seed": "23e34c3e13efd308",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-06",
+			"seed": "0db36122a905ea4d",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-07",
+			"seed": "2722a66390ce3988",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-08",
+			"seed": "3e0da872ffb9e058",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-09",
+			"seed": "53eeff43e6bcb893",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-10",
+			"seed": "1b328528df32a704",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-11",
+			"seed": "f1d0c643a057dbb3",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-12",
+			"seed": "80583334d104f7ff",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-13",
+			"seed": "a5afc620e3cd0b0b",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-14",
+			"seed": "b3af8b562158cecf",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-15",
+			"seed": "c0e81d615d8dc6b5",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-16",
+			"seed": "9386cb31ef1e4797",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-17",
+			"seed": "d90bc24c2d854090",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-18",
+			"seed": "6003b9a02d5fc024",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-19",
+			"seed": "dfe71592a4e57970",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-20",
+			"seed": "5edfe56988b9f951",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-21",
+			"seed": "f47ec9e775f397d9",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-22",
+			"seed": "65d657b6be76d51e",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-23",
+			"seed": "615e56ec63afb643",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-24",
+			"seed": "a40a41a8a3a0cde6",
+			"layout": null
+		}
+	],
+	"scripts": {
+		"notice-pane": null,
+		"relay-corner": null,
+		"alarm-glass": null,
+		"leader-halfway": null,
+		"watch-late": null,
+		"reach-yard": null,
+		"encounter-block": null,
+		"getaway-through": null,
+		"bait-engine": null,
+		"notice-flock": null,
+		"relay-square": null,
+		"alarm-birds": null,
+		"leader-flank": null,
+		"watch-twice": null,
+		"reach-alley": null,
+		"encounter-stairs": null,
+		"getaway-silent": null,
+		"bait-glass": null,
+		"notice-smoke": null,
+		"relay-rise": null,
+		"alarm-lights": null,
+		"leader-second-call": null,
+		"watch-pair": null,
+		"reach-row": null,
+		"encounter-stop": null,
+		"getaway-dust": null,
+		"bait-two": null
+	},
+	"pins": {
+		"game": null,
+		"tools": null,
+		"directed": null,
+		"reference": null,
+		"node": null
+	},
+	"earlier": [],
+	"ineligible": [],
+	"played": null,
+	"stagings": null,
+	"artifact": null
+}

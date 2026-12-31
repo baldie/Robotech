@@ -125,6 +125,8 @@ import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { CellShown, CellView } from './render/city/cellView';
 import type { DropletView } from './render/city/dropletView';
+import type { PoseViewer } from './render/invidPoses';
+import { pickInvidPose } from './render/invidPoses/poseLink';
 import type { ScoutView } from './render/city/scoutView';
 import type { SoldierView } from './render/city/soldierView';
 import type { ShockTrooperView } from './render/city/shockTrooperView';
@@ -306,6 +308,7 @@ import { carriedHere, shownAt, type HeldKind } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
 import { pickBreakBeacon } from './render/city/beacons';
 import type { Carrier, DepotView } from './render/city/depotView';
+import { pilotHarm } from './core/onfoot/pilotHealth';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
 import type { wireBlaster } from './render/blaster.wire';
@@ -649,6 +652,7 @@ import {
 	createNetClient,
 	shotCarSide,
 	shotHull,
+	shotHurt,
 	shotKills,
 	shotStore,
 	shotWrecks,
@@ -2332,11 +2336,14 @@ function chaseStages(): StartStage[] {
 		// `?shotkills=N` (#1589, #3411, capture only; `sim`): N kills already down, for Earth score shots.
 		const kills = shotKills(search);
 		if (kills) lost.push({ kind: 'tally', kills });
-		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
-		if (lost.length) return lost;
+		// `?shothurt=<0..1>` (#4072, capture only; `sim`): the rider that much hurt, on foot or in the saddle.
+		const harm = shotHurt(search);
+		const hurt: StartStage[] = harm ? [{ kind: 'hurt', harm }] : [];
+		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }, ...hurt];
+		if (lost.length) return [...lost, ...hurt];
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
 		const riding = new URLSearchParams(search).get('shotdrive') === 'whole';
-		return riding ? [{ kind: 'drive', dying: false }] : [];
+		return riding ? [{ kind: 'drive', dying: false }, ...hurt] : hurt;
 	}
 	if (!startChase) return carSideStage();
 	const stages: StartStage[] = [];
@@ -2403,11 +2410,13 @@ function chaseStages(): StartStage[] {
  * at a thing in the game for `npm run shot`. Only looks: the run never reads it.
  */
 const shotCam = pickShotCam(search);
+/** The Invid pose viewer (#4054), once its word has fetched it: its eye draws unless `?shotcam=` aims one. */
+let poseViewer: PoseViewer | null = null;
 function shotCamView(
 	alpha: number,
 	pilot: { position: Vec3; yaw: number } | null
 ): ChaseView | null {
-	if (!shotCam) return null;
+	if (!shotCam) return poseViewer?.view() ?? null;
 	const t = shotCam.target;
 	const lift = shotCam.lift ?? 0;
 	const cam = () => absoluteYaw(shotCam, heading);
@@ -4102,6 +4111,27 @@ const openingWire =
 				.then(({ wireOpening }) => wireOpening(game.scene))
 				.catch((error: unknown) => failLoad('The opening could not load. Reload to retry.', error))
 		: null;
+/**
+ * The Invid pose viewer (#4054, `?invidpose=`, debug only; `view`): bodies of its own in
+ * the street, in before the first frame so a capture is the same each time. It is given no
+ * run and no rules, and without its word nothing of it is fetched.
+ */
+const posed = onEarth ? pickInvidPose(search) : null;
+const posedTown = posed && cityHere();
+poseViewer = posedTown
+	? await import('./render/invidPoses')
+			.then(({ createPoseViewer }) => {
+				const { layout, sim } = posedTown;
+				const { x, z } = sim.spawn.position;
+				const start = { x, z, heading: Math.PI / 2 };
+				const town = { start, seed: layout.seed, search, lowPower: isLowPower() };
+				return createPoseViewer(game.scene, town, posed);
+			})
+			.catch((error: unknown) => {
+				console.error('The Invid pose viewer could not load', error);
+				return null;
+			})
+	: null;
 /** The Earth town's Scouts drawn (#2895), once their view is in. */
 let scoutView: ScoutView | null = null;
 if (onEarth)
@@ -4552,7 +4582,8 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
 	// The grapple's ring (#2418): the mash's meter, core's grip, the whole grip long.
-	const mash = run.mode?.grip?.fill ?? null;
+	// ...and a Shock Trooper's claw's (#4073).
+	const mash = run.mode?.grip?.fill ?? rules.scouts?.troopers?.struggleOf(run) ?? null;
 	if (chips) return chipFrame(offer, drive, device, fill, mash);
 	const view = useView(offer, device, held, fill, mash);
 	repairRadial.show(view);
@@ -6246,6 +6277,9 @@ engine.runRenderLoop(() => {
 				}
 			: null
 	);
+	// How hurt they are (#4072): the Earth rider's suit wears it, here and in the saddle.
+	const riderHarm = pilotHarm(run);
+	footStage?.hurt(riderHarm);
 	// The train drawn on the run's clock (#932), between steps as the pilot is,
 	// so the car a rider stands in is the car drawn; under MIA its own clock slows it (#460).
 	if (cityNow && fxDown === null)
@@ -6370,7 +6404,8 @@ engine.runRenderLoop(() => {
 		// Whose driver has stalled or dropped (#3049), as `drawnCars` above has just found.
 		mpTabs?.fadedCars,
 		pilotNow,
-		ownEyes && caps.observer === 'shoulder'
+		ownEyes && caps.observer === 'shoulder',
+		riderHarm
 	);
 	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
 	// it (#1393, the car record's boost); quiet paused, over or dead.
@@ -7503,6 +7538,8 @@ engine.runRenderLoop(() => {
 	cityHere()?.scoutShow?.frame(fxClock);
 	// ...and whichever new model "Model preview" has there (#3246, Experimental).
 	cityHere()?.modelPreview?.frame(fxClock);
+	// ...and the Invid pose viewer's (#4054, debug only), on time of its own.
+	poseViewer?.frame(engine.getDeltaTime());
 	// ...and the birds on its roofs (#3239, standard since #3598).
 	cityHere()?.birds?.frame(run.birds, fxClock, eyeNow);
 	// ...and its houses' doors (#3366).

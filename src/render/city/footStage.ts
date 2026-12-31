@@ -89,11 +89,13 @@ import {
 	GUARD,
 	isStill,
 	SLIDE_EASE,
+	SPRAWL_EASE,
 	stepBreath,
 	type BreathState
 } from '../../core/onfoot/pilotRig';
 import { floorUnder } from '../../core/onfoot/shadow';
 import { suitPressOf } from '../../core/onfoot/suitRadar';
+import { lyingOn, type Landed } from '../../core/onfoot/tossed';
 import { warmAround } from '../../core/onfoot/warm';
 
 /** Within this (m, on plan) of a street door, its building's inside is drawn and the door cut open. */
@@ -226,6 +228,8 @@ export interface FootStage {
 	blaster(
 		held: { readonly side: 'L' | 'R'; readonly out: boolean; readonly fired: number } | null
 	): void;
+	/** How hurt the pilot is (#4072, core pilotHarm), 0 .. 1: the smudges on the Earth rider's suit, from the next frame. */
+	hurt(harm: number): void;
 	/** The hand blaster's muzzle in the scene (m) as this frame drew it (#3245). Null with none drawn. */
 	readonly muzzle: Vec3 | null;
 	/**
@@ -324,12 +328,17 @@ export function createFootStage(
 	let press = 0;
 	/** The breathing idle (#1001), stepped wherever the pilot stands: street, interior, roof or car. */
 	let breath: BreathState = BREATH_START;
+	/** How hurt the pilot is (#4072). */
+	let harm = 0;
 	let carrying = false;
 	/** The hand blaster (#2896), and 0 at the side .. 1 held out, eased. */
 	let armed: Parameters<FootStage['blaster']>[0] = null;
 	let aimK = 0;
 	/** 0 .. 1 into the slide off the Cyclone (#4042), eased. */
 	let slideK = 0;
+	/** 0 .. 1 into lying where a throw left them (#4073), eased, and on which side. */
+	let lieK = 0;
+	let lieSide: Landed = 'back';
 	/** Ms since it last fired (#3245). */
 	let sinceShot = Infinity;
 	let inTram = false;
@@ -433,6 +442,7 @@ export function createFootStage(
 		pace = 0;
 		breath = BREATH_START;
 		slideK = 0;
+		lieK = 0;
 		guardT = 0;
 		carryK = carrying ? 1 : 0;
 		floor = null;
@@ -519,6 +529,9 @@ export function createFootStage(
 		carry(on) {
 			carrying = on;
 		},
+		hurt(by) {
+			harm = by;
+		},
 		blaster(held) {
 			// A shot leaves a gun already up.
 			if (held && armed && held.fired > armed.fired) {
@@ -567,6 +580,7 @@ export function createFootStage(
 				shadow: pilotShadow,
 				livery
 			});
+			pilotView.hurt(harm);
 			const { x, y, z } = pilot.position;
 			// Riding (#634), the car is under the pilot's feet: the step carries both (#2430).
 			rideY = trip ? y : null;
@@ -575,6 +589,9 @@ export function createFootStage(
 			floor = floorUnder(floor, y, pilot.grounded || rideY !== null);
 			carryK = approach(carryK, carrying ? 1 : 0, dtMs, CARRY_EASE);
 			slideK = approach(slideK, pilot.slide ? 1 : 0, dtMs, SLIDE_EASE);
+			const lies = lyingOn(pilot.tossed);
+			lieSide = lies ?? lieSide;
+			lieK = approach(lieK, lies ? 1 : 0, dtMs, SPRAWL_EASE);
 			// Sliding off the Cyclone (#4042), the gun is up before any shot.
 			const gunUp = !!armed?.out || !!pilot.slide;
 			aimK = approach(aimK, gunUp ? 1 : 0, dtMs, gunUp ? AIM_EASE.up : AIM_EASE.down);
@@ -761,6 +778,7 @@ export function createFootStage(
 								...(guardT > 0 ? { guard: smoothstep(0, 1, guardT) } : {}),
 								...(press > 0 ? { press } : {}),
 								...(slideK > 0.01 ? { slide: slideK } : {}),
+								...(lieK > 0.01 ? { lying: { k: lieK, side: lieSide } } : {}),
 								// Its hand is on the suit's cuff while the radar's button is pressed.
 								...(armed && press < 0.2 ? { blaster: armed.side } : {}),
 								...(armed && aimK > 0.01 ? { aim: aimK, aimPitch: pilot.pitch + kick } : {}),
