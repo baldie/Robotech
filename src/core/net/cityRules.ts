@@ -32,7 +32,6 @@ import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { pickRegis, REGIS_CODE } from '../earth/regis';
 import { ARM_BLADE, pickArmBlade } from '../drive/armBlade';
-import { BAIL, pickBail } from '../drive/bail';
 import { BOOT_DROP, pickBootDrop } from '../drive/bootDrop';
 import { BRAKE_SLIDE, pickBrakeSlide } from '../drive/brakeSlide';
 import { pickSkid, SKID } from '../drive/skid';
@@ -800,8 +799,7 @@ function footRules(
 						const bootDrop = !!bike && pickBootDrop(search);
 						const slide = !!bike && pickBrakeSlide(search);
 						const blade = !!bike && pickArmBlade(search);
-						const bail = !!bike && pickBail(search);
-						return air && gasButton && !wheelie && !skid && !bootDrop && !slide && !blade && !bail
+						return air && gasButton && !wheelie && !skid && !bootDrop && !slide && !blade
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
@@ -816,9 +814,7 @@ function footRules(
 									// The Cyclone's brake slide (#3587; `?brakeslide=off`): off, it only brakes and steers.
 									...(slide ? { slide: BRAKE_SLIDE } : {}),
 									// The armour's arm blade (#3817, Experimental: `?armblade=on`): off, Fire is always the gun.
-									...(blade ? { blade: ARM_BLADE } : {}),
-									// Jump off at speed (#3816, Experimental: `?bail=on`): off, Get off waits until it has nearly stopped.
-									...(bail ? { bail: BAIL } : {})
+									...(blade ? { blade: ARM_BLADE } : {})
 								};
 					})(),
 					code: driveCode

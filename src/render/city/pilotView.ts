@@ -98,6 +98,8 @@ export interface PilotPose {
 	readonly guard?: number;
 	/** 0 .. 1 into the suit's radar button (#1158, pilotRig BUTTON_POSE): the hand on the cuff. Absent: none. */
 	readonly press?: number;
+	/** 0 .. 1 into the slide off the Cyclone (#4042, pilotRig SLIDE_POSE): the hand without the gun on the ground. Absent: none. */
+	readonly slide?: number;
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */
@@ -709,6 +711,7 @@ export function createPilotView(
 			...(pose.idle ? { breath: { phase: pose.breath ?? 0, idle: pose.idle } } : {}),
 			...(pose.guard ? { guard: pose.guard } : {}),
 			...(pose.press ? { press: pose.press } : {}),
+			...(pose.slide ? { slide: pose.slide } : {}),
 			...(pose.blaster && pose.aim
 				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }
 				: {}),

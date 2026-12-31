@@ -1,17 +1,19 @@
 // Jumping off the Cyclone at speed (#3816), played through `stepRun`: the rider
-// on their feet, the bike rolling on, and the Invid that feel its engine.
+// sliding to a stop (#4042), the bike rolling on, and the Invid that feel its engine.
 import { describe, expect, it } from 'vitest';
 import { CYCLONE_FLAT_OUT, pushedInto, rollingShown, runsLoose } from '../drive/bail.checks';
-import { driveOffer, stepRun, type Run, type RunRules } from '../run';
-import { use } from '../players/hands.checks';
-import { bailRules, bikeOf, EAST, handRules, jumped, street } from './bail.checks';
+import { pushClear } from '../onfoot/pilot';
+import { driveOffer, stepRun, streetWorld, windowed, type Run, type RunRules } from '../run';
+import { hands } from '../players/hands.checks';
+import { bailRules, bikeOf, EAST, jumped, paceOf, street } from './bail.checks';
 import { SCOUT, scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at } from './scout.checks';
 import { STILL } from './armourSkid.checks';
 import { shakesOf } from './trooperStep';
 
-const rules = handRules();
-const plain = bailRules('');
+const rules = bailRules();
+/** The most any step may take off the slide (m/s): it slows, it is not stopped. */
+const EASES = 1;
 
 /** A Scout that has the rider in its eyes, `x` along the main street, facing them. */
 const hunter = (r: RunRules, x: number, z: number, run: Run): Scout => {
@@ -21,24 +23,97 @@ const hunter = (r: RunRules, x: number, z: number, run: Run): Scout => {
 };
 
 describe('jumping off the Cyclone at speed (#3816)', () => {
-	it('lands the rider on their feet where they jumped, standing still, looking where they looked', () => {
-		for (const speed of [8, 34, CYCLONE_FLAT_OUT]) {
+	it('slides the rider on the way the bike was going, slowing over time to a stop, further the faster it went (#4042)', () => {
+		let last = 0;
+		for (const speed of [8, 20, 34, CYCLONE_FLAT_OUT]) {
 			const from = street(rules, speed);
 			const looking: Run = { ...from, foot: { ...from.foot!, yaw: EAST + 0.7, pitch: -0.2 } };
 			expect(driveOffer(looking, rules), 'the prompt says so').toBe('out');
-			expect(driveOffer(looking, plain), 'off, it does not').toBe('slow');
-			expect(stepRun(looking, use, plain).run.drive, 'nor does the press').toBeTruthy();
-			const [first, ...rest] = jumped(looking, rules, 20);
-			expect(first!.run.drive ?? null).toBeNull();
-			expect(first!.drive).toMatchObject({ out: true, bike: true });
-			const foot = first!.run.foot!;
-			expect([foot.vx, foot.vz, foot.grounded]).toEqual([0, 0, true]);
-			expect([foot.yaw, foot.pitch]).toEqual([EAST + 0.7, -0.2]);
-			expect(apart(foot.position, looking.drive!)).toBeLessThan(2);
-			const end = rest.at(-1)!.run;
+			const seen = jumped(looking, rules, 240);
+			expect(seen[0]!.drive).toMatchObject({ out: true, bike: true });
+			const start = seen[0]!.run.foot!;
+			expect(start.vx, 'the speed of the bike').toBeCloseTo(speed, 5);
+			expect(apart(start.position, looking.drive!)).toBeLessThan(2);
+			let was = speed;
+			for (const [t, { run }] of seen.entries()) {
+				const v = paceOf(run);
+				expect(v, `${speed} m/s, tick ${t}: never faster`).toBeLessThanOrEqual(was + 1e-6);
+				if (was > 3) expect(was - v, `${speed} m/s, tick ${t}: slows`).toBeLessThan(EASES);
+				expect(!!run.foot!.slide, `tick ${t}: sliding while it goes`).toBe(v > 0);
+				expect(run.foot!.grounded).toBe(true);
+				was = v;
+			}
+			const end = seen.at(-1)!.run;
+			expect(paceOf(end)).toBe(0);
+			expect(end.foot).not.toHaveProperty('slide');
+			expect([end.foot!.yaw, end.foot!.pitch]).toEqual([EAST + 0.7, -0.2]);
 			expect(end.death.mia).toBeNull();
-			expect(apart(end.foot!.position, foot.position)).toBeLessThan(0.1);
+			expect(end.pilotHurt, 'it does no harm').toBeUndefined();
+			const far = end.foot!.position.x - start.position.x;
+			expect(Math.abs(end.foot!.position.z - start.position.z), 'straight on').toBeLessThan(0.1);
+			expect(far, `${speed} m/s: further than slower`).toBeGreaterThan(last + 0.5);
+			last = far;
 		}
+		expect(last).toBeLessThan(80);
+	});
+
+	it('ends the slide early at a wall, in nothing (#4042)', () => {
+		let walls = 0;
+		const v = 45;
+		const free =
+			jumped(street(rules, v), rules, 240).at(-1)!.run.foot!.position.x - street(rules, v).drive!.x;
+		for (const [k, heading] of [0, 0.4, 2.7, Math.PI, 3.6].entries()) {
+			const from = street(rules, v, -100 + 25 * k);
+			const drive = {
+				...from.drive!,
+				heading,
+				vx: Math.sin(heading) * v,
+				vz: Math.cos(heading) * v
+			};
+			const seen = jumped({ ...from, drive }, rules, 240);
+			const start = seen[0]!.run.foot!.position;
+			for (const { run } of seen) {
+				const { x, y, z } = run.foot!.position;
+				const p = { x, z };
+				const { radius, stepUp } = rules.foot!.tuning;
+				// As the rider's own step meets it: a home's open doorway is a way in.
+				const street = streetWorld(run, rules);
+				const met = windowed(rules.ruins?.open(street, run.foot!.position) ?? street, run, rules);
+				pushClear(met.near(x, z, 2, y - 2, y + 3), p, y + stepUp, y + 1, radius);
+				expect(apart(p, { x, z }), `heading ${heading}: in a wall`).toBeLessThan(0.02);
+			}
+			const end = seen.at(-1)!.run.foot!;
+			expect(end).not.toHaveProperty('slide');
+			if (seen.some((s) => (s.foot?.bump ?? 0) > 5)) {
+				walls++;
+				expect(apart(end.position, start), `heading ${heading}`).toBeLessThan(free - 1);
+			}
+		}
+		expect(walls).toBeGreaterThan(1);
+	});
+
+	it('is theirs to look round and shoot in, low, and not to run or jump out of (#4042)', () => {
+		const first = jumped(street(rules, 34), rules, 0)[0]!.run;
+		const still = stepRun(first, STILL, rules).run.foot!;
+		const wild = hands({
+			foot: () => ({ forward: -1, right: 1, turn: 0.05, tilt: 0.01, sprint: true, jump: true })
+		});
+		const step = stepRun(first, wild, rules);
+		const foot = step.run.foot!;
+		expect([foot.vx, foot.vz, foot.grounded]).toEqual([still.vx, still.vz, true]);
+		expect(step.foot?.jumped).toBeUndefined();
+		expect(foot.yaw).toBeCloseTo(first.foot!.yaw + 0.05, 6);
+		// The body comes round with the look, and the gun arm with it.
+		let run = first;
+		for (let t = 0; t < 30; t++) run = stepRun(run, wild, rules).run;
+		expect(run.foot!.slide).toBe(true);
+		expect(run.foot!.facing).toBeCloseTo(run.foot!.yaw, 1);
+		expect(run.foot!.crouch).toBeGreaterThan(0.9);
+		const shot = stepRun(run, hands({ shoot: () => true }), rules);
+		expect(shot.blaster?.shot).toBeTruthy();
+		expect(shot.run.foot!.slide).toBe(true);
+		// No footsteps from somebody sliding.
+		expect(jumped(street(rules, 34), rules, 60).some((s) => s.foot?.footfall)).toBe(false);
 	});
 
 	it('sends the bike on down the street in a straight line, slowing gently, to a stop', () => {

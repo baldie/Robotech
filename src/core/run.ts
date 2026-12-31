@@ -9621,7 +9621,7 @@ function drive(
 		// Only once it has nearly stopped (#1344): at speed the press does nothing, and is not kept.
 		// Its tank dry (#2897), its rider is off it as soon as it has rolled to a stop.
 		// Nor up on a roof (#3299), where they could never get back to it.
-		// Jumped off at speed (#3816, Experimental), the Cyclone rolls on by itself.
+		// Jumped off at speed (#3816), the Cyclone rolls on by itself and its rider slides after it (#4042).
 		const jumps = press && jumpsOffNow(run, d, kit);
 		if (
 			(((press || d.dry) && code.slowEnoughToLeave(d)) || jumps) &&
@@ -9631,8 +9631,7 @@ function drive(
 			const beside = code.leaveCar(d, car, world, foot.tuning);
 			if (beside) {
 				const parked = jumps ? code.sentOn(d, run.clock) : code.parkCar(d, run.clock);
-				// Mid-chase, they go on looking where they looked.
-				const out = jumps ? { ...beside, yaw: pilot.yaw, pitch: pilot.pitch } : beside;
+				const out = jumps ? code.slidOff(beside, d, pilot) : beside;
 				return {
 					pilot: out,
 					before: out,

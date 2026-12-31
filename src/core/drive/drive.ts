@@ -54,7 +54,6 @@ import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
 import { fireOf, type CarFire } from './fuse';
 import type { ArmBladeTuning } from './armBlade';
-import type { BailTuning } from './bail';
 import type { BootDropTuning } from './bootDrop';
 import {
 	slideNow,
@@ -182,8 +181,6 @@ export interface DriveTuning {
 	readonly blade?: ArmBladeTuning;
 	/** Brake and full steer at speed slides the Cyclone round (#3587, standard on Earth since #3731, `?brakeslide=off`, ./brakeSlide). Absent: it brakes and steers. */
 	readonly slide?: BrakeSlideTuning;
-	/** Get off works on the Cyclone at any speed, and it rolls on by itself (#3816, Experimental, `?bail=on`, ./bail). Absent: only once it has nearly stopped. */
-	readonly bail?: BailTuning;
 }
 
 /**
@@ -1808,6 +1805,8 @@ export function seatedPilot(
 	// No jump is kept from before they sat in it (#3387): the Cyclone's armour would make it later.
 	const seated = { ...pilot };
 	delete (seated as { jumpBuffer?: number }).jumpBuffer;
+	// Nor a slide (#4042): they are sat in it now.
+	delete (seated as { slide?: true }).slide;
 	// Nor the suit's radar held enlarged (#3395): nothing steps it here to see it let go.
 	const radar = stepSuitRadar(pilot.radar, false, false, STEP_MS);
 	return {

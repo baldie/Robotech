@@ -115,4 +115,16 @@ describe('the pose a page sends for its own seat (#1607)', () => {
 		// In the seat: no stance.
 		expect(seatPose({ craft: parked, foot: null, mode: null }, 13)).not.toHaveProperty('stance');
 	});
+
+	it('says when the pilot slides, low as they are, but not in the air (#4042)', () => {
+		const pilot = {
+			...createPilot({ x: 2, y: 0, z: 3 }, 0),
+			vx: 20,
+			crouch: 1,
+			slide: true as const
+		};
+		const stance = (foot: typeof pilot) => seatPose({ craft: parked, foot, mode: null }, 12).stance;
+		expect(stance(pilot)).toBe('slide');
+		expect(stance({ ...pilot, grounded: false })).toBe('air');
+	});
 });

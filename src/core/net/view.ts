@@ -58,7 +58,7 @@ export interface PlayerView {
 	readonly foot: {
 		readonly position: Vec3;
 		readonly facing: number;
-		readonly stance: 'stand' | 'crouch' | 'air';
+		readonly stance: 'stand' | 'crouch' | 'air' | 'slide';
 		/** Pressing the suit radar button on the left cuff (#1158, #3646). Absent: not. */
 		readonly radar?: true;
 	} | null;
@@ -160,7 +160,13 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 		foot: foot && {
 			position: foot.position,
 			facing: foot.facing,
-			stance: !foot.grounded ? 'air' : (foot.crouch ?? 0) > 0.5 ? 'crouch' : 'stand',
+			stance: !foot.grounded
+				? 'air'
+				: foot.slide
+					? 'slide'
+					: (foot.crouch ?? 0) > 0.5
+						? 'crouch'
+						: 'stand',
 			...(suitPressOf(foot.radar) > 0.01 ? { radar: true as const } : {})
 		},
 		car: drive ? { id: drive.id, seat: drive.seat } : null,

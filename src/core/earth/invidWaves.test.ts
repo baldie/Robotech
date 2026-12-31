@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { TIERS } from '../combat/damage';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
-import { hands } from '../players/hands.checks';
 import { applyHit, countdownLeft, quitRun, stepRun, type Run } from '../run';
 import { SCORE } from '../score/score';
 import { invidCount } from './waveCounts';
@@ -66,9 +65,9 @@ describe('the way in (#2906)', () => {
 describe('one wave after another (#2906)', () => {
 	it('keeps the opening encounter active and the countdown hidden while the lone Scout is alive, even through a prolonged chase (#3597)', () => {
 		const cleared: (number | null)[] = [];
-		// Ride into town, dismount, and evade past a full lull duration without defeating the opening Scout.
+		// Ride into town, roll to a stop, and evade past a full lull duration without defeating the opening Scout.
+		// Still in the saddle: got off at speed (#4042), they would be stood nearer, and found.
 		let run = play(begin(), 10, RIDE);
-		run = stepRun(run, hands({ exit: () => true }), rules).run;
 		run = play(run, 80, STILL, ({ waves }) => {
 			if (waves?.cleared != null) cleared.push(waves.cleared);
 		});
