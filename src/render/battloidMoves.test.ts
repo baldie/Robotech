@@ -127,6 +127,21 @@ describe('sliding in (#4079)', () => {
 		expect(lean(seen[70]!.m).pitch).toBeLessThan(-8 * DEG);
 	});
 
+	it('slides when boost is let go a moment before the change begins, as a held button has it', () => {
+		let m = going({ ahead: tuning.dashSpeed });
+		let speed = tuning.dashSpeed;
+		for (let i = 0; i < 30; i++) {
+			speed = approach(speed, 0, DT, tuning.groundResponse);
+			m = stepMoves(m, { ...CUE, ahead: speed, stand: 0, battloid: false });
+		}
+		expect(speed).toBeLessThan(MOVES.slide.fast);
+		for (let i = 0; i < 24; i++) {
+			speed = approach(speed, 0, DT, tuning.groundResponse);
+			m = stepMoves(m, { ...CUE, ahead: speed, stand: (i * DT) / 1300 });
+		}
+		expect(m.slide).toBeGreaterThan(0.9);
+	});
+
 	it('does not from a walk, a stand, or a stop it makes later', () => {
 		for (const from of [0, 15, tuning.walkSpeed])
 			expect(Math.max(...change(from, 0).map(({ m }) => m.slide)), String(from)).toBe(0);
@@ -355,7 +370,7 @@ describe.each(['battloid', 'battloid-lite'])('its legs (#4079), %s', (v) => {
 			const was = place(STILL, stand);
 			const at = place(answeredGait(STILL, m, { ...STOOD, stand }), stand);
 			expect(at.feet.R.z, String(stand)).toBeGreaterThan(was.feet.R.z + 0.4);
-			expect(at.head.z, String(stand)).toBeLessThan(was.head.z - 0.6 * stand);
+			expect(at.head.z, String(stand)).toBeLessThan(was.head.z - 0.6);
 			expect(at.low, String(stand)).toBeGreaterThan(was.low - 0.6);
 		}
 	});

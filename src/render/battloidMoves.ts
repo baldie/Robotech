@@ -34,11 +34,13 @@ export const MOVES = {
 		tip: 4 * DEG
 	},
 	/**
-	 * Sliding in: the speed (m/s) at the change that starts it, and at which it has stopped;
+	 * Sliding in: the speed (m/s) at the change that starts it, or up to `withinMs` before (boost
+	 * is let go before a held change begins), and at which it has stopped;
 	 * how far it leans back, its hips sink and each foot reaches ahead (m); seconds in and out.
 	 */
 	slide: {
 		fast: 30,
+		withinMs: 800,
 		stopped: 1.5,
 		lean: 10 * DEG,
 		sink: 1.1,
@@ -106,6 +108,8 @@ export interface Moves {
 	readonly sink: number;
 	readonly deep: number;
 	readonly landMs: number;
+	/** Ms since it last went that fast. */
+	readonly sinceFast: number;
 	/** Changing at speed, and not yet stopped. */
 	readonly fast: boolean;
 	readonly slow: Way;
@@ -129,6 +133,7 @@ export const UNMOVED: Moves = {
 	sink: 0,
 	deep: 0,
 	landMs: 0,
+	sinceFast: Infinity,
 	fast: false,
 	slow: NOWHERE,
 	slide: 0,
@@ -182,10 +187,11 @@ export function stepMoves(was: Moves, cue: MovesCue): Moves {
 	};
 	const coasting = Math.hypot(slow.ahead, slow.side) - speed > 0.25 * speed;
 	const changing = cue.battloid && stand < 1;
+	const sinceFast = speed > s.fast ? 0 : was.sinceFast + dtMs;
 	const fast =
 		cue.battloid &&
 		speed > s.stopped &&
-		((changing && speed > s.fast) || (was.fast && (changing || !grounded || coasting)));
+		((changing && sinceFast < s.withinMs) || (was.fast && (changing || !grounded || coasting)));
 	const slides = fast && grounded && stand > 0 && coasting;
 	const slide = settle(was.slide, slides ? 1 : 0, dtMs, slides ? s.in : s.out);
 	const way = slides ? { ahead: ahead / speed, side: side / speed } : was.way;
@@ -221,7 +227,21 @@ export function stepMoves(was: Moves, cue: MovesCue): Moves {
 		ahead: settle(was.rock.ahead, goes.ahead, dtMs, tau),
 		side: settle(was.rock.side, goes.side, dtMs, tau)
 	};
-	return { sink, deep, landMs, fast, slow, slide, way, rock, rockTo, rockMs, worn, step };
+	return {
+		sink,
+		deep,
+		landMs,
+		sinceFast,
+		fast,
+		slow,
+		slide,
+		way,
+		rock,
+		rockTo,
+		rockMs,
+		worn,
+		step
+	};
 }
 
 /** Metres a foot is off where it stands: out to the right, up, and ahead. */
@@ -283,12 +303,15 @@ export function answeredGait(
 	// Its legs walk on under a landing or a blow, but not through a slide or a fall.
 	const steps = (1 - slide) * (1 - smoothstep(0, 1, knee));
 	const free = upright * (1 - walk * (1 - slide));
+	/** The slide is all there by the time it is half stood up. */
+	const slid = slide * (upright / stand) * smoothstep(0, 0.5, stand);
 	const caught = step ? stepAt(step.ms) : { out: 0, up: 0 };
 	const sunk =
-		upright * (sink * (1 - 0.4 * walk * (1 - slide)) + s.sink * slide) +
+		upright * sink * (1 - 0.4 * walk * (1 - slide)) +
+		s.sink * slid +
 		free * MOVES.step.sink * caught.out;
 	const foot = (which: 'right' | 'left'): FootAt => {
-		const reach = upright * slide * s.reach[which === 'right' ? 0 : 1];
+		const reach = slid * s.reach[which === 'right' ? 0 : 1];
 		const k = step?.foot === which ? free * step.k : 0;
 		const out = k * MOVES.step.out * caught.out;
 		return [
@@ -303,7 +326,7 @@ export function answeredGait(
 	const drop = knee > 0 ? high(knee) - high(tuning.cover ? crouch : 0) : 0;
 	// A landing tips it a little over its knees.
 	const tip = MOVES.land.tip * clamp(sink / MOVES.land.hard, 0, 1) * upright;
-	const back = s.lean * slide * upright;
+	const back = s.lean * slid;
 	const over = gait.lean;
 	/** Going down, it leans no way but over its knee. */
 	const up = down ? 1 - down.knee : 1;
