@@ -1,5 +1,7 @@
+import { PIPE_TAIL, SLIM_PIPES } from '../../src/render/city/cyclonePipes';
 import { BATTLOID_CLIP, BATTLOID_MARKS } from '../../src/render/transformMarks';
 import type { BackPack, Repaint } from './backPack';
+import type { Pipes, Under } from './pipes';
 import type { TransformClip } from './transform';
 
 /**
@@ -91,6 +93,10 @@ export interface VariantConfig {
 	transform?: TransformClip;
 	/** What it carries on its back, put on a joint of its own (#3428, ./backPack). */
 	backPack?: BackPack;
+	/** The pipes on that, each on a joint of its own (#4276, ./pipes). */
+	pipes?: Pipes;
+	/** What hangs under one of its parts, put on a joint of its own (#4276). */
+	under?: Under;
 	/** One joint's faces painted over (#3428). */
 	repaint?: Repaint;
 	compress: 'draco' | 'meshopt' | 'none';
@@ -221,6 +227,22 @@ const RAND_PACK: BackPack = {
 		[174, 66, 49]
 	],
 	wheel: { at: [0.28, 1.69, -0.24], reach: 0.3, half: 0.12 }
+};
+
+/** The exhaust pipes on it (#4276): its light grey, told from the dark body between them. */
+const RAND_PIPES: Pipes = {
+	from: 'pack',
+	paint: [
+		[187, 195, 228],
+		[234, 238, 252],
+		[217, 232, 239]
+	],
+	others: [
+		[28, 31, 52],
+		[74, 78, 94],
+		[40, 42, 60],
+		[22, 22, 28]
+	]
 };
 
 /**
@@ -581,7 +603,11 @@ export const MODELS: ModelConfig[] = [
 		realWorldLength: 2.4,
 		longestAxis: 'z',
 		variants: {
-			slice: CYCLONE_SETTINGS(32_000)
+			// Its slim pipes on a joint of their own (#4276): the game draws the armour's there.
+			slice: {
+				...CYCLONE_SETTINGS(32_000),
+				under: { from: PIPE_TAIL, to: SLIM_PIPES, height: 0.9 }
+			}
 		}
 	},
 	{
@@ -708,7 +734,12 @@ export const MODELS: ModelConfig[] = [
 		longestAxis: 'y',
 		variants: {
 			// The player's own on Earth since #3428, and in "Model preview".
-			earth: { ...CYCLONE_SETTINGS(32_500), backPack: RAND_PACK, repaint: RAND_HELMET }
+			earth: {
+				...CYCLONE_SETTINGS(32_700),
+				backPack: RAND_PACK,
+				pipes: RAND_PIPES,
+				repaint: RAND_HELMET
+			}
 		}
 	},
 	{

@@ -189,6 +189,7 @@ export function createDriveView(
 		tunnel = null,
 		cyclones = [],
 		newArmour = true,
+		newPipes = true,
 		armourMoves = true,
 		armourSalvo = true,
 		armourFall = true,
@@ -207,6 +208,8 @@ export function createDriveView(
 		cyclones?: readonly ParkedCar[];
 		/** Whether they change into the armour of #3428 (./cycloneSwapModel `pickNewArmour`), or the form their maker gave them. */
 		newArmour?: boolean;
+		/** Whether they wear that armour's exhaust pipes (#4276, ./cyclonePipes `pickNewPipes`), or their own slim ones. */
+		newPipes?: boolean;
 		/** Whether the armour has the four moves of #4087 (./armourMoves `pickArmourMoves`). */
 		armourMoves?: boolean;
 		/** Whether it braces and opens up for its missiles (#4088, ./armourSalvo `pickArmourSalvo`). */
@@ -246,7 +249,7 @@ export function createDriveView(
 	const armourFile = cyclones.length && newArmour ? loadRand(scene) : null;
 	const bikes = cyclones.map((cyclone) => ({
 		cyclone,
-		view: createCycloneView(scene, look, cycloneFiles, armourFile),
+		view: createCycloneView(scene, look, cycloneFiles, armourFile, newPipes),
 		armour: createArmourLook({ moves: armourMoves, salvo: armourSalvo }),
 		ride: createRideLook({ pushes: pushOff }),
 		/** Its rider getting off it this frame (#4086). */
