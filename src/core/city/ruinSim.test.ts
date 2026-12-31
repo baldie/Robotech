@@ -10,6 +10,7 @@ import { createProtoculture } from '../onfoot/protoculture';
 import { createRadar, RADAR } from '../onfoot/radar';
 import { rulesOf, SCRIPTS } from '../golden.checks';
 import { STEP_MS } from '../loop';
+import { occluders, ray, type Use } from '../world/occlusion';
 import type { Vec3 } from '../math';
 import { jsonUnsafe, throughJson } from '../net/json.checks';
 import { startRun } from '../net/start';
@@ -18,8 +19,17 @@ import type { FootWorld } from '../onfoot/world';
 import type { Building } from './layout';
 import { protocultureCounts, pickupGuess } from './protoculture';
 import { cityRelief } from './relief';
-import { footprintOf, partBoxes, RUIN, RUIN_STAGES, rubbleShape, toughness } from './ruin';
+import {
+	footprintOf,
+	ownersOf,
+	partBoxes,
+	RUIN,
+	RUIN_STAGES,
+	rubbleShape,
+	toughness
+} from './ruin';
 import type { Ruined, RuinSim, RuinStep } from './ruinSim';
+import type { CitySim } from './simCity';
 
 const brawl = SCRIPTS.find((s) => s.name === 'city brawl')!;
 const rules = rulesOf(brawl);
@@ -233,6 +243,99 @@ describe('buildings come down in the step (#2425)', () => {
 			}
 		});
 		expect(step.ruins?.torn).toBeUndefined();
+	});
+});
+
+describe('a footbridge goes with either of its buildings (#4221)', () => {
+	const b = layout.bridges[0]!;
+	const ends = ownersOf(layout).against(b, b.y, 1.5);
+	const mid = { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 };
+	const uses: Use[] = ['playerRound', 'enemyRound', 'enemySight', 'missile', 'lock'];
+	const seen = occluders(sim.sim.world);
+	const { collider } = sim.sim as CitySim;
+	const { world, tuning } = rules.foot!;
+	/** Everything that still meets the bridge as the city stands: by name, none for a bridge that is gone. */
+	const meets = (): string[] => {
+		const out: string[] = uses.filter((use) =>
+			ray(seen, { ...mid, y: b.y + 8 }, { ...mid, y: b.y - 4 }, use)
+		);
+		// A craft down through the deck's middle, a step at a time.
+		let craft = { ...flying.craft, position: { ...mid, y: b.y + 8 } };
+		for (let k = 0; k < 24; k++) {
+			const next = { ...craft, position: { ...craft.position, y: craft.position.y - 0.5 } };
+			const flown = collider.graze(craft, next, STEP_MS);
+			if (flown.contact) {
+				out.push('craft');
+				break;
+			}
+			craft = flown.state;
+		}
+		// A pilot dropped onto it: a second later on the deck, or well under it.
+		let pilot = onFoot.createPilot({ ...mid, y: b.y + 0.5 }, 0);
+		for (let t = 0; t < 1000; t += STEP_MS) {
+			const { x, y, z } = pilot.position;
+			const near = sim.open(world, pilot.position).near(x, z, 3, y - 3, y + tuning.height + 3);
+			pilot = onFoot.stepPilot(pilot, onFoot.STAND_STILL, STEP_MS, tuning, [...near]).pilot;
+		}
+		if (pilot.position.y > b.y - 2) out.push('pilot');
+		return out;
+	};
+	const ALL = [...uses, 'craft', 'pilot'];
+	const at = (run: Run) => {
+		sim.stand(run.ruins, run.clock);
+		return meets();
+	};
+
+	it('joins two buildings, and stands for everything while both do', () => {
+		expect(ends).toHaveLength(2);
+		sim.stand(undefined, 0);
+		expect(meets()).toEqual(ALL);
+		// Rumbling, both still stand: so does the bridge.
+		expect(at(felled(ends[0]!, TO_FALL - 1).run)).toEqual(ALL);
+	});
+
+	it.each([0, 1])(
+		'is gone for everything from the moment end %i starts down, and back after',
+		(k) => {
+			const falling = felled(ends[k]!, TO_FALL + 0.1).run;
+			expect(at(falling)).toEqual([]);
+			expect(at(on(falling, RUIN.sinkS + 1).run)).toEqual([]);
+			sim.stand(undefined, 0);
+			expect(meets()).toEqual(ALL);
+		}
+	);
+
+	it('stays gone until both stand again, whichever comes back first', () => {
+		const down = TO_FALL + RUIN.sinkS + 1;
+		const [first, second] = [0, 1].map((k) => felled(ends[k]!, down).run) as [Run, Run];
+		const both = felled(ends[1]!, down, first).run;
+		const boxes = () => JSON.stringify(sim.sim.world.boxes.map((e) => e.box));
+		sim.stand(undefined, 0);
+		const whole = boxes();
+		for (const left of [first, second]) {
+			expect(at(both)).toEqual([]);
+			expect(at(left)).toEqual([]);
+			sim.stand(undefined, 0);
+			expect(meets()).toEqual(ALL);
+			expect(boxes()).toBe(whole);
+		}
+	});
+
+	it('takes no other bridge with it', () => {
+		const tops = () =>
+			sim.sim.world.boxes.flatMap(({ box, bridge }) =>
+				bridge === undefined ? [] : [[bridge, box.center.y]]
+			);
+		sim.stand(undefined, 0);
+		const was = tops();
+		const run = felled(ends[0]!, TO_FALL + 0.1).run;
+		sim.stand(run.ruins, run.clock);
+		const moved = new Set(tops().flatMap(([i, y], k) => (y === was[k]![1] ? [] : [i])));
+		const mine = layout.bridges.flatMap((o, i) =>
+			ownersOf(layout).against(o, o.y, 1.5).includes(ends[0]!) ? [i] : []
+		);
+		expect([...moved]).toEqual(mine);
+		sim.stand(undefined, 0);
 	});
 });
 

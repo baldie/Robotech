@@ -21,6 +21,8 @@ export interface WorldBox {
 	/** A building part's building and part index in the layout. */
 	readonly building?: number;
 	readonly part?: number;
+	/** The footbridge it is of, by its place in `layout.bridges` (#4221): gone while either of its buildings is down. */
+	readonly bridge?: number;
 	/** The prop it stands for: a car's or a post's placement. */
 	readonly placement?: Placement;
 	/** A car of the evacuation's jams (#336), not the layout's own. */
