@@ -2010,6 +2010,16 @@ body[data-intro='title'] main > h1.visually-hidden {
 #economy .clock {
 	margin: 0;
 }
+/* The shut truck's hint (#4165): where the countdown stands, under the wave pips. */
+#economy .shut {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.2rem);
+	left: 50%;
+	transform: translateX(-50%);
+	margin: 0;
+	text-align: center;
+	max-width: calc(100vw - 2rem);
+}
 #economy .chip {
 	pointer-events: auto;
 	display: inline-flex;
