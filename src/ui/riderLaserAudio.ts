@@ -1,8 +1,8 @@
 // The rider's gun shots on Earth (#3708, verdict A on #3369; upgrade levels #3469):
 // David's own recordings played on the engine's unmuffled bus (`bus.out`), so
 // Sound mute, hidden-tab suspend, MIA hush and world cover all apply while
-// shooting inside a house is never muffled. Plays `rider_laser` at level 0 for
-// all three Earth guns (hand blaster, saddle gun, armour gun), and David's
+// shooting inside a house is never muffled. Plays `one_blast` (#4275) for the hand
+// blaster at level 0 and the saddle gun, `rider_laser` for the armour gun at level 0, and David's
 // heavier upgrade recordings for hand blaster levels 1..3 and Cyclone armour
 // gun levels 1..3 once bought at Lunk's truck (#3439).
 //
@@ -12,6 +12,8 @@
 // fade (`stealFadeS`). A single shot or the last shot of a burst rings out whole.
 import laserOgg from '../../assets/audio/sfx/rider_laser.ogg?url';
 import laserAac from '../../assets/audio/sfx/rider_laser.m4a?url';
+import oneOgg from '../../assets/audio/sfx/one_blast.ogg?url';
+import oneAac from '../../assets/audio/sfx/one_blast.m4a?url';
 import shot1Ogg from '../../assets/audio/sfx/earth_shot_level_1.ogg?url';
 import shot1Aac from '../../assets/audio/sfx/earth_shot_level_1.m4a?url';
 import shot2Ogg from '../../assets/audio/sfx/earth_shot_level_2.ogg?url';
@@ -38,6 +40,7 @@ import type { EngineAudio } from './engineAudio';
 /** Built URLs of David's Earth gun clips: OGG and AAC twins for Safari. */
 export const RIDER_LASER_URLS = {
 	rider_laser: { ogg: laserOgg, aac: laserAac },
+	one_blast: { ogg: oneOgg, aac: oneAac },
 	earth_shot_level_1: { ogg: shot1Ogg, aac: shot1Aac },
 	earth_shot_level_2: { ogg: shot2Ogg, aac: shot2Aac },
 	earth_shot_level_3: { ogg: shot3Ogg, aac: shot3Aac },
@@ -59,7 +62,7 @@ export interface RiderLaserAudio {
 	 * Plays one shot of David's recording for `weapon` at `level` (0..3).
 	 * Returns true when handled (played, or silent because audio is unavailable
 	 * or suspended), or false before decode so the caller can fall back to the
-	 * stand-in chirp. If an upgrade clip is still decoding, falls back to base
+	 * stand-in chirp. If its clip is still decoding, falls back to
 	 * `rider_laser` when decoded so the first shot still sounds like David's gun.
 	 */
 	fire(weapon?: EarthShotWeapon, level?: number): boolean;
