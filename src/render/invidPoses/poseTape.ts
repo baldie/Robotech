@@ -37,6 +37,8 @@ export interface PoseMoment {
 	readonly scoutMinds?: ReadonlyMap<number, PoseMind>;
 	/** The colony's tick, where they show what they notice and are told (#4060). */
 	readonly mind?: number;
+	/** The one of them the eye keeps to, by id; absent, it takes in all there are. */
+	readonly follow?: number;
 }
 export interface PoseTape {
 	readonly label: string;

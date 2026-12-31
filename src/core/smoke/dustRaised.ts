@@ -13,7 +13,7 @@
 import type { CityLayout } from '../city/layout';
 import { inArmour, standsArmoured } from '../drive/armour';
 import { CYCLONE_SIZE } from '../drive/cyclone';
-import type { Drive } from '../drive/drive';
+import type { Drive, MovedCar } from '../drive/drive';
 import { landTop, outwards, RINGS } from '../earth/land';
 import { tunnelAt } from '../earth/passage';
 import type { Vec3 } from '../math';
@@ -99,4 +99,14 @@ export function raisedBy(
 			}
 		};
 	return inArmour(d) ? null : { from: 'wheel', at: backWheel(at, facing), speed };
+}
+
+/** Stub (#4065). */
+export function looseBikes(
+	cars: readonly MovedCar[] | undefined,
+	clsOf: (id: number) => Drive['cls'] | undefined,
+	ridden?: number
+): readonly { readonly id: number; readonly raised: Raised }[] {
+	void [cars, clsOf, ridden];
+	return [];
 }

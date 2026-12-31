@@ -14,7 +14,7 @@ import type { Drive } from '../../core/drive';
 import { atYard } from '../../core/earth/passage';
 import { SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
 import type { Vec3 } from '../../core/math';
-import { raisedBy } from '../../core/smoke/dustRaised';
+import { raisedBy, type Raised } from '../../core/smoke/dustRaised';
 import {
 	createDustTrails,
 	dustClear,
@@ -59,7 +59,9 @@ export interface DustView {
 		scouts: readonly Scout[],
 		alpha: number,
 		clock: number,
-		eye: Vec3
+		eye: Vec3,
+		/** Cyclones that roll on with nobody on them (smoke/dustRaised `looseBikes`), where the Invid go by their dust (#4065). */
+		loose?: readonly { readonly id: number; readonly raised: Raised }[]
 	): void;
 	/** Whether `at` is a paved street, where a skid's boots (#3372) strike sparks and raise no dust. */
 	paved(at: Vec3): boolean;

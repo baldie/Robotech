@@ -16,6 +16,7 @@ import { clearLine } from '../../../src/core/guide/alert';
 import { STEP_MS } from '../../../src/core/loop';
 import type { FootIntent } from '../../../src/core/onfoot';
 import { isGone } from '../../../src/core/world/world';
+import type { ColonyArm } from './colony.arms';
 
 export type Role = 'scout' | 'soldier' | 'royalCommand';
 
@@ -61,6 +62,8 @@ export interface SwarmCase {
 	readonly table?: InstinctTable;
 	/** The Soldiers' words reach nobody, whatever the mind. */
 	readonly orders?: 'muted';
+	/** The colony (#4065, ./colony.arms): the whole of whose mind they have, so `mind` is `B` and there is no table or `orders`. Absent: none of it. */
+	readonly colony?: ColonyArm;
 	/** Whether a claw kills the player and so ends the run (`?death=`). */
 	readonly death: boolean;
 	/** How many of each, checked against `invid`: a list cut short is no case. */
