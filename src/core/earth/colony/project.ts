@@ -6,7 +6,7 @@
  * is no argument here, and neither is anybody else.
  */
 import type { Vec3 } from '../../math';
-import { CHANNELS, type Channel, type Cue, type Sensed } from './evidence';
+import { CHANNELS, type Channel, type Cue, type Payload, type Sensed } from './evidence';
 import { leftAlone, type Acuity, type Place } from './senses';
 
 /** The grid (m) a place is rounded to, by the way it was sensed: finer by eye. */
@@ -16,13 +16,37 @@ const SECTORS = 16;
 /** `v` on a grid of `step`, never -0, which JSON would not bring back. */
 const onGrid = (v: number, step: number) => Math.round(v / step) * step + 0;
 
+/** Why a way it could have come did not reach one. */
+export type Refusal =
+	/** It has none of that sense, or none now. */
+	| 'no such sense'
+	/** Right under it, where it minds nothing. */
+	| 'too near'
+	/** Further than it can sense anything that way. */
+	| 'out of range'
+	/** Past where the thing itself carries, or as good as nothing by then. */
+	| 'too faint'
+	| 'not in front'
+	/** A wall, the dust or a house. */
+	| 'hidden'
+	/** Of a nature it makes nothing of, or that it has been told to leave alone. */
+	| 'not for it'
+	| 'left alone'
+	/** Not on the ground. */
+	| 'in the air'
+	/** Gone the tick it happened: a flash, a sound, a pulse, a shake. */
+	| 'over';
+/** Told each way that did not reach it, and why: a tool's trace, and nothing the Invid go by. */
+export type Refused = (way: Channel, why: Refusal) => void;
+
 /** The ground shakes only with what is on it: no higher over it than this and its own spread (m). */
 const OFF = 1;
 
 /**
  * What one at `from`, facing `heading`, makes of `cue`, `age` ticks after it happened with
  * `left` (0..1) of it still to see; null for nothing. The `place` is asked last, once each
- * way, and only of what is in range and, for its eyes, in front of it.
+ * way, and only of what is in range and, for its eyes, in front of it. `refused` hears of the
+ * ways that came to nothing, and changes nothing.
  */
 export function project(
 	cue: Cue,
@@ -31,66 +55,85 @@ export function project(
 	{ up, eyes, pulse, sound, shake, blind }: Acuity,
 	place: Place,
 	age = 0,
-	left = 1
+	left = 1,
+	refused?: Refused
 ): Sensed | null {
 	const { at, radius, channels } = cue;
 	const x = at.x - from.x;
 	const z = at.z - from.z;
 	const flat = Math.hypot(x, z);
-	if (flat < blind) return null;
+	if (flat < blind) {
+		if (refused) for (const c of CHANNELS) if (channels[c]) refused(c, 'too near');
+		return null;
+	}
 	const eye = { x: from.x, y: from.y + up, z: from.z };
 	const d = Math.hypot(flat, at.y - eye.y);
-	let lit: boolean | undefined;
-	const sees = (): boolean => {
-		if (!eyes || d > eyes.range) return false;
+	/** Why it cannot see it; null when it can. */
+	const unseen = (): Refusal | null => {
+		if (!eyes) return 'no such sense';
+		if (d > eyes.range) return 'out of range';
 		// Its eyes sweep level: how far round, not how far down.
 		const turn = flat > 1e-6 ? Math.atan2(x, z) - heading : 0;
 		const off = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
-		if (d > eyes.near && (off * 180) / Math.PI > eyes.cone) return false;
-		return place.clear(eye, at);
+		if (d > eyes.near && (off * 180) / Math.PI > eyes.cone) return 'not in front';
+		return place.clear(eye, at) ? null : 'hidden';
 	};
-	const strengthOf = (c: Channel): number => {
-		const p = channels[c];
+	let dark: Refusal | null | undefined;
+	/** How strong it is that way, or why it is nothing. */
+	const strengthOf = (c: Channel, p: Payload): number | Refusal => {
 		// Once it is over there is only what is left to look at, and that fades.
-		if (!p || (age > 0 && c !== 'sight')) return 0;
+		if (age > 0 && c !== 'sight') return 'over';
 		const { of } = p;
 		const over = (reach: number, gap = d) => p.strength * Math.max(0, 1 - gap / reach) * left;
 		switch (c) {
 			case 'sight':
 			case 'flash': {
 				const strength = over(p.reach);
-				return strength > 0 && (lit ??= sees()) ? strength : 0;
+				if (strength <= 0) return 'too faint';
+				if (dark === undefined) dark = unseen();
+				return dark ?? strength;
 			}
 			case 'pulse': {
-				if (!pulse || (of && pulse.not.includes(of))) return 0;
+				if (!pulse) return 'no such sense';
+				if (of && pulse.not.includes(of)) return 'not for it';
 				const raw = of === 'cell' || of === 'plant';
-				return raw && leftAlone(at, pulse.leave) ? 0 : over(p.reach * pulse.gain);
+				return raw && leftAlone(at, pulse.leave) ? 'left alone' : over(p.reach * pulse.gain);
 			}
 			case 'sound':
-				if (!sound) return 0;
+				if (!sound) return 'no such sense';
 				if (sound.shots === null) return over(p.reach);
-				return of === 'shot' ? over(sound.shots) : 0;
+				return of === 'shot' ? over(sound.shots) : 'not for it';
 			case 'shake': {
+				if (!shake) return 'no such sense';
 				const gap = Math.hypot(flat, at.y - from.y);
-				if (!shake || gap > shake.range) return 0;
+				if (gap > shake.range) return 'out of range';
 				const strength = over(p.reach, gap);
-				if (strength <= 0 || strength < shake.least) return 0;
-				return at.y - place.ground(at.x, at.z) > OFF + radius ? 0 : strength;
+				if (strength <= 0 || strength < shake.least) return 'too faint';
+				return at.y - place.ground(at.x, at.z) > OFF + radius ? 'in the air' : strength;
 			}
 		}
 	};
 	const by: Channel[] = [];
 	let salience = 0;
 	for (const c of CHANNELS) {
-		const strength = strengthOf(c);
-		if (strength <= 0) continue;
+		const p = channels[c];
+		if (!p) continue;
+		const strength = strengthOf(c, p);
+		if (typeof strength === 'string' || strength <= 0) {
+			refused?.(c, typeof strength === 'string' ? strength : 'too faint');
+			continue;
+		}
 		by.push(c);
 		salience = Math.max(salience, strength);
 	}
 	const [best] = by;
 	// To the hundredth: any finer, and it would say just how far off it was.
 	salience = Math.round(salience * 100) / 100;
-	if (best === undefined || !salience) return null;
+	if (best === undefined) return null;
+	if (!salience) {
+		if (refused) for (const c of by) refused(c, 'too faint');
+		return null;
+	}
 	const where: Sensed['where'] =
 		best === 'sound' || best === 'shake'
 			? {

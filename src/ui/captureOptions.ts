@@ -61,7 +61,7 @@ export const LINK_SWITCHES = list(`
 	depotbeacon depotfall depotmast destroidcut discshow door doorsfx doorspace drive earth earthres
 	elevators enddoors enemy engine entry explosions facefire fallback fardoors feetsteer fighterbox fightergun
 	fighterkeys film firesound flank floor flowers foeburn foeglass foepath foeshields foesound foot footjets footshake
-	footwork fps fullmsg gear glass glassfix glaughop glyphs grapple gravity guardian gunbrass gunfx
+	footwork fps fullmsg gear glass glassfix glaughop glyphs grapple gravity guardian gunbrass gunfx gunstance
 	hand harm headlook hear highground holddress hop hopcracks hulledge hullrow hulls impactsfx
 	insidesmoke interior interiors intro intruder invidbleed invidpose jumpsfx kit kithud kitshow landing landmarks
 	lanterns lasers learned liftdeckaudio light lightsout lookaround looktilt lootbeam meterbg meters miahush
