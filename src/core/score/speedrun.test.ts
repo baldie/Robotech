@@ -12,7 +12,7 @@ import {
 	markContinue
 } from '../continue/continue';
 import { EARTH_WAVES } from '../earth/waveCounts';
-import { EXPERIMENTS, experimentSearch } from '../experiments';
+import { EXPERIMENTS, experimentSearch, toggle } from '../experiments';
 import { STEP_MS } from '../loop';
 import { cityRulesData } from '../net';
 import { applyAct } from '../net/acts';
@@ -23,7 +23,8 @@ import { code, hands } from '../players/hands.checks';
 import { applyHit, stepRun, wonOver, type Run, type RunInput, type RunRules } from '../run';
 import { scoutUp } from '../earth/scout';
 import { canGoAgain, engaged, victorious, WAVES } from '../waves/waves';
-import { cleanSpeedrunLink, isSpeedrunEligible, postRefusal, speedLeastMs } from './board';
+import { postRefusal, speedLeastMs } from './board';
+import { cleanSpeedrunLink, isSpeedrunEligible } from './speedrun';
 
 const SEED = 5;
 const STILL = hands();
@@ -270,13 +271,24 @@ describe('speedrun eligibility (#3750)', () => {
 			});
 		// Every word of every entry in the menu, stored beside Earth as a player has it.
 		const words = EXPERIMENTS.flatMap((e) =>
-			e.options.flatMap((o) => (o.value === null ? [] : [{ param: e.param, value: o.value }]))
+			e.options.flatMap((o) =>
+				o.value === null ? [] : [{ param: e.param, value: o.value, tag: e.tag }]
+			)
 		);
-		const sim = new Set(['armblade', 'colony', 'regis']);
-		for (const { param, value } of words) {
+		for (const { param, value, tag } of words) {
 			const search = experimentSearch('', { toearth: 'on', [param]: value });
-			expect(cleanSpeedrunLink(search), search).toBe(!sim.has(param));
-			expect(finished(search), search).toBe(!sim.has(param));
+			expect(cleanSpeedrunLink(search), search).toBe(tag === 'view');
+			expect(finished(search), search).toBe(tag === 'view');
 		}
+
+		// The same whatever the menu holds today.
+		const entry = { on: 'on', label: '', about: '', issue: 4234 };
+		const registry = [
+			toggle({ ...entry, param: 'looks', tag: 'view' }),
+			toggle({ ...entry, param: 'rules', tag: 'sim' })
+		];
+		expect(cleanSpeedrunLink('?looks=on', registry)).toBe(true);
+		expect(cleanSpeedrunLink('?rules=on', registry)).toBe(false);
+		expect(cleanSpeedrunLink('?looks=on&rules=on', registry)).toBe(false);
 	});
 });
