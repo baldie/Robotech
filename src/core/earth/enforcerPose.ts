@@ -2,14 +2,16 @@
  * `?shotenforcer=<m>` (#3426, capture and test only; `sim`): the pilot on foot in the
  * Earth town's main street, an Enforcer that far down it. `?shotenforcer=<m>,house`: a
  * house between them, which it saw them go behind; `,back`: right behind it; `,crowd`:
- * the rest of its wave round it, for timing (#3418). Standard on Earth (`#3745`); `?bigger=off` turns it off.
+ * the rest of its wave round it, for timing (#3418); `,dune`: out on the sand, its beam
+ * coming down on the side of a dune behind them (#4290). Standard on Earth (`#3745`); `?bigger=off` turns it off.
  */
 import { footprintOf } from '../city/ruin';
 import type { Vec3 } from '../math';
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
 import { ENFORCER, enforcerAt, muzzleOf } from './enforcer';
-import { housesTo } from './enforcerBeam';
+import { beamLine, housesTo } from './enforcerBeam';
+import { landTop } from './land';
 import type { Spot } from './openGround';
 import { scoutAt, type Scout, type ScoutWorld } from './scout';
 
@@ -18,7 +20,7 @@ const UP = -Math.PI / 2;
 /** A house it shows over the roof of (m). */
 const LOW = 7;
 
-const WHERE = ['street', 'house', 'back', 'crowd'] as const;
+const WHERE = ['street', 'house', 'back', 'crowd', 'dune'] as const;
 export interface EnforcerStage {
 	readonly kind: 'enforcer';
 	readonly off: number;
@@ -56,6 +58,22 @@ export function enforcerPose(run: Run, rules: RunRules, { off, where }: Enforcer
 			scouts: [knows ? { ...one, alert } : one, ...(where === 'crowd' ? crowd(world, off) : [])]
 		};
 	};
+	if (where === 'dune') {
+		for (const { kind, box } of world.layout.land ?? []) {
+			if (kind !== 'dune') continue;
+			// Before the dune's middle, on the side the Enforcer is.
+			for (let short = 10; short < 40; short += 2) {
+				const [x, z] = [box.center.x - short, box.center.z];
+				const pilot = { x, y: landTop(world.layout, x, z), z };
+				const one = enforcerAt(world, { x: x - off, z }, -UP);
+				if (Math.abs(one.position.x - x + off) > 0.1 || pilot.y > 0.05) continue;
+				const { to } = beamLine(world, muzzleOf(one), { ...pilot, y: pilot.y + ENFORCER.at });
+				if (landTop(world.layout, to.x, to.z) > 0.5)
+					return set(pilot, -UP, one.position, -UP, true);
+			}
+		}
+		return run;
+	}
 	if (where !== 'house') {
 		const back = where === 'back';
 		return set({ x: 0, y: 0, z: 0 }, UP, { x: -off, z: 0 }, back ? UP : -UP, !back);
