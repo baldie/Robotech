@@ -139,12 +139,13 @@ export interface Sky {
 
 /**
  * `alert` with whom it sees put on the ground they are over while they are `aloft` (#4220): as high
- * as a low eave is not on the roof, and where they are lost sight of is where it looks for them.
+ * as a low eave is not on the roof, and where they are lost sight of is where it looks for them,
+ * and where one that leads the rest sends them (#4260).
  */
 export function placed(
 	alert: Alert,
 	quarry: { readonly position: Vec3; readonly aloft?: true } | null,
-	{ ground }: Sky
+	{ ground }: Pick<Sky, 'ground'>
 ): Alert {
 	if (!quarry?.aloft || alert.at !== quarry.position) return alert;
 	const { x, z } = quarry.position;
