@@ -63,11 +63,11 @@ export const LINK_SWITCHES = list(`
 	fighterkeys film firesound flank floor flowers foeburn foeglass foepath foeshields foesound foot footjets footshake
 	footwork fps fullmsg gear glass glassfix glaughop glyphs grapple gravity guardian gunbrass gunfx
 	hand harm headlook hear highground holddress hop hopcracks hulledge hullrow hulls impactsfx
-	insidesmoke interior interiors intro intruder invidbleed jumpsfx kit kithud kitshow landing landmarks
+	insidesmoke interior interiors intro intruder invidbleed invidpose jumpsfx kit kithud kitshow landing landmarks
 	lanterns lasers learned liftdeckaudio light lightsout lookaround looktilt lootbeam meterbg meters miahush
 	miaturn missiles mission motes mouseaim mousefire mouseturn mpchat mpchatdemo mpghosts mphost muffle
 	newsfx occlusion office overheat panes perf pickupword pilot pilotlean pilotshadow pitch pods
-	podstep podwalk precompile prefabdoors protoculture radarfoes radarloot radarmap radarzoom
+	podstep podwalk poseat posecount posespeed poseview posewalk precompile prefabdoors protoculture radarfoes radarloot radarmap radarzoom
 	radioshow raidflight raids rau raurig reach regultai regultlab repair repairhud repairkit repairpose retell
 	reticle reticledepth roads roam rolloff ruinfloor ruinstages scorch scores search seat seatdist
 	shared shelves shield shieldprobe shieldregen shieldsfx shieldtint shimmer shiphits shopboards

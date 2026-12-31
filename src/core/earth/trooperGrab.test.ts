@@ -180,10 +180,10 @@ describe('the throw (#4073)', () => {
 	});
 
 	it('takes it whatever hit them just before, and ends one with no more to lose', () => {
-		const safe = { damage: 1 / 3, safeUntil: 1e9 };
+		const safe = { damage: 1 / 3, safeUntil: 1e9, healsAt: 1e9 };
 		const steps = thrown(0, { pilotHurt: safe });
 		expect(Math.max(...steps.map((s) => hurtOf(s.run)))).toBeCloseTo(2 / 3, 9);
-		const last = thrown(0, { pilotHurt: { damage: 2 / 3, safeUntil: 0 } });
+		const last = thrown(0, { pilotHurt: { damage: 2 / 3, safeUntil: 0, healsAt: 1e9 } });
 		expect(last.at(-1)!.run.death.mia).not.toBeNull();
 		expect(last.some((s) => howOf(s.run) === 'down')).toBe(true);
 	});

@@ -8,6 +8,7 @@ import { allFoes } from '../body/foes';
 import { placeFoes, shotFoes, shotGrab, streetSpots, SHOT_FOES_RING } from '../body/placeFoes';
 import { headingOf } from '../onfoot/shape';
 import * as onFoot from '../onfoot';
+import { HEAL } from '../onfoot/pilotHealth';
 import { stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { buildCityRules } from './cityRules';
 import { cityRulesData } from '.';
@@ -16,6 +17,7 @@ import {
 	SHOT_KILLS_MAX,
 	SHOT_WRECKS_MAX,
 	shotHull,
+	shotHurt,
 	shotKills,
 	shotWrecks,
 	startRun
@@ -281,6 +283,29 @@ describe('?shothull= (#1823)', () => {
 		expect(run(99).death.hits).toBe(DEATH.hullHits - 1);
 		expect(run(99).death.mia).toBeNull();
 		expect(isRunStart({ from: 'chase', speed: 0, stages: [{ kind: 'hull', hits: 2 }] })).toBe(true);
+	});
+});
+
+describe('?shothurt= (#4072)', () => {
+	it('reads a share, and stages a rider that much hurt, mending only later, never lost', () => {
+		expect(shotHurt('?shothurt=0.66')).toBe(0.66);
+		expect(shotHurt('?shothurt=x')).toBe(0);
+		expect(shotHurt('?shothurt=-1')).toBe(0);
+		expect(shotHurt('')).toBe(0);
+		const deadly: RunRules = { ...rules, death: DEATH };
+		const run = (harm: number) =>
+			startRun(deadly, { from: 'chase', speed: 0, stages: [{ kind: 'hurt', harm }] });
+		expect(run(0.66).pilotHurt).toEqual({
+			damage: 0.66,
+			safeUntil: 0,
+			healsAt: run(0.66).clock + HEAL.waitMs
+		});
+		expect(run(9).pilotHurt!.damage).toBeLessThan(1);
+		expect(run(9).death.mia).toBeNull();
+		const start = (harm: unknown) =>
+			isRunStart({ from: 'chase', speed: 0, stages: [{ kind: 'hurt', harm }] });
+		expect(start(0.5)).toBe(true);
+		expect(start('0.5')).toBe(false);
 	});
 });
 
