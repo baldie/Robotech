@@ -1,13 +1,13 @@
 /**
  * Page wiring for the rider's gun shots on Earth (#3708, verdict A on #3369;
- * upgrade levels #3469): plays David's `rider_laser` at level 0 on foot, in
- * the saddle and in Cyclone armour, and David's heavier upgrade recordings
+ * upgrade levels #3469): plays David's `one_blast` (#4275) at level 0 on foot and
+ * in the saddle, his `rider_laser` at level 0 in Cyclone armour, and his heavier upgrade recordings
  * (`earth_shot_level_1..3`, `earth_armour_shot_level_1..3`) once bought from
  * Lunk's truck (#3439). Falls back to `shieldSound.blaster()` only before
  * decode finishes. Off Earth (Macross City and space), loads nothing and never
  * fires.
  */
-import { riderLaserClipFor, type EarthShotWeapon } from '../core/audio/riderLaser';
+import { ONE_BLAST_CLIP, riderLaserClipFor, type EarthShotWeapon } from '../core/audio/riderLaser';
 import { truckLevel } from '../core/earth/trucks';
 import { lazySound } from './lazySound';
 import type { RiderLaserAudio } from './riderLaserAudio';
@@ -31,6 +31,7 @@ export function wireRiderLaserAudio(deps: SoundWireDeps): RiderLaserWire {
 	let armourLevel = 0;
 	const warmOwned = (audio: RiderLaserAudio) => {
 		audio.warm();
+		audio.warm(ONE_BLAST_CLIP.name);
 		if (blasterLevel > 0) audio.warm(riderLaserClipFor('blaster', blasterLevel));
 		if (armourLevel > 0) audio.warm(riderLaserClipFor('armour', armourLevel));
 	};
