@@ -127,7 +127,7 @@ export const TROOPER = {
 		/** As long as its longest hop takes: slower since #4163, it reaches as far. */
 		longestMs: 16_250,
 		restMs: 22_000,
-		clear: 2.7 * TROOPER_SCALE
+		clear: 2.0
 	},
 	/**
 	 * Burrow rules (#3732): stays above ground while the player is nearby, only allowed to

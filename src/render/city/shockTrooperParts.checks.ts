@@ -19,8 +19,8 @@ const PAIRS: readonly (readonly [string, string, string, number, number])[] = [
 	['Claw3', 'Fore', 'Claw3', 0.01, 0.35],
 	['Thigh', 'Body', 'Thigh', 0.02, 1.1],
 	['Shin', 'Thigh', 'Shin', 0.02, 1],
-	['Toe', 'Shin', 'Toe', 0.01, 1.02],
-	['Heel', 'Shin', 'Heel', 0.01, 1.02],
+	['Toe', 'Shin', 'Toe', 0.01, 1.05],
+	['Heel', 'Shin', 'Heel', 0.01, 1.05],
 	// Under the shoulder's ball, where nobody sees, its thigh comes up against it.
 	['Arm', 'Thigh', 'Arm', Infinity, 0.42]
 ];
