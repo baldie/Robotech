@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	BOOT_DROP,
 	BRAKE_SLIDE,
+	ARM_BLADE,
 	DRIVE,
 	pickBrakeSlide,
 	SKID,
@@ -35,7 +36,8 @@ describe('the Cyclone’s brake slide in a run (#3587)', () => {
 			skid: SKID,
 			bootDrop: BOOT_DROP,
 			slide: BRAKE_SLIDE,
-			thrown: THROWN
+			thrown: THROWN,
+			blade: ARM_BLADE
 		});
 		expect(slideRules(5, '&brakeslide=off').drive!.tuning).not.toHaveProperty('slide');
 		expect(EXPERIMENTS.find((e) => e.param === 'brakeslide')).toBeUndefined();
