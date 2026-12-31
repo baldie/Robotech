@@ -680,7 +680,11 @@ function isStage(x: unknown): x is StartStage {
 		case 'bleed':
 			return isFinite(x['x']) && isFinite(x['z']) && isFinite(x['yaw']);
 		case 'bunch':
-			return isBunch(x['count']) && (x['level'] === undefined || isBunchLevel(x['level']));
+			return (
+				isBunch(x['count']) &&
+				(x['level'] === undefined || isBunchLevel(x['level'])) &&
+				(x['claw'] === undefined || x['claw'] === true)
+			);
 		case 'soldier':
 			return isOff(x['off']);
 		case 'trooper':

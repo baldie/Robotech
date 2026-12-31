@@ -35,6 +35,7 @@ import { ARM_BLADE, pickArmBlade } from '../drive/armBlade';
 import { BOOT_DROP, pickBootDrop } from '../drive/bootDrop';
 import { BRAKE_SLIDE, pickBrakeSlide } from '../drive/brakeSlide';
 import { pickSkid, SKID } from '../drive/skid';
+import { pickThrown, THROWN } from '../drive/thrown';
 import { pickWheelie, WHEELIE } from '../drive/wheelie';
 import { homeDoorGaps, homeGaps, homeRoofGaps } from '../earth/homeInterior';
 import type { HomeId } from '../earth/homePlans';
@@ -802,7 +803,9 @@ function footRules(
 						const bootDrop = !!bike && pickBootDrop(search);
 						const slide = !!bike && pickBrakeSlide(search);
 						const blade = !!bike && pickArmBlade(search);
-						return air && gasButton && !wheelie && !skid && !bootDrop && !slide && !blade
+						const thrown = !!bike && pickThrown(search);
+						const moves = wheelie || skid || bootDrop || slide || blade || thrown;
+						return air && gasButton && !moves
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
@@ -816,6 +819,8 @@ function footRules(
 									...(bootDrop ? { bootDrop: BOOT_DROP } : {}),
 									// The Cyclone's brake slide (#3587; `?brakeslide=off`): off, it only brakes and steers.
 									...(slide ? { slide: BRAKE_SLIDE } : {}),
+									// Thrown off it by a claw or a hard crash, into a roll (#4093; `?thrown=off`): off, only a wheelie gone over does.
+									...(thrown ? { thrown: THROWN } : {}),
 									// The armour's arm blade (#3817, Experimental: `?armblade=on`): off, Fire is always the gun.
 									...(blade ? { blade: ARM_BLADE } : {})
 								};

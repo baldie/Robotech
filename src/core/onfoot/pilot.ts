@@ -30,7 +30,7 @@ import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { stepBrake, stepRound } from './footPoses';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 import { drawnTo, tossedIntent, tossedOn, type Tossed } from './tossed';
-import type { Tumble } from './tumble';
+import { rollKeeps, tumbleOn, type Tumble } from './tumble';
 
 /**
  * The slide off the Cyclone (#4042, drive/bail): the bike's speed taken off by
@@ -317,6 +317,9 @@ export function stepPilot(
 	// In something's hands, or down from them (#4073): the look theirs, and nothing else.
 	const { tossed } = pilot;
 	if (tossed) intent = tossedIntent(intent, tossed);
+	// In a tuck and roll off the Cyclone (#4093): the same, and low all through it.
+	const { tumble } = pilot;
+	if (tumble) intent = { ...tossedIntent(intent, LOW), crouch: true };
 	// The suit's radar held (#1236, ./suitRadar): a slow walk and a slow turn,
 	// no sprint, jump or crouch, from the step the press is made to the step
 	// it is let go.
@@ -372,7 +375,11 @@ export function stepPilot(
 	// The jump (#416): only from its feet, one push. Pressed in the air, it is
 	// kept for `jumpBuffer` and fires on the first step on its feet (#1008).
 	const pressed = !!intent.jump;
-	const kept = pressed ? tuning.jumpBuffer : pilot.slide || tossed ? 0 : (pilot.jumpBuffer ?? 0);
+	const kept = pressed
+		? tuning.jumpBuffer
+		: pilot.slide || tossed || tumble
+			? 0
+			: (pilot.jumpBuffer ?? 0);
 	// A jump kept from before the radar's press is dropped (#1236).
 	const jumped = !scoped && pilot.grounded && (pressed || kept > 1e-9);
 	const jumpBuffer = jumped || scoped ? 0 : pressed ? kept : Math.max(0, kept - dt);
@@ -382,7 +389,12 @@ export function stepPilot(
 	let vx = pilot.vx;
 	let vz = pilot.vz;
 	const air = !pilot.grounded || jumped;
-	if (!air) ({ vx, vz } = slides ? sliding(vx, vz, dt) : friction(vx, vz, dt, tuning));
+	if (!air)
+		({ vx, vz } = tumble
+			? rolling(vx, vz, dt)
+			: slides
+				? sliding(vx, vz, dt)
+				: friction(vx, vz, dt, tuning));
 	({ vx, vz } = accelerate(
 		vx,
 		vz,
@@ -465,8 +477,9 @@ export function stepPilot(
 	// Its speed gone, to the ground or to a wall, the slide is over (#4042).
 	const slide = !!pilot.slide && (!grounded || Math.hypot(vx, vz) >= SLIDE.until);
 	if (pilot.slide && !slide) vx = vz = 0;
-	// Nobody runs who slides: no stride, no footfall.
-	const pace = slides ? 0 : Math.hypot(vx, vz);
+	// Nobody runs who slides or rolls: no stride, no footfall.
+	const pace = slides || tumble ? 0 : Math.hypot(vx, vz);
+	const rolls = tumble && tumbleOn(tumble, grounded, Math.hypot(vx, vz), reach / dt, dtMs);
 	const next = tossed && tossedOn(tossed, grounded, dtMs);
 	const gaitTarget = grounded ? Math.min(1, pace / tuning.jog) : 0.3;
 	const gait = approach(pilot.gait, gaitTarget, dtMs, 0.12);
@@ -493,6 +506,7 @@ export function stepPilot(
 			crouch,
 			...(slide ? { slide: true as const } : {}),
 			...(next ? { tossed: next } : {}),
+			...(rolls ? { tumble: rolls } : {}),
 			...(brake === undefined ? {} : { brake }),
 			...(round.turning === undefined ? {} : { turning: round.turning }),
 			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
@@ -515,6 +529,15 @@ function friction(vx: number, vz: number, dt: number, t: PilotTuning) {
 	const speed = Math.hypot(vx, vz);
 	if (speed < 1e-9) return { vx: 0, vz: 0 };
 	const k = Math.max(0, speed - Math.max(speed, t.stopSpeed) * t.friction * dt) / speed;
+	return { vx: vx * k, vz: vz * k };
+}
+
+/** What a tumble has of the hands (#4093): what somebody dropped has. */
+const LOW: Tossed = { how: 'dropped', ms: 0 };
+
+/** A roll along the ground (#4093, ./tumble), one step of it. */
+function rolling(vx: number, vz: number, dt: number) {
+	const k = rollKeeps(dt);
 	return { vx: vx * k, vz: vz * k };
 }
 

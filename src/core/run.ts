@@ -550,6 +550,8 @@ import type {
 	StreetProp
 } from './drive';
 import type { DriveFence } from './drive/fence';
+import type { Throw } from './drive/thrown';
+import { pressless } from './onfoot/tossed';
 import { fuseDelayed, type CarFire } from './drive/fuse';
 import { ruinsDelayed } from './city/ruin';
 import type { Aloft, ArmourEvent } from './drive/armourStep';
@@ -1878,7 +1880,7 @@ export interface RunStep {
 		/** The throttle tried on a dry bike (#4095): once a press, however long it is held. */
 		readonly clicked?: true;
 		readonly out?: true;
-		/** Thrown off it (#3378): it went over backward. `out` with it; no Use was pressed. */
+		/** Thrown off it (#3378, #4093): it went over backward, hit something hard, or a claw had them off. `out` with it; no Use was pressed. */
 		readonly thrown?: true;
 		/** What got out of or rolled this step is a bike (#2894): no door shuts, no tyre squeals. */
 		readonly bike?: true;
@@ -2805,6 +2807,11 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	run = healed(run, STEP_MS);
 	// In a Shock Trooper's claw, or thrown (#4073): every press is the struggle's.
 	({ run, input } = rules.scouts?.troopers?.gripped(run, input) ?? { run, input });
+	// Rolling (#4093), a press is nothing, now or once they are up.
+	if (run.foot?.tumble) {
+		const { input: quiet, tapOwed } = pressless(input, !!run.tapOwed);
+		[run, input] = [owing(run, tapOwed), quiet];
+	}
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	const moveWorld = !worldDone(run);
@@ -4530,6 +4537,8 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	// Held or thrown by a Shock Trooper (#4073), the Use is the way out, or nothing.
 	const caught = rules.scouts?.troopers?.caughtOffer(run);
 	if (caught !== undefined) return caught;
+	// Nor while they roll (#4093).
+	if (run.foot?.tumble) return null;
 	// In a car (#810) the Use gets out (#1383): the car's own prompt says so (`driveOffer`).
 	if (run.drive) return null;
 	// The tram (#932), first as its press is: beside the waiting train, Board;
@@ -6289,6 +6298,28 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 							drive.heading,
 							SCOUT.claw.knock.bike
 						);
+						// Riding along, a Scout's claw has them off it (#4093): the way they went, and away from it.
+						const speed = Math.hypot(drive.vx, drive.vz);
+						const off =
+							hit.invid === 'scout' &&
+							!run.opening &&
+							speed >= (rules.drive?.tuning.thrown?.claw ?? Infinity) &&
+							thrownOff(run, run.cars, drive, { way: { x: v.vx, z: v.vz }, speed }, rules);
+						if (off)
+							return {
+								run: {
+									...run,
+									pilotHurt,
+									drive: null,
+									foot: off.pilot,
+									footBefore: off.pilot,
+									cars: rules.drive!.code.withMoved(run.cars, off.car)
+								},
+								events: [],
+								at,
+								hull: false,
+								shield: null
+							};
 						drive = { ...drive, ...v };
 						if (foot) foot = { ...foot, ...v };
 					} else if (foot && !drive) {
@@ -6791,6 +6822,24 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			rules
 		).run;
 	}
+	// Off the Cyclone by a claw (#4093): told as any way off it is.
+	const clawedOff =
+		run.drive && !next.drive && !next.death.mia
+			? {
+					drive: {
+						...step.drive,
+						...{ out: true as const, thrown: true as const, bike: true as const },
+						step: {
+							slide: 0,
+							...step.drive?.step,
+							bump: Math.max(
+								step.drive?.step?.bump ?? 0,
+								rules.drive?.tuning.thrown?.bike.bump ?? 0
+							)
+						}
+					}
+				}
+			: {};
 	const lased = soldiers?.firing(next, went, quarry, rules);
 	if (lased) next = lased.run;
 	const beams = lased?.beams ?? [];
@@ -6864,6 +6913,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	return {
 		...step,
 		run: next,
+		...clawedOff,
 		...(minds ? { minds } : {}),
 		...(curious ? { curious } : {}),
 		...(orders ? { orders } : {}),
@@ -9703,9 +9753,28 @@ function drive(
 		const smashed = ran.event.smashed?.length
 			? [...(run.smashed ?? []), ...ran.event.smashed.map((s) => s.id)]
 			: undefined;
+		// Into something solid, hard and head-on (#4093): its rider is thrown, and it goes down.
+		if (!run.opening && code.canThrow(d, tuning)) {
+			const how = code.crashed(d, now, ran.event, hit?.bump ?? 0, tuning.thrown);
+			const off = how && thrownOff(run, cars, now, how, rules, hit?.struck);
+			if (off)
+				return {
+					pilot: off.pilot,
+					before: off.pilot,
+					drive: null,
+					cars: code.withMoved(cars, off.car),
+					event: { out: true, thrown: true, step, ...bike },
+					...armour,
+					...(smashed ? { smashed } : {})
+				};
+		}
 		// Pulled over backward (#3378): its rider is thrown, and it falls on its side.
 		if (tuning.wheelie && code.wentOver(now, tuning.wheelie)) {
-			const off = code.wipeout(now, car, world, pilot, foot.tuning, run.clock, tuning.wheelie);
+			const way = { x: now.vx, z: now.vz };
+			const speed = Math.hypot(way.x, way.z);
+			const off = code.canThrow(now, tuning)
+				? thrownOff(run, cars, now, { way, speed }, rules)
+				: code.wipeout(now, car, world, pilot, foot.tuning, run.clock, tuning.wheelie);
 			if (off) {
 				const bump = Math.max(step.bump ?? 0, tuning.wheelie.wipeout.bump);
 				return {
@@ -9763,6 +9832,29 @@ function drive(
 	const cars =
 		boarded.drivenBy === undefined ? run.cars?.filter((c) => c.id !== boarded.id) : run.cars;
 	return { pilot: seated, before: seated, drive: boarded, cars, event };
+}
+
+/**
+ * `run`'s rider thrown off `d` as `how` says (#4093, drive/thrown), and the bike going
+ * down; null where there is no room to come off. `moved`: the cars as this step
+ * has left them; `struck`: the ones it hit.
+ */
+function thrownOff(
+	run: Run,
+	moved: Run['cars'],
+	d: Drive,
+	how: Throw,
+	rules: RunRules,
+	struck: readonly MovedCar[] = []
+): { readonly pilot: Pilot; readonly car: MovedCar } | null {
+	const kit = rules.drive;
+	const { foot } = rules;
+	if (!kit || !foot || !run.foot || !kit.code.canThrow(d, kit.tuning)) return null;
+	const { code, cars, tuning } = kit;
+	const open = rules.ruins?.open(foot.world, d) ?? foot.world;
+	const worlds = code.throwWorlds(open, cars, moved, d.id, struck, tuning, foot.tuning.gravity);
+	const car = cars[d.id]!;
+	return code.throwOff(d, car, worlds, run.foot, foot.tuning, run.clock, how, tuning.thrown);
 }
 
 /**
@@ -10023,7 +10115,7 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 		return kit.code.slowEnoughToLeave(run.drive) || jumpsOffNow(run, run.drive, kit)
 			? 'out'
 			: 'slow';
-	if (!pilot.grounded || pilot.tossed) return null;
+	if (!pilot.grounded || pilot.tossed || pilot.tumble) return null;
 	// The beacon's hint (`roof`) takes no press, and a pull (#3227), a throw (#2900), a fill (#3436)
 	// or a salvage (#3438, #3942) alone takes only the hold, its tap left over (#3343; `useAtOnce`
 	// has no taps, and a Veritech in reach comes first): the car may have it. A repair's tap is the
@@ -10260,6 +10352,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZ
 		!run.tramRide &&
 		!run.lift &&
 		!pilot.tossed &&
+		!pilot.tumble &&
 		!run.death.mia &&
 		!pilot.radar?.on &&
 		!hallucinationDisarms(run.hallucination) &&
