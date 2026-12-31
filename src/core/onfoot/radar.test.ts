@@ -339,6 +339,61 @@ describe('the enemy on the scope (#654)', () => {
 	});
 });
 
+describe('salvage points on the scope (#4098)', () => {
+	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
+	const at = { x: c.x, y: 0, z: c.z };
+	const salvageOf = (f: RadarFrame) => f.contacts.filter((k) => k.kind === 'salvage');
+	const point = (dx: number, dz: number, y = 0) => ({ x: c.x + dx, y, z: c.z + dz });
+
+	it('marks each point in range, ahead and to the right as the pilot faces', () => {
+		const radar = createRadar(nothing, world);
+		const s = salvageOf(radar.foot(at, 0, 16, [], null, RADAR.range, [point(30, 0), point(0, 20)]));
+		expect(s).toHaveLength(2);
+		const east = s.find((k) => k.id === 'salvage.0')!;
+		expect(east.right).toBeCloseTo(30 / RADAR.range);
+		expect(east.ahead).toBeCloseTo(0);
+		expect(east).toMatchObject({ rim: false, level: 0, held: false });
+		// Turned a quarter to the east, the point that was to the right is ahead.
+		const turned = createRadar(nothing, world).foot(at, Math.PI / 2, 16, [], null, RADAR.range, [
+			point(30, 0)
+		]);
+		const k = salvageOf(turned)[0]!;
+		expect(k.ahead).toBeCloseTo(30 / RADAR.range);
+		expect(k.right).toBeCloseTo(0);
+	});
+
+	it('is a chevron over or under the pilot, a rim pip beyond the scope, and nothing past the rim', () => {
+		const radar = createRadar(nothing, world);
+		const s = salvageOf(
+			radar.foot(at, 0, 16, [], null, RADAR.range, [
+				point(10, 0, 4),
+				point(10, 10, -4),
+				point(0, 100),
+				point(0, RADAR.rim + 50)
+			])
+		);
+		expect(s.map((k) => [k.level, k.rim])).toEqual([
+			[1, false],
+			[-1, false],
+			[0, true]
+		]);
+	});
+
+	it('drops the mark once the point is gone from the list, and never blips', () => {
+		const radar = createRadar(nothing, world);
+		const first = radar.foot(at, 0, 16, [], null, RADAR.range, [point(20, 0)]);
+		expect(salvageOf(first)).toHaveLength(1);
+		expect(first.blip).toBe(false);
+		expect(salvageOf(radar.foot(at, 0, 16, [], null, RADAR.range, []))).toHaveLength(0);
+		expect(salvageOf(radar.foot(at, 0, 16))).toHaveLength(0);
+	});
+
+	it('is not held on the edge at any distance', () => {
+		expect(heldKind('salvage')).toBe(false);
+		expect(radarLook('salvage').shape).toBe('nut');
+	});
+});
+
 describe('the spare Veritech on the scope (#676)', () => {
 	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
 	const at = { x: c.x, y: 0, z: c.z };
