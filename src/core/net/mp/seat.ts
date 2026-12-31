@@ -13,6 +13,7 @@ import type { ModeState } from '../../guardian/mode';
 import type { GunState } from '../../gun/gun';
 import type { Drive, ParkedCar } from '../../drive';
 import { heldOf } from '../../hand/hand';
+import { lookSeen } from '../../onfoot/footPoses';
 import type { Pilot } from '../../onfoot/pilot';
 import { suitPressOf } from '../../onfoot/suitRadar';
 import { packArms } from './arms';
@@ -47,12 +48,13 @@ export interface SeatSource {
 
 /**
  * What the pilot's motion cannot tell the other pages (#2348): in the air, or
- * sliding off a Cyclone (#4042), or crouched past halfway. Nothing on its feet, so a walking pose costs no byte.
+ * sliding off a Cyclone (#4042), crouched past halfway, or braking (#4080). Nothing on its feet, so a walking pose costs no byte.
  */
 function stanceOf(foot: Pilot): { stance?: PilotStance } {
 	if (!foot.grounded) return { stance: 'air' };
 	if (foot.slide) return { stance: 'slide' };
-	return (foot.crouch ?? 0) >= 0.5 ? { stance: 'crouch' } : {};
+	if ((foot.crouch ?? 0) >= 0.5) return { stance: 'crouch' };
+	return foot.brake === undefined ? {} : { stance: 'brake' };
 }
 
 export function seatPose(
@@ -75,6 +77,7 @@ export function seatPose(
 		const half = foot.facing / 2;
 		const held = heldOf(seat.repair, seat.cassette, seat.beacon)?.kind;
 		const radar = suitPressOf(foot.radar) > 0.01;
+		const look = lookSeen(foot.facing, foot.yaw);
 		return {
 			tick,
 			body: 'pilot',
@@ -90,7 +93,7 @@ export function seatPose(
 			...(held && { held }),
 			...(radar && { radar: true as const }),
 			// Sat in a car (#2489), the car's is the whole of it.
-			...(car ? { car } : stanceOf(foot))
+			...(car ? { car } : { ...stanceOf(foot), ...(look && { look }) })
 		};
 	}
 	const foeAt =

@@ -149,6 +149,7 @@ import {
 	type LootPoint,
 	type RadarKind
 } from '../../core/onfoot/loot';
+import { pickFootPoses } from '../../core/onfoot/footPoses';
 import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
 import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
@@ -1234,6 +1235,7 @@ function footKit(
 				shutters: !!localeOf(layout).shell && pickShutters(search),
 				lifts: pickLifts(search),
 				pilotLean: pickPilotLean(search),
+				footPoses: pickFootPoses(search),
 				breath: pickBreath(search),
 				pilotShadow: pickPilotShadow(search),
 				lowPower,

@@ -23,6 +23,7 @@ import {
 	stepBreath,
 	type BreathState
 } from '../../core/onfoot/pilotRig';
+import { createFootPoser, type FootPoses } from '../../core/onfoot/footPoses';
 import { SUIT_PRESS } from '../../core/onfoot/suitRadar';
 import type { PilotPose } from '../city/pilotView';
 
@@ -52,9 +53,22 @@ export interface RemoteGait {
 	step(pose: Pose): PilotPose;
 }
 
+/** What the small poses (#4080) are stepped by: the drawn motion, and the look and the brake the pose says. */
+const posed = (pose: Pose, facing: number, vx: number, vz: number, stride: number) => ({
+	facing,
+	look: pose.look ?? 0,
+	vx,
+	vz,
+	grounded: pose.stance !== 'air',
+	braking: pose.stance === 'brake',
+	stride
+});
+
 /** `poses`: the small poses of #4080; `?footpose=off` is false. */
 export function createRemoteGait(poses = true): RemoteGait {
-	void poses;
+	const poser = poses ? createFootPoser() : null;
+	/** The lean the way they go, the look round and the brake (#4080), as the local pilot's stage has them. */
+	let small: FootPoses | undefined;
 	let last: Pick<Pose, 'tick' | 'x' | 'y' | 'z'> | null = null;
 	let stride = 0;
 	let gait = 0;
@@ -125,7 +139,9 @@ export function createRemoteGait(poses = true): RemoteGait {
 				travel = easeTravel(travel, vx, vz, facing, dtMs);
 				pace = easePace(pace, vx, vz, dtMs);
 				breath = stepBreath(breath, isStill(grounded, vx, vz, crouch), dtMs);
+				small = poser?.step(posed(pose, facing, vx, vz, stride), dtMs);
 			}
+			if (!last) small = poser?.step(posed(pose, facing, 0, 0, stride), 0);
 			last = pose;
 			return {
 				x: pose.x,
@@ -143,6 +159,7 @@ export function createRemoteGait(poses = true): RemoteGait {
 				pace,
 				carry,
 				...(press > 0 ? { press } : {}),
+				...(small ? { poses: small } : {}),
 				// The gun up in the hand that has nothing in it, level: where they look does not cross the wire.
 				...(slide > 0.01
 					? {

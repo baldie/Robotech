@@ -307,6 +307,9 @@ export const GUARD = {
 	curl: 1.3
 } as const;
 
+/** None of #4080's turns: every pose but `standing`. */
+const SQUARE = { roll: 0, chestYaw: 0, headYaw: 0, yawL: 0, yawR: 0 } as const;
+
 /** The guard's angles: the legs, spine and head as the other poses have them. */
 const GUARD_ANGLES = {
 	pitch: 0,
@@ -328,7 +331,8 @@ const GUARD_ANGLES = {
 	curl: GUARD.curl,
 	nod: GUARD.nod,
 	gap: 0,
-	breath: 0
+	breath: 0,
+	...SQUARE
 };
 
 /** The guard's arms (#1102): rolled and lifted so the forearms cross before the helmet. */
@@ -746,7 +750,40 @@ interface Angles {
 	gap: number;
 	/** 0 .. 1 into a breath (#1001), weighted by how much the body stands. */
 	breath: number;
+	/** The body tipped to its left (#4080), half from the hips, the legs turned back. */
+	roll: number;
+	/** The chest and the helmet turned to the left off the hips, and each leg about its own line (#4080). */
+	chestYaw: number;
+	headYaw: number;
+	yawL: number;
+	yawR: number;
 }
+
+/**
+ * The lean the way it goes (#4080, move 9), a silhouettes guess: how much of
+ * `leanAt`'s pitch is left strafing (`side`) and what it becomes backing up
+ * (`back`, tipped back), and how much of it goes over to the side strafing.
+ */
+export const WAY_LEAN = { side: 0.2, back: -0.25, roll: 0.3, most: 0.2 } as const;
+
+/**
+ * The brake (#4080, move 12), a silhouettes guess: the planted foot `front` m
+ * the way it was going, the other `rear` m behind and up on its toes (`toes`),
+ * the hips down to `down` m over the planted ankle, the body `back` rad back
+ * from the hips and `bend` more in the spine, the arms out before it.
+ */
+export const BRAKE_POSE = {
+	front: 0.38,
+	rear: 0.14,
+	down: 0.74,
+	toes: 0.35,
+	heel: -0.12,
+	back: 0.14,
+	bend: 0.14,
+	drop: 1.05,
+	swing: 0.4,
+	elbow: 0.7
+} as const;
 
 /**
  * The standing walk and run's legs (#541), in metres from each hip joint. The
@@ -794,7 +831,8 @@ function standing(
 	gait: number,
 	travel: number,
 	moving: number | undefined,
-	pace: number
+	pace: number,
+	poses?: FootPoses
 ): Angles {
 	const w = STAND_WALK;
 	const g = clamp(gait, 0, 1);
@@ -830,11 +868,29 @@ function standing(
 		Math.sqrt(Math.max(0, leg * leg - (span / 2) ** 2 * widen * widen)) -
 		w.bob * step * (1 - Math.max(L.up, R.up));
 	const lift = step * (w.lift.walk + (w.lift.run - w.lift.walk) * g);
-	const left = reach(outL, down - lift * L.up, (span / 2) * f * L.along);
-	const right = reach(-outR, down - lift * R.up, (span / 2) * f * R.along);
-	return {
-		pitch: leanAt(pace),
-		lean: 0.16 * g,
+	const way = wayLean(poses, pace);
+	// Tipped over, one hip is lower: both feet stay at the floor.
+	const tipped = HIP * Math.sin(way.roll / 2);
+	const low = down - Math.abs(tipped);
+	const { L: turnL, R: turnR } = poses?.feet ?? PLANTED;
+	const [upL, upR] = [turnL.up, turnR.up].map((up) => TURN_LIFT * up) as [number, number];
+	const left = swivel(
+		HIP,
+		turnL.yaw,
+		outL,
+		low - tipped - lift * L.up - upL,
+		(span / 2) * f * L.along
+	);
+	const right = swivel(
+		-HIP,
+		turnR.yaw,
+		-outR,
+		low + tipped - lift * R.up - upR,
+		(span / 2) * f * R.along
+	);
+	const stood: Angles = {
+		pitch: way.pitch,
+		lean: 0.16 * g * way.spine,
 		twist: 0.14 * g * c * f,
 		thighL: left.thigh,
 		thighR: right.thigh,
@@ -851,7 +907,86 @@ function standing(
 		curl: 0.4 + 0.5 * g,
 		nod: -0.12 * g,
 		gap: (lift + w.rise * step * g) * Math.min(L.up, R.up),
-		breath: 0
+		breath: 0,
+		roll: way.roll,
+		chestYaw: poses?.chest ?? 0,
+		headYaw: poses?.look ?? 0,
+		yawL: turnL.yaw,
+		yawR: turnR.yaw
+	};
+	const brake = poses?.brake;
+	return brake && brake.k > 0 ? mixAngles(stood, braking(brake, stood), brake.k) : stood;
+}
+
+/** How far each hip joint is out from the middle (m), and a foot stepping round lifts (m). */
+const HIP = PILOT_REST.upper_leg_L.at.x;
+const TURN_LIFT = 0.07;
+const PLANTED: FootPoses['feet'] = { L: { yaw: 0, up: 0 }, R: { yaw: 0, up: 0 } };
+
+/** The lean for the way it goes (#4080): forward from the hips, over to the left, and how much of the spine's own is left. */
+function wayLean(
+	poses: FootPoses | undefined,
+	pace: number
+): { pitch: number; roll: number; spine: number } {
+	if (!poses) return { pitch: leanAt(pace), roll: 0, spine: 1 };
+	const { side, back, roll, most } = WAY_LEAN;
+	const v = Math.hypot(poses.ahead, poses.left);
+	const f = v > 1e-6 ? poses.ahead / v : 1;
+	const l = v > 1e-6 ? poses.left / v : 0;
+	const lean = leanAt(v);
+	return {
+		pitch: lean * (side + (f > 0 ? 1 - side : side - back) * f),
+		roll: clamp(lean * roll * l + poses.bank, -most, most),
+		spine: clamp(0.3 + (f > 0 ? 0.7 : 0.3) * f, 0, 1)
+	};
+}
+
+/**
+ * `reach` for a foot turned `yaw` to the left about the middle of the body
+ * (#4080), its hip joint `hip` m out to the left: the whole leg turns about
+ * its own line, so the knee goes the way the toes do.
+ */
+function swivel(hip: number, yaw: number, x: number, down: number, z: number) {
+	if (yaw === 0) return reach(x, down, z);
+	const c = Math.cos(yaw);
+	const s = Math.sin(yaw);
+	const dx = x + hip * (c - 1);
+	const dz = z - hip * s;
+	return reach(dx * c - dz * s, down, dx * s + dz * c);
+}
+
+/** The brake's angles (#4080, `BRAKE_POSE`), over the look and the feet `stood` has. */
+function braking({ ahead: f, left: l, foot }: FootPoses['brake'], stood: Angles): Angles {
+	const B = BRAKE_POSE;
+	// How far under the ankle each sole's lowest point is, so both feet touch.
+	const heel = -SOLE.y - SOLE.heel * Math.sin(-B.heel);
+	const toes = -SOLE.y + SOLE.toe * Math.sin(B.toes);
+	const front = reach(B.front * l, B.down, B.front * f);
+	const side = foot === 'L' ? -1 : 1;
+	const rear = reach(side * 0.05 * Math.abs(l), B.down + heel - toes, -B.rear * f);
+	const [L, R] = foot === 'L' ? [front, rear] : [rear, front];
+	const [tipL, tipR] = foot === 'L' ? [B.heel, B.toes] : [B.toes, B.heel];
+	return {
+		...stood,
+		pitch: -B.back * f,
+		lean: -B.bend * f,
+		twist: 0,
+		thighL: L.thigh,
+		thighR: R.thigh,
+		splayL: L.splay,
+		splayR: R.splay,
+		kneeL: L.knee,
+		kneeR: R.knee,
+		ankleL: L.ankle + tipL,
+		ankleR: R.ankle + tipR,
+		drop: B.drop,
+		swingL: B.swing,
+		swingR: B.swing,
+		elbow: B.elbow,
+		curl: 0.7,
+		nod: 0,
+		gap: 0,
+		roll: -B.back * l
 	};
 }
 
@@ -951,7 +1086,8 @@ function crouchWalking(stride: number, travel: number): Angles {
 		curl: 0.7,
 		nod: -0.25,
 		gap: 0,
-		breath: 0
+		breath: 0,
+		...SQUARE
 	};
 }
 
@@ -979,7 +1115,8 @@ const KNEEL: Angles = {
 	curl: 0.7,
 	nod: -0.3,
 	gap: 0,
-	breath: 0
+	breath: 0,
+	...SQUARE
 };
 
 /**
@@ -1054,7 +1191,8 @@ function seatedAngles(seat: 'driver' | 'passenger'): Angles {
 		curl: arms.curl,
 		nod: 0,
 		gap: 0,
-		breath: 0
+		breath: 0,
+		...SQUARE
 	};
 }
 
@@ -1211,7 +1349,8 @@ const AIRBORNE: Angles = {
 	curl: 0.6,
 	nod: 0,
 	gap: 0,
-	breath: 0
+	breath: 0,
+	...SQUARE
 };
 
 /** A fall reaches for the ground: the legs half out of the tuck. */
@@ -1242,6 +1381,20 @@ function blend(parts: readonly (readonly [Angles, number])[]): Angles {
 	return out;
 }
 
+/** How much of a tip to the side the neck takes back out (#4080). */
+const LEVEL = 0.6;
+/** Pitched forward by `pitch`, then over by `roll` about z. */
+const tilt = (roll: number, pitch: number): Quat =>
+	roll ? multiply(about('z', roll), about('x', pitch)) : about('x', pitch);
+/** Turned `yaw` about the up axis, over by `roll`, nodded `nod`. */
+const gaze = (yaw: number, roll: number, nod: number): Quat =>
+	yaw ? multiply(about('y', yaw), tilt(roll, nod)) : tilt(roll, nod);
+/** A thigh swung forward by `swing` and out by `splay`, its leg turned `yaw` about the up axis. */
+const thigh = (yaw: number, splay: number, swing: number): Quat => {
+	const q = multiply(about('z', splay), about('x', -swing));
+	return yaw ? multiply(about('y', yaw), q) : q;
+};
+
 /** The joints' rotations from the angles; the right arm carrying the kit by `carry` (#862). */
 function rotations(a: Angles, carry = 0): Partial<Record<PilotJoint, Quat>> {
 	const k = clamp(carry, 0, 1);
@@ -1258,24 +1411,31 @@ function rotations(a: Angles, carry = 0): Partial<Record<PilotJoint, Quat>> {
 	// Down from the T-pose first, then swung forward about the shoulder's x.
 	const armL = multiply(about('x', -a.swingL), about('z', -drop));
 	const armR = multiply(about('x', -swingR), about('z', dropR));
+	const back = a.roll
+		? multiply(about('x', -a.pitch), about('z', a.roll / 2))
+		: about('x', -a.pitch);
 	return {
 		// The hips never turn about the up axis: they would drag the planted foot
 		// round (#541). They pitch forward (#659), and the thighs turn back by as
 		// much, so the legs reach where the stride puts them.
-		hips: about('x', a.pitch),
-		spine: about('x', a.lean * 0.6),
-		chest: multiply(about('y', 0.5 * a.twist), about('x', a.lean * 0.4 - chestUp)),
+		// Half the tip to a side is theirs too (#4080), the thighs turned back again.
+		hips: tilt(-a.roll / 2, a.pitch),
+		spine: tilt(-a.roll / 2, a.lean * 0.6),
+		chest: multiply(about('y', 0.5 * a.twist + a.chestYaw), about('x', a.lean * 0.4 - chestUp)),
 		// The neck takes the chest's tip back out, so the head only bobs.
-		neck: about('x', a.nod * 0.5 - a.lean * 0.4 - a.pitch * PILOT_LEAN.head * 0.5 + chestUp),
-		head: about('x', a.nod * 0.5 - a.lean * 0.3 - a.pitch * PILOT_LEAN.head * 0.5 + bob),
-		upper_leg_L: multiply(
-			about('x', -a.pitch),
-			multiply(about('z', a.splayL), about('x', -a.thighL))
+		// The look (#4080): what the chest has not turned, the neck and head do; and they level most of a tip.
+		neck: gaze(
+			0.4 * (a.headYaw - a.chestYaw),
+			a.roll * LEVEL,
+			a.nod * 0.5 - a.lean * 0.4 - a.pitch * PILOT_LEAN.head * 0.5 + chestUp
 		),
-		upper_leg_R: multiply(
-			about('x', -a.pitch),
-			multiply(about('z', a.splayR), about('x', -a.thighR))
+		head: gaze(
+			0.6 * (a.headYaw - a.chestYaw),
+			0,
+			a.nod * 0.5 - a.lean * 0.3 - a.pitch * PILOT_LEAN.head * 0.5 + bob
 		),
+		upper_leg_L: multiply(back, thigh(a.yawL, a.splayL, a.thighL)),
+		upper_leg_R: multiply(back, thigh(a.yawR, a.splayR, a.thighR)),
 		lower_leg_L: about('x', a.kneeL),
 		lower_leg_R: about('x', a.kneeR),
 		// Rolled back against the thigh's splay, so a side-step keeps the sole flat.
@@ -1348,6 +1508,17 @@ export function contactPoints(pose: PilotBodyPose): Vec3[] {
 }
 
 /**
+ * #4080's poses under what wins over them: the radar button and the kit have
+ * the shoulders' turn, the button the head's too. (The crouch, the jump, the
+ * slide and the guard are blended over the whole of `standing`.)
+ */
+function yielded(poses: FootPoses, input: PilotBodyInput): FootPoses {
+	const free = 1 - clamp(input.press ?? 0, 0, 1);
+	const chest = poses.chest * free * (1 - clamp(input.carry ?? 0, 0, 1));
+	return { ...poses, look: poses.look * free, chest };
+}
+
+/**
  * The pose for this frame. On the ground the lowest contact touches y = 0;
  * in the air the hips keep their height and the legs tuck under them.
  */
@@ -1375,8 +1546,9 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	const w = poseWeights(input);
 	const travel = input.travel ?? 0;
 	const pace = input.pace ?? clamp(input.gait, 0, 1) * PILOT_LEAN.jog.pace;
+	const poses = input.poses && yielded(input.poses, input);
 	const parts: [Angles, number][] = [
-		[standing(input.stride, input.gait, travel, input.moving, pace), w.stand]
+		[standing(input.stride, input.gait, travel, input.moving, pace, poses), w.stand]
 	];
 	if (w.kneel > 0) parts.push([KNEEL, w.kneel]);
 	if (w.crouchWalk > 0) parts.push([crouchWalking(input.stride, travel), w.crouchWalk]);

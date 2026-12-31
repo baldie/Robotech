@@ -29,6 +29,7 @@ import {
 import { approach, smoothstep, type Vec3 } from '../../core/math';
 import type { Waist } from './cellView';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
+import { createFootPoser, type FootPoses } from '../../core/onfoot/footPoses';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootSurroundings } from '../../core/onfoot/exit';
 import { pickBuilding, type FootWorld } from '../../core/onfoot/world';
@@ -53,7 +54,7 @@ import {
 	type Lift,
 	type LiftTrip
 } from '../../core/city/lifts';
-import { POSE_JUMP, heightAt, lookFrom } from '../../core/onfoot/pilot';
+import { POSE_JUMP, heightAt, lookFrom, turnBetween } from '../../core/onfoot/pilot';
 import { aimedStop } from '../../core/onfoot/lift';
 import {
 	BODY_FADE,
@@ -135,6 +136,8 @@ export interface FootStageOptions {
 	readonly lifts?: boolean;
 	/** The pilot leans in from the hips walking and running (#659): `?pilotlean=off` is false, upright. */
 	readonly pilotLean?: boolean;
+	/** The pilot leans the way it goes, looks round and brakes (#4080): `?footpose=off` is false, none of it. */
+	readonly footPoses?: boolean;
 	/** The pilot breathes standing still (#1001): `?breath=off` is false, none. */
 	readonly breath?: boolean;
 	/** The pilot casts a shadow (#935): `?pilotshadow=off` is false, none. */
@@ -288,6 +291,7 @@ export function createFootStage(
 		shutters = true,
 		lifts = true,
 		pilotLean = true,
+		footPoses = true,
 		breath: breathing = true,
 		pilotShadow = true,
 		lowPower = false,
@@ -324,6 +328,9 @@ export function createFootStage(
 	let press = 0;
 	/** The breathing idle (#1001), stepped wherever the pilot stands: street, interior, roof or car. */
 	let breath: BreathState = BREATH_START;
+	/** The lean, the look and the brake (#4080): a fresh one each time they are put away or sit down. */
+	let poser = createFootPoser();
+	let poses: FootPoses | undefined;
 	let carrying = false;
 	/** The hand blaster (#2896), and 0 at the side .. 1 held out, eased. */
 	let armed: Parameters<FootStage['blaster']>[0] = null;
@@ -432,6 +439,8 @@ export function createFootStage(
 		travel = 0;
 		pace = 0;
 		breath = BREATH_START;
+		poser = createFootPoser();
+		poses = undefined;
 		slideK = 0;
 		guardT = 0;
 		carryK = carrying ? 1 : 0;
@@ -592,6 +601,19 @@ export function createFootStage(
 					isStill(pilot.grounded || rideY !== null, pilot.vx, pilot.vz, pilot.crouch),
 					dtMs
 				);
+			if (carSeat) poser = createFootPoser();
+			// Downed, they hold where they were, as the breath does.
+			else if (footPoses && !isDowned) {
+				const { facing, yaw, vx, vz, stride } = pilot;
+				const grounded = pilot.grounded || rideY !== null;
+				const braking = pilot.brake !== undefined;
+				poses = poser.step(
+					{ facing, look: turnBetween(facing, yaw), vx, vz, grounded, braking, stride },
+					dtMs
+				);
+				// `?pilotlean=off`: upright from the hips, whichever way it goes.
+				if (!pilotLean) poses = { ...poses, ahead: 0, left: 0, bank: 0 };
+			}
 			// The shutters' triangles come out of the lobbies' (#420): together, under the line.
 			const lobbyCap =
 				(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
@@ -760,6 +782,7 @@ export function createFootStage(
 									: {}),
 								...(guardT > 0 ? { guard: smoothstep(0, 1, guardT) } : {}),
 								...(press > 0 ? { press } : {}),
+								...(poses ? { poses } : {}),
 								...(slideK > 0.01 ? { slide: slideK } : {}),
 								// Its hand is on the suit's cuff while the radar's button is pressed.
 								...(armed && press < 0.2 ? { blaster: armed.side } : {}),

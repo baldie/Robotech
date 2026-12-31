@@ -298,6 +298,8 @@ const poseOf = (body: SeatBody, own: Shape) =>
 		},
 		own
 	);
+/** A look off the body (#4080): never 0, which is no field, nor past half a turn. */
+const isLook = (x: unknown) => num(x) && x !== 0 && Math.abs(x as number) <= Math.PI;
 const isCraftPose = poseOf('craft', {
 	smokes,
 	boost: flagOn,
@@ -307,9 +309,10 @@ const isCraftPose = poseOf('craft', {
 });
 const isPilotPose = poseOf('pilot', {
 	parked: isParked,
-	stance: (x) => x === 'crouch' || x === 'air' || x === 'slide',
+	stance: (x) => x === 'crouch' || x === 'air' || x === 'slide' || x === 'brake',
 	held: isHeld,
 	radar: flagOn,
+	look: isLook,
 	car: isRide
 });
 /**

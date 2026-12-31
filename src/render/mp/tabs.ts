@@ -70,6 +70,7 @@ import { createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
 import { fetchRemoteCraft, remoteCraftCopy, type RemoteCraftModel } from './remoteCraftModel';
 import { createRemoteHeld, heldShown } from './remoteHeld';
 import { createRemoteSmoke } from './remoteSmoke';
+import { pickFootPoses } from '../../core/onfoot/footPoses';
 import { createRemotePilot, type SeatOf } from './remotePilot';
 
 /** Where the player's name is kept between visits. */
@@ -421,10 +422,11 @@ export function startMpTabs(
 		const tilt = carDrawn(id) ?? { pitch: car.pitch, roll: car.roll, lift: car.lift };
 		return { seat: car.seat, ...seatSpot(of, car.seat), tilt };
 	};
+	const smallPoses = pickFootPoses(globalThis.location?.search ?? '');
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;
 	function makePilot(colour: string): CraftCopy {
-		const pilot = createRemotePilot(scene, colour, seatOf);
+		const pilot = createRemotePilot(scene, colour, seatOf, smallPoses);
 		const { view } = pilot;
 		let gone = false;
 		if (!pilotWatched) {

@@ -27,6 +27,7 @@ import { outOfCut } from '../collision/cuts';
 import { chamferCut, localTop, nearestOnPlan, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
+import { stepBrake, stepRound } from './footPoses';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 
 /**
@@ -128,6 +129,7 @@ export const PILOT: PilotTuning = {
 	jumpBuffer: 0.1,
 	turnRate: 12,
 	faceLook: true,
+	stepRound: true,
 	stepUp: 0.45,
 	stepDown: 0.5,
 	ledge: 2,
@@ -374,6 +376,17 @@ export function stepPilot(
 		const most = tuning.turnRate * dt;
 		facing += clamp(gap, -most, most);
 	}
+	// On its feet with nothing pressed (#4080, ./footPoses): a look past the
+	// neck's reach turns the body round to it, and a sprint let go is braked.
+	const idle = push <= 0.1 && !air && !scoped && !intent.crouch && !pilot.slide;
+	const round =
+		idle && crouch < 0.1 && tuning.faceLook && tuning.stepRound
+			? stepRound(turnBetween(facing, yaw), pilot.turning, dtMs)
+			: { by: 0 };
+	facing += round.by;
+	// Run up to by their own legs, not knocked to it.
+	const ran = pilot.gait > 0.9 ? Math.hypot(pilot.vx, pilot.vz) : 0;
+	const brake = stepBrake(pilot.brake, idle, ran, dtMs);
 
 	// The move, cut so no piece goes further than half the radius on plan, or
 	// half a step up or down (#1008): a fast pilot meets a thin wall in some
@@ -453,6 +466,8 @@ export function stepPilot(
 			gait,
 			crouch,
 			...(slide ? { slide: true as const } : {}),
+			...(brake === undefined ? {} : { brake }),
+			...(round.turning === undefined ? {} : { turning: round.turning }),
 			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
 			...(grounded ? {} : { fallFrom: peak }),
 			...radar

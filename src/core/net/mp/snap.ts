@@ -9,6 +9,7 @@
  * arms are said (#3006), theirs last. Over those bits, what the pilot holds
  * (#3037): 32 times its place in `HELD`, so it costs no number either; and 128
  * more a Veritech whose damaged hull smokes (#3038), the one they fly or left.
+ * Last of a pilot's, where the helmet looks, if off the body (#4080).
  */
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
@@ -43,7 +44,16 @@ const CROUCH = CRAFT_AIR * 2;
 const RADAR = CROUCH * 2;
 /** A pilot sliding (#4042): instead of the stance's own bits, and never in a car. */
 const SLIDE = RADAR * 2;
-const FLAGS_MAX = SLIDE * 2;
+/** A pilot braking (#4080), as a slide is; and one looking off their body, whose angle comes last. */
+const BRAKE = SLIDE * 2;
+const LOOK = BRAKE * 2;
+const FLAGS_MAX = LOOK * 2;
+/** The stance on the wire: two in the flag's low bits, two over all the rest. */
+const STANCES: Readonly<Record<PilotStance, number>> = {
+	...STANCE_BITS,
+	slide: SLIDE,
+	brake: BRAKE
+};
 /** Numbers a car adds (#2489): its key, the seat, pitch, roll, lift, health, and its state's bits. */
 const PER_CAR = 7;
 const SEATS: readonly CarRide['seat'][] = ['driver', 'passenger'];
@@ -71,11 +81,7 @@ export function encodeSnap(snap: Snap): number[] {
 			p.qz,
 			p.qw,
 			(p.parked ? PARKED : 0) +
-				(p.stance === 'slide'
-					? SLIDE
-					: p.stance && p.stance !== 'brake'
-						? STANCE_BITS[p.stance]
-						: 0) +
+				(p.stance ? STANCES[p.stance] : 0) +
 				(p.car ? CAR : 0) +
 				(p.arms ? ARMS : 0) +
 				HELD.indexOf(p.held) * HELD_STEP +
@@ -83,7 +89,8 @@ export function encodeSnap(snap: Snap): number[] {
 				(p.boost ? BOOST : 0) +
 				(p.air ? CRAFT_AIR : 0) +
 				(crouch > 0 ? CROUCH : 0) +
-				(p.radar ? RADAR : 0)
+				(p.radar ? RADAR : 0) +
+				(p.look ? LOOK : 0)
 		);
 		const k = p.parked;
 		if (k)
@@ -113,6 +120,7 @@ export function encodeSnap(snap: Snap): number[] {
 			);
 		if (p.arms) out.push(...encodeArms(p.arms));
 		if (crouch > 0) out.push(crouch);
+		if (p.look) out.push(p.look);
 	}
 	return out;
 }
@@ -136,6 +144,8 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		if (!body || !form || !unit(progress!) || !unit(stand!) || !unit(park!)) return null;
 		if (!Number.isInteger(flags!) || flags! < 0 || flags! >= FLAGS_MAX) return null;
 		const slides = (flags! & SLIDE) !== 0;
+		const brakes = (flags! & BRAKE) !== 0;
+		const looks = (flags! & LOOK) !== 0;
 		const radar = (flags! & RADAR) !== 0;
 		const hasCrouch = (flags! & CROUCH) !== 0;
 		const air = (flags! & CRAFT_AIR) !== 0;
@@ -143,19 +153,22 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		const smokes = (flags! & SMOKES) !== 0;
 		const flag = flags! % SMOKES;
 		if ((boost || air || hasCrouch) && body !== 'craft') return null;
-		if ((radar || slides) && body !== 'pilot') return null;
-		if (slides && flag & (STANCE_BITS.crouch | STANCE_BITS.air | CAR)) return null;
+		if ((radar || slides || brakes || looks) && body !== 'pilot') return null;
+		if (slides && brakes) return null;
+		if ((slides || brakes) && flag & (STANCE_BITS.crouch | STANCE_BITS.air | CAR)) return null;
 		// Of the craft they fly, or the one parked: with neither, of nothing.
 		if (smokes && body !== 'craft' && !(flag & PARKED)) return null;
 		const held = HELD[Math.floor(flag / HELD_STEP)];
 		if (!(FLAGS as readonly number[]).includes(flag % HELD_STEP)) return null;
 		const stance: PilotStance | undefined = slides
 			? 'slide'
-			: flag & STANCE_BITS.crouch
-				? 'crouch'
-				: flag & STANCE_BITS.air
-					? 'air'
-					: undefined;
+			: brakes
+				? 'brake'
+				: flag & STANCE_BITS.crouch
+					? 'crouch'
+					: flag & STANCE_BITS.air
+						? 'air'
+						: undefined;
 		let parked: ParkedCraft | undefined;
 		if (flag & PARKED) {
 			if (at + PER_PARKED > data.length) return null;
@@ -211,6 +224,12 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 			crouch = data[at++]!;
 			if (!unit(crouch) || crouch <= 0) return null;
 		}
+		let look: number | undefined;
+		if (looks) {
+			if (at >= data.length) return null;
+			look = data[at++]!;
+			if (!look || Math.abs(look) > Math.PI) return null;
+		}
 		players.push({
 			id: id!,
 			pose: {
@@ -232,6 +251,7 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				...(stance && { stance }),
 				...(held && { held }),
 				...(radar && { radar: true as const }),
+				...(look !== undefined && { look }),
 				...(car && { car }),
 				...(boost && { boost: true as const }),
 				...(air && { air: true as const }),

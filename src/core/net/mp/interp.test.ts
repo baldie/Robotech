@@ -187,6 +187,7 @@ describe('a pose track (#1556)', () => {
 		const track = createPoseTrack({ delayMs: 0 });
 		const walk: Pose = { ...line(0, 0), body: 'pilot' };
 		track.push(walk);
+		track.sample(0);
 		track.push({ ...walk, tick: 6, look: 0.6 });
 		const looks: number[] = [];
 		for (let now = 0; now <= 200; now += 10) looks.push(track.sample(now)?.look ?? 0);
