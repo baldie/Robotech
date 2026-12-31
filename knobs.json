@@ -222,11 +222,11 @@
     "judged": "2026-12-30T16:20Z keep (H32-sweep-test-limit/1: 22 merges, 0 sweep tests red on a 30 s limit)"
   },
   "EARTH_SWEEP_COST": {
-    "value": "on: the four slowest sweeps cost about half and are split (PR #4092)",
-    "source": "sweep test files and tools/ci/sweep-shards.ts (#4032)",
-    "changed": "2026-12-30T19:20Z",
-    "cooldownUntil": "2026-12-31T07:20Z",
-    "judge": "first three full main runs with it (H33-earth-sweep-cost/1)",
-    "judged": "2026-12-30T20:23Z keep, target missed (H33-earth-sweep-cost/1: 19.8 and 18.2 min against 17; from 22.7)"
+    "value": "on: the four slowest sweeps cost about half and are split (PR #4092); all sweeps about 20% cheaper (PR #4135)",
+    "source": "sweep test files, shared src/core code and tools/ci/sweep-shards.ts (#4032)",
+    "changed": "2026-12-31T00:05Z",
+    "cooldownUntil": "2026-12-31T12:05Z",
+    "judge": "first three full main runs with it (H33-earth-sweep-cost/2)",
+    "judged": "2026-12-30T20:23Z keep, target missed (H33-earth-sweep-cost/1: 19.8 and 18.2 min against 17; from 22.7); 2026-12-31T01:22Z keep (H33-earth-sweep-cost/2: slowest of 12 jobs 16.1 min)"
   }
 }
