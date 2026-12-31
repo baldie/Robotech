@@ -342,7 +342,7 @@ describe('individual Invid explosions (#3693)', () => {
 		expect(source).toContain('gunView.kill(at, size);');
 		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow(), { size });');
 		expect(source).toMatch(
-			/for \(const at of step\.scouts\.down \?\? \[\]\)\s+intruderDown\([\s\S]*?BOOM_SIZE\.invid\s*\);/
+			/for \(const at of step\.scouts\.down \?\? \[\]\)\s+intruderDown\([\s\S]*?step\.scouts\.enforcerDown[\s\S]*?BOOM_SIZE\.invid\s*:\s*BOOM_SIZE\.invidSmall\s*\);/
 		);
 		expect(source).toContain('intruderDown(e.at);');
 	});
