@@ -30,14 +30,16 @@ export function createRemotePilot(
 	colour: string,
 	seatOf: SeatOf = () => null,
 	/** The small poses on foot (#4080): `?footpose=off` is false. */
-	poses = true
+	poses = true,
+	/** What the body does for a claw, a window, a big drop or a blast (#4082): `?reactions=off` is false. */
+	reactions = true
 ): RemotePilot {
 	const view = createPilotView(scene, cityLookOf(scene), 'trellis', {
 		remote: true,
 		livery: liveryOf(colour)
 	});
 	const root = new TransformNode('mp-pilot', scene);
-	let gait = createRemoteGait(poses);
+	let gait = createRemoteGait(poses, reactions);
 	let sat = false;
 	return {
 		root,
@@ -55,7 +57,7 @@ export function createRemotePilot(
 				return;
 			}
 			// Out of it: a fresh stride, none of the car's speed in it.
-			if (sat) gait = createRemoteGait(poses);
+			if (sat) gait = createRemoteGait(poses, reactions);
 			sat = false;
 			// Its legs from its motion and stance (#2348), and the contact shadow the
 			// local pilot has (#935, #1737) under the soles, on any ground: none in the

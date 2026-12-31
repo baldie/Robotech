@@ -284,3 +284,14 @@ describe("another player's contact shadow stays off a jumping pilot's boots (#30
 		expect(createRemoteGait(false).step(at(0, 0, 0)).poses).toBeUndefined();
 	});
 });
+
+it('another player reacts as their pose says, and not with `?reactions=off` (#4082)', () => {
+	const from = { tick: 0, x: 0, z: 0 };
+	for (const reacts of ['glass', 'land', 'flinch', 'claw'] as const) {
+		const more = { reacts, ...(reacts === 'claw' ? { shove: Math.PI / 2 } : {}) };
+		const { pose } = walk(createRemoteGait(), from, 9, 0, 0, 0, more);
+		expect(pose.reacts?.[reacts] ?? 0, reacts).toBeGreaterThan(0.8);
+		if (reacts === 'claw') expect(pose.reacts!.left).toBeCloseTo(-1, 6);
+		expect(walk(createRemoteGait(true, false), from, 9, 0, 0, 0, more).pose.reacts).toBeUndefined();
+	}
+});

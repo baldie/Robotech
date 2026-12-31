@@ -35,6 +35,7 @@ import {
 	type WheelSpot
 } from '../../core/onfoot/pilotRig';
 import type { FootPoses } from '../../core/onfoot/footPoses';
+import type { Reacting } from '../../core/onfoot/reactions';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { TumbleSeen } from '../../core/onfoot/tumble';
 import type { Quat, Vec3 } from '../../core/math';
@@ -109,6 +110,8 @@ export interface PilotPose {
 	readonly lying?: { readonly k: number; readonly side: 'back' | 'front' };
 	/** The lean the way it goes, the look round and the brake (#4080, core/onfoot/footPoses). Absent: none. */
 	readonly poses?: FootPoses;
+	/** What the body does for a claw, a window, a big drop or a blast (#4082, core/onfoot/reactions). Absent: nothing. */
+	readonly reacts?: Reacting;
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */
@@ -743,6 +746,7 @@ export function createPilotView(
 			...(pose.tumble ? { tumble: pose.tumble } : {}),
 			...(pose.lying ? { lying: pose.lying } : {}),
 			...(pose.poses ? { poses: pose.poses } : {}),
+			...(pose.reacts ? { reacts: pose.reacts } : {}),
 			...(pose.blaster && pose.aim
 				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }
 				: {}),
