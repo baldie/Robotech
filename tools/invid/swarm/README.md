@@ -10,6 +10,7 @@ apart from the game.
 | Area | Files | What it holds |
 |---|---|---|
 | **Protocol** | [`protocol.md`](protocol.md), [`protocol.ts`](protocol.ts), [`protocol.manifest.json`](protocol.manifest.json) | Frozen splits (`development`, `validation`, `final`, `reserve`), arms (`shipped`/`A`/`B`/`C`), contrasts, and budgets (#3499) |
+| **Scorecard v2** | [`v2/scorecard.md`](v2/scorecard.md), `v2/scorecard.*` | The second study's five axes, guardrails, failure controls and towns kept back (#4055) |
 | **Runner** | [`runner.ts`](runner.ts), [`cases.ts`](cases.ts), [`directed.ts`](directed.ts), [`golden.json`](golden.json) | Headless 60 Hz `stepRun` harness, Experiment C directed fixtures (#3509), and pre-swarm golden control (#3501) |
 | **Scorer** | [`protocol.reduce.ts`](protocol.reduce.ts), [`protocol.judge.ts`](protocol.judge.ts), [`scenarios.md`](scenarios.md), [`scenarios.ts`](scenarios.ts), [`scenarios.events.ts`](scenarios.events.ts) | Development/validation/final scenario staging, leak/illegal event adapter, primary outcomes, and paired t-verdicts (#3499, #3504) |
 | **CI** | [`course.md`](course.md), [`course.ts`](course.ts), [`course.test.ts`](course.test.ts), `course.{shipped,a,b,c}.sweep.test.ts`, [`course.found.sweep.test.ts`](course.found.sweep.test.ts), [`directed.sweep.test.ts`](directed.sweep.test.ts), [`verify.test.ts`](verify.test.ts) | Automated obstacle course (shipped, A, B, Directed C, commander loss), jam/wedge regressions (#3618, #3619), and playable-vs-runner parity (#3510, #3514) |
