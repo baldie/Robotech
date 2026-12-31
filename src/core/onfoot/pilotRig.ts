@@ -190,6 +190,8 @@ export interface PilotBodyInput {
 	readonly slide?: number;
 	/** 0 .. 1 into lying where a throw left them (#4073, `SPRAWL`), eased by the stage, and on which side. Absent: not. */
 	readonly lying?: { readonly k: number; readonly side: Landed };
+	/** The tuck and roll off the Cyclone (#4093, ./tumble): `k` 0 .. 1 into the ball, `turn` radians over, + forward. Absent: not. */
+	readonly tumble?: { readonly k: number; readonly turn: number };
 	/**
 	 * The lean the way it goes, the look round and the brake (#4080,
 	 * ./footPoses), on its feet only: the guard, the crouch, the jump, the

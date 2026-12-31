@@ -30,6 +30,7 @@ import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { stepBrake, stepRound } from './footPoses';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 import { drawnTo, tossedIntent, tossedOn, type Tossed } from './tossed';
+import type { Tumble } from './tumble';
 
 /**
  * The slide off the Cyclone (#4042, drive/bail): the bike's speed taken off by
@@ -225,6 +226,8 @@ export interface Pilot {
 	readonly slide?: true;
 	/** In something's hands, thrown by it, or down from that (#4073, ./tossed). Absent: none of it. */
 	readonly tossed?: Tossed;
+	/** Thrown off the Cyclone, in a tuck and roll (#4093, ./tumble). Absent: not. */
+	readonly tumble?: Tumble;
 	/**
 	 * Braking from a sprint let go (#4080, ./footPoses `BRAKE`): ms into it. Said
 	 * for the pose alone: nothing the pilot does reads it. Absent: not.
