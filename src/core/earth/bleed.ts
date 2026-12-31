@@ -1,5 +1,5 @@
 /**
- * The Invid bleed (#3236, David's C with a note: bright neon green, and a heavily
+ * The Invid bleed (#3236, David's C with a note: green, darker since #4097, and a heavily
  * damaged one limps and moves slower). A hit splashes; one badly hurt (combat/damage
  * `isSmoking`, half its health or less) drips as it walks, so it leaves a trail, and
  * goes at a limp; one that goes down lies in a pool, once: killed up in the air, where
