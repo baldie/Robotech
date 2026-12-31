@@ -63,7 +63,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// A shining part (#3438).
 	salvage: 'Hold: salvage',
 	pickSalvage: 'Hold: salvage',
-	struggle: ''
+	// In a Shock Trooper's claw (#4073).
+	struggle: 'Press repeatedly to break free'
 };
 /** The thumb column below it, in order (index.html). */
 const COLUMN = ['transform', 'battloid', 'fire', 'hop', 'crouch'];

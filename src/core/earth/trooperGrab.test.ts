@@ -99,7 +99,7 @@ describe('breaking free (#4073)', () => {
 		'pressed %i times a second, before the throw, unhurt, and theirs again',
 		(hz) => {
 			const from = taken();
-			const { run, steps } = play(from, 4, mash(hz));
+			const { run, steps } = play(from, 4, mash(hz), (r) => !howOf(r));
 			const free = steps.findIndex((s) => howOf(s.run) !== 'held');
 			expect(free * STEP_MS).toBeGreaterThan(400);
 			expect(free * STEP_MS).toBeLessThan(GRAB.windowMs);
@@ -107,9 +107,12 @@ describe('breaking free (#4073)', () => {
 			expect([...hows]).toEqual(['held', 'dropped', undefined]);
 			expect(hurtOf(run)).toBe(0);
 			expect(run.foot!.grounded).toBe(true);
-			const ran = play(run, 0.5, () => running).run;
+			// Away from it: it stands right before them.
+			const away = { ...run, foot: { ...run.foot!, yaw: Math.PI } };
+			const ran = play(away, 0.5, () => running).run;
 			expect(apart(ran.foot!.position, run.foot!.position)).toBeGreaterThan(2);
-			// It does not have them again at once.
+			// It does not have them again at once, nor fire on them.
+			expect(run.scouts![0]!.trooper!.fireRestMs).toBeGreaterThan(1000);
 			expect(run.scouts![0]!.trooper!.grabRestMs).toBeGreaterThan(GRAB.restMs / 2);
 		}
 	);

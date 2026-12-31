@@ -30,6 +30,7 @@ import type { ItemKind } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { MissileState } from '../missile/missile';
 import { suitPressOf } from '../onfoot/suitRadar';
+import { lyingOn } from '../onfoot/tossed';
 import { placeAt } from '../place/place';
 import {
 	machineOf,
@@ -165,9 +166,7 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 				? 'air'
 				: foot.slide
 					? 'slide'
-					: (foot.crouch ?? 0) > 0.5
-						? 'crouch'
-						: 'stand',
+					: (lyingOn(foot.tossed) ?? ((foot.crouch ?? 0) > 0.5 ? 'crouch' : 'stand')),
 			...(suitPressOf(foot.radar) > 0.01 ? { radar: true as const } : {})
 		},
 		car: drive ? { id: drive.id, seat: drive.seat } : null,

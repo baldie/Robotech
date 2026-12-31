@@ -714,6 +714,7 @@ export function createPilotView(
 			...(pose.guard ? { guard: pose.guard } : {}),
 			...(pose.press ? { press: pose.press } : {}),
 			...(pose.slide ? { slide: pose.slide } : {}),
+			...(pose.lying ? { lying: pose.lying } : {}),
 			...(pose.blaster && pose.aim
 				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }
 				: {}),

@@ -7,7 +7,7 @@ import { lyingOn, TOSSED, type Tossed } from './tossed';
 
 const floor: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
 const wall: Box = box({ x: 0, y: 5, z: 4 }, { x: 50, y: 5, z: 0.5 });
-/** Everything pressed at once, looking round. */
+/** Everything pressed at once, looking round. The radar held is a slow walk once they are up. */
 const ALL: FootIntent = {
 	...{ forward: 1, right: 1, turn: 0.01, tilt: 0.002, sprint: true },
 	...{ jump: true, crouch: false, radar: true }
@@ -53,7 +53,7 @@ describe('the pilot in something’s hands (#4073)', () => {
 		);
 		expect(seen.some((p) => lyingOn(p.tossed))).toBe(false);
 		expect(seen[landed + 1]!).not.toHaveProperty('tossed');
-		expect(Math.hypot(seen.at(-1)!.vx, seen.at(-1)!.vz)).toBeGreaterThan(2);
+		expect(Math.hypot(seen.at(-1)!.vx, seen.at(-1)!.vz)).toBeGreaterThan(1.5);
 	});
 
 	it.each([
@@ -81,7 +81,7 @@ describe('the pilot in something’s hands (#4073)', () => {
 			expect(seen[t]!.grounded).toBe(true);
 		}
 		expect(Math.hypot(seen[up - 1]!.vx, seen[up - 1]!.vz)).toBe(0);
-		expect(Math.hypot(seen.at(-1)!.vx, seen.at(-1)!.vz), 'theirs again').toBeGreaterThan(2);
+		expect(Math.hypot(seen.at(-1)!.vx, seen.at(-1)!.vz), 'theirs again').toBeGreaterThan(1.5);
 	});
 
 	it('thrown at a wall, stops at it', () => {

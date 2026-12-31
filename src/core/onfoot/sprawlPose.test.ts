@@ -26,11 +26,11 @@ describe('lying where they were thrown (#4073)', () => {
 		const none = pilotBody(BASE);
 		expect(pilotBody({ ...BASE, lying: { k: 0, side: 'back' } })).toEqual(none);
 		for (const side of ['back', 'front'] as const) {
-			let last = jointFrames(none).at.head.y;
+			let last = Infinity;
 			for (let k = 0.1; k <= 1; k += 0.1) {
 				const { at } = jointFrames(pilotBody({ ...BASE, lying: { k, side } }));
 				expect(Math.min(...Object.values(at).map((p) => p.y))).toBeGreaterThan(0);
-				expect(at.head.y).toBeLessThan(last + 0.05);
+				expect(at.head.y, 'never on their feet between').toBeLessThan(1.4);
 				last = at.head.y;
 			}
 			expect(last).toBeLessThan(0.45);

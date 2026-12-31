@@ -4548,7 +4548,8 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
 	// The grapple's ring (#2418): the mash's meter, core's grip, the whole grip long.
-	const mash = run.mode?.grip?.fill ?? null;
+	// ...and a Shock Trooper's claw's (#4073).
+	const mash = run.mode?.grip?.fill ?? rules.scouts?.troopers?.struggleOf(run) ?? null;
 	if (chips) return chipFrame(offer, drive, device, fill, mash);
 	const view = useView(offer, device, held, fill, mash);
 	repairRadial.show(view);

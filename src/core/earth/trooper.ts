@@ -15,7 +15,8 @@
  *   Flower of Life for a clear line (#3586), fire bursts of glowing discs from its two
  *   plasma cannons (./invidDiscs), take flight on its back thruster for longer trips
  *   (./scoutFly), and make brief underground trips under soft ground (./softGround)
- *   pushing up a ridge before surfacing.
+ *   pushing up a ridge before surfacing. Up close, take hold of somebody on foot and throw
+ *   them (#4073, ./trooperGrab).
  * - **What it cares about.** Staying above ground to fight and pursue while the player
  *   is nearby, patrolling on foot like a Scout, flying to close longer gaps, and only
  *   burrowing again when the player is far away (with hysteresis and cooldown so distance
@@ -79,7 +80,7 @@ import {
 	type Taken
 } from './scoutFly';
 import { softGround, type SoftGround } from './softGround';
-import type { Grab, Grasp } from './trooperGrab';
+import { GRAB, letGo, stepGrab, type Grab, type Grasp } from './trooperGrab';
 
 export const TROOPER = {
 	size: TROOPER_SIZE,
@@ -669,7 +670,10 @@ function dead(
 	const falls = was.flight?.phase === 'air' || was.drop !== undefined || gone;
 	if (was.fell && !falls) return { scout: was };
 	const { drop, ...rest } = unKnocked(unroofed(was));
-	const trooper: TrooperMind = { ...own, sunkBefore: own.sunk, gun: discGun(), ridge: false };
+	const trooper: TrooperMind = {
+		...letGo(own),
+		...{ sunkBefore: own.sunk, gun: discGun(), ridge: false }
+	};
 	const still: Scout = { ...rest, before, speed: 0, trooper, fell: true };
 	const kept = was.roof === undefined || gone ? {} : { roof: was.roof };
 	const first = was.fell ? {} : { down: position };
@@ -711,7 +715,8 @@ export function stepTrooper(
 		sunkBefore: own.sunk,
 		restMs: Math.max(0, own.restMs - dtMs),
 		fireRestMs: Math.max(0, own.fireRestMs - dtMs),
-		health: was.health.left
+		health: was.health.left,
+		...(own.grabRestMs ? { grabRestMs: Math.max(0, own.grabRestMs - dtMs) } : {})
 	};
 	if (was.knocked && mine.phase !== 'under' && mine.phase !== 'swell') {
 		const sky = skyOf(w.layout, w.world, senses.fallen);
@@ -737,7 +742,7 @@ export function stepTrooper(
 			...unKnocked(unroofed(now)),
 			position,
 			speed: 0,
-			trooper: { ...mine, gun: discGun(), ridge: false },
+			trooper: { ...letGo(mine), gun: discGun(), ridge: false },
 			...(on === undefined ? {} : { roof: on }),
 			...(next ? { knocked: next } : {})
 		};
@@ -1210,6 +1215,52 @@ function above(
 	const { look: halts, via } = was.told ?? {};
 	const detour = alert.state === 'unaware' ? undefined : via;
 
+	// Somebody on foot close by, and its claw to take them with (#4073, ./trooperGrab).
+	const { grasp } = senses;
+	const holding = own.grab?.phase === 'hold' || own.grab?.phase === 'throw';
+	const grabbed = stepGrab(
+		was,
+		grasp,
+		{
+			ready:
+				on === undefined &&
+				sees &&
+				!flees &&
+				!halts &&
+				!own.grabRestMs &&
+				own.gun.heldMs === null &&
+				!holdsFire(shelter, [here], [alert.at]),
+			clear: (from, to) => clearLine(w.sight, from, to)
+		},
+		dtMs
+	);
+	own = grabbed.grab ? { ...own, grab: grabbed.grab } : letGo(own, grabbed.restMs ?? 0);
+	const closes = own.grab?.phase === 'close';
+	if (own.grab && !closes) {
+		// Its feet planted, it turns to them till it has them, and with them no more.
+		const to = grasp && !holding && apart(grasp.at, here) > 0.3 ? toward(here, grasp.at) : null;
+		const off = to === null ? 0 : clamp(wrap(to - was.heading), -t.turnFire * dt, t.turnFire * dt);
+		return {
+			...bleeding(
+				was,
+				{
+					...unroofed(was),
+					heading: wrap(was.heading + off),
+					speed: 0,
+					alert,
+					mind: { ...mind, way: [], thinkMs: 0 },
+					...(was.flyMs === undefined ? {} : { flyMs: Math.max(1, was.flyMs - dtMs) }),
+					trooper: { ...own, sunk: 0, farMs, farLatch, fled, gun: discGun(), ridge: false }
+				},
+				w,
+				dtMs
+			),
+			...(looked.raised ? { raised: looked.raised } : {})
+		};
+	}
+	/** How near its quarry it comes (m): walking in to take them, within its reach. */
+	const stand = closes ? GRAB.stand : t.fire.stand;
+
 	// Combat: disc gun bursts, cancelling on hurt-during-windup or flower shelter or fleeing.
 	let { gun, target, bursts, fireRestMs, searches } = own;
 	let more: Partial<TrooperStep> = {};
@@ -1233,6 +1284,7 @@ function above(
 	} else {
 		const pull =
 			!firing &&
+			!closes &&
 			!barred &&
 			fireRestMs <= 0 &&
 			sees &&
@@ -1289,7 +1341,7 @@ function above(
 	} else if (alert.state === 'spotted' && alert.at) {
 		const d = apart(here, alert.at);
 		const stopAt = was.speed > 0.2 ? t.fire.ideal - 4 : t.fire.ideal;
-		const holds = sees && (d <= t.fire.stand || (d <= stopAt && fireRestMs <= 0 && !barred));
+		const holds = sees && (d <= stand || (!closes && d <= stopAt && fireRestMs <= 0 && !barred));
 		goalAt = holds ? here : alert.at;
 		goalLook = alert.at;
 		standOff = t.fly.standOff;
@@ -1427,11 +1479,7 @@ function above(
 	const leftDist = wayLength(here, way);
 	const nearQuarry = sees && alert.at && !skirts && !flees ? apart(here, alert.at) : Infinity;
 	const going =
-		!liftTo &&
-		!isFiring &&
-		!halts &&
-		nearQuarry > t.fire.stand &&
-		leftDist > (sees ? 0.2 : t.there * 0.5);
+		!liftTo && !isFiring && !halts && nearQuarry > stand && leftDist > (sees ? 0.2 : t.there * 0.5);
 
 	const facing = liftTo
 		? apart(liftTo, here) > 1
@@ -1458,7 +1506,7 @@ function above(
 					? t.walk.sand
 					: t.walk.rounds;
 	const goes = w.bleeds && isSmoking(was.health) ? pace * BLEED.limp : pace;
-	const room = nearQuarry < Infinity ? Math.max(0, nearQuarry - t.fire.stand) : leftDist;
+	const room = nearQuarry < Infinity ? Math.max(0, nearQuarry - stand) : leftDist;
 	const wish = going
 		? Math.min(goes, Math.sqrt(2 * t.brake * room)) *
 			Math.max(t.about, Math.cos(wrap(toward(here, to) - heading)))

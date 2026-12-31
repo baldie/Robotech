@@ -28,7 +28,7 @@ import { chamferCut, localTop, nearestOnPlan, type Box } from '../collision/prox
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
-import type { Tossed } from './tossed';
+import { drawnTo, tossedIntent, tossedOn, type Tossed } from './tossed';
 
 /**
  * The slide off the Cyclone (#4042, drive/bail): the bike's speed taken off by
@@ -300,6 +300,9 @@ export function stepPilot(
 	boxes: readonly Box[]
 ): PilotStep {
 	const dt = dtMs / 1000;
+	// In something's hands, or down from them (#4073): the look theirs, and nothing else.
+	const { tossed } = pilot;
+	if (tossed) intent = tossedIntent(intent, tossed);
 	// The suit's radar held (#1236, ./suitRadar): a slow walk and a slow turn,
 	// no sprint, jump or crouch, from the step the press is made to the step
 	// it is let go.
@@ -311,6 +314,22 @@ export function stepPilot(
 		intent = { ...intent, forward: 0, right: 0, sprint: false, jump: false, crouch: true };
 	const yaw = pilot.yaw + intent.turn;
 	const pitch = clamp(pilot.pitch + intent.tilt, tuning.pitchMin, tuning.pitchMax);
+	if (tossed?.how === 'held') {
+		const position = drawnTo(pilot.position, tossed.at ?? pilot.position, dt);
+		const crouch = approach(pilot.crouch ?? 0, 0, dtMs, tuning.crouchTime / 3);
+		return {
+			pilot: {
+				...{ position, facing: pilot.facing, yaw: wrap(yaw), pitch, vx: 0, vz: 0, vy: 0 },
+				...{ grounded: false, stride: pilot.stride, crouch, fallFrom: position.y },
+				gait: approach(pilot.gait, 0.3, dtMs, 0.12),
+				tossed: tossedOn(tossed, false, dtMs)!,
+				...radar
+			},
+			footfall: false
+		};
+	}
+	/** Along the ground on their side, slowed as the slide off the Cyclone is. */
+	const slides = !!pilot.slide || tossed?.how === 'down';
 
 	// The stick, along the look: a diagonal is no faster than straight on.
 	let fwd = clamp(intent.forward, -1, 1);
@@ -339,7 +358,7 @@ export function stepPilot(
 	// The jump (#416): only from its feet, one push. Pressed in the air, it is
 	// kept for `jumpBuffer` and fires on the first step on its feet (#1008).
 	const pressed = !!intent.jump;
-	const kept = pressed ? tuning.jumpBuffer : pilot.slide ? 0 : (pilot.jumpBuffer ?? 0);
+	const kept = pressed ? tuning.jumpBuffer : pilot.slide || tossed ? 0 : (pilot.jumpBuffer ?? 0);
 	// A jump kept from before the radar's press is dropped (#1236).
 	const jumped = !scoped && pilot.grounded && (pressed || kept > 1e-9);
 	const jumpBuffer = jumped || scoped ? 0 : pressed ? kept : Math.max(0, kept - dt);
@@ -349,7 +368,7 @@ export function stepPilot(
 	let vx = pilot.vx;
 	let vz = pilot.vz;
 	const air = !pilot.grounded || jumped;
-	if (!air) ({ vx, vz } = pilot.slide ? sliding(vx, vz, dt) : friction(vx, vz, dt, tuning));
+	if (!air) ({ vx, vz } = slides ? sliding(vx, vz, dt) : friction(vx, vz, dt, tuning));
 	({ vx, vz } = accelerate(
 		vx,
 		vz,
@@ -422,7 +441,8 @@ export function stepPilot(
 	const slide = !!pilot.slide && (!grounded || Math.hypot(vx, vz) >= SLIDE.until);
 	if (pilot.slide && !slide) vx = vz = 0;
 	// Nobody runs who slides: no stride, no footfall.
-	const pace = pilot.slide ? 0 : Math.hypot(vx, vz);
+	const pace = slides ? 0 : Math.hypot(vx, vz);
+	const next = tossed && tossedOn(tossed, grounded, dtMs);
 	const gaitTarget = grounded ? Math.min(1, pace / tuning.jog) : 0.3;
 	const gait = approach(pilot.gait, gaitTarget, dtMs, 0.12);
 	// Over the stride the rig is stepping at this gait, so the planted foot keeps pace (#541).
@@ -447,6 +467,7 @@ export function stepPilot(
 			gait,
 			crouch,
 			...(slide ? { slide: true as const } : {}),
+			...(next ? { tossed: next } : {}),
 			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
 			...(grounded ? {} : { fallFrom: peak }),
 			...radar
