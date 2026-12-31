@@ -175,7 +175,9 @@ function measure(file: string, from = 3): { lufs: number; peak: number } {
 }
 
 const held: [string, readonly Leg[] | 'noticed', number][] = [
-	...Object.entries(HELD).map(([name, { legs, want }]) => [name, legs, want] as [string, readonly Leg[], number]),
+	...Object.entries(HELD).map(
+		([name, { legs, want }]) => [name, legs, want] as [string, readonly Leg[], number]
+	),
 	// Its level is said on one channel, which both speakers play.
 	['noticed', 'noticed', HUM.lufs.noticed + 3]
 ];

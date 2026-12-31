@@ -137,7 +137,9 @@ describe("the Cyclone's engine (#4284)", () => {
 			last = rate;
 		}
 		// It catches and fails: up again more than once on the way down.
-		const rises = levels.filter((l, i) => i > 1 && l > levels[i - 1]! && levels[i - 1]! <= levels[i - 2]!);
+		const rises = levels.filter(
+			(l, i) => i > 1 && l > levels[i - 1]! && levels[i - 1]! <= levels[i - 2]!
+		);
 		expect(rises.length).toBeGreaterThan(1);
 		expect(isSilent(after(rode, DYING, 3.1))).toBe(true);
 		const dying = after(rode, DYING, 1);
@@ -204,7 +206,9 @@ describe('the rev, pulling away hard (#4284)', () => {
 		expect(revsNow(undefined, d, 9000, null)).toBe(false);
 		expect(revsNow(rev, { ...d, vx: 12 }, 9000, null)).toBe(false);
 		expect(revsNow(rev, { ...d, gas: 0.3, boost: 0 }, 9000, null)).toBe(false);
-		expect(revsNow(rev, { ...d, armour: { ...createArmour(ARMOUR), up: true } }, 9000, null)).toBe(false);
+		expect(revsNow(rev, { ...d, armour: { ...createArmour(ARMOUR), up: true } }, 9000, null)).toBe(
+			false
+		);
 		expect(revsNow(rev, { ...d, cls: 'car' }, 9000, null)).toBe(false);
 		expect(revsNow(rev, d, 9000, 9000 - gapMs + 1)).toBe(false);
 		expect(revsNow(rev, d, 9000, 9000 - gapMs)).toBe(true);

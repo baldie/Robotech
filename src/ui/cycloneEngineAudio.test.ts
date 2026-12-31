@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import points from '../../assets/audio/sfx/loops.json';
 import { ENGINE_OFF, type EngineHeard } from '../core/audio/cycloneEngine';
+import type { TramEar } from '../core/audio/tram';
 import { createCycloneEngineAudio } from './cycloneEngineAudio';
 
 class Param {
@@ -89,7 +90,12 @@ async function world() {
 }
 const ON: EngineHeard = { ...ENGINE_OFF, engine: 'on' };
 const FAST: EngineHeard = { ...ON, speed: 1.6, boost: 1 };
-const ear = { eye: { x: 0, y: 1, z: 0 }, right: { x: 1, y: 0, z: 0 } } as never;
+/** Looking down +z: +x is on the right. */
+const ear: TramEar = {
+	eye: { x: 0, y: 1, z: 0 },
+	target: { x: 0, y: 1, z: 1 },
+	up: { x: 0, y: 1, z: 0 }
+};
 
 beforeEach(() => {
 	vi.stubGlobal('fetch', (url: string) =>
