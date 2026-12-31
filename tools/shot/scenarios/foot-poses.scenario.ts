@@ -94,6 +94,6 @@ export default {
 		`${CITY}&mpghosts=1&mpghostpark=on`,
 		turn('ArrowRight', 8),
 		18,
-		'pilot,17,~90,-6,1'
+		'-725.2:1:73,3.6,70,-6'
 	)
 } satisfies Record<string, Scenario>;
