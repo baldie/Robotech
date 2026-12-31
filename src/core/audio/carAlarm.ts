@@ -35,6 +35,8 @@ export const CAR_ALARM = {
 		stomp: 1.5,
 		landing: 3,
 		round: 1,
+		// The Cyclone's in armour (#4291), the same.
+		armour: 1,
 		missile: 4,
 		dumbfire: 22,
 		// A driven car's bump never finishes a dented car (#1343): cars shove in core/drive.

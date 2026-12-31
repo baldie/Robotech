@@ -58,7 +58,9 @@ export type BreakCause =
 	 */
 	| 'ram'
 	/** The pilot's hand blaster (#2896): the crate it lands on, and nothing else on the street. */
-	| 'blaster';
+	| 'blaster'
+	/** A round of the Cyclone's gun in armour (#4291). */
+	| 'armour';
 
 /**
  * How a prop breaks. A heap (#1210): a crate, carton, pallet or the concrete
@@ -224,6 +226,7 @@ export const BREAKABLES = {
 			stomp: [3.5, 5],
 			landing: [5, 10],
 			round: [0, 0],
+			armour: [0, 0],
 			missile: [6, 8],
 			dumbfire: [22, 26],
 			ram: [0, 0],
@@ -236,6 +239,7 @@ export const BREAKABLES = {
 			stomp: [4, 6],
 			landing: [8, 14],
 			round: [0.9, 0.9],
+			armour: [0.9, 0.9],
 			missile: [10, 12],
 			dumbfire: [30, 36],
 			ram: [0.6, 1.2],
@@ -248,6 +252,7 @@ export const BREAKABLES = {
 			stomp: [3, 5],
 			landing: [6, 10],
 			round: [0, 0],
+			armour: [0, 0],
 			missile: [8, 10],
 			dumbfire: [26, 30],
 			ram: [0, 0],
@@ -261,6 +266,7 @@ export const BREAKABLES = {
 			stomp: [3.5, 5],
 			landing: [6, 12],
 			round: [0.8, 0.8],
+			armour: [0.8, 0.8],
 			missile: [8, 10],
 			dumbfire: [26, 32],
 			ram: [0.6, 1.2],
