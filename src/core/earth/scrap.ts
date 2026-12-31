@@ -70,7 +70,9 @@ export const SCRAP_WORTH = {
 	ac: 4,
 	alpha: 4,
 	radio: 4,
-	forklift: 4
+	forklift: 4,
+	// The last run's Cyclone (#4018, ./lastWreck): what is in it is the run's (`Scrap.wreck`).
+	cyclone: 0
 } as const;
 export type ScrapKind = keyof typeof SCRAP_WORTH;
 
@@ -91,6 +93,8 @@ export type ScrapPlace =
 			readonly car?: { readonly id: number; readonly ahead: number };
 			/** The ruin it is in: down, it is at the edge of what is left. */
 			readonly building?: number;
+			/** The last run's Cyclone (#4018, ./lastWreck): `car` is it, and nothing new is ever laid in it. */
+			readonly wreck?: true;
 	  }
 	| { readonly house: number; readonly nth: number; readonly lot: Rect };
 
@@ -123,6 +127,8 @@ export interface Scrap {
 	/** The place being worked at now. */
 	readonly at?: number;
 	readonly loose?: readonly ScrapPiece[];
+	/** What the last run left in its Cyclone (#4018, ./lastWreck). Absent: there is none, or nothing in it. */
+	readonly wreck?: number;
 }
 
 export const shining = (s: ScrapSpot): boolean => s.emptiedAt === undefined;

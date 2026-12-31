@@ -166,7 +166,9 @@ const LOOK: Readonly<Record<ScrapKind, LookSpec>> = {
 	tv: { as: 'panel', w: 0.65, h: 0.4 },
 	fridge: { as: 'panel', w: 0.5, h: 0.5 },
 	stove: { as: 'panel', w: 0.55, h: 0.35 },
-	transformer: { as: 'panel', w: 0.7, h: 0.75 }
+	transformer: { as: 'panel', w: 0.7, h: 0.75 },
+	// The last run's Cyclone (#4018).
+	cyclone: { as: 'engine', w: 1.7, h: 0.8 }
 };
 
 /** Every `salvage/*` item `ScrapView` can draw when the kit arrives. */
