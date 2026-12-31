@@ -106,6 +106,12 @@ function openedInSpace(next: string | null = null) {
 				? null
 				: box.all((e) => e.className === 'clock')[0]!.textContent;
 		},
+		/** The closed-shop hint's words, when on screen (#4165). */
+		shut() {
+			const root = hud.all((e) => e.id === 'economy')[0];
+			const hint = root?.all((e) => e.className === 'shut')[0];
+			return root && !root.hidden && hint && !hint.hidden ? hint.textContent : null;
+		},
 		/** The store's list, when it is on screen. */
 		store() {
 			const root = hud.all((e) => e.id === 'economy')[0];
@@ -330,6 +336,83 @@ describe('the lull between waves on Earth (#2906)', () => {
 			const reopened = advance(returnTo(closed), opens);
 			page.show(reopened, rules);
 			expect(page.store(), `${label}: shop reopens during break`).not.toBeNull();
+		}
+	});
+});
+
+describe('the closed-shop hint near Lunk’s truck (#4165)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('says to come back between waves near a truck in a fight, on foot, on the bike and in armor, and swaps for the shop when the wave ends', () => {
+		const rulesOf = (words: string) => {
+			const search = `?biome=earth&cityseed=5&at=yard${words}`;
+			const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+			const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
+			return buildCityRules(data, code, { sim });
+		};
+		const fight = rulesOf('&wave=3');
+		const lull = rulesOf('&wave=lull');
+		const truck = fight.trucks!.at[0]!;
+		const tail = truckTail(truck, 1.5);
+		const side = truckTail(truck, 0.4, -1.8);
+		const far = truckTail(truck, 14);
+		const base = startRun(fight, { from: 'deck', speed: 0, stages: [] });
+		const bike = base.cars![0]!;
+		const mounted = stepRun(
+			placePilot(
+				{ ...base, tank: { level: 10, max: 10 } },
+				fight,
+				{ x: bike.x, y: 0, z: bike.z - 0.9 },
+				0
+			),
+			use,
+			fight
+		).run;
+		expect(mounted.drive?.cls).toBe('cyclone');
+		const at = (p: { x: number; z: number }, armour = false): Run => ({
+			...mounted,
+			tank: { level: 10, max: 10 },
+			drive: {
+				...mounted.drive!,
+				x: p.x,
+				y: 0,
+				z: p.z,
+				heading: truck.yaw + Math.PI,
+				vx: 0,
+				vz: 0,
+				...(armour ? { armour: { ...createArmour(), k: 1, up: true } } : {})
+			},
+			foot: { ...mounted.foot!, position: { x: p.x, y: 0, z: p.z } }
+		});
+		const onFoot = (p: { x: number; z: number }): Run =>
+			placePilot(
+				{ ...base, tank: { level: 10, max: 10 } },
+				fight,
+				{ x: p.x, y: 0, z: p.z },
+				truck.yaw + Math.PI
+			);
+		const cases: readonly (readonly [string, (p: { x: number; z: number }) => Run, typeof tail])[] =
+			[
+				['on foot', onFoot, tail],
+				['on the bike', (p) => at(p), tail],
+				['in Cyclone armor', (p) => at(p, true), side]
+			];
+		for (const [label, make, near] of cases) {
+			const page = openedInSpace();
+			expect(base.waves?.phase, label).toBe('fighting');
+			page.show(make(near), fight);
+			expect(page.shut(), `${label}: hint near`).toBe('Come back between waves.');
+			expect(page.store(), label).toBeNull();
+			page.show(make(far), fight);
+			expect(page.shut(), `${label}: hint clears away`).toBeNull();
+			// The wave ends while the pilot stays: the usual shop, no hint.
+			const quiet = make(near);
+			const opens = Math.ceil((TRUCK.gateMs / 1000) * 60) + 2;
+			let now: Run = { ...quiet, waves: { ...quiet.waves!, phase: 'quiet' } };
+			for (let t = 0; t < opens; t++) now = stepRun(now, hands(), lull).run;
+			page.show(now, lull);
+			expect(page.shut(), `${label}: hint gone in the lull`).toBeNull();
+			expect(page.store(), `${label}: shop open`).not.toBeNull();
 		}
 	});
 });

@@ -2136,7 +2136,7 @@ body[data-mission-flash] :is(#mission-line, #target) {
    the HUD's amber numerals; the store's and Ready's chips are the column's
    (#1480): the round amber-glyph cap, the word in paper white on its plate.
    A chip it can't take now dims to 45%, as every chip does. */
-#economy :is(.wallet, .clock, .title) {
+#economy :is(.wallet, .clock, .title, .shut) {
 	font-family: var(--ui-font);
 	font-weight: 800;
 	letter-spacing: 0.04em;
@@ -2154,6 +2154,10 @@ body[data-mission-flash] :is(#mission-line, #target) {
 }
 #economy .clock {
 	font-size: clamp(1.1rem, 3.4vmin, 1.6rem);
+	color: var(--ui-amber);
+}
+#economy .shut {
+	font-size: clamp(0.9rem, 2.6vmin, 1.2rem);
 	color: var(--ui-amber);
 }
 #economy .title {
