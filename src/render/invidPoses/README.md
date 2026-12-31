@@ -28,7 +28,7 @@ the link to what is on the screen. The blue post is whoever they are after.
 
 | Caste | Poses |
 |---|---|
-| `scout` | `patrol notice tend search chase windup flinch limp down land` |
+| `scout` | `patrol notice tend search chase windup flinch limp down land`, and with something on its mind (#4061): `idle curious blocked curiousroof curiouslimp startle wary torn lost curiousclaw` |
 | `soldier` | `patrol point windup flinch duck down` |
 | `trooper` | `patrol chase rise windup flinch land down` |
 | `enforcer` | `patrol look turn windup chin flinch down` |
@@ -47,6 +47,21 @@ Only the Scout has poses of its own for noticing, tending and searching today, s
 caste lists them. Not drawn here: the ridge a buried Trooper pushes up, the cone of a
 Scout's searching eye, a Scout's own discs and a Royal's missiles (a replay has the last two).
 
+**Something on its mind** (#4061, `../city/scoutMien.ts`). Those clips hold the records core's
+attention leaves (#4059), and core's own `expressionOf` says the mood. `replay:curious:<scene>`
+is the real thing: core's senses, choices and walking with nobody about, the blue post standing
+where there is something to see. Scenes: `smoke startle hit roof slope crowd` (sixteen).
+A run that keeps no evidence, as every run of the game's own, shows none of it.
+
+| Cue | How it is told from the rest |
+|---|---|
+| Curious | Eye first, then the shell cocks, then one claw comes loose: the one it does not strike with, and leant away from the side it hangs to when hurt |
+| Feeling at a thing | That claw out and back twice, only once it is there and with 2.1 m or more clear before it |
+| Startled | Back a little, then low with both pincers before its eye. A hit throws it further back, claws open |
+| Two things | A look back at the first, once |
+| Lost it | A look each way, once |
+| Nothing | Eye still, then elsewhere, each in its own time; at some stops it wipes its eye |
+
 **Replays** play 20 s of core's own rules, in a town and a run made for the viewer, with the
 player standing still and unkillable: `replay:swarm:<gap|escape|lure|soldier>:<n>`,
 `replay:soldier:<m>`, `replay:trooper:<m>`, `replay:enforcer:<m>`, `replay:royal:<m>`,
@@ -63,6 +78,8 @@ npm run build
 npm run shot -- invid-pose-patrol-notice --frames 5 --every 12
 npm run shot -- invid-pose-patrol-notice-street --frames 5 --every 12
 npm run shot -- invid-pose-lineup
+npm run shot -- invid-pose-curious --frames 6 --every 10
+npm run shot -- "biome=earth&cityseed=5&intro=0&scout=off&invidpose=replay:curious:smoke&poseat=5000" --at 6 --no-hud
 npm run shot -- "biome=earth&cityseed=5&intro=0&scout=off&invidpose=trooper:rise&poseat=2000" --at 6 --no-hud
 ```
 

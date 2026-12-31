@@ -23,6 +23,7 @@ import { cityRulesData } from '../../core/net/rules';
 import { startRun, type StartStage } from '../../core/net/start';
 import * as onFoot from '../../core/onfoot';
 import { stepRun, type Run, type RunInput, type RunRules } from '../../core/run';
+import { CURIOUS_REPLAYS, curiousScene, curiousTape } from './curiousReplay';
 import type { PoseMoment, PoseTape } from './poseTape';
 
 /** Each stage by its word in `replay:<stage>:<args>`: core's own reading of the args, and the usual ones. */
@@ -51,9 +52,10 @@ const STAGES = {
 type Stage = keyof typeof STAGES;
 const isStage = (w: string | undefined): w is Stage => !!w && Object.hasOwn(STAGES, w);
 /** What the viewer's list offers of them. */
-export const REPLAYS: readonly string[] = Object.entries(STAGES).map(
-	([word, { usual }]) => `replay:${word}:${usual}`
-);
+export const REPLAYS: readonly string[] = [
+	...Object.entries(STAGES).map(([word, { usual }]) => `replay:${word}:${usual}`),
+	...CURIOUS_REPLAYS
+];
 
 /** How long one is, ms. */
 export const REPLAY_MS = 20_000;
@@ -100,15 +102,17 @@ const quarryOf = (run: Run) => {
 
 /** `what` played in the town of `seed`; null where it is no stage. Played only as far as it is asked for. */
 export function replayTape(what: string, search: string, seed: number): PoseTape | null {
+	const curious = curiousScene(what);
 	const at = stageOf(what);
-	if (!at) return null;
+	if (!at && !curious) return null;
 	const asked = new URLSearchParams(search);
 	const own = new URLSearchParams({ biome: 'earth', intro: '0', cityseed: `${seed}` });
 	// Whoever they are after lives through it, or it is over in a few seconds.
 	own.set('death', 'off');
 	for (const word of HEEDS) if (asked.has(word)) own.set(word, asked.get(word)!);
-	if (at.word === 'regis') own.set('regis', 'on');
+	if (at?.word === 'regis') own.set('regis', 'on');
 	const plain = rulesOf(`?${own}`, seed);
+	if (!at) return curiousTape(curious!, plain);
 	const minds = 'minds' in STAGES[at.word];
 	const rules = minds ? withCuriosity(withColony(plain)).rules : plain;
 

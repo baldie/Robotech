@@ -7476,15 +7476,16 @@ engine.runRenderLoop(() => {
 		const shapes = shapesOf(run.scouts ?? []);
 		// What the Regis says through one of them (#3916).
 		const said = run.regis?.speaks;
+		// The colony's tick, where it keeps a mind (#4060): then they show what they notice and are told. No game does yet (#4065).
+		const mind = rules.scouts?.colony?.curious ? run.colony?.tick : undefined;
 		scoutView?.frame(
 			shapes.filter((s) => !s.kind),
 			alpha,
 			fxClock,
-			said
+			said,
+			mind === undefined ? null : scoutView.minds(mind, rules.scouts?.world)
 		);
 		regisView?.frame(shapes, said, alpha, fxClock);
-		// The colony's tick, where it keeps a mind (#4060): then they show what they notice and are told. No game does yet (#4065).
-		const mind = rules.scouts?.colony?.curious ? run.colony?.tick : undefined;
 		soldierView?.frame(shapes, alpha, fxClock, said, mind);
 		royalView?.frame(shapes, run.swarm, alpha, fxClock, mind);
 		trooperView?.frame(

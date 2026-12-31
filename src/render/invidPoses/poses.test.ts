@@ -23,6 +23,7 @@ import { CASTES, clipOf } from './clips';
 import { pickInvidPose, POSE_VIEWS, poseLink } from './poseLink';
 import { createPoseStage, type PoseViews } from './poseStage';
 import type { PoseMoment, PoseTape } from './poseTape';
+import { beginCurious, curiousScene, stepCurious } from './curiousReplay';
 import { REPLAYS, stageOf } from './replay';
 
 const TOWN: PoseTown = {
@@ -297,8 +298,45 @@ describe('it keeps off the game being played (#4054)', () => {
 		expect(far.quarry).not.toBeNull();
 	}, 30_000);
 
+	it('leaves a run of curious Scouts just as it was, drawn or not (#4061)', async () => {
+		await loadInBabylon(`public${SCOUT_URL}`);
+		const scene = new Scene(new NullEngine());
+		const url = `data:;base64,${readFileSync(`public${SCOUT_URL}`).toString('base64')}`;
+		const view = createScoutView(scene, loadScout(scene, url));
+		await view.ready;
+		const base = buildCityRules(dataOf(5), code);
+		const moods = new Set<string>();
+		const played = (drawn: boolean) => {
+			const { rules, run: from } = beginCurious('hit', base);
+			let run = from;
+			for (let t = 0; t < 300; t++) {
+				run = stepCurious('hit', run, rules, t);
+				if (!drawn) continue;
+				const minds = view.minds(run.colony!.tick, rules.scouts!.world);
+				view.frame(frozen(run.scouts!), 1, t * STEP_MS, null, minds);
+				moods.add(minds.expression(run.scouts![0]!)?.mood ?? 'none');
+			}
+			return JSON.stringify(run);
+		};
+		expect(played(true)).toBe(played(false));
+		expect([...moods]).toEqual(expect.arrayContaining(['uncertain', 'inspecting', 'none']));
+		view.dispose();
+		scene.getEngine().dispose();
+	}, 30_000);
+
+	it('is no part of the game’s own Earth: its run keeps no evidence, so none is shown (#4061)', () => {
+		const rules = buildCityRules(dataOf(5), code);
+		expect(rules.scouts!.colony).toBeUndefined();
+		let run: Run = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		for (let t = 0; t < 30; t++) run = stepRun(run, hands, rules).run;
+		expect(run.colony).toBeUndefined();
+		expect(readFileSync('src/main.ts', 'utf8')).toContain(
+			'mind === undefined ? null : scoutView.minds('
+		);
+	});
+
 	it('knows every replay it offers', () => {
-		for (const what of REPLAYS) expect(stageOf(what), what).not.toBeNull();
+		for (const what of REPLAYS) expect(stageOf(what) ?? curiousScene(what), what).not.toBeNull();
 		for (const what of ['replay:swarm:moon:5', 'replay:nothing', 'scout:notice', 'replay:toString'])
 			expect(stageOf(what), what).toBeNull();
 	});
