@@ -104,6 +104,32 @@ describe('the rider, posed on the bike (#4085)', () => {
 		});
 	});
 
+	it('keeps its hips and legs moving smoothly through the change to the old armour, whatever it was doing (#4158)', () => {
+		const SEAT = [
+			'hips',
+			...['L', 'R'].flatMap((s) => ['upper_leg', 'lower_leg', 'foot'].map((j) => `${j}_${s}`))
+		];
+		const worst = (more: Partial<RidePose>) => {
+			ride(more, 0);
+			let was: Vector3[] | null = null;
+			let most = 0;
+			for (let i = 0; i <= 60; i++) {
+				model.change(i / 120);
+				const now = SEAT.map((j) => at(j));
+				if (was) now.forEach((p, n) => (most = Math.max(most, Vector3.Distance(p, was![n]!))));
+				was = now;
+			}
+			return most;
+		};
+		try {
+			const plain = worst({});
+			const posed = worst({ foot: -1, hang: 1 });
+			expect(posed).toBeLessThan(plain + 0.03);
+		} finally {
+			model.change(0);
+		}
+	});
+
 	it('goes from one knee to the other with no pop, and nothing in the road on the way', () => {
 		ride({ hang: -1 }, over(-1));
 		let last = all();
