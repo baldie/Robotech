@@ -29,6 +29,13 @@ import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 
+/**
+ * The slide off the Cyclone (#4042, drive/bail): the bike's speed taken off by
+ * `brake` (m/s²), so a faster one slides further: 1 m at 8 m/s, 19 m at 34,
+ * about 50 flat out. Under `until` (m/s) they stand. Pacing guesses.
+ */
+export const SLIDE = { brake: 30, until: 1 } as const;
+
 export interface PilotTuning {
 	/** Metres, feet to the top of the helmet. */
 	height: number;
@@ -206,6 +213,11 @@ export interface Pilot {
 	readonly gait: number;
 	/** 0 standing .. 1 crouched (#416), eased; absent reads as standing. */
 	readonly crouch?: number;
+	/**
+	 * Sliding to a stop off the Cyclone (#4042, `SLIDE`): low, one hand on the
+	 * ground, free to look and shoot and nothing else until it is over. Absent: not.
+	 */
+	readonly slide?: true;
 	/** Seconds left on a jump pressed in the air (#1008); absent reads as none. */
 	readonly jumpBuffer?: number;
 	/**
@@ -291,6 +303,9 @@ export function stepPilot(
 	const radar = withRadar(pilot, intent, dtMs);
 	const scoped = scoping(radar.radar);
 	if (scoped) intent = scopeIntent(intent, dt);
+	// The slide (#4042): down low, the look theirs, the way it goes and its end not.
+	if (pilot.slide)
+		intent = { ...intent, forward: 0, right: 0, sprint: false, jump: false, crouch: true };
 	const yaw = pilot.yaw + intent.turn;
 	const pitch = clamp(pilot.pitch + intent.tilt, tuning.pitchMin, tuning.pitchMax);
 
@@ -321,7 +336,7 @@ export function stepPilot(
 	// The jump (#416): only from its feet, one push. Pressed in the air, it is
 	// kept for `jumpBuffer` and fires on the first step on its feet (#1008).
 	const pressed = !!intent.jump;
-	const kept = pressed ? tuning.jumpBuffer : (pilot.jumpBuffer ?? 0);
+	const kept = pressed ? tuning.jumpBuffer : pilot.slide ? 0 : (pilot.jumpBuffer ?? 0);
 	// A jump kept from before the radar's press is dropped (#1236).
 	const jumped = !scoped && pilot.grounded && (pressed || kept > 1e-9);
 	const jumpBuffer = jumped || scoped ? 0 : pressed ? kept : Math.max(0, kept - dt);
@@ -331,7 +346,7 @@ export function stepPilot(
 	let vx = pilot.vx;
 	let vz = pilot.vz;
 	const air = !pilot.grounded || jumped;
-	if (!air) ({ vx, vz } = friction(vx, vz, dt, tuning));
+	if (!air) ({ vx, vz } = pilot.slide ? sliding(vx, vz, dt) : friction(vx, vz, dt, tuning));
 	({ vx, vz } = accelerate(
 		vx,
 		vz,
@@ -343,8 +358,9 @@ export function stepPilot(
 	// The body turns to face the look as it moves (#657), or with `?strafe=off`
 	// the way it is told to run.
 	let facing = pilot.facing;
-	if (Math.min(1, push) > 0.1) {
-		const toward = tuning.faceLook ? yaw : Math.atan2(wantX, wantZ);
+	// Sliding, always: the gun hand is up along the look.
+	if (Math.min(1, push) > 0.1 || pilot.slide) {
+		const toward = tuning.faceLook || pilot.slide ? yaw : Math.atan2(wantX, wantZ);
 		const gap = turnBetween(facing, toward);
 		const most = tuning.turnRate * dt;
 		facing += clamp(gap, -most, most);
@@ -399,7 +415,11 @@ export function stepPilot(
 		}
 	}
 
-	const pace = Math.hypot(vx, vz);
+	// Its speed gone, to the ground or to a wall, the slide is over (#4042).
+	const slide = !!pilot.slide && (!grounded || Math.hypot(vx, vz) >= SLIDE.until);
+	if (pilot.slide && !slide) vx = vz = 0;
+	// Nobody runs who slides: no stride, no footfall.
+	const pace = pilot.slide ? 0 : Math.hypot(vx, vz);
 	const gaitTarget = grounded ? Math.min(1, pace / tuning.jog) : 0.3;
 	const gait = approach(pilot.gait, gaitTarget, dtMs, 0.12);
 	// Over the stride the rig is stepping at this gait, so the planted foot keeps pace (#541).
@@ -423,6 +443,7 @@ export function stepPilot(
 			stride,
 			gait,
 			crouch,
+			...(slide ? { slide: true as const } : {}),
 			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
 			...(grounded ? {} : { fallFrom: peak }),
 			...radar
@@ -443,6 +464,13 @@ function friction(vx: number, vz: number, dt: number, t: PilotTuning) {
 	const speed = Math.hypot(vx, vz);
 	if (speed < 1e-9) return { vx: 0, vz: 0 };
 	const k = Math.max(0, speed - Math.max(speed, t.stopSpeed) * t.friction * dt) / speed;
+	return { vx: vx * k, vz: vz * k };
+}
+
+/** The slide's drag (#4042, `SLIDE`), one step of it. */
+function sliding(vx: number, vz: number, dt: number) {
+	const speed = Math.hypot(vx, vz);
+	const k = speed > 1e-9 ? Math.max(0, speed - SLIDE.brake * dt) / speed : 0;
 	return { vx: vx * k, vz: vz * k };
 }
 

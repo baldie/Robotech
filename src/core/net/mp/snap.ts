@@ -26,7 +26,7 @@ const FORMS: readonly Form[] = ['fighter', 'guardian', 'battloid'];
 const unit = (n: number) => n >= 0 && n <= 1;
 /** The flag's bits: a parked craft follows (#1737); the pilot's stance (#2348). */
 const PARKED = 1;
-const STANCE_BITS: Readonly<Record<PilotStance, number>> = { crouch: 2, air: 4 };
+const STANCE_BITS = { crouch: 2, air: 4 } as const;
 const CAR = 8;
 const ARMS = 16;
 /** The flags a seat can have: parked or not, standing, crouched or in the air (never both), in a car or not; or a Battloid's arms, with none of those. */
@@ -41,7 +41,9 @@ const BOOST = SMOKES * 2;
 const CRAFT_AIR = BOOST * 2;
 const CROUCH = CRAFT_AIR * 2;
 const RADAR = CROUCH * 2;
-const FLAGS_MAX = RADAR * 2;
+/** A pilot sliding (#4042): instead of the stance's own bits, and never in a car. */
+const SLIDE = RADAR * 2;
+const FLAGS_MAX = SLIDE * 2;
 /** Numbers a car adds (#2489): its key, the seat, pitch, roll, lift, health, and its state's bits. */
 const PER_CAR = 7;
 const SEATS: readonly CarRide['seat'][] = ['driver', 'passenger'];
@@ -69,7 +71,7 @@ export function encodeSnap(snap: Snap): number[] {
 			p.qz,
 			p.qw,
 			(p.parked ? PARKED : 0) +
-				(p.stance ? STANCE_BITS[p.stance] : 0) +
+				(p.stance === 'slide' ? SLIDE : p.stance ? STANCE_BITS[p.stance] : 0) +
 				(p.car ? CAR : 0) +
 				(p.arms ? ARMS : 0) +
 				HELD.indexOf(p.held) * HELD_STEP +
@@ -129,6 +131,7 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		const form = FORMS[f!];
 		if (!body || !form || !unit(progress!) || !unit(stand!) || !unit(park!)) return null;
 		if (!Number.isInteger(flags!) || flags! < 0 || flags! >= FLAGS_MAX) return null;
+		const slides = (flags! & SLIDE) !== 0;
 		const radar = (flags! & RADAR) !== 0;
 		const hasCrouch = (flags! & CROUCH) !== 0;
 		const air = (flags! & CRAFT_AIR) !== 0;
@@ -136,13 +139,19 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		const smokes = (flags! & SMOKES) !== 0;
 		const flag = flags! % SMOKES;
 		if ((boost || air || hasCrouch) && body !== 'craft') return null;
-		if (radar && body !== 'pilot') return null;
+		if ((radar || slides) && body !== 'pilot') return null;
+		if (slides && flag & (STANCE_BITS.crouch | STANCE_BITS.air | CAR)) return null;
 		// Of the craft they fly, or the one parked: with neither, of nothing.
 		if (smokes && body !== 'craft' && !(flag & PARKED)) return null;
 		const held = HELD[Math.floor(flag / HELD_STEP)];
 		if (!(FLAGS as readonly number[]).includes(flag % HELD_STEP)) return null;
-		const stance: PilotStance | undefined =
-			flag & STANCE_BITS.crouch ? 'crouch' : flag & STANCE_BITS.air ? 'air' : undefined;
+		const stance: PilotStance | undefined = slides
+			? 'slide'
+			: flag & STANCE_BITS.crouch
+				? 'crouch'
+				: flag & STANCE_BITS.air
+					? 'air'
+					: undefined;
 		let parked: ParkedCraft | undefined;
 		if (flag & PARKED) {
 			if (at + PER_PARKED > data.length) return null;

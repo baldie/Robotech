@@ -1,7 +1,7 @@
 /**
- * Jumping off the Cyclone at speed (#3816, Experimental, `?bail=on`): Get off
- * works however fast it goes. Its rider is on their feet where they jumped, and
- * the bike rolls on by itself with its engine running, which the Invid feel and
+ * Jumping off the Cyclone at speed (#3816; standard since #4042, David's word
+ * on #4034): Get off works however fast it goes. Its rider comes off with its
+ * speed and slides to a stop (`slidOff`, onfoot/pilot `SLIDE`), and the bike rolls on by itself with its engine running, which the Invid feel and
  * go after (`runsLoose`, core/run `pulsesOf`), to a stop or the first wall.
  * Then it is silent, parked as any, and has to be fetched.
  *
@@ -13,6 +13,7 @@
  * guess (taste:pacing), not yet seen by David.
  */
 import type { FootSurroundings } from '../onfoot/exit';
+import type { Pilot } from '../onfoot/pilot';
 import {
 	carsWorld,
 	engineOn,
@@ -31,7 +32,7 @@ import { fireOf } from './fuse';
 import { shoveCars, type NearCar } from './impact';
 import { parkCar, withMoved } from './left';
 
-export interface BailTuning {
+interface BailTuning {
 	/** It slows by this (m/s²) with nobody on it: 116 m from its plain top, some 300 flat out, most of the main street. */
 	readonly drag: number;
 	/** Into something at this speed or faster (m/s), it is done there; slower, it scrapes along it. */
@@ -40,20 +41,10 @@ export interface BailTuning {
 
 export const BAIL: BailTuning = { drag: 5, stops: 3 };
 
-/** `?bail=on` (Experimental): `sim`. Off, Get off waits until it has nearly stopped. */
-export function pickBail(search: string): boolean {
-	return new URLSearchParams(search).get('bail')?.trim().toLowerCase() === 'on';
-}
-
 /** Whether Get off now is a jump from a rolling bike: on its wheels, and too fast to step off. */
 export function jumpsOff(d: Drive, t: DriveTuning): boolean {
 	return (
-		!!t.bail &&
-		!!t.classes[d.cls].bike &&
-		d.drivenBy === undefined &&
-		!d.air &&
-		!d.vy &&
-		!slowEnoughToLeave(d)
+		!!t.classes[d.cls].bike && d.drivenBy === undefined && !d.air && !d.vy && !slowEnoughToLeave(d)
 	);
 }
 
@@ -63,6 +54,16 @@ export const sentOn = (d: Drive, clock: number): MovedCar => ({
 	vx: d.vx,
 	vz: d.vz,
 	loose: engineOn(d) ? 'running' : 'off'
+});
+
+/** The rider as they jump off it, `beside` it: looking where they looked (`was`), and sliding with its speed. */
+export const slidOff = (beside: Pilot, d: Drive, was: Pilot): Pilot => ({
+	...beside,
+	yaw: was.yaw,
+	pitch: was.pitch,
+	vx: d.vx,
+	vz: d.vz,
+	slide: true
 });
 
 /** Whether `m` rolls on with nobody on it and its engine running. */
@@ -122,7 +123,7 @@ export function rollLoose(
 		boost: 0
 	};
 	const k = t.classes[car.cls];
-	const { drag, stops } = t.bail ?? BAIL;
+	const { drag, stops } = BAIL;
 	const coasting = { ...t, classes: { ...t.classes, [car.cls]: { ...k, drag } } };
 	const open = carsWorld(world, cars, moved, [m.id, ...near.map((o) => o.car.id)]);
 	const ran = stepDrive(was, car, STILL, open, dtMs, coasting, fence, street);

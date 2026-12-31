@@ -173,6 +173,12 @@ export interface PilotBodyInput {
 	 */
 	readonly aim?: { readonly k: number; readonly pitch: number; readonly side: 'L' | 'R' };
 	/**
+	 * 0 .. 1 into the slide off the Cyclone (#4042, `SLIDE_POSE`), eased by the
+	 * stage: low on the ground, the hand without the gun (`aim.side`) down on
+	 * it. Under the guard and the radar button. Absent reads as none.
+	 */
+	readonly slide?: number;
+	/**
 	 * Sat in a car (#1333, `SEATED`): the driver's hands on the wheel, the
 	 * passenger's on the knees. The whole pose, whatever else the input says;
 	 * the hips rest at `SEATED.hips` over the model's floor, the soles on it.
@@ -411,14 +417,16 @@ export const BLASTER_POSE = { elbow: 0.75, curl: 1.25 } as const;
 function blasterArm(
 	pitch: number,
 	side: 'L' | 'R',
-	chest: Quat
+	chest: Quat,
+	/** How far the elbow hangs under the look (rad). */
+	elbow: number = BLASTER_POSE.elbow
 ): Partial<Record<PilotJoint, Quat>> {
 	const s = side === 'R' ? 1 : -1;
 	/** From the T-pose to straight ahead, thumb up, tipped up by `p`. */
 	const ahead = (p: number) =>
 		multiply(about('x', -p), multiply(about('y', (s * Math.PI) / 2), about('x', -Math.PI / 2)));
 	const back = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
-	const upper = ahead(pitch - BLASTER_POSE.elbow);
+	const upper = ahead(pitch - elbow);
 	const { curl } = BLASTER_POSE;
 	const arm = {
 		[`upper_arm_${side}`]: multiply(back(chest), upper),
@@ -430,6 +438,112 @@ function blasterArm(
 	};
 	return arm as Partial<Record<PilotJoint, Quat>>;
 }
+
+/**
+ * The slide off the Cyclone (#4042). David: "the free hand down on the ground,
+ * gun hand up and ready to fire as this is a deliberate move". The rest is a
+ * silhouettes guess, not yet seen by him: down on the free side's shin with the
+ * gun side's leg out ahead, leant back and over the free hand (`back`, `over`,
+ * radians), whose wrist is `wrist` (m) off the ground, `out` and `behind` the
+ * hips. The head stays up. The gun arm is
+ * the blaster's own (`BLASTER_POSE`), raised to the shoulder.
+ */
+export const SLIDE_POSE = {
+	back: 0.3,
+	over: 0.55,
+	wrist: 0.05,
+	out: 0.42,
+	behind: 0.16,
+	/** The gun arm held out from the shoulder, not the hip: its elbow this little under the look (rad). */
+	elbow: 0.12,
+	front: { thigh: 1.52, knee: 0.14, ankle: -0.1, splay: 0.12 },
+	under: { thigh: 1.27, knee: 2.75, ankle: 1.1, splay: 0.5 }
+} as const;
+
+/** Seconds the body goes into or out of the slide over, about a third of the way (#4042). */
+export const SLIDE_EASE = 0.06;
+
+/** The pose's angles, the hand on `free`'s side down. */
+function slideAngles(free: 'L' | 'R'): Angles {
+	const { back, front, under } = SLIDE_POSE;
+	const [l, r] = free === 'L' ? [under, front] : [front, under];
+	return {
+		...KNEEL,
+		lean: -back,
+		thighL: l.thigh,
+		thighR: r.thigh,
+		splayL: l.splay,
+		splayR: -r.splay,
+		kneeL: l.knee,
+		kneeR: r.knee,
+		ankleL: l.ankle,
+		ankleR: r.ankle,
+		nod: 0
+	};
+}
+
+/** What the slide does over its angles, `k` of the way: the body over to `free`'s side, the head level, and that hand to the ground. */
+function slideLayer(
+	joints: Partial<Record<PilotJoint, Quat>>,
+	free: 'L' | 'R',
+	k: number,
+	carry: number
+): void {
+	const S = SLIDE_POSE;
+	const s = free === 'L' ? 1 : -1;
+	const over = about('z', -s * S.over * k);
+	joints.spine = multiply(over, joints.spine ?? IDENTITY);
+	joints.neck = multiply(about('z', s * S.over * 0.5 * k), joints.neck ?? IDENTITY);
+	joints.head = multiply(about('z', s * S.over * 0.5 * k), joints.head ?? IDENTITY);
+	const flat = { joints, lift: { x: 0, y: 0, z: 0 } };
+	const { at, turn } = solve(flat);
+	const floor = Math.min(...contactPoints(flat).map((p) => p.y));
+	const chest = turn.chest;
+	const inChest = (v: Vec3) =>
+		rotateVector({ x: -chest.x, y: -chest.y, z: -chest.z, w: chest.w }, v);
+	const { shoulder, upper, wrist } = SLIDE_ARM;
+	const to = sub(inChest(sub({ x: s * S.out, y: floor + S.wrist, z: -S.behind }, at.chest)), {
+		...shoulder,
+		x: s * shoulder.x
+	});
+	const d = clamp(length(to), Math.abs(upper - wrist) + 1e-3, upper + wrist - 1e-3);
+	const fold = Math.acos(
+		clamp((d * d - upper * upper - wrist * wrist) / (2 * upper * wrist), -1, 1)
+	);
+	// As `wheelArms`: the arm along its own side of x, folded, turned to the reach, the elbow out behind.
+	const swing = about('y', s * Math.atan2(wrist * Math.sin(fold), upper + wrist * Math.cos(fold)));
+	const u = scale(to, s / length(to));
+	const hang = inChest({ x: s * 0.4, y: 0, z: -1 });
+	const w0 = sub(scale(u, dot(hang, u)), hang);
+	const w = scale(w0, 1 / length(w0));
+	const arm = multiply(fromAxes(u, cross(w, u), w), swing);
+	const fore = about('y', -s * fold);
+	// The palm flat, the fingers out to the side: the hand turned back to the ground's own frame.
+	const wristTurn = multiply(chest, multiply(arm, fore));
+	const hand = multiply(
+		{ x: -wristTurn.x, y: -wristTurn.y, z: -wristTurn.z, w: wristTurn.w },
+		about('y', s * 0.5)
+	);
+	const down: readonly (readonly [PilotJoint, Quat])[] = [
+		[`upper_arm_${free}`, arm],
+		[`lower_arm_${free}`, fore],
+		[`hand_${free}`, hand],
+		[`fingers_1_${free}`, IDENTITY],
+		[`fingers_2_${free}`, IDENTITY],
+		[`thumb_${free}`, IDENTITY]
+	];
+	// With something in it, the hand is not free: it keeps that off the ground.
+	const plants = free === 'R' ? k * (1 - carry) : k;
+	for (const [name, q] of down)
+		joints[name] = plants >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, plants);
+}
+
+/** The Earth pilot's arm (m, assets/source/earth-pilot), whose slide it is: the left shoulder in the chest's frame, the upper arm, and the forearm to the wrist. */
+export const SLIDE_ARM = {
+	shoulder: { x: 0.185, y: 0.17, z: -0.045 },
+	upper: 0.227,
+	wrist: 0.255
+} as const;
 
 /**
  * The right arm carrying the kit (#862): how much of the walk's swing it
@@ -1262,7 +1376,11 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		const rising = clamp(input.vy / 4, 0, 1);
 		parts.push([mixAngles(LANDING, AIRBORNE, rising), w.air]);
 	}
-	const blended = blend(parts);
+	// The slide off the Cyclone (#4042), whatever the legs did before it. The guard and the radar button take the arms.
+	const slide = clamp(input.slide ?? 0, 0, 1) * (1 - air);
+	const free = input.aim?.side === 'L' ? 'R' : 'L';
+	const stood = blend(parts);
+	const blended = slide > 0 ? mixAngles(stood, slideAngles(free), slide) : stood;
 	if (input.breath)
 		blended.breath = clamp(input.breath.idle, 0, 1) * w.stand * breathAt(input.breath.phase);
 	// The MIA guard (#1102): whole at 1, so nothing else (a breath, a stride) shows through.
@@ -1275,6 +1393,7 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 				? mixAngles(blended, GUARD_ANGLES, guard)
 				: blended;
 	const joints = rotations(angles, carry);
+	if (slide > 0 && guard < 1) slideLayer(joints, free, slide * (1 - guard), carry);
 	if (guard > 0)
 		for (const [name, q] of Object.entries(guardArms()) as [PilotJoint, Quat][])
 			joints[name] = guard >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, guard);
@@ -1297,7 +1416,8 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	const held = aim ? clamp(aim.k, 0, 1) * (1 - guard) * (1 - press) : 0;
 	if (aim && held > 0) {
 		const { turn } = solve({ joints, lift: { x: 0, y: 0, z: 0 } });
-		for (const [name, q] of Object.entries(blasterArm(aim.pitch, aim.side, turn.chest)) as [
+		const elbow = BLASTER_POSE.elbow + (SLIDE_POSE.elbow - BLASTER_POSE.elbow) * slide;
+		for (const [name, q] of Object.entries(blasterArm(aim.pitch, aim.side, turn.chest, elbow)) as [
 			PilotJoint,
 			Quat
 		][])
