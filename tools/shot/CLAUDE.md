@@ -29,6 +29,13 @@ Bake it as `picked` until a wave uses it. Capture words: `?preview=<word>`,
 `?previewat=<act>,<k>` holds a moment, `?previews=<n>` stands a crowd,
 `?previewwith=<word>,<ahead>,<right>` stands a second one by it, for size.
 
+## The Invid pose viewer (#4054)
+
+`?invidpose=<caste>:<pose>` (debug only) stands any Invid in any pose the game gives it,
+drawn by the game's own views from records of its own: pairs, 16 in a line-up, slow motion,
+a held moment, core replays. Words, commands and how to add a pose:
+`src/render/invidPoses/README.md`. Scenarios: `invid-pose-*`.
+
 ## Shot scenarios and URL words
 
 A moment is a scenario, one file each in `tools/shot/scenarios/`
