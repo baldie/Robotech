@@ -60,9 +60,9 @@
 			},
 			{
 				"role": "soldier",
-				"x": 179,
-				"z": 43.03,
-				"heading": 2.27
+				"x": 210,
+				"z": -4,
+				"heading": 1.2
 			}
 		],
 		"script": [
@@ -175,9 +175,9 @@
 			},
 			{
 				"role": "soldier",
-				"x": 179.8,
-				"z": 43.03,
-				"heading": 2.27
+				"x": 220,
+				"z": -6,
+				"heading": 0.66
 			}
 		],
 		"script": [

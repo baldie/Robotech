@@ -57,6 +57,7 @@ import type { Node } from '../ai/tree';
 import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility';
 import type { CityLayout, Rect } from '../city/layout';
 import { closedEdges, edgeKey, openNode } from '../city/ways';
+import type { Partition } from '../city/interior';
 import { glazingOf, holds, type Glazed } from '../city/windowSight';
 import { roomAir } from '../city/bunker';
 import { Panes } from '../city/glass';
@@ -384,6 +385,11 @@ export interface RoamWorld {
 	 * every building is a solid box to sight.
 	 */
 	readonly glazing?: readonly (readonly Glazed[])[];
+	/**
+	 * The walls between a building's rooms, which stop a look in at its window (#4293): the
+	 * Earth town's (core/earth/scout `scoutWorld`). Absent: a window shows all there is behind it.
+	 */
+	readonly rooms?: (building: number) => readonly Partition[];
 	/**
 	 * The city's panes of glass (#1391, city/glass Panes), found on demand: which
 	 * pane a round meets on a facade. Built beside `glazing`; absent with it.

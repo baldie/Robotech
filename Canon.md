@@ -713,6 +713,8 @@ For the Earth biome (#2734, #2746), researched for #2888 on 2026-12-24.
   2026-12-27; no official page checked says it.
 - **Invented for this game:** scrap as money, and Lunk's trucks taking it. On
   screen the word is **Scrap**.
+- **Invented too:** finding your own burnt-out Cyclone from an earlier run, with
+  some of your scrap in it (#4018, Experimental).
 
 ### The Invid Scout (Iigaa)
 
@@ -811,7 +813,7 @@ navy shell, pale ice-blue face, hands and feet, one red eye. In the game:
 `invid-enforcer` (#3247), 9.70 m high, 8.83 wide and 6.41 deep.
 
 In the game's waves (#3426, `src/core/earth/enforcer.ts`, Experimental) it walks the
-streets and fires one beam from both shoulder guns through a house. From the pages above:
+streets and fires one beam from both shoulder guns, which wrecks a house. From the pages above:
 the two guns that merge, the small ones under its chin, a shell that shrugs shots off, the
 eye and the back between its engines as the weak spots, and turning worst of all. The
 length of the beam (2.2 s) leans on the Reference Guide's "up to three seconds".

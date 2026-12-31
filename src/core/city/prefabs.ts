@@ -795,9 +795,10 @@ export function prefabOf(place: {
 	readonly id: PrefabKind | HomeId | RuinId;
 	readonly open?: unknown;
 	readonly baked?: boolean;
+	readonly whole?: boolean;
 }): Prefab {
 	if (isHomeId(place.id)) return homePrefab(place.id);
-	if (isRuinId(place.id)) return ruinPrefab(place.id);
+	if (isRuinId(place.id)) return ruinPrefab(place.id, place.whole);
 	if (place.open) return OPEN_PREFABS[place.id as OpenPrefabId];
 	return place.baked ? BAKED_PREFABS[place.id as PrefabId] : PREFABS[place.id as PrefabKind];
 }
@@ -850,7 +851,8 @@ export function prefabPlacements(
 	const out: { placement: Placement; building: number }[] = [];
 	layout.buildings.forEach((b, building) => {
 		const p = b.prefab;
-		if (!p) return;
+		// A whole gas station (#4019) has no kit's model: render/city/gasStationView draws it.
+		if (!p || p.whole) return;
 		// A walk-in one (#1381): the `openprefabs` kit's model, at its own scale.
 		const item: ItemRef = prefabItem(p);
 		const scale = prefabOf(p).enter?.scale ?? 1;
@@ -1062,10 +1064,12 @@ export function prefabBuilding(
 	id: PrefabKind | HomeId | RuinId,
 	side: Side,
 	open = false,
-	baked = true
+	baked = true,
+	/** A gas station that still stands whole (#4019). */
+	whole = false
 ): Building {
 	const bake = baked && bakes(id, open);
-	const p = prefabOf({ id, open, baked: bake });
+	const p = prefabOf({ id, open, baked: bake, whole });
 	const yaw = YAW[side];
 	const [ox, oz] = OUT[side];
 	const l = b.lot;
@@ -1106,6 +1110,7 @@ export function prefabBuilding(
 			z,
 			yaw,
 			...(bake ? { baked: true as const } : {}),
+			...(whole ? { whole: true as const } : {}),
 			...(p.enter && open ? { open: openOf(p.enter, p, x, z, yaw) } : {}),
 			...(p.floor ? { floor: placeRect(p.floor.rect, x, z, yaw) } : {})
 		}
