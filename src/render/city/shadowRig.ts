@@ -79,6 +79,7 @@ import {
 	CRAFT_PART_MAX,
 	DEPTH_RANGE,
 	farMapFor,
+	type FarMap,
 	FOE_BUDGET,
 	FOE_BUDGET_LOW_POWER,
 	lightMatrix,
@@ -127,6 +128,8 @@ export interface ShadowRig {
 	/** Lets meshes cast: thin-instanced stand-ins, drawn by the shadow passes and never by the cameras. */
 	cast(meshes: readonly Mesh[]): void;
 	stats(): RigStats;
+	/** The look's sun moved or changed colour (#4264): its shade, and with `turned` its direction, which draws the far map again. */
+	relight(turned: boolean): void;
 	/** A building fallen (#454): its hull casts no more, until `stand`. */
 	fell(id: number): void;
 	/** A new run: every building casts again. */
@@ -503,21 +506,26 @@ export function createShadowRig(
 
 	// The far map (#2442): every building's hull over the whole place, for what
 	// stands past the cascades. It never moves, so it is drawn once, and again
-	// only when a building falls.
-	const farSpec = farMapFor(
-		locale,
-		look.key,
-		lowPower,
-		engine.version >= 2,
-		engine.getCaps().maxTextureSize
-	);
+	// only when a building falls or the sun moves (`relight`).
+	const farFit = () =>
+		farMapFor(locale, look.key, lowPower, engine.version >= 2, engine.getCaps().maxTextureSize);
+	const farSpec = farFit();
+	const farInfo = new Vector4(1, 1, 0, 0);
+	/** Squares the far map on the sun where it stands. */
+	const aimFar = (spec: FarMap) => {
+		farInfo.set(spec.size, (2 * spec.half) / spec.size, spec.bias / spec.range, 1);
+		Matrix.FromArrayToRef(
+			lightMatrix(new Float32Array(16), look.key, spec.center, spec),
+			0,
+			farMatrix
+		);
+	};
 	const farMatrix = Matrix.Identity();
 	let farMap: RenderTargetTexture | null = null;
 	let farDrawn = -1;
 	let farPasses = 0;
 	if (farSpec) {
-		const raw = lightMatrix(new Float32Array(16), look.key, farSpec.center, farSpec);
-		Matrix.FromArrayToRef(raw, 0, farMatrix);
+		aimFar(farSpec);
 		const hulls = tiles.map((t) => t.mesh);
 		farMap = depthMap('City shadow far', farSpec.size);
 		farMap.getCustomRenderList = () => hulls;
@@ -720,15 +728,7 @@ export function createShadowRig(
 				if (farMap && farSpec) {
 					material.setTexture('shadowMap3', farMap);
 					material.setMatrix('shadowM3', farMatrix);
-					material.setVector4(
-						'shadowInfo3',
-						new Vector4(
-							farSpec.size,
-							(2 * farSpec.half) / farSpec.size,
-							farSpec.bias / farSpec.range,
-							1
-						)
-					);
+					material.setVector4('shadowInfo3', farInfo);
 				}
 			}
 			receivers.push(material);
@@ -769,6 +769,16 @@ export function createShadowRig(
 			},
 			far: farSpec && { passes: farPasses, size: farSpec.size }
 		}),
+		relight(turned) {
+			// Every receiver holds these very vectors, as it does the cascades' matrices.
+			tone.set(...shadowTone(look.bands[1], look.sun));
+			sunWarmth.set(...(look.sun?.lit ?? [1, 1, 1])).subtractInPlace(Vector3.OneReadOnly);
+			// The cascades' and the pilot's follow the sun by themselves, a frame at a time.
+			const spec = turned && farMap ? farFit() : null;
+			if (!spec) return;
+			aimFar(spec);
+			farDrawn = -1;
+		},
 		openAir(x, y, z) {
 			const closed = (dx: number, dz: number) => {
 				const at = { x: x + dx, y, z: z + dz };
