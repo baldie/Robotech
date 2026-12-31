@@ -53,8 +53,8 @@ export interface WeightCue {
 	readonly ahead: number;
 	/** m/s, + right. */
 	readonly side: number;
-	/** It turns on the spot: its legs step as in a walk. */
-	readonly turning: boolean;
+	/** 0..1: how much of the walk shows. */
+	readonly walk: number;
 	/** 0 Guardian .. 1 Battloid. */
 	readonly stand: number;
 	/** Its feet are on something. */
@@ -111,13 +111,10 @@ export function stepWeight(
 		ahead: approach(was.slow.ahead, ahead, dtMs, WEIGHT.lag),
 		side: approach(was.slow.side, side, dtMs, WEIGHT.lag)
 	};
-	// As it stops the legs keep the way they were going; turning on the spot they step ahead.
+	// Turning on the spot, or standing, its legs are set to step ahead. As a walk fades out they keep its way.
+	const fading = cue.walk > 0.02 && cue.walk < 0.97;
 	const to =
-		speed > 0.5
-			? { ahead: ahead / speed, side: side / speed }
-			: cue.turning
-				? UPRIGHT.way
-				: was.way;
+		speed > 0.5 ? { ahead: ahead / speed, side: side / speed } : fading ? was.way : UPRIGHT.way;
 	const way = {
 		ahead: settle(was.way.ahead, to.ahead, dtMs, WEIGHT.way),
 		side: settle(was.way.side, to.side, dtMs, WEIGHT.way)
@@ -214,7 +211,7 @@ export function weightCue(
 	return {
 		ahead: speed * cos + side * sin,
 		side: side * cos - speed * sin,
-		turning: mode.gait > 0,
+		walk: mode.gait,
 		stand: mode.stand,
 		grounded: mode.grounded,
 		boost,

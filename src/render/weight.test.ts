@@ -77,6 +77,7 @@ function machine(stand: 0 | 1) {
 		drawn: (): CarriedGait =>
 			carriedGait(walk(mode, tuning), mode.stride, mode.gait, mode.stand, weight),
 		walk: () => walk(mode, tuning),
+		shows: () => mode.gait,
 		velocity: () => ({ ahead: speed, side: mode.side ?? 0 })
 	};
 }
@@ -100,6 +101,17 @@ describe('how the Veritech carries its weight (#4078)', () => {
 		expect(right.at(-1)!.roll).toBeGreaterThan(2 * DEG);
 		expect(left.at(-1)!.roll).toBeCloseTo(-right.at(-1)!.roll, 9);
 		expect(least(machine(1).run(60, -reverseSpeed, 0), 'pitch')).toBeLessThan(-2 * DEG);
+	});
+
+	it('keeps stepping sideways till a strafe has stopped, then stands ready to step ahead', () => {
+		const m = machine(1);
+		m.run(90, 0, strafeSpeed);
+		for (let i = 0; i < 400; i++) {
+			const { way } = m.step(0, 0);
+			// What still shows of the walk goes its old way.
+			if (m.shows() > 0.1) expect(way.side).toBeGreaterThan(0.95);
+		}
+		expect(m.step(0, 0).way).toEqual(UPRIGHT.way);
 	});
 
 	it('never pops, however quickly the way changes', () => {

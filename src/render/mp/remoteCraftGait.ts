@@ -79,7 +79,7 @@ export function createRemoteCraftGait(weighs = true): RemoteCraftGait {
 						// Along and across its heading, as core's own speeds are.
 						ahead: vx * Math.sin(h) + vz * Math.cos(h),
 						side: vx * Math.cos(h) - vz * Math.sin(h),
-						turning: gaitTarget > 0,
+						walk: gait,
 						stand: pose.stand,
 						grounded: !pose.air,
 						boost: !!pose.boost,

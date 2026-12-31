@@ -101,7 +101,7 @@ describe("another player's Battloid and Guardian walking gait (#3646)", () => {
 					own = stepWeight(own, {
 						ahead,
 						side,
-						turning: true,
+						walk: 1,
 						stand: 1,
 						grounded: true,
 						boost: false,
