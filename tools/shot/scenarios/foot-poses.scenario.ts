@@ -8,7 +8,7 @@ export const order = 1592;
  * the turn, and the brake, on both pilots. `-off` is the same moment without
  * them (`?footpose=off`).
  */
-const CITY = `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250`;
+const CITY = `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:57:250`;
 const TOWN = `${EARTH}&scout=off`;
 
 const pose = (
@@ -20,7 +20,7 @@ const pose = (
 ): Scenario => ({
 	about: `${about} (#4080)`,
 	query,
-	steps,
+	steps: steps.filter((s) => s.frame < frame),
 	frame,
 	frameMs: 1000 / 30,
 	...(camera ? { camera } : {})
