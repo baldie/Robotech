@@ -7684,6 +7684,7 @@ engine.runRenderLoop(() => {
 			eyeNow,
 			cityHere()?.ruins?.health(stairBuilding).stage === 'fallen'
 		);
+	cityHere()?.gasStations?.frame(eyeNow);
 	// The Earth town's garages (#2902, #3435), their opening sound played by earthDoorAudio (#3460),
 	// and their roadside repair kits (racks, carried in fist, and lying dropped).
 	const garageRepair = run.repair;

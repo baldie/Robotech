@@ -165,7 +165,9 @@ export function layRuins(
 	main: Street,
 	sides: readonly Street[],
 	roads: readonly Rect[],
-	existing: readonly Building[]
+	existing: readonly Building[],
+	/** The gas stations stand whole (#4019). */
+	wholeGas = false
 ): Building[] {
 	const rnd = seeded((seed ^ 0x3405_a1) >>> 0);
 	const middle = middleOf(sides);
@@ -192,7 +194,16 @@ export function layRuins(
 		}
 		if (!placed) continue;
 		taken.push(placed.lot);
-		out.push(prefabBuilding({ lot: placed.lot }, id, placed.side, false, false));
+		out.push(
+			prefabBuilding(
+				{ lot: placed.lot },
+				id,
+				placed.side,
+				false,
+				false,
+				wholeGas && id === 'ruin-gas'
+			)
+		);
 	}
 	return out;
 }

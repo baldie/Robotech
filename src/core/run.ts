@@ -323,6 +323,8 @@ import type { BirdRules } from './earth/birdStep';
 import type { DoorSwing, SwingDoor } from './earth/swingDoors';
 import type { SwingDoorRules } from './earth/swingDoorStep';
 import type { FallenBox } from './worldStep';
+import type { Pumps, PumpsTold } from './earth/gasPumps';
+import type { GasPumpRules } from './earth/gasPumpStep';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
 	mineHold,
@@ -731,6 +733,8 @@ export interface RunRules {
 		readonly start: readonly Vec3[];
 		readonly house: (building: number) => FallenBox | null;
 	} | null;
+	/** The gas stations' pumps, which blow and bring them down (#4019, earth/gasPumpStep; Experimental `?gaspumps=on`). Absent or null: none do. */
+	readonly pumps?: GasPumpRules | null;
 	/**
 	 * The sandstorm that ends the world (#2899, core/earth/storm): its own code, as `drive`'s
 	 * is, so only a run on Earth loads it. Absent or null: none.
@@ -1567,6 +1571,8 @@ export interface Run {
 	readonly opening?: Opening;
 	/** The Earth town's mines (#2901, earth/mines): the one in hand and those planted. Absent without their rules. */
 	readonly mines?: Mines;
+	/** What the gas stations' pumps have been through (#4019, earth/gasPumps). Absent: nothing. */
+	readonly pumps?: Pumps;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
 	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules. The server's alone: no page is sent it. */
@@ -2107,6 +2113,8 @@ export interface RunStep {
 		readonly armed?: readonly Vec3[];
 		readonly blew?: readonly Vec3[];
 	};
+	/** The gas stations' pumps this step (#4019, earth/gasPumps): each blast is among `mines.blew` too. Absent: nothing. */
+	readonly pumps?: PumpsTold;
 	/**
 	 * What the Invid Scouts did this step (#2895): where feet came down, where
 	 * any just found their quarry (#3692), and where any went down. Absent: nothing.
@@ -2642,7 +2650,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and last the glass, from all of it (#363).
 	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 	// What all of that sets off next (#2901).
-	const shaken = minesShaken(shattered, rules);
+	const mined = minesShaken(shattered, rules);
+	const shaken = rules.pumps?.code.pumpsStruck(mined, rules) ?? mined;
 	// The doors swing off whoever is at one (#3366), everybody standing where the step leaves them.
 	const swung = rules.swingDoors?.code.swung(run, shaken, rules) ?? shaken;
 	// A Shock Trooper under the ground feels every mine and car that went off (#3425).
@@ -2671,6 +2680,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052).
 	return rules.scouts?.colony?.code.sealed(run, done, rules) ?? done;
 }
+
+/** `step` with the gas pumps due to (#4019) gone up. */
+const gasGoes = (step: RunStep, rules: RunRules): RunStep =>
+	rules.pumps?.code.pumpsGo(step, rules) ?? step;
 
 /** Whether the hand blaster is up: a shot not long ago. */
 const blasterUp = (blaster: Blaster | undefined, rules: RunRules): boolean =>
@@ -2932,7 +2945,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		? flown
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
-			: blasted(minesGo(scouted(flown, rules), rules, was.clock));
+			: blasted(gasGoes(minesGo(scouted(flown, rules), rules, was.clock), rules));
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),

@@ -123,11 +123,26 @@ export function minesGo(
 		.map((m) => m.at);
 	if (!gone.length) return armed.length ? { ...step, mines: { ...step.mines, armed } } : step;
 	const blew = gone.map((m) => mineBlast(m, t));
-	let run: Run = {
+	const left: Run = {
 		...step.run,
 		mines: { ...mines, set: mines.set.filter((m) => !gone.includes(m)) }
 	};
-	for (const at of blew) {
+	return {
+		...blastsOf({ ...step, run: left }, blew, rules),
+		mines: { ...step.mines, ...(armed.length ? { armed } : {}), blew }
+	};
+}
+
+/** What blasts of a mine's strength at `ats` do to the Invid and the pilot, each with only what is solid for shelter: the mines', and the gas pumps' (#4019). */
+export function blastsOf(step: RunStep, ats: readonly Vec3[], rules: RunRules): RunStep {
+	const t = rules.mines?.tuning;
+	if (!t) return step;
+	const occluders = occludersOf(rules);
+	const share = (at: Vec3, target: Parameters<typeof exposure>[2]) =>
+		occluders ? exposure(occluders, at, target) : 1;
+	const up = (step.run.scouts ?? []).filter(scoutUp);
+	let { run } = step;
+	for (const at of ats) {
 		for (const s of up) {
 			// The ground over a buried one is no shelter where its ridge is; deep under, it feels nothing.
 			const damage = buried(s)
@@ -144,12 +159,12 @@ export function minesGo(
 		if (off(at, target.center) <= t.pilot && share(at, target) > 0)
 			run = applyHit(run, { victim: { kind: 'pilot' }, damage: 1, source: at }, rules).run;
 	}
+	const died = !step.run.death.mia && run.death.mia;
 	return {
 		...step,
 		run,
-		mines: { ...step.mines, ...(armed.length ? { armed } : {}), blew },
-		...(run.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {}),
-		...(!step.run.death.mia && run.death.mia && run.noMachine && !step.run.drive && !run.drive
+		...(died ? { death: { hull: !!step.death?.hull, mia: true } } : {}),
+		...(died && run.noMachine && !step.run.drive && !run.drive
 			? { pilotDown: { blast: true } }
 			: {})
 	};

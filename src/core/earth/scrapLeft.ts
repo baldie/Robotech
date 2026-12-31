@@ -23,6 +23,7 @@ import { reachOf } from '../collision/reach';
 import { alphaPlacement, atAlphaWreck } from './alphaWreck';
 import { atFlowers } from './flowers';
 import { atGarage } from './garage';
+import { PUMP_SPOTS } from './gasStation';
 import { homeGaps } from './homeInterior';
 import { isHomeId } from './homePrefabs';
 import { atOfficeStair, officeAcPlacement } from './officeStair';
@@ -127,10 +128,12 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 				solid: true
 			});
 		};
+		// A station that still stands whole (#4019) has them in the middle of its islands.
+		const [one, two] = b.prefab!.whole ? [PUMP_SPOTS.z, PUMP_SPOTS.z] : [-1.92, -1.95];
 		// Open-panel single pump on the right island kerb facing the central forecourt aisle.
-		putRuin('salvage/fuel-pump-open', [2.6, -1.92], [0, -1.92], 0.18);
+		putRuin('salvage/fuel-pump-open', [PUMP_SPOTS.x, one], [0, one], 0.18);
 		// Intact dual pump on the left island kerb facing the central forecourt aisle.
-		putRuin('salvage/fuel-pump', [-2.6, -1.95], [0, -1.95], 0.18);
+		putRuin('salvage/fuel-pump', [-PUMP_SPOTS.x, two], [0, two], 0.18);
 		// Air/water station on the open apron beside the shop's left front corner.
 		putRuin('salvage/air-station', [-4.8, -5.0], [-4.8, -1.0], 0);
 	}
