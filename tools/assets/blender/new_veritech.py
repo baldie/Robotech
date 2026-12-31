@@ -288,6 +288,10 @@ def fighter_parts(parts):
 		print('new_veritech: no part for a shell at', lo[i].round(2), hi[i].round(2), (of == i).sum())
 	# The canopy was solid, over a flat floor: that goes too, for today's cockpit to show in the hole.
 	floor = np.isin(of, np.flatnonzero(name == 'nose')) & under_glass(t, p[np.isin(of, np.flatnonzero(name == 'glass'))])
+	# The fin under each leg reached 10 cm below the tyres of today's gear: half as long, it clears the street by 0.4 m.
+	tip = np.isin(of, np.flatnonzero(np.char.startswith(name.astype(str), 'shin')))[:, None] & (abs(p[..., 0]) > 2.1) & (p[..., 1] < -2)
+	foot = np.stack([np.sign(p[..., 0]) * 1.95, np.full(tip.shape, -1.7)], -1)
+	p[..., :2] = np.where(tip[..., None], (p[..., :2] + foot) / 2, p[..., :2])
 	out = {}
 	for part in sorted(set(name) - {'glass', ''}):
 		those = np.isin(of, np.flatnonzero(name == part)) & ~floor
