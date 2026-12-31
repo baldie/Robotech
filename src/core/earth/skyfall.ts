@@ -31,6 +31,7 @@ import type { Run, RunRules } from '../run';
 import { isGone, type World } from '../world/world';
 import { reachOf } from '../collision/reach';
 import { outwards, RINGS } from './land';
+import { ENFORCER_WINGS, SOLDIER_WINGS } from './bigFly';
 import { atMesa } from './mesa';
 import { EDGE_WIDE, openGroundOf, STANDS, type Spot } from './openGround';
 import { atYard } from './passage';
@@ -236,14 +237,16 @@ export function comesDown(
 		z: here.z + (to.z - here.z) * k
 	};
 	const down = leftMs === 0;
+	const { restMs } =
+		kind === 'enforcer' ? ENFORCER_WINGS : kind === 'soldier' ? SOLDIER_WINGS : FLY;
 	const legs = was.kind ? 0 : Math.min(1, up / FLY.feet);
 	return {
 		scout: {
 			...was,
 			position,
 			before,
-			// It has flown: a Scout rests before it does again.
-			...(down && !was.kind ? { flyMs: FLY.restMs } : {}),
+			// It has flown: it rests before it does again, but for one that digs in.
+			...(down && was.kind !== 'shockTrooper' ? { flyMs: restMs } : {}),
 			flight: {
 				...flight,
 				phase: down ? 'out' : 'air',
