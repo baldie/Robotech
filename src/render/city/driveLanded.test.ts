@@ -2,9 +2,12 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { box } from '../../core/collision/proxy';
+import { CYCLONE_SIZE } from '../../core/drive';
 import { createArmour } from '../../core/drive/armour';
 import type { ParkedCar } from '../../core/drive/drive';
 import type { Drive } from '../../core/drive/drive';
+import { PILOT } from '../../core/onfoot/pilot';
 import type { CyclonePose } from './cycloneView';
 import { createDriveView } from './driveView';
 import { CITY_LOOK } from './looks';
@@ -107,6 +110,29 @@ describe('its rider (#4085)', () => {
 		expect(run({ ground: slope }, 50).ride!.road.roll).toBeCloseTo(Math.atan(0.1), 3);
 		drawn.length = 0;
 		expect(run({ ground: (x: number) => slope(x) - 3 }, 50).ride!.road.roll).toBe(0);
+	});
+
+	it('swings a leg over from the side they stood on, for everyone (#4181)', () => {
+		const pose = (side: number, more: object = {}) => {
+			drawn.length = 0;
+			const scene = new Scene(new NullEngine());
+			const cyclones = [{ ...parked, ...CYCLONE_SIZE }];
+			const view = createDriveView(scene, CITY_LOOK, [], { cyclones, ...more });
+			const still = { ...ridden, vz: 0, steer: 0, roll: 0 } as Drive;
+			const at = { position: { x: 0, y: 0, z: 0 }, facing: 0 };
+			const street = box({ x: 0, y: -1, z: 0 }, { x: 50, y: 1, z: 50 });
+			view.frame(still, [], at, { x: 0, y: 2, z: -5 }, 0);
+			view.gotOn(still, { x: side, y: 0, z: 0 }, { near: () => [street] }, PILOT);
+			view.frame(still, [], at, { x: 0, y: 2, z: -5 }, 50);
+			view.dispose();
+			scene.dispose();
+			return drawn[0]!.ride?.pose;
+		};
+		for (const side of [-1, 1]) {
+			expect(pose(side)!.side).toBe(side);
+			expect(pose(side)!.beside).toBeGreaterThan(0.5);
+		}
+		expect(pose(1, { ridePose: false })).toBeUndefined();
 	});
 
 	it('sits as it did with ?ridepose=off', () => {
