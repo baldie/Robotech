@@ -58,6 +58,8 @@ export interface CyclonePose {
 	readonly running?: boolean;
 	/** What is left of one that blew (#2902). */
 	readonly wreck?: boolean;
+	/** How hurt whoever rides it is (#4072, core pilotHarm), 0 .. 1. Absent: not at all. */
+	readonly harm?: number;
 	/** Folded round its rider, or on the way there or back (#2915). Null or absent: a motorcycle. */
 	readonly armour?: ArmourLook | null;
 	/** How its rider works it (#4085): `stance` is leant by it already. Null or absent: sat still. */
@@ -74,6 +76,7 @@ export interface BodyPose {
 	readonly loose: boolean;
 	readonly running: boolean;
 	readonly wreck: boolean;
+	readonly harm: number;
 	/** Seconds since a cell was put to its tank; NaN for none. */
 	readonly filled: number;
 	readonly armour: ArmourLook | null;
@@ -268,7 +271,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			const at = placeOf(joint);
 			return { ...at, y: at.y - RIDE.puck };
 		},
-		frame({ at, steer, rolled, ridden, loose, running, wreck: blown, filled, armour, ride }) {
+		frame({ at, steer, rolled, ridden, loose, running, wreck: blown, harm, filled, armour, ride }) {
 			const k = armour?.k ?? 0;
 			// A bike again before it is burnt out, or that would put its parts back.
 			if (k === 0 && changed > 0) {
@@ -288,6 +291,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 				model.seat((seated = on));
 				pose++;
 			}
+			model.smudge(on ? harm : 0, k);
 			const bars = blown ? WRECK.steer : steer * barsIn(k);
 			if (Math.abs(bars - turned) > 1e-4) {
 				model.steer((turned = bars));
@@ -405,6 +409,7 @@ export function createCycloneView(
 				loose = false,
 				running = false,
 				wreck = false,
+				harm = 0,
 				armour = null,
 				ride = null
 			},
@@ -454,7 +459,7 @@ export function createCycloneView(
 			};
 			body?.frame(
 				{
-					...{ at: over, steer, rolled, ridden, loose, running, wreck, filled },
+					...{ at: over, steer, rolled, ridden, loose, running, wreck, harm, filled },
 					ride: ride && { pose: ride.pose, road: under() },
 					armour: armour && paced(armour, k >= 1 && run ? (forth - was) / run : 0)
 				},
