@@ -85,6 +85,7 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 	const qw = a.qw + (s * b.qw - a.qw) * t;
 	const n = Math.hypot(qx, qy, qz, qw) || 1;
 	const arms = blendArms(a.arms, b.arms, t, (b.tick - tick) * STEP_MS);
+	const look = (a.look ?? 0) + ((b.look ?? 0) - (a.look ?? 0)) * t;
 	const crouch = (a.crouch ?? 0) + ((b.crouch ?? 0) - (a.crouch ?? 0)) * t;
 	const { x, z } = a.car && b.tick - a.tick > HOLE ? steered(a, b, t) : straight(a, b, t);
 	return {
@@ -111,6 +112,8 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		...(b.held && { held: b.held }),
 		// Suit radar cuff press (#1158, #3646): the newer pose's, eased on the page that draws it.
 		...(b.radar && { radar: b.radar }),
+		// Where the helmet looks (#4080), turned between the two.
+		...(look && { look }),
 		// Its hull's smoke (#3038): the newer pose's.
 		...(b.smokes && { smokes: b.smokes }),
 		// Thrusters boosting (#2978, #3646) and Guardian/Battloid airborne (#3646): the newer pose's.
