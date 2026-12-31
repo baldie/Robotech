@@ -5,7 +5,7 @@ import { buildCityRules } from '../net/cityRules';
 import { buildSpaceRules, cityRulesData, spaceRulesData } from '../net/rules';
 import { handoffStart, startRun, type RunStart } from '../net/start';
 import * as onFoot from '../onfoot';
-import { createRun, stepRun, type Run, type RunInput } from '../run';
+import { createRun, endlessRun, quitRun, stepRun, type Run, type RunInput } from '../run';
 import { runSoundEnded } from '../../ui/soundWire';
 import { SHIP_HITS, shipHitsArmed, startShipHits, stepShipHits } from './shipHits';
 
@@ -40,13 +40,13 @@ function flyIn(start: RunStart) {
 }
 
 /** When (s) each hit lands over `seconds` of the run going on as it is. */
-function hitsIn(run: Run, seconds: number): number[] {
+function hitsIn(run: Run, seconds: number, on: boolean = armed(run)): number[] {
 	const random = () => 0.5;
 	const dt = 0.1;
 	let state = startShipHits(random);
 	const fired: number[] = [];
 	for (let i = 1; i * dt <= seconds; i++) {
-		const step = stepShipHits(state, dt, { armed: armed(run), blocked: false }, random);
+		const step = stepShipHits(state, dt, { armed: on, blocked: false }, random);
 		state = step.state;
 		if (step.fired) fired.push(i * dt);
 	}
@@ -85,15 +85,29 @@ describe('ship hits in a run that flew in (#3089)', () => {
 	});
 
 	// #4189: main.ts armed on the space mission's end only, so Victory and End run kept hitting.
-	it('not under End run, as main derives it from the run (#4189)', () => {
-		const run = createRun(city, 'deck');
-		const quit = { ...run, waves: { ...run.waves!, quit: true as const } };
-		expect(runSoundEnded(run, city)).toBe(false);
-		expect(runSoundEnded(quit, city)).toBe(true);
-		const ended = (r: Run) => runSoundEnded(r, city);
-		const on = (r: Run) =>
-			shipHitsArmed({ inCity: true, arrival: r.arrival, ended: ended(r), mia: false });
-		expect(on(run)).toBe(true);
-		expect(on(quit)).toBe(false);
+	it('none under Victory, nor under End run after going endless (#4189)', () => {
+		const base = createRun(city, 'deck');
+		const waves = city.waves!;
+		const won = {
+			...base,
+			waves: { ...base.waves!, phase: 'won' as const, phaseMs: waves.victoryMs + 1 }
+		};
+		expect(runSoundEnded(won, city)).toBe(true);
+		const wonAt = (r: Run) =>
+			shipHitsArmed({
+				inCity: true,
+				arrival: r.arrival,
+				ended: runSoundEnded(r, city),
+				mia: false
+			});
+		expect(wonAt(won)).toBe(false);
+		expect(hitsIn(won, 300, wonAt(won))).toEqual([]);
+		const endless = endlessRun({ ...won, waves: { ...won.waves, phaseMs: 0 } });
+		expect(endless.waves?.endless).toBeTruthy();
+		expect(wonAt(endless)).toBe(true);
+		const quit = quitRun(endless);
+		expect(quit.waves?.quit).toBe(true);
+		expect(wonAt(quit)).toBe(false);
+		expect(hitsIn(quit, 300, wonAt(quit))).toEqual([]);
 	});
 });
