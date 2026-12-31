@@ -96,6 +96,7 @@ import {
 } from './feetSteer';
 import { pickWingSweep } from './wingSweep';
 import type { ArmReach, createTransformView, TransformView } from './transform';
+import { leanOver, type CarriedGait } from './weight';
 import type { Gait } from '../core/guardian/guardian';
 import {
 	CAMERA_FOV,
@@ -145,7 +146,8 @@ export interface GameScene {
 		form?: {
 			readonly progress: number;
 			readonly stand?: number;
-			readonly gait: Gait;
+			/** The walk, and how the body carries it (#4078, render/weight). */
+			readonly gait: CarriedGait;
 			/** The model's turn toward the gun's aim (#397), radians about its up, plus right. */
 			readonly turn?: number;
 			/** 0..1 (#398): the legs coming down into the standing pose. */
@@ -823,7 +825,9 @@ export async function createScene(
 				fighter.rotationQuaternion!.multiplyInPlace(bodyTurn);
 			}
 			// Leaning in after the hand (#701): the model along the nose, the pivot where it was.
-			aircraftHeading.position.z = form?.reach?.lean ?? 0;
+			// And over its soles as it moves (#4078), before the pose: an aim is solved in the frame it leans.
+			leanOver(aircraftHeading, craft.alignment, form?.gait.lean);
+			aircraftHeading.position.z += form?.reach?.lean ?? 0;
 			// Legs are their own bucket only once it leaves Fighter; whole again on return (#2311).
 			// The copies come over the frames after, not in the one it changes in (#2869).
 			hold.step();
@@ -843,7 +847,7 @@ export async function createScene(
 					form?.airStrafe ?? 0,
 					form?.aim ?? null
 				);
-				aircraftHeading.position.y = gait.bob - transform.sink();
+				aircraftHeading.position.y += gait.bob - transform.sink();
 			}
 			if (wingSweep) transform?.sweep(form?.sweep ?? 0);
 			feet?.tilt(steered);

@@ -374,7 +374,9 @@ export function startMpTabs(
 	/** The first scripted seat is drawn as one whose page has stalled (#3049, `?mpghoststall=on`, debug only). */
 	ghostStall = false,
 	/** Their Battloids take aim as they fire (#4077); false with this page's `?takeaim=off`. */
-	takesAim = true
+	takesAim = true,
+	/** They lean and step the way they go (#4078); false with this page's `?weight=off`. */
+	weighs = true
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -452,7 +454,7 @@ export function startMpTabs(
 			}
 		};
 	}
-	const view = createRemoteSeats(makers, takesAim);
+	const view = createRemoteSeats(makers, takesAim, weighs);
 	/** What their pilots hold (#3037). */
 	const inHands = createRemoteHeld(scene);
 	/** Their damaged Veritechs' smoke (#3038), as this page's own is. */
