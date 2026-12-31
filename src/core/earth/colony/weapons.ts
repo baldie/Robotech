@@ -34,8 +34,8 @@ export const handBlaster: Producer = ({ step: { blaster } }) => {
 			at: shot.from,
 			channels: {
 				flash: HAND.flash,
-				sound: { strength: HAND.bang, reach: HEARS.shot },
-				...(ping ? { pulse: { strength: HAND.pulse, reach: ping.reach } } : {})
+				sound: { strength: HAND.bang, reach: HEARS.shot, of: 'shot' },
+				...(ping ? { pulse: { strength: HAND.pulse, reach: ping.reach, of: 'shot' } } : {})
 			},
 			// A Scout has felt it and a Soldier has heard it already (core/run `pulsesOf`, `noisesOf`).
 			echo: ['pulse', 'sound']
