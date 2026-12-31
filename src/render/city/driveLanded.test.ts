@@ -1,7 +1,7 @@
 /** Core's armour landing reaches the knees of the Cyclone that came down, and no other (#3695). */
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createArmour } from '../../core/drive/armour';
 import type { ParkedCar } from '../../core/drive/drive';
 import type { Drive } from '../../core/drive/drive';
@@ -59,4 +59,59 @@ it('bends the ridden one’s knees, by its id', () => {
 	expect(squat(30)).toBeGreaterThan(0.25);
 	view.dispose();
 	scene.dispose();
+});
+
+describe('its rider (#4085)', () => {
+	const parked = { id: 7, cls: 'cyclone', x: 0, y: 0, z: 0, heading: 0 } as ParkedCar;
+	const ridden = {
+		...{
+			id: 7,
+			cls: 'cyclone',
+			seat: 'driver',
+			x: 0,
+			y: 0,
+			z: 0,
+			heading: 0,
+			vx: 0,
+			vy: 0,
+			vz: 40
+		},
+		...{ steer: 1, roll: -0.6, pitch: 0, gas: 0, boost: 0, health: 10, dead: false }
+	} as Drive;
+	const run = (more: object, ms: number, land = 0) => {
+		const scene = new Scene(new NullEngine());
+		const view = createDriveView(scene, CITY_LOOK, [], { cyclones: [parked], ...more });
+		if (land) view.landed(7, land);
+		const at = { position: { x: 0, y: 0, z: 0 }, facing: 0 };
+		for (let t = 0; t <= ms; t += 1000 / 60) view.frame(ridden, [], at, { x: 0, y: 2, z: -5 }, t);
+		view.dispose();
+		scene.dispose();
+		return drawn[0]!;
+	};
+
+	it('folds as its wheels come down, by core’s word', () => {
+		expect(run({}, 100, 10).ride!.pose.fold).toBeGreaterThan(0.3);
+		drawn.length = 0;
+		expect(run({}, 100).ride!.pose.fold).toBe(0);
+	});
+
+	it('is drawn further over with a knee down, core’s own lean left alone', () => {
+		const { ride, stance } = run({}, 1000);
+		expect(ride!.pose.hang).toBeGreaterThan(0.95);
+		expect(stance.roll).toBeLessThan(-0.9);
+		expect(ridden.roll).toBe(-0.6);
+	});
+
+	it('is told how the land lies across it, on the land and not over it', () => {
+		const slope = (x: number) => 0.1 * x;
+		expect(run({ ground: slope }, 50).ride!.road.roll).toBeCloseTo(Math.atan(0.1), 3);
+		drawn.length = 0;
+		expect(run({ ground: (x: number) => slope(x) - 3 }, 50).ride!.road.roll).toBe(0);
+	});
+
+	it('sits as it did with ?ridepose=off', () => {
+		const { ride, stance } = run({ ridePose: false }, 1000, 10);
+		expect(ride).toBeNull();
+		expect(stance.roll).toBeCloseTo(-0.6, 6);
+	});
 });

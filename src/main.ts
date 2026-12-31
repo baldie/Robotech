@@ -5442,6 +5442,9 @@ engine.runRenderLoop(() => {
 			const pick = Math.round(step.run.clock / STEP_MS);
 			driveAudio?.step(step.drive, pick, rules.drive.tuning.crash);
 			carRams(step.drive.step);
+			// The rider folds as the Cyclone's wheels come down (#4085).
+			const down = step.drive.step?.landed;
+			if (down && run.drive && !run.drive.armour?.k) cityHere()?.drive?.landed(run.drive.id, down);
 		}
 		carRams(step.bolted);
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.

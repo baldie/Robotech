@@ -19,6 +19,7 @@ import { flashOf, inLockOrder, showParts } from './cycloneFlash';
 import { CycloneBurnPlugin } from './cycloneBurn';
 import { nodeAt, repaint, type CycloneModel } from './cycloneModel';
 import { turnAbout, type JointAt } from './cycloneRider';
+import { LEVEL_ROAD } from './ridePose';
 import { STANDING, type StanceJoint, type StancePose } from './cycloneStance';
 import {
 	createSwap,
@@ -87,6 +88,7 @@ export function createCycloneSwapModel(
 	);
 
 	// ---- how the bike and its rider are as made, and where its maker's change leaves them ----
+	bare.ride(null, LEVEL_ROAD);
 	bare.steer(0);
 	bare.roll(0);
 	bare.change(0);
@@ -131,6 +133,7 @@ export function createCycloneSwapModel(
 	const arc = createBladeArc(scene, suit.get('hips')!.parent as TransformNode);
 
 	let turned = 0;
+	let rides: Parameters<CycloneModel['ride']> | null = null;
 	let rolled = 0;
 	let changed = 0;
 	let stood = false;
@@ -177,8 +180,10 @@ export function createCycloneSwapModel(
 			[rider, made.rider]
 		] as const)
 			put(nodes, new Map(was.map((j) => [j.name, { ...j, size: 1 }])));
+		bare.ride(null, LEVEL_ROAD);
 		bare.change(0);
 		bare.steer(turned);
+		if (rides) bare.ride(...rides);
 		bare.roll(rolled);
 	};
 	const pose = (k: number, stance: ReadonlyMap<string, JointAt>) => {
@@ -240,6 +245,11 @@ export function createCycloneSwapModel(
 		steer(k) {
 			turned = k;
 			bare.steer(k);
+		},
+		ride(pose, road) {
+			rides = pose && [pose, road];
+			// Part changed, it is posed as the change is.
+			if (changed === 0) bare.ride(pose, road);
 		},
 		roll(metres) {
 			rolled = metres;
