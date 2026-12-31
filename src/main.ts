@@ -7138,7 +7138,8 @@ engine.runRenderLoop(() => {
 		shipHitsArmed({
 			inCity: rules !== spaceRules && !!cityHere(),
 			arrival: run.arrival,
-			ended: ended !== null,
+			// Victory and End run too (#4189), not only the space mission's end.
+			ended: audioEnded,
 			mia: fxDown !== null
 		}),
 		frozen || paused ? 0 : fxDt
