@@ -35,6 +35,7 @@ import {
 	type WheelSpot
 } from '../../core/onfoot/pilotRig';
 import type { FootPoses } from '../../core/onfoot/footPoses';
+import type { Working } from '../../core/onfoot/handJobs';
 import type { Reacting } from '../../core/onfoot/reactions';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { TumbleSeen } from '../../core/onfoot/tumble';
@@ -112,6 +113,8 @@ export interface PilotPose {
 	readonly poses?: FootPoses;
 	/** What the body does for a claw, a window, a big drop or a blast (#4082, core/onfoot/reactions). Absent: nothing. */
 	readonly reacts?: Reacting;
+	/** What the hands are at (#4083, core/onfoot/handJobs). Absent: nothing. */
+	readonly work?: readonly Working[];
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */

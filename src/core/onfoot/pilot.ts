@@ -28,6 +28,7 @@ import { chamferCut, localTop, nearestOnPlan, type Box } from '../collision/prox
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { stepBrake, stepRound } from './footPoses';
+import type { HandJob } from './handJobs';
 import { landingOf, reactionOn, reactTo, type Reaction } from './reactions';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 import { drawnTo, tossedIntent, tossedOn, type Tossed } from './tossed';
@@ -238,6 +239,8 @@ export interface Pilot {
 	readonly turning?: number;
 	/** What their body does for a claw, a window, a big drop or a blast (#4082, ./reactions): for the pose alone. Absent: nothing. */
 	readonly reaction?: Reaction;
+	/** What their hands are at, and how far into it (#4083, ./handJobs): for the pose alone. Absent: nothing. */
+	readonly job?: HandJob;
 	/** Seconds left on a jump pressed in the air (#1008); absent reads as none. */
 	readonly jumpBuffer?: number;
 	/**

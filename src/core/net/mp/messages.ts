@@ -14,6 +14,7 @@ import type { ShieldState } from '../../collision/shield';
 import type { CameraZoom } from '../../camera/zoom';
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
+import type { Job } from '../../onfoot/handJobs';
 import type { Reacts } from '../../onfoot/reactions';
 import type { Press } from '../messages';
 import type { Snapshot } from '../snapshots';
@@ -189,6 +190,8 @@ export interface Pose {
 	readonly reacts?: Reacts;
 	/** With `reacts` a claw: the heading (radians) it shoved them along. */
 	readonly shove?: number;
+	/** On foot only (#4083): what the hands are at (core/onfoot/handJobs). Absent: nothing. */
+	readonly job?: Job;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
 	/** In the seat only (#2978, #3646): thrusters boosting (Fighter wing sweep; Guardian/Battloid dash skate). Absent: not. */

@@ -69,7 +69,7 @@ const posed = (pose: Pose, facing: number, vx: number, vz: number, stride: numbe
 });
 
 /** `poses`: the small poses of #4080; `?footpose=off` is false. `reactions`: #4082's; `?reactions=off` is false. */
-export function createRemoteGait(poses = true, reactions = true): RemoteGait {
+export function createRemoteGait(poses = true, reactions = true, _jobs = true): RemoteGait {
 	const reactor = reactions ? createReactionPoser() : null;
 	/** What the body does for a claw, a window, a big drop or a blast (#4082), as the pose says it. */
 	let reacts: Reacting | undefined;

@@ -40,6 +40,7 @@ import {
 } from '../math';
 import type { Landed } from './tossed';
 import type { FootPoses } from './footPoses';
+import type { Working } from './handJobs';
 import type { Reacting } from './reactions';
 
 /** The rig's joints, in the model's skin order. */
@@ -206,6 +207,12 @@ export interface PilotBodyInput {
 	 * roll win over all of it, and a gun held out keeps its arm. Absent: none.
 	 */
 	readonly reacts?: Reacting;
+	/**
+	 * What the hands are at (#4083, ./handJobs, `HAND_POSE`), over the legs and the
+	 * crouch as they are. All that wins over the reactions wins over it, and so do
+	 * the radar button, a claw and a gun held out. Absent: nothing.
+	 */
+	readonly work?: readonly Working[];
 	/**
 	 * Sat in a car (#1333, `SEATED`): the driver's hands on the wheel, the
 	 * passenger's on the knees. The whole pose, whatever else the input says;
