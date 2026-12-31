@@ -8,7 +8,7 @@ export default toggle({
 	on: 'on',
 	label: 'Your last wreck',
 	about:
-		'Go down on Earth and try again: your burnt-out Cyclone lies where you fell, with half the scrap you had in it, up to 12. Reach it before you go down again. Single player',
+		'Go down on Earth, and your next run there is in the same town: your burnt-out Cyclone lies where you fell, with half the scrap you had in it, up to 12. Reach it before you go down again. Single player',
 	issue: 4018,
 	tag: 'sim'
 });

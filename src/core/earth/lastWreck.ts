@@ -7,13 +7,14 @@
  * It is one more of the town's Cyclones, nowhere until a run starts with it and blown from
  * then on, so all that knows a burnt-out one knows it: it is solid, drawn, and no use. One
  * run leaves it to the next as plain data (net/start `RunStart.wreck`), which the page
- * only carries: a reload may bring another town, and has none.
+ * only carries, over a reload too (`keepWreck`), for the visit.
  *
  * Finding your own wreck is invented; salvaging them is David's rule for Earth (#3438).
  *
  * Engine-free. Every number is the card's or the builder's guess (taste:pacing), not yet
  * seen by David.
  */
+import { pickBiome } from '../city/pick';
 import { groundTop } from '../city/ground';
 import type { CityLayout } from '../city/layout';
 import type { Box } from '../collision/proxy';
@@ -27,6 +28,7 @@ import { atGarage } from './garage';
 import { outwards, RINGS } from './land';
 import { atOfficeStair } from './officeStair';
 import { shining, type ScrapPlace } from './scrap';
+import { cycloneSpot, townSpawn } from './town';
 import { atTruck } from './trucks';
 
 export const LAST_WRECK = {
@@ -38,6 +40,8 @@ export const LAST_WRECK = {
 	/** It lies this far from a building's walls (m), from where a run starts and from anything else kept clear. */
 	walls: 2,
 	start: 5,
+	/** ...and so far to either side of the way the opening rides in (./ride), to so far past where the player has the bars. */
+	ride: { aside: 4, past: 90 },
 	off: 1.5,
 	/** Clear ground is looked for in rings this far apart (m), as far out as this. */
 	ring: 0.75,
@@ -94,10 +98,11 @@ const placeIn = (rules: RunRules): number =>
 /** What `run` leaves the next one: where it was lost, or, not lost, the wreck it had and what is left in that. Null for nothing. */
 export function lastWreck(run: Run, rules: RunRules): LastWreck | null {
 	const { scrap } = run;
-	if (!rules.scrap?.wreck || !scrap || run.opening) return null;
+	if (!rules.scrap?.wreck || !scrap) return null;
 	const { id } = rules.scrap.wreck;
 	const { mia } = run.death;
-	if (!mia) {
+	// The opening's yard is not the town: nobody is lost there, and what waits in town waits on.
+	if (!mia || run.opening) {
 		const was = run.cars?.find((c) => c.id === id);
 		if (!was) return null;
 		const place = placeIn(rules);
@@ -117,7 +122,7 @@ export function lastWreck(run: Run, rules: RunRules): LastWreck | null {
 /** `run`, just begun, with `wreck` lying in its town. */
 export function layWreck(run: Run, rules: RunRules, wreck: LastWreck): Run {
 	const kit = rules.scrap;
-	if (!kit?.wreck || !run.scrap || run.opening) return run;
+	if (!kit?.wreck || !run.scrap) return run;
 	const { id, clear } = kit.wreck;
 	const begun = run.drive ?? run.foot?.position ?? run.craft.position;
 	const at = { id, ...clear(wreck, [begun, ...(run.cars ?? [])]), heading: wreck.heading };
@@ -137,7 +142,8 @@ export function layWreck(run: Run, rules: RunRules, wreck: LastWreck): Run {
  * begins, and never out on the bare sand. Worked out as it is asked for.
  */
 export function clearGround(layout: CityLayout, solid: () => readonly Box[]): WreckRules['clear'] {
-	const { clear, walls, start, off, ring, far } = LAST_WRECK;
+	const { clear, walls, start, ride, off, ring, far } = LAST_WRECK;
+	const ridden = cycloneSpot(townSpawn('?at=chase'));
 	return (asked, starts) => {
 		const stands = clearOf(solid(), clear);
 		const free = (x: number, z: number) =>
@@ -145,6 +151,7 @@ export function clearGround(layout: CityLayout, solid: () => readonly Box[]): Wr
 			layout.buildings.every(
 				({ lot: l }) => x < l.x0 - walls || x > l.x1 + walls || z < l.z0 - walls || z > l.z1 + walls
 			) &&
+			!(x < ridden.x + ride.past && Math.abs(z - ridden.z) < ride.aside) &&
 			starts.every((s) => Math.hypot(s.x - x, s.z - z) >= start) &&
 			!atGarage(layout.garages, x, z, off) &&
 			!atTruck(layout.trucks, x, z, off) &&
@@ -172,18 +179,49 @@ function offSand({ x, z }: Spot): Spot {
 	return { x: mid + (x - mid) * k, z: z * k };
 }
 
+// ---- From one page to the next ----
+
+/**
+ * The wreck waiting, and its town, in sessionStorage. Lost on Earth, a player goes back to
+ * the title by a reload (#3411), which would bring another town: so the town comes back
+ * with the wreck, for as long as the visit lasts.
+ */
+export const WRECK_KEY = 'robotech.lastWreck';
+
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-/** Keeps what `run` leaves, and the town it is in, for the next page. */
-export function keepWreck(store: Store | null, run: Run, rules: RunRules, seed: number): void {
-	void [store, run, rules, seed];
+export interface WaitingWreck {
+	/** Its town's (`cityseed`). */
+	readonly seed: number;
+	readonly wreck: LastWreck;
 }
 
-/** The wreck waiting for a page of `search`, and the seed of its town; null for none. */
-export function waitingWreck(
-	store: Store | null,
-	search: string
-): { readonly seed: number; readonly wreck: LastWreck } | null {
-	void [store, search];
-	return null;
+/**
+ * Keeps what `run`, in the town of `seed`, leaves for the next page. A page with no such
+ * town leaves what waits alone; one whose wreck was salvaged, and that was not lost, is done
+ * with it.
+ */
+export function keepWreck(store: Store | null, run: Run, rules: RunRules, seed: number): void {
+	const wreck = lastWreck(run, rules);
+	if (!wreck) return;
+	try {
+		if (!wreck.scrap && !run.death.mia) store?.removeItem(WRECK_KEY);
+		else store?.setItem(WRECK_KEY, JSON.stringify({ seed, wreck } satisfies WaitingWreck));
+	} catch {
+		// Blocked storage: the next run has none.
+	}
+}
+
+/** The wreck waiting for a page of `search`; null for none, off Earth, or with the switch off. */
+export function waitingWreck(store: Store | null, search: string): WaitingWreck | null {
+	if (!pickLastWreck(search) || pickBiome(search) !== 'earth') return null;
+	try {
+		const read = JSON.parse(store?.getItem(WRECK_KEY) ?? 'null') as Partial<WaitingWreck> | null;
+		const { seed, wreck } = read ?? {};
+		return Number.isInteger(seed) && seed! >= 0 && isLastWreck(wreck)
+			? { seed: seed!, wreck }
+			: null;
+	} catch {
+		return null;
+	}
 }
