@@ -229,6 +229,8 @@ export interface FootStage {
 	blaster(
 		held: { readonly side: 'L' | 'R'; readonly out: boolean; readonly fired: number } | null
 	): void;
+	/** How hurt the pilot is (#4072, core pilotHarm), 0 .. 1: the smudges on the Earth rider's suit, from the next frame. */
+	hurt(harm: number): void;
 	/** The hand blaster's muzzle in the scene (m) as this frame drew it (#3245). Null with none drawn. */
 	readonly muzzle: Vec3 | null;
 	/**
@@ -331,6 +333,8 @@ export function createFootStage(
 	/** The lean, the look and the brake (#4080): a fresh one each time they are put away or sit down. */
 	let poser = createFootPoser();
 	let poses: FootPoses | undefined;
+	/** How hurt the pilot is (#4072). */
+	let harm = 0;
 	let carrying = false;
 	/** The hand blaster (#2896), and 0 at the side .. 1 held out, eased. */
 	let armed: Parameters<FootStage['blaster']>[0] = null;
@@ -528,6 +532,9 @@ export function createFootStage(
 		carry(on) {
 			carrying = on;
 		},
+		hurt(by) {
+			harm = by;
+		},
 		blaster(held) {
 			// A shot leaves a gun already up.
 			if (held && armed && held.fired > armed.fired) {
@@ -576,6 +583,7 @@ export function createFootStage(
 				shadow: pilotShadow,
 				livery
 			});
+			pilotView.hurt(harm);
 			const { x, y, z } = pilot.position;
 			// Riding (#634), the car is under the pilot's feet: the step carries both (#2430).
 			rideY = trip ? y : null;
