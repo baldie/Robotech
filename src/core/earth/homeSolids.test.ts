@@ -546,3 +546,118 @@ describe('the tree fallen on the cape cod house (#3495)', () => {
 		expect(bad).toEqual([]);
 	});
 });
+
+/** The wrecked farmhouse's two sheets of roof tin (#4217), as drawn (tools/assets/homes), in the plan's units: each one's low and high end, and what it is across. */
+const LEANT = { foot: [2.6, 0.2, -5.4], head: [2.9, 2.6, -4.5], wide: 1.2 } as const;
+const HUNG = { foot: [-3.1, 3.2, -5.1], head: [-3.4, 5.5, -4.6], wide: 1.1 } as const;
+
+describe('the roof tin off the wrecked farmhouse (#4217)', () => {
+	const h = homes.find((q) => q.id === 'farmhouse-hurt')!;
+	const { world, back } = frame(h);
+	const walk = (from: Spot, to: Spot, ticks = 150, r = rules, start = quiet) => {
+		const [a, b] = [world(from), world(to)];
+		let run = placePilot(start, r, at(a.x, a.z), Math.atan2(b.x - a.x, b.z - a.z));
+		const y = run.foot!.position.y;
+		let rose = 0;
+		for (let t = 0; t < ticks; t++) {
+			run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, forward: 1 }) }), r).run;
+			rose = Math.max(rose, run.foot!.position.y - y);
+		}
+		return { spot: back(run.foot!.position), rose };
+	};
+	/** Where a shot of the hand blaster from `from` of the plan at `to`, `y` up, lands on the plan. */
+	const shoot = (from: Spot, to: Spot, y: number): Spot => {
+		const [a, b] = [world(from), world(to)];
+		const heading = Math.atan2(b.x - a.x, b.z - a.z);
+		const [ux, uz] = [Math.sin(heading), Math.cos(heading)];
+		// The reticle is over the right shoulder: that far to the left, it is on the line.
+		const stand = at(a.x - uz * SHOULDER.right, a.z + ux * SHOULDER.right);
+		const placed = placePilot(quiet, rules, stand, heading);
+		const eye = PILOT.height - 0.12 + SHOULDER.up;
+		const far = Math.hypot(b.x - a.x, b.z - a.z);
+		const pitch = Math.atan2(h.b.prefab!.y + y * HOME_SCALE - eye, far);
+		const aimed = { ...placed, foot: { ...placed.foot!, pitch } };
+		return back(stepRun(aimed, hands({ shoot: () => true }), rules).blaster!.shot!.to);
+	};
+	/** The middle of a sheet at height `y`. */
+	const sheetAt = ({ foot, head }: typeof LEANT | typeof HUNG, y: number): Spot => {
+		const t = (y - foot[1]) / (head[1] - foot[1]);
+		return [foot[0] + (head[0] - foot[0]) * t, foot[2] + (head[2] - foot[2]) * t];
+	};
+
+	it('stops the pilot who walks at it from the yard, and is no stair', () => {
+		for (const x of [2.2, 2.75, 3.1]) {
+			const { spot, rose } = walk([x, -7], [x, -4]);
+			expect(spot[1], `at ${x}`).toBeLessThan(-5.4);
+			expect(rose, `at ${x}`).toBeLessThan(0.2);
+		}
+	});
+
+	it('stops the pilot who walks along the wall at it, from either side', () => {
+		expect(walk([5, -5], [1, -5]).spot[0]).toBeGreaterThan(3.2);
+		// Further in there is a way through, between the sheet's lean and the wall.
+		expect(walk([0.6, -5.2], [5, -5.2]).spot[0]).toBeLessThan(2.3);
+	});
+
+	it('stops the Cyclone', () => {
+		const [a, b] = [world([2.75, -8.5]), world([2.75, -4])];
+		const heading = Math.atan2(b.x - a.x, b.z - a.z);
+		const [vx, vz] = [Math.sin(heading) * 9, Math.cos(heading) * 9];
+		let run: Run = {
+			...mounted,
+			drive: { ...mounted.drive!, x: a.x, y: 0, z: a.z, heading, vx, vz }
+		};
+		for (let t = 0; t < 60 && run.drive; t++)
+			run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, gas: true }) }), rules).run;
+		expect(back(run.drive ?? run.foot!.position)[1]).toBeLessThan(-5.4);
+	});
+
+	it('stops a shot of the hand blaster where it is drawn, the sheet still hung from the eaves too', () => {
+		for (const [sheet, y] of [
+			[LEANT, 0.8],
+			[LEANT, 1.4],
+			[LEANT, 2.1],
+			[HUNG, 3.8],
+			[HUNG, 4.6]
+		] as const) {
+			const [x, z] = sheetAt(sheet, y);
+			const hit = shoot([x, z - 4], [x, z], y);
+			expect(Math.abs(hit[1] - z), `${y} up`).toBeLessThan(0.25);
+		}
+	});
+
+	it('leaves the ground under the hung one, and beside the leant one, to walk on', () => {
+		// Along the wall under it, then up to the back wall.
+		expect(walk([-1.6, -5], [-5, -5]).spot[0]).toBeLessThan(-4.4);
+		expect(walk([4.3, -7], [4.3, -4]).spot[1]).toBeGreaterThan(-4.8);
+	});
+
+	it('goes with the house when it comes down, and none of the pile is out where it leant', () => {
+		const { foot } = rubbleShape(sim.layout, h.building);
+		const ends = [back({ x: foot.x0, z: foot.z0 })[1], back({ x: foot.x1, z: foot.z1 })[1]];
+		expect(Math.min(...ends)).toBeGreaterThan(-4.8);
+		const r = rulesFor(`&shotruin=${h.building}:falling`);
+		play(away(begin(r), r), 9000, undefined, r);
+		expect(r.ruins!.fallen(h.building)).toBe(true);
+		const p = world([2.65, -5.35]);
+		expect(r.foot!.world.near(p.x, p.z, 0.2, 0.1, 5)).toHaveLength(0);
+	}, 30_000);
+
+	it("has its room in the yard: nothing of the families' and no tree stands in it", () => {
+		const bad = [1, 2, 3, 4, 5, 6].flatMap((seed) => {
+			const { layout } = townOf(seed).sim;
+			const of = frame(homesOf(layout.buildings).find((q) => q.id === 'farmhouse-hurt')!);
+			const half = LEANT.wide / 2;
+			return [
+				...(layout.yards ?? []).map((p) => ({ what: p.item, p })),
+				...layout.props.filter((p) => p.y <= 0).map((p) => ({ what: p.kind, p }))
+			]
+				.filter(({ p }) => {
+					const [x, z] = of.back(p);
+					return Math.abs(x - 2.75) < half + 0.4 && z > -5.6 - 0.4 && z < -4.3;
+				})
+				.map(({ what }) => `seed ${seed}: ${what}`);
+		});
+		expect(bad).toEqual([]);
+	});
+});
