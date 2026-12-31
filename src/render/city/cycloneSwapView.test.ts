@@ -65,6 +65,9 @@ describe('the new armour in the town (#3428)', () => {
 			clock
 		);
 	};
+	/** Whether more is drawn of the armour than the exhaust pipes the bike wears (#4276). */
+	const armoured = () =>
+		mesh('shell').isEnabled() && mesh('shell').subMeshes[0]!.indexCount / 3 > 1500;
 	const mesh = (end: string) => view.meshes().find((m) => m.name.endsWith(end))!;
 
 	beforeAll(async () => {
@@ -86,7 +89,7 @@ describe('the new armour in the town (#3428)', () => {
 
 	it('is a motorcycle as it was, and casts whole in either form', () => {
 		expect(mesh('Cyclone mesh').isEnabled()).toBe(true);
-		expect(mesh('shell').isEnabled()).toBe(false);
+		expect(armoured()).toBe(false);
 		expect(auditShadows(scene)).toEqual([]);
 		expect(carCaster(scene)!.meshes).toContain(mesh('shell'));
 	});
@@ -136,7 +139,7 @@ describe('the new armour in the town (#3428)', () => {
 			expect(Vector3.Distance(change(i * STEP), on[i]!)).toBeLessThan(1e-4);
 		pose();
 		expect(mesh('Cyclone mesh').isEnabled()).toBe(true);
-		expect(mesh('shell').isEnabled()).toBe(false);
+		expect(armoured()).toBe(false);
 	});
 
 	it('has a rider hung off its side back in the saddle before the first of the armour is on (#4085)', () => {
@@ -227,10 +230,31 @@ describe('the new armour in the town (#3428)', () => {
 	it('burnt out in armour or on its wheels, is the same wreck, and is put right after', () => {
 		pose({ armour: { k: 1, stance: null } });
 		pose({ ridden: false, wreck: true });
-		expect(mesh('shell').isEnabled()).toBe(false);
+		expect(armoured()).toBe(false);
 		for (const name of WRECK.gone) expect(nodes(name)[0]!.scaling.length()).toBe(0);
 		pose();
 		for (const name of WRECK.gone) expect(nodes(name)[0]!.scaling.x).toBeCloseTo(1, 5);
+	});
+
+	it('wears the armour’s exhaust pipes from the first, parked, ridden and burnt out, on its bent tail (#4276)', () => {
+		const pipe = () => at(nodes('pipe_L')[0]!);
+		const off = () => {
+			at(root());
+			const own = nodes('Part.Turbina002')[0]!.getWorldMatrix().clone().invert();
+			return Vector3.TransformCoordinates(pipe(), own);
+		};
+		const pipesOnly = () => mesh('shell').isEnabled() && !armoured();
+		expect(pipesOnly()).toBe(true);
+		const where = off();
+		for (const how of [{ ridden: false }, { wreck: true, ridden: false }, {}]) {
+			pose(how);
+			expect(pipesOnly()).toBe(true);
+			expect(Vector3.Distance(off(), where)).toBeLessThan(1e-4);
+		}
+		// Burnt out in the armour, it is a bike on its side with them on its tail again.
+		pose({ armour: { k: 1, stance: null } });
+		pose({ ridden: false, wreck: true });
+		expect(Vector3.Distance(off(), where)).toBeLessThan(1e-4);
 	});
 
 	/** How burnt a mesh's paint is told to be. */
@@ -266,7 +290,7 @@ describe('the new armour in the town (#3428)', () => {
 			pose({ armour: armour(ms), wreck: true });
 			const { x, z } = root().rotationQuaternion!;
 			expect(Math.hypot(x, z), `${ms} ms`).toBeLessThan(1e-6);
-			expect(mesh('shell').isEnabled()).toBe(true);
+			expect(armoured()).toBe(true);
 			expect(burnt(mesh('shell'))).toBeCloseTo(Math.min(1, ms / 300));
 			for (const name of WRECK.gone) expect(nodes(name)[0]!.scaling.length()).toBeGreaterThan(0);
 		}

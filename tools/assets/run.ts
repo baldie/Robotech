@@ -8,6 +8,7 @@ import { MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './config';
 import { copyBrowserDecoders, DECODER_DIR } from './decoders';
 import { repaintJoint, splitBackPack } from './backPack';
+import { splitPipes, splitUnder } from './pipes';
 import { buildEarth } from './earth';
 import { buildKits } from './kit';
 import { KITS } from './kits';
@@ -312,6 +313,15 @@ async function processVariant(
 	if (settings.backPack) {
 		const faces = await splitBackPack(doc, settings.backPack);
 		console.log(`assets: ${model.id}/${variant} back pack: ${faces} faces of its own`);
+	}
+	if (settings.pipes) {
+		const faces = await splitPipes(doc, settings.pipes);
+		console.log(`assets: ${model.id}/${variant} pipes: ${faces} faces of their own`);
+	}
+	if (settings.under) {
+		const { from, to } = settings.under;
+		const faces = splitUnder(doc, settings.under);
+		console.log(`assets: ${model.id}/${variant} ${to}, off ${from}: ${faces} faces`);
 	}
 	if (settings.repaint) await repaintJoint(doc, settings.repaint);
 	if (settings.targetTriangles !== null) {

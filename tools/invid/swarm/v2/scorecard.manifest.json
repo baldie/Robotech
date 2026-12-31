@@ -1,6 +1,6 @@
 {
-	"version": 2,
-	"protocol": "df6dc0a106849d1e",
+	"version": 3,
+	"protocol": "84ddf1784b72751d",
 	"towns": [
 		{
 			"town": "v2-validation-01",

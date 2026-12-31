@@ -25,6 +25,7 @@ apart from the game.
 | **Report** | [`first.md`](first.md), [`final.md`](final.md), [`final.results.json`](final.results.json), [`playtest.md`](playtest.md), [`jams.md`](jams.md) | First search (#3512), final evaluation (#3513), development playtest links (`gap`, `escape`, `lure`, `soldier`, #3511, #3514), and jam observer (#3503) |
 | **Colony v2** | [`colony-v2.md`](colony-v2.md), [`v2/colony.md`](v2/colony.md) | Five minutes with no player in the run, quiet or disturbed on a script, and the development baseline (#4053) |
 | **Colony cases** | [`v2/trial.md`](v2/trial.md), `v2/trial.*` | The second study's cases staged and played in the real town, the metrics adapter, chains of three, and what is no swarm's doing (#4063) |
+| **Pilot** | [`v2/pilot.md`](v2/pilot.md), `v2/pilot.*` | What each weight changes, the gates before the second study may be locked, and why it is not: no go (#4067) |
 
 ## Runner commands
 

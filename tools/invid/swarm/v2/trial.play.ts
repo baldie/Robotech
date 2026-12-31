@@ -38,10 +38,13 @@ export const weightsOf = (arm: Arm, artifact: Weights = HANDSET): Weights =>
 	({ directed: DIRECTED, reference: HANDSET, artifact })[ARMS[arm].weights];
 export const weightsHash = (w: Weights) => sha(JSON.stringify([w.table, w.curious]));
 
-/** Where the missing player is put: off the grid that things happen on. */
+/**
+ * Where the missing player is put: far out of any town. A Soldier never lands on whoever plays
+ * (#4163), sensed or not, so one anywhere in the town is somebody still (#4067).
+ */
 const NOBODY: readonly Placeholder[] = [
-	{ x: 0.5, y: 0, z: 0.5 },
-	{ x: 121.5, y: 0, z: -60.5 }
+	{ x: 20_000.5, y: 0, z: 20_000.5 },
+	{ x: -30_121.5, y: 0, z: 24_060.5 }
 ];
 export interface Asked {
 	readonly arm: Arm;

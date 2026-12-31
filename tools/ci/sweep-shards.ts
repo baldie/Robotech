@@ -158,7 +158,9 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/colony.trace.sweep.test.ts': 50,
 	// The same (#4063).
 	'tools/invid/swarm/v2/trial.sweep.test.ts': 60,
-	'tools/invid/swarm/v2/trial.cases.sweep.test.ts': 90
+	'tools/invid/swarm/v2/trial.cases.sweep.test.ts': 90,
+	// The same (#4067).
+	'tools/invid/swarm/v2/pilot.sweep.test.ts': 22
 };
 
 /** The mean of the sweeps not listed. */

@@ -35,6 +35,7 @@ import { createMesaView, type MesaView } from './mesaView';
 import { pickArmourFall } from './armourFall';
 import { pickArmourMoves } from './armourMoves';
 import { pickArmourSalvo } from './armourSalvo';
+import { pickNewPipes } from './cyclonePipes';
 import { pickNewArmour } from './cycloneSwapModel';
 import { pickPushOff, pickRidePose } from './rideLook';
 import { createDriveView, type DriveView } from './driveView';
@@ -788,6 +789,7 @@ export function loadCityBiome(
 					tunnel: layout.tunnel ?? null,
 					cyclones,
 					newArmour: pickNewArmour(search),
+					newPipes: pickNewPipes(search),
 					armourMoves: pickArmourMoves(search),
 					armourSalvo: pickArmourSalvo(search),
 					armourFall: pickArmourFall(search),

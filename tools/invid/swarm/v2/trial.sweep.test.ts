@@ -4,6 +4,8 @@ import { eligible, groundOf, seedFor, stage } from './trial.sites';
 import { chainOf } from './trial.cause';
 import { control, CONTROL_NAMES } from './trial.controls';
 import { caseNamed } from './trial';
+import { VECTORS } from './pilot.vectors';
+import { playFixture } from './trial.play';
 
 const seedOf = (town: string) => seedFor({ town, split: 'development' });
 
@@ -53,3 +55,16 @@ it.each(['validation', 'final', 'reserve'] as const)(
 		expect(no).toEqual([]);
 	}
 );
+
+// It is a Soldier's hop that lands clear of whoever plays (#4163), at step 3870.
+it('a Soldier on the wing keeps clear of nobody where nobody is (#4067)', () => {
+	const c = caseNamed('development-08/reach/shut/n16l1');
+	const seed = seedOf(c.town);
+	const { fixture } = stage(c, groundOf(seed));
+	const [one, other] = ([0, 1] as const).map((placeholder) =>
+		playFixture(c, fixture!, seed, {
+			...{ arm: 'candidate', artifact: VECTORS.get('bold')!, placeholder, ticks: 3900 }
+		})
+	);
+	expect(other!.digest).toBe(one!.digest);
+});

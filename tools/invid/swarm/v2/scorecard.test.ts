@@ -48,7 +48,7 @@ function locked(ineligible: Manifest['ineligible'] = []): Manifest {
 
 describe('the colony scorecard is settled beforehand (#4055)', () => {
 	it('is frozen: a change here needs a new VERSION and a reason in scorecard.md', () => {
-		expect(protocolHash()).toBe('df6dc0a106849d1e');
+		expect(protocolHash()).toBe('84ddf1784b72751d');
 	});
 
 	it('keeps back towns that are neither v1’s nor the development ones, told by hash alone', () => {

@@ -50,7 +50,7 @@ turning to, going to or backing from a patch, 0.2 s or longer, after 1 s without
 |---|---|---|---|
 | Responsive | `notice`: the cue, the same run without it, the same cue out of all sense | each witness | Notices within 1 s (nothing by 4 s), and is done with it in time |
 | Collective | `relay`: a chain of three that can each see only the next; the same with neighbors muted; with the last link hidden; with the cue in sight of all | the second and third in the chain | Half for noticing by way of the one before it, half for then getting to the patch. Taken off: whatever it did anyway in the muted run, and past the hidden link |
-| Adaptive | `falseAlarm`: four harmless alarms 12 s apart, then a danger; the same without | each witness | A third each: the fourth holds it for less time than the first, it is calm before the danger, it answers the danger. All of it times how promptly it noticed the first |
+| Adaptive | `falseAlarm`: four harmless alarms 6 s apart, then a danger; the same without | each witness | A third each: the fourth holds it for less time than the first, it is calm before the danger, it answers the danger. All of it times how promptly it noticed the first |
 | | `leaderless`: the Soldier killed after a call; the same with it alive | each follower | It followed, went on following while the leader lived, and within 10 s of the loss (nothing by 30 s) is at something of its own |
 | Plausible | `watch`: five minutes with nobody there, quiet and disturbed | each Scout; each cue | Half for its own life: plants (whole at 10% of its time) and new places (whole at 2.5 a minute). Half for cues that somebody near took up and was done with in time. Both times how steady it is |
 | Competent | `reach`: a patch behind something; the same with no way there | each run | Somebody gets there by a short way with little time wasted, and all are done with it. With no way there, they give up |
@@ -164,7 +164,8 @@ From #4143's measured pace at four workers (3 and 10 Invid read off between its 
   Slower v2 senses would not fit, and `fitCases` would have to shrink before the lock.
 - **The bands are narrow for so few towns.** For ±0.05 to hold, the town-to-town spread (standard deviation) of
   a difference has to be under 0.079 in 12 towns, 0.060 in 8. Shares of nine encounters
-  a town may well spread more. #4067 should measure it; if it does, play more encounters, not wider bands.
+  a town may well spread more. #4067 found no spread at all, for no colony choice is ever made in them
+  ([`pilot.md`](pilot.md)): they need other cases before they can guard anything.
 
 ## Assumed
 
@@ -180,4 +181,8 @@ From #4143's measured pace at four workers (3 and 10 Invid read off between its 
 Bump `VERSION`, pin the new hash in `scorecard.test.ts`, write the manifest again with `--reserve`, and add a
 line here with the reason and whether any result had been seen.
 
+- **3** (2026-12-31, #4067): the alarms of `falseAlarm` are 6 s apart, not 12. A Scout is fresh again
+  after 10 s of quiet, so at 12 nobody could get used to them and a third of that score was out of
+  reach. One still at the patch as the next goes off there is no longer taken for quicker than it could
+  walk. Development runs had been scored (`trial.md`); no protected town had been read or played.
 - **2** (2026-12-31): first version of the second study. No encounter had been scored.

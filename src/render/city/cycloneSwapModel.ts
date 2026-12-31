@@ -10,16 +10,17 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { add, multiply, slerp, type Quat } from '../../core/math';
+import { add, multiply, rotateVector, scale, slerp, type Quat } from '../../core/math';
 import { createBladeArc } from './armBladeArc';
 import { createArmourPanels } from './armourPanels';
 import { swingAt } from './armBladeSwing';
 import { RIDER_JOINTS, type RiderJoint } from './armouredRiderModel';
 import { createRiderRig, RAND } from './armouredRiderMoves';
-import { flashOf, inLockOrder, showParts } from './cycloneFlash';
+import { APART, flashOf, inLockOrder, showParts } from './cycloneFlash';
 import { CycloneBurnPlugin } from './cycloneBurn';
 import { nodeAt, repaint, type CycloneModel } from './cycloneModel';
-import { turnAbout, type JointAt } from './cycloneRider';
+import { PIPE_JOINTS, PIPE_TAIL, pipeOnBike, SLIM_PIPES, type PipeSide } from './cyclonePipes';
+import { back, turnAbout, within, type JointAt } from './cycloneRider';
 import { LEVEL_ROAD } from './ridePose';
 import { STANDING, type StanceJoint, type StancePose } from './cycloneStance';
 import {
@@ -29,6 +30,7 @@ import {
 	lockedAt,
 	lockOf,
 	LOCK_ORDER,
+	placed,
 	type Lock,
 	type SizedAt
 } from './cycloneSwap';
@@ -48,7 +50,12 @@ export interface CycloneSwapModel extends CycloneModel {
 const NONE: Quat = { x: 0, y: 0, z: 0, w: 1 };
 /** As it is before it has settled into its stance: what the change ends in. */
 const RISEN: StancePose = { ...STANDING, settle: 0 };
-const ARMOUR_JOINTS: readonly string[] = [...RIDER_JOINTS, 'pack'];
+const ARMOUR_JOINTS: readonly string[] = [...RIDER_JOINTS, 'pack', ...PIPE_JOINTS];
+/** `there`, from `on`. */
+const from = (on: JointAt, there: JointAt): JointAt => {
+	const turn = back(on.turn);
+	return within({ at: rotateVector(turn, scale(on.at, -1)), turn }, there);
+};
 
 const jointsOf = (nodes: ReadonlyMap<string, TransformNode>): StanceJoint[] =>
 	[...nodes].map(([name, node]) => ({
@@ -68,7 +75,9 @@ const put = (nodes: ReadonlyMap<string, TransformNode>, all: ReadonlyMap<string,
 export function createCycloneSwapModel(
 	scene: Scene,
 	bare: CycloneModel,
-	file: AssetContainer
+	file: AssetContainer,
+	/** Whether the bike wears the armour's exhaust pipes (#4276, ./cyclonePipes `pickNewPipes`), or its own. */
+	newPipes = true
 ): CycloneSwapModel {
 	const { bike, rider } = bare.nodes;
 	const burns: CycloneBurnPlugin[] = [];
@@ -98,7 +107,16 @@ export function createCycloneSwapModel(
 	const ends = { bike: jointsOf(bike), rider: jointsOf(rider) };
 	bare.change(0);
 	const joints = jointsOf(suit);
-	const swap = createSwap({ bikeEnd: ends.bike, riderEnd: ends.rider, armour: joints });
+	const inFile = placed(joints);
+	const tail = placed(made.bike).get(PIPE_TAIL)!;
+	/** Where the pipes are on the bike's tail. */
+	const pipes = new Map<string, JointAt>(
+		(newPipes ? PIPE_JOINTS : []).map((name) => [
+			name,
+			from(tail, pipeOnBike(name.slice(-1) as PipeSide, inFile.get(name)!))
+		])
+	);
+	const swap = createSwap({ bikeEnd: ends.bike, riderEnd: ends.rider, armour: joints, pipes });
 	const rig = createRiderRig(armour, RAND, {
 		gun: 'L',
 		launchers: false,
@@ -113,9 +131,11 @@ export function createCycloneSwapModel(
 		armour.meshes.find((m) => m.name.endsWith(n))
 	) as [Mesh, Mesh];
 	const runs = {
-		bike: inLockOrder(bikeMesh, swap.lock),
+		// Its own slim pipes, never drawn...
+		bike: inLockOrder(bikeMesh, (j) => (newPipes && j === SLIM_PIPES ? APART : swap.lock(j))),
 		rider: inLockOrder(riderMesh, (j) => lockOf(j, 'rider')),
-		armour: inLockOrder(shell, (j) => lockOf(j, 'armour'))
+		// ...and the armour's, always.
+		armour: inLockOrder(shell, (j) => (pipes.has(j) ? APART : lockOf(j, 'armour')))
 	};
 	const flashes = [bikeMesh, riderMesh, shell].map((m) => flashOf(m.material!));
 	const ALL = LOCK_ORDER.length;
@@ -162,11 +182,12 @@ export function createCycloneSwapModel(
 				turn: slerp(NONE, { x: -turn.x, y: -turn.y, z: -turn.z, w: turn.w }, 0.4)
 			});
 		}
+		for (const { name, at, turn } of joints) if (pipes.has(name)) all.set(name, { at, turn });
 		return all;
 	};
 	const show = (k: number) => {
 		const on = lockedAt(k);
-		showParts(shell, runs.armour, 0, on);
+		showParts(shell, runs.armour, APART, on);
 		showParts(riderMesh, runs.rider, on, ALL);
 		showParts(bikeMesh, runs.bike, on, ALL);
 		if (on < ALL) armour.glow('flash', 0);
@@ -189,6 +210,14 @@ export function createCycloneSwapModel(
 		if (rides) bare.ride(...rides);
 		bare.roll(rolled);
 	};
+	/** The pipes on the bike's tail, as that is now. */
+	const mount = () => {
+		if (!pipes.size) return;
+		const on = placed(jointsOf(bike)).get(PIPE_TAIL)!;
+		const pack = placed(jointsOf(suit)).get('pack')!;
+		for (const [name, at] of pipes)
+			put(suit, new Map([[name, { ...from(pack, within(on, at)), size: 1 }]]));
+	};
 	const pose = (k: number, stance: ReadonlyMap<string, JointAt>) => {
 		ridden();
 		const at = swap.at(k, jointsOf(bike), jointsOf(rider), stance);
@@ -201,10 +230,14 @@ export function createCycloneSwapModel(
 		arc.frame(undefined, null);
 		panels.frame(undefined);
 		if (k > 0) pose(k, stance);
-		else if (changed > 0) ridden();
+		else if (changed > 0) {
+			ridden();
+			mount();
+		}
 		changed = k;
 		show(k);
 	};
+	mount();
 	show(0);
 	return {
 		...bare,
@@ -216,6 +249,9 @@ export function createCycloneSwapModel(
 		burn(k) {
 			bare.burn(k);
 			for (const b of burns) b.burnt = k;
+		},
+		mount() {
+			if (changed === 0) mount();
 		},
 		joint: (name) => suit.get(name) ?? bare.joint(name),
 		change: (k) => change(Math.min(1, Math.max(0, k))),
