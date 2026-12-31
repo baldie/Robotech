@@ -3532,13 +3532,14 @@ function gripReach(grip: Grip, tuning: GrappleTuning, strain: ReturnType<typeof 
 	const target = strain && strain.foe === foe ? shifted(foe.position, strain.at) : foe.position;
 	return { amount: gripHands(grip, tuning), target, lean: 0 };
 }
-/** Whoever is on foot or riding as drawn in the storm's soft sand (#3445): a little way down in it, and the eye with them. */
-function sunk<P extends { readonly position: Vec3 }>(pilot: P): P {
-	const down = rules.storm?.sinkAt(pilot.position) ?? 0;
+const lowered = <P extends { readonly position: Vec3 }>(pilot: P, down: number): P => {
 	if (!down) return pilot;
 	const { x, y, z } = pilot.position;
 	return { ...pilot, position: { x, y: y - down, z } };
-}
+};
+/** Whoever is on foot or riding as drawn in the storm's soft sand (#3445): a little way down in it, and the eye with them. */
+const sunk = <P extends { readonly position: Vec3 }>(pilot: P): P =>
+	lowered(pilot, rules.storm?.sinkAt(pilot.position) ?? 0);
 /**
  * The run's cars as drawn between steps (#2843): the one in the Battloid's
  * hand by the machine's own drawn pose, so the hand and the car move as one.
@@ -4148,7 +4149,8 @@ poseViewer = posedTown
 	: null;
 /** The Earth town's Scouts drawn (#2895), once their view is in. */
 let scoutView: ScoutView | null = null;
-if (onEarth)
+// `?shotinvid=off` (#4089, capture only; `view`): the Scouts fight unseen, for a picture with no Invid in it.
+if (onEarth && new URLSearchParams(search).get('shotinvid') !== 'off')
 	void import('./render/city/scoutView')
 		.then(({ createScoutView }) => (scoutView = createScoutView(game.scene)))
 		.catch((error: unknown) => console.error('The Scout could not be drawn', error));
@@ -6271,9 +6273,14 @@ engine.runRenderLoop(() => {
 	}
 	if (run.foot && cityNow && rules.foot)
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning, ownLivery) ?? null;
+	// The Cyclone's armour lost off the ground (#4089): down with it, and the eye further, to its knees.
+	const fell = cityHere()?.drive?.fell(run, rules, fxClock);
 	const pilotNow =
 		run.foot && run.footBefore
-			? sunk(easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased))
+			? lowered(
+					sunk(easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased)),
+					fell?.body ?? 0
+				)
 			: null;
 	// Whatever the pilot holds (#918), in the right fist (#862): the arm takes it.
 	footStage?.carry(carryPose && !!pilotNow && !!heldBy(run, rules));
@@ -6382,7 +6389,8 @@ engine.runRenderLoop(() => {
 	const onFeet = playerMode === 'foot' && !ownEyes && down === null && !gunOut;
 	const getsOff = cityHere()?.drive?.leaving(onFeet ? pilotNow : null, run.cars, fxClock) ?? false;
 	footStage?.leaving(getsOff);
-	const footFrame = footStage?.frame(pilotNow, dt, camZoom, ownEyes) ?? null;
+	const footFrame =
+		footStage?.frame(pilotNow && lowered(pilotNow, fell?.eye ?? 0), dt, camZoom, ownEyes) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
 		footFrame && camClipOn && arrivalOver(run.arrival) && !run.intro

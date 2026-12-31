@@ -52,7 +52,7 @@ const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(
  * no entry. One missing here is counted as "not shown", never copied.
  */
 export const LINK_SWITCHES = list(`
-	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour armourjets armourmoves armoursalvo arrival at atrium
+	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour armourfall armourjets armourmoves armoursalvo arrival at atrium
 	autopilot avenue bakedcollision barragewarn battle battloidpace bay beacon beaconcut beaconfire
 	beaconpose beam beams bigboom bigger billboard biome biomecard birds boomat boostwake bootdrop bossmoves bosszoom
 	brakeslide breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm
@@ -71,7 +71,7 @@ export const LINK_SWITCHES = list(`
 	radioshow raidflight raids rau raurig reach regultai regultlab repair repairhud repairkit repairpose retell
 	reticle reticledepth roads roam rolloff ruinfloor ruinstages scorch scores search seat seatdist
 	shared shelves shield shieldprobe shieldregen shieldsfx shieldtint shimmer shiphits shopboards
-	shopmark shotbleed shotbunch shotcam shotcarside shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotkills
+	shopmark shotbleed shotbunch shotcam shotcarside shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotinvid shotkills
 	shotlift shotmastmarks shotmines shotpeek shotpilot shotregis shotroyal shotruin shotscrap shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
 	signals signband skid skill skybattle slantroof smoketime songnote songrun songverb spacetransform
 	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies supplydraw supplyseed swarm tactics

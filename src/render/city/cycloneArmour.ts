@@ -53,6 +53,8 @@ export interface ArmourLook {
 	readonly burn?: number;
 	/** How hard its jets hold it up in a glide (#3393), 0 to 1. Absent: out. */
 	readonly glide?: number;
+	/** Lost with its rider in it (#4089, ./armourFall): how burnt it is, 0 to 1. Absent: it is not lost. */
+	readonly fell?: number;
 }
 
 export type Walker = Pick<Pilot, 'pitch' | 'stride' | 'gait'>;
