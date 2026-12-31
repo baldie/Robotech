@@ -270,7 +270,7 @@ export function recorder(
 			const own = c?.by ?? on?.own ?? 'direct';
 			if (f) {
 				next.set(s.id, { since: f.since, of, own });
-				if (!of.length && f.since >= first && !cut.senses)
+				if (!of.length && f.since >= first)
 					add(
 						'faults',
 						faults,
@@ -307,8 +307,8 @@ export function recorder(
 				...{ from: tick, to: tick, went: 0, turned: 0 }
 			});
 			if (c) {
-				span.went = cm(span.went + Math.hypot(c.moved.x, c.moved.z));
-				span.turned = cm(span.turned + Math.abs(c.turned));
+				span.went += Math.hypot(c.moved.x, c.moved.z);
+				span.turned += Math.abs(c.turned);
 			}
 		}
 		foci = next;
@@ -347,7 +347,8 @@ export function recorder(
 		},
 		trace: () => ({
 			...{ schema: TRACE_SCHEMA, version: TRACE_VERSION, from: first, to: last },
-			...{ happened, senses, minds, choices, orders, faults, cut },
+			minds: minds.map((m) => ({ ...m, went: cm(m.went), turned: cm(m.turned) })),
+			...{ happened, senses, choices, orders, faults, cut },
 			dropped: ledger?.dropped ?? {}
 		})
 	};

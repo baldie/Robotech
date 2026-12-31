@@ -65,6 +65,7 @@ describe('the recorder', () => {
 		expect(trace.happened).toHaveLength(ROOM.happened);
 		expect(trace.cut.happened).toBe(64 * 40 - ROOM.happened);
 		expect(trace.cut.senses).toBeGreaterThan(0);
+		expect(trace.faults).toEqual([]);
 		// The ledger's own: six a tick over the 64 it has room for.
 		expect(trace.dropped).toEqual({ script: 6 * 40 });
 		expect(JSON.stringify(trace).length).toBeLessThan(1_000_000);
