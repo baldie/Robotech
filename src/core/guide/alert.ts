@@ -27,7 +27,7 @@
  */
 import { raycast } from '../collision/proxy';
 import { dot, length, rotateVector, sub, type Quat, type Vec3 } from '../math';
-import { acrossWindows, holds, intoWindow } from '../city/windowSight';
+import { acrossWindows, holds, intoWindow, roomBetween } from '../city/windowSight';
 import { overFloor, ray } from '../world/occlusion';
 import type { WorldBox } from '../world/world';
 import { buildingsNear, isFallen, sheltered, type RoamWorld } from './roam';
@@ -304,7 +304,8 @@ export function clearLine(
  * `clearLine`, but for a building `to` is inside: there each part it is inside
  * must be entered through glass on its storey (city/windowSight), and every
  * other part missed; and any other building in the way must be crossed through
- * glass, in and out on one storey, part by part (`acrossWindows`). Without the
+ * glass, in and out on one storey, part by part (`acrossWindows`). Either way no
+ * wall between two rooms may be in the way (`RoamWorld.rooms`, #4293). Without the
  * city's glazing (`?windowsight=off`) it is `clearLine`.
  */
 export function sightLine(
@@ -333,10 +334,11 @@ export function sightLine(
 		if (!hit) break;
 		const b = hit.entry?.building;
 		if (b === undefined || crossed.length >= ACROSS_MOST) return 'blocked';
-		if (!acrossBuilding(w, b, from, to, dir, reach)) return 'blocked';
+		if (!acrossBuilding(w, b, from, to, dir, reach) || hasRoom(w, b, from, to)) return 'blocked';
 		crossed.push(b);
 	}
 	if (home < 0) return crossed.length ? 'across' : 'clear';
+	if (hasRoom(w, home, from, to)) return 'blocked';
 	const building = w.buildings[home]!;
 	const parts = glazing[home] ?? [];
 	for (let j = 0; j < parts.length; j++) {
@@ -350,6 +352,10 @@ export function sightLine(
 	}
 	return 'window';
 }
+
+/** Whether a wall between two of building `b`'s rooms is in the way (#4293), where the world has them. */
+const hasRoom = (w: RoamWorld, b: number, from: Vec3, to: Vec3): boolean =>
+	!!w.rooms && roomBetween(w.rooms(b), from, to);
 
 /** Buildings one look sees across (#2353): a street of glass towers is not a window to the far side of the city. */
 const ACROSS_MOST = 2;

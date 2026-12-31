@@ -31,16 +31,16 @@ describe('`?shotenforcer=N`, for a capture (#3426)', () => {
 		expect(one?.kind).toBe('enforcer');
 		expect(apart(one!.position, run.foot!.position)).toBeGreaterThan(30);
 		const lit: number[] = [];
-		let through = 0;
+		let onHouse = false;
 		for (let t = 0; t < 60 * 9 && !run.death.mia; t++) {
 			const step = stepRun(run, hands(), rules);
 			const { heavy } = step.scouts ?? {};
 			if (heavy?.lit) lit.push(heavy.lit.n);
-			through = Math.max(through, heavy?.beam?.through.length ?? 0);
+			onHouse ||= heavy?.beam?.building !== undefined;
 			run = step.run;
 		}
 		expect(lit.slice(0, 3)).toEqual([1, 2, 3]);
-		if (where === 'house') expect(through).toBeGreaterThan(0);
+		if (where === 'house') expect(onHouse).toBe(true);
 	});
 
 	it('or stands with its back to them', () => {

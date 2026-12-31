@@ -9,7 +9,7 @@ import type { Vec3 } from '../math';
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
 import { ENFORCER, enforcerAt, muzzleOf } from './enforcer';
-import { beamLine } from './enforcerBeam';
+import { housesTo } from './enforcerBeam';
 import type { Spot } from './openGround';
 import { scoutAt, type Scout, type ScoutWorld } from './scout';
 
@@ -60,7 +60,7 @@ export function enforcerPose(run: Run, rules: RunRules, { off, where }: Enforcer
 		const back = where === 'back';
 		return set({ x: 0, y: 0, z: 0 }, UP, { x: -off, z: 0 }, back ? UP : -UP, !back);
 	}
-	// The first low house with a road before it that its beam goes through to somebody a few steps behind.
+	// The first low house with a road before it that its beam meets on the way to somebody a few steps behind.
 	for (const [k, b] of world.layout.buildings.entries()) {
 		const p = footprintOf(b);
 		const x = (p.x0 + p.x1) / 2;
@@ -73,9 +73,7 @@ export function enforcerPose(run: Run, rules: RunRules, { off, where }: Enforcer
 			const spot = { x, z: r.at };
 			const from = enforcerAt(world, spot, side > 0 ? 0 : Math.PI);
 			const at = { ...pilot, y: ENFORCER.at };
-			const line = beamLine(world, muzzleOf(from), at);
-			if (!line.through.some((t) => t.building === k)) continue;
-			if (Math.abs(line.to.z - r.at) < Math.abs(pilot.z - r.at)) continue;
+			if (!housesTo(world, muzzleOf(from), at)?.includes(k)) continue;
 			return set(pilot, side > 0 ? Math.PI : 0, spot, from.heading, true);
 		}
 	}
