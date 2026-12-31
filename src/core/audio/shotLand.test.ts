@@ -106,7 +106,7 @@ describe('a shot landing on Earth (#3451)', () => {
 		expect(landings(told('armour', on('car').to))).toEqual([]);
 		const moved = start.cars![0]!;
 		expect(landings(told('blaster', at(moved.x, moved.z, moved.y + 0.6)))).toEqual([]);
-		// A crate going is its own crunch; the ground where one stood is ground.
+		// A crate splinters where it is hit, the shot that breaks it too (#4291); the ground where one stood is ground.
 		const { id, to } = on('heap');
 		const street = start.street!;
 		const withBreaks = (more: object): RunStep => {
@@ -116,8 +116,11 @@ describe('a shot landing on Earth (#3451)', () => {
 				run: { ...start, street: { ...street, breaks: { ...street.breaks, ...more } } }
 			};
 		};
-		expect(landings(withBreaks({ due: [id], gone: { [id]: 'heap' } }))).toEqual([]);
-		expect(landings(withBreaks({ gone: { [id]: 'heap' } }))).toHaveLength(1);
+		const events = (more: object) => landings(withBreaks(more)).map((l) => l.event);
+		expect(events({})).toEqual(['timber']);
+		expect(events({ due: [id], gone: { [id]: 'heap' } })).toEqual(['timber']);
+		expect(events({ gone: { [id]: 'heap' } })).toHaveLength(1);
+		expect(events({ gone: { [id]: 'heap' } })).not.toEqual(['timber']);
 	});
 
 	it('is nothing for a shot at an Invid or into the sky, nor with no shot', () => {
