@@ -173,6 +173,31 @@ describe("another player's climb (#4084)", () => {
 		expect(stalled.pilots[0]!.climb).toBeNull();
 	});
 
+	it('in, on a page whose Veritech has not loaded, leaves nobody standing in the street', () => {
+		let gone = false;
+		const seats = createRemoteSeats(
+			{
+				craft: null,
+				pilot: () => ({
+					root: new TransformNode('mp-pilot', scene),
+					meshes: [],
+					dispose: () => void (gone = true)
+				})
+			},
+			true,
+			true,
+			true,
+			true
+		);
+		const show = (pose: Pose) => seats.update([{ id: 2, name: 'Ada', colour: '#22ccaa', pose }]);
+		show(beside(100));
+		expect(gone).toBe(false);
+		show(inIt(102));
+		expect(gone).toBe(true);
+		show(beside(104));
+		expect(seats.count).toBe(1);
+	});
+
 	it('out waits a moment for a pilot still loading, and no longer', () => {
 		const d = drawn();
 		d.loading();
