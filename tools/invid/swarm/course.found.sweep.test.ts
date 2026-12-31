@@ -5,6 +5,8 @@
 // a house, a tree or a rock stands now. Scouts come closer to walls since #3963, and shoved the shuttle's pilot
 // past the way in: that pilot starts 2 m further west and the one of "stuck" 1 m, in line with it, so both walk
 // straight in. A start up to 0.3 m either side does as well.
+// No Invid sees through a wall between two rooms since #4293, so the Soldier starts in the street, where it sees
+// the pilot go in: from the north-west, where it stood, it lost them at the door and had nobody post a watch.
 // Without the #3619 fix each case still has suspects going for a post.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';

@@ -5721,8 +5721,7 @@ engine.runRenderLoop(() => {
 				);
 			}
 			if (heavy?.beam && Math.floor(run.clock / 100) !== Math.floor(prev.clock / 100)) {
-				const { to, through } = heavy.beam;
-				for (const at of [to, ...through.map((t) => t.in)]) graze.spark(at, 4);
+				graze.spark(heavy.beam.to, 4);
 			}
 			// A Royal Command Battloid (#3432): heard before it is seen; and its swarm, each one as it goes off.
 			// Its engine and its pods opening are David's own once loaded (#3956), in place of these.

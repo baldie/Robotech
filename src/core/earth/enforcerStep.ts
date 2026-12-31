@@ -2,20 +2,22 @@
  * The Enforcer (#3426, ./enforcer) in the run: what its beam meets for as long as it is on.
  * `core/run` steps it among the Scouts.
  *
- * It hurts whoever is in it, its quarry and its own side alike, and every house it goes
- * through, which it can bring down (./houseHarm `FELLS`). It shakes the ground where it
- * goes in and where it ends, and with every step it takes (./tremors). Killed, its body hits
+ * It ends at the first solid thing in its way, found afresh each step (`stopped`, #4293). It
+ * hurts whoever is in it short of that, its quarry and its own side alike, and the house it
+ * ends on, which it can bring down (./houseHarm `FELLS`). It shakes the ground where it
+ * ends, and with every step it takes (./tremors). Killed, its body hits
  * the ground once (#4167), which is told as its `crash` and felt.
  */
-import type { Vec3 } from '../math';
+import { footprintOf } from '../city/ruin';
+import { length, scale, sub, type Vec3 } from '../math';
 import { STEP_MS } from '../loop';
-import { applyHit, type Run, type RunRules } from '../run';
+import { applyHit, streetWorld, type Run, type RunRules } from '../run';
 import { ENFORCER, muzzleOf, stepEnforcer, type EnforcerMind, type EnforcerStep } from './enforcer';
 import { ENFORCER_FALL, outOf } from './enforcerBody';
 import { inBeam, spared, type BeamLine } from './enforcerBeam';
 import type { Pulse } from './feel';
 import type { Shelter } from './flowers';
-import { beamHarm, type InvidHit } from './houseHarm';
+import { beamHarm, beside, type InvidHit } from './houseHarm';
 import { buried, scoutUp, type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
 import type { Tremor } from './tremors';
 
@@ -28,6 +30,8 @@ export interface HeavyStep {
 	/** Its beam, this step; and whether it has just come on. */
 	readonly beam?: BeamLine;
 	readonly begins?: true;
+	/** Whose beam it is, by id. */
+	readonly by?: number;
 	/** The body of one that was killed hit the ground, its middle here (#4167): once a fall. */
 	readonly crash?: readonly Vec3[];
 }
@@ -60,6 +64,39 @@ export const stepOne = (
 		...(fallen ? { fallen } : {}),
 		...(shelter ? { shelter } : {})
 	});
+
+/** What there is between two spots, as every other shot of theirs meets it: walls, rooms, cars, and windows. */
+type Trace = (from: Vec3, to: Vec3) => { readonly at: Vec3; readonly pane?: string } | null;
+function traceIn(run: Run, rules: RunRules): Trace {
+	const kit = rules.foot;
+	if (!kit) return () => null;
+	const world = streetWorld(run, rules);
+	const broken = run.broken?.length ? new Set(run.broken) : null;
+	return (from, to) => {
+		const way = sub(to, from);
+		const far = length(way);
+		if (far < 1e-6) return null;
+		const dir = scale(way, 1 / far);
+		const met = kit.code.traceBeam(from, dir, far, world, rules.windows ?? null, broken, []);
+		return met.lands === 'none' ? null : met;
+	};
+}
+
+/** `line` as far as the first solid thing on it (#4293), and the house that is, if it is one. */
+function stopped(line: BeamLine, trace: Trace, rules: RunRules): BeamLine {
+	const met = trace(line.from, line.to);
+	if (!met) return line;
+	const { at: to, pane } = met;
+	const building = rules.scouts!.world.layout.buildings.findIndex(
+		(b, id) => beside(footprintOf(b), to, 0.1) && !rules.ruins?.fallen(id)
+	);
+	return {
+		from: line.from,
+		to,
+		...(building >= 0 ? { building } : {}),
+		...(pane ? { pane } : {})
+	};
+}
 
 /** The heaviest of whoever is in it: as wide and as tall as a body of the Invid's is taken to be (m). */
 const INVID = { wide: 1.2, tall: 2.5 } as const;
@@ -102,19 +139,22 @@ export function heaving(
 		}
 		if (lit) heavy = { ...heavy, lit: { at: muzzleOf(scout), n: lit } };
 		if (!sweeps) continue;
-		heavy = { ...heavy, beam: sweeps, ...(begins ? { begins } : {}) };
-		run = burnt(run, scout, sweeps, quarry, rules);
-		const spares = spared(
-			sweeps.through.map((t) => t.building),
-			run.ruins?.buildings
-		);
-		for (const { building, in: at } of sweeps.through) {
-			const damage = beamHarm(STEP_MS);
-			const less = spares.includes(building) ? { spares: true as const } : {};
-			harm.push({ who: 'enforcer', at, damage, ...less });
-			tremors.push({ kind: 'beam', who: 'enforcer', at });
+		const trace = traceIn(run, rules);
+		const line = stopped(sweeps, trace, rules);
+		const { to: at, building } = line;
+		heavy = { ...heavy, beam: line, by: scout.id, ...(begins ? { begins } : {}) };
+		run = {
+			...run,
+			scouts: run.scouts!.map((s) =>
+				s.id === scout.id && s.enforcer ? { ...s, enforcer: { ...s.enforcer, line } } : s
+			)
+		};
+		run = burnt(run, scout, line, trace, quarry, rules);
+		if (building !== undefined) {
+			const less = spared([building], run.ruins?.buildings).length ? { spares: true as const } : {};
+			harm.push({ who: 'enforcer', at, damage: beamHarm(STEP_MS), ...less });
 		}
-		tremors.push({ kind: 'beam', who: 'enforcer', at: sweeps.to });
+		tremors.push({ kind: 'beam', who: 'enforcer', at });
 	}
 	if (steps.length) heavy = { ...heavy, steps };
 	if (crash.length) heavy = { ...heavy, crash };
@@ -122,17 +162,25 @@ export function heaving(
 }
 
 /** `run` with whoever is in the beam of `by` burnt: its quarry now and then, one of its own for as long as it is in it. */
-function burnt(run: Run, by: Scout, line: BeamLine, quarry: ScoutQuarry, rules: RunRules): Run {
+function burnt(
+	run: Run,
+	by: Scout,
+	line: BeamLine,
+	trace: Trace,
+	quarry: ScoutQuarry,
+	rules: RunRules
+): Run {
+	const open = (from: Vec3, to: Vec3) => !trace(from, to);
 	for (const s of run.scouts ?? []) {
 		if (s.id === by.id || !scoutUp(s) || buried(s) || s.flight?.sky) continue;
-		if (!inBeam(line, s.position, INVID.wide, INVID.tall)) continue;
+		if (!inBeam(line, s.position, INVID.wide, INVID.tall, open)) continue;
 		const damage = (ENFORCER.burns * STEP_MS) / 1000;
 		run = applyHit(run, { victim: { kind: 'scout', id: s.id }, damage }, rules).run;
 	}
 	const afoot = quarry.afoot && !run.drive;
 	const tall = afoot ? 1.8 : 2;
 	if (run.death.mia || by.enforcer!.burntMs > 0) return run;
-	if (!inBeam(line, quarry.position, afoot ? 0.35 : 0.55, tall)) return run;
+	if (!inBeam(line, quarry.position, afoot ? 0.35 : 0.55, tall, open)) return run;
 	const hit = {
 		victim: { kind: 'pilot' as const },
 		damage: 1,

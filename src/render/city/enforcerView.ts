@@ -264,13 +264,10 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 			lay(rod(2 + side * 2, white), mouth, merge, 2 * LOOK.thin * k);
 			lay(rod(3 + side * 2, pink), mouth, merge, 4 * LOOK.thin * k);
 		});
-		const glares = [line.to, ...line.through.flatMap((t) => [t.in, t.out])];
-		for (const at of glares) {
-			const mesh = ball(lit++);
-			mesh.setEnabled(true);
-			mesh.position.set(at.x, at.y, at.z);
-			mesh.scaling.setAll(LOOK.glare * k * (0.85 + 0.15 * Math.sin(clock * 0.05 + lit)));
-		}
+		const mesh = ball(lit++);
+		mesh.setEnabled(true);
+		mesh.position.set(line.to.x, line.to.y, line.to.z);
+		mesh.scaling.setAll(LOOK.glare * k * (0.85 + 0.15 * Math.sin(clock * 0.05 + lit)));
 		return lit;
 	};
 	const bodyFor = (s: Scout | null, container: AssetContainer): Drawn => {

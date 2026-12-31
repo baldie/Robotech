@@ -4,7 +4,7 @@ import { footprintOf } from '../city/ruin';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { finds, enforcerShapes, enforcerTakes, HURT, outOf } from './enforcerBody';
-import { BEAM, beamLine, inBeam, spared, type BeamLine } from './enforcerBeam';
+import { BEAM, beamLine, housesTo, inBeam, spared, type BeamLine } from './enforcerBeam';
 import { ENFORCER, enforcerAt, LIGHTS_MS, lightsOf, FRESH, muzzleOf } from './enforcer';
 import { enforcerGround, roadsOf } from './enforcerWay';
 import { housed, watch, wrongs } from './enforcer.checks';
@@ -260,7 +260,7 @@ describe('what it knows (#3426)', () => {
 		expect(feels({ runs: true })).toEqual(at(3, 0));
 	});
 
-	it('fires through the house they were seen to go behind', () => {
+	it('fires at the house they were seen to go behind', () => {
 		// The house between its spot on a road and where it has them.
 		const road = layout.streets.find((r) => r.axis === 'x' && mid.x > r.from && mid.x < r.to)!;
 		const side = Math.sign(mid.z - road.at);
@@ -268,7 +268,8 @@ describe('what it knows (#3426)', () => {
 		const one = heard(enforcerAt(world, { x: mid.x, z: road.at }, side > 0 ? 0 : Math.PI), behind);
 		const { steps } = watch(one, world, 60, never, undefined, (x) => !!x.begins);
 		const { sweeps } = steps.at(-1)!;
-		expect(sweeps?.through.map((t) => t.building)).toContain(HOUSE);
+		expect(housesTo(world, sweeps!.from, { ...behind, y: ENFORCER.at })).toContain(HOUSE);
+		// The way of it, not how far it gets: ./invidWalls.test has that.
 		expect(inBeam(sweeps!, behind, 0.35, 1.8)).toBe(true);
 	});
 });
@@ -322,43 +323,27 @@ describe('its beam (#3426)', () => {
 		const line = beamLine(world, { x: 60, y: 7.5, z: 0 }, { x: 20, y: 1.1, z: 0 });
 		expect(line.to.x).toBeLessThan(18);
 		expect(line.to.y).toBeLessThan(0.6);
-		expect(line.through).toEqual([]);
+		expect(housesTo(world, line.from, line.to)).toEqual([]);
 		expect(inBeam(line, at(20, 0), 0.35, 1.8)).toBe(true);
 		expect(inBeam(line, at(20, 2), 0.35, 1.8)).toBe(false);
 		expect(open.from.y).toBe(7.5);
 	});
 
-	it('goes through two houses, and no more', () => {
+	it('takes on two houses in its way, and no more', () => {
 		// Along a row of them, low.
-		const row = Array.from({ length: 40 }, (_, k) => k * 0.16).map((a) => {
-			const from = { x: mid.x - Math.sin(a) * 40, y: 2, z: mid.z - Math.cos(a) * 40 };
-			return beamLine(world, from, {
-				x: mid.x + Math.sin(a) * 60,
-				y: 1.6,
-				z: mid.z + Math.cos(a) * 60
-			});
-		});
-		const most = Math.max(...row.map((l) => l.through.length));
-		expect(most).toBe(BEAM.houses);
-		for (const l of row)
-			for (const { building, in: a, out: b } of l.through) {
-				const r = footprintOf(layout.buildings[building]!);
-				for (const p of [a, b]) {
-					expect(p.x).toBeGreaterThan(r.x0 - 0.6);
-					expect(p.x).toBeLessThan(r.x1 + 0.6);
-				}
-			}
+		const ends = Array.from({ length: 40 }, (_, k) => k * 0.16).map((a) => [
+			{ x: mid.x - Math.sin(a) * 40, y: 2, z: mid.z - Math.cos(a) * 40 },
+			{ x: mid.x + Math.sin(a) * 60, y: 1.6, z: mid.z + Math.cos(a) * 60 }
+		]) as [Vec3, Vec3][];
+		const row = ends.map(([from, to]) => housesTo(world, from, to));
+		expect(Math.max(...row.map((l) => l?.length ?? 0))).toBe(BEAM.houses);
+		// Past that, it knows better.
+		expect(row).toContain(null);
 		// One that has come down is nothing to it.
-		const hits = row.find((l) => l.through.some((t) => t.building === HOUSE))!;
-		const [k] = [row.indexOf(hits)];
-		const a = k * 0.16;
-		const again = beamLine(
-			world,
-			hits.from,
-			{ x: mid.x + Math.sin(a) * 60, y: 1.6, z: mid.z + Math.cos(a) * 60 },
-			(id) => id === HOUSE
+		const k = row.findIndex((l) => l?.includes(HOUSE));
+		expect(housesTo(world, ...ends[k]!, (id) => id === HOUSE)).toEqual(
+			row[k]!.filter((id) => id !== HOUSE)
 		);
-		expect(again.through.map((t) => t.building)).not.toContain(HOUSE);
 	});
 
 	it('brings no more than two down at once, whoever felled the others', () => {
