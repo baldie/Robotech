@@ -25,6 +25,8 @@ export interface PoseMoment {
 	readonly line?: RegisLine | null;
 	/** Whoever they are after, drawn as a plain post: the soles. */
 	readonly quarry?: Vec3 | null;
+	/** The colony's tick, where they show what they notice and are told (#4060). */
+	readonly mind?: number;
 }
 export interface PoseTape {
 	readonly label: string;
@@ -50,6 +52,8 @@ export interface PoseClip {
 	/** Where whoever it is after (or has hold of) is, if that is to be seen. */
 	readonly quarry?: (body: Scout, ms: number) => Vec3 | null;
 	readonly discs?: (body: Scout, ms: number) => readonly Disc[];
+	/** It shows what it notices and is told (#4060), which the game does not yet. */
+	readonly minds?: true;
 	/** On the one tick it fires alone. */
 	readonly beams?: (body: Scout, ms: number) => readonly SoldierBeam[];
 }
@@ -102,11 +106,23 @@ export const before = (s: Scout, ahead: number, up = 0): Vec3 => ({
 	z: s.position.z + Math.cos(s.heading) * ahead
 });
 
+/** `far` m from `s`, `round` radians to its right of straight ahead. */
+export const beside = (s: Scout, far: number, round: number): Vec3 =>
+	before({ ...s, heading: s.heading + round }, far);
+
 /** Its state of mind about a quarry `at` there. */
 export const aware = (s: Scout, state: 'heard' | 'spotted', at: Vec3, sees = false): Scout => ({
 	...s,
 	alert: { ...s.alert, state, at, sees }
 });
+
+/** `s` with its mind on what it noticed `ticks` later: one further back in a crowd. */
+function later(s: Scout, ticks: number): Scout {
+	const { focus } = s.attention ?? {};
+	if (!focus || !ticks) return s;
+	const [onset, since, last] = [focus.onset + ticks, focus.since + ticks, focus.last + ticks];
+	return { ...s, attention: { ...s.attention!, focus: { ...focus, onset, since, last } } };
+}
 
 /** `s` with `share` of its health left. */
 export const left = (s: Scout, share: number): Scout => ({
@@ -176,7 +192,7 @@ export function clipTape(caste: PoseCaste, clip: PoseClip, place: PosePlace): Po
 				walked,
 				mind: { ...base.mind, ms, dwellMs: ms }
 			});
-			all.push(clip.put(body, ms));
+			all.push(later(clip.put(body, ms), lag * n));
 			was = now;
 		}
 		return all;
@@ -203,7 +219,8 @@ export function clipTape(caste: PoseCaste, clip: PoseClip, place: PosePlace): Po
 				),
 				discs: all(clip.discs),
 				beams: all(clip.beams),
-				quarry: clip.quarry?.(first.body, first.ms) ?? null
+				quarry: clip.quarry?.(first.body, first.ms) ?? null,
+				...(clip.minds ? { mind: tick } : {})
 			};
 		}
 	};

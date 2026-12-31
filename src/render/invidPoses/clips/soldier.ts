@@ -3,11 +3,14 @@
 import { SOLDIER, type Pointing, type SoldierMind } from '../../../core/earth/soldier';
 import type { Scout } from '../../../core/earth/scout';
 import { STEP_MS } from '../../../core/loop';
-import { before, aware, left, part, type PoseCaste } from '../poseTape';
+import { mindedClips } from './minded';
+import { before, beside, aware, left, part, type PoseCaste } from '../poseTape';
 
 const LEAD = 600;
 /** Whoever it has in sight stands this far off (m). */
 const OFF = 13;
+/** The place it sends them to in `orders` is this far round from straight ahead (radians). */
+const SIDE = 0.5;
 const EASE: SoldierMind = {
 	point: null,
 	restMs: 0,
@@ -107,6 +110,22 @@ export const SOLDIER_CASTE: PoseCaste = {
 			label: 'is brought down',
 			ms: 2800,
 			put: (s, ms) => (ms < LEAD ? s : left(s, 0))
-		}
+		},
+		{
+			word: 'orders',
+			label: 'calls, then points at a place to its side',
+			ms: LEAD + raiseMs + 1800,
+			minds: true,
+			put(s, ms) {
+				const at = beside(s, OFF, SIDE);
+				const point = arm(s, ms);
+				const into = ms - LEAD - raiseMs;
+				const said = into >= 0 ? { said: at, restMs: SOLDIER.point.restMs - into } : {};
+				const known = ms < LEAD ? s : aware(s, 'heard', at);
+				return mind(known, { point: point && { ...point, at }, ...said });
+			},
+			quarry: (s) => beside(s, OFF, SIDE)
+		},
+		...mindedClips((s) => mind(s, {}))
 	]
 };
