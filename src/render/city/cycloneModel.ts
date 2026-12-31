@@ -24,7 +24,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
 import { celCraft } from '../craftCel';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
-import { smoothstep, type Vec3 } from '../../core/math';
+import { rotateVector, smoothstep, type Vec3 } from '../../core/math';
 import { CYCLONE_MODEL, CYCLONE_RIDER_MODEL, modelRoot } from '../gameAssets';
 import { tagWorld } from '../groups';
 import { casting, castShadow } from '../shadowPolicy';
@@ -32,7 +32,8 @@ import { CycloneBurnPlugin } from './cycloneBurn';
 import { dressCyclonePaint } from './cyclonePaint';
 import { dressEarthHelmet } from './earthHelmet';
 import { flashOf } from './cycloneFlash';
-import { riderHold, type JointAt } from './cycloneRider';
+import { back, riderHold, type JointAt } from './cycloneRider';
+import { RIDE_JOINTS, riderLegs, type RidePose, type Road } from './ridePose';
 import { cycloneStance, type StanceJoint, type StancePose } from './cycloneStance';
 
 /** The clip both files carry, and how long it runs (s). */
@@ -108,6 +109,8 @@ export interface CycloneModel {
 	muzzle(): Vec3 | null;
 	/** The bars: -1 left .. 1 right, the front wheel with them. */
 	steer(k: number): void;
+	/** How its rider moves on it (#4085), over `road`, and how far it is down on its wheels; null sat as made. */
+	ride(pose: RidePose | null, road: Road): void;
 	/** How far (m) the bike has rolled ahead. */
 	roll(metres: number): void;
 	dispose(): void;
@@ -245,23 +248,69 @@ export function createCycloneModel(
 	const wheels = [free('Wheel.Front', Vector3.Right()), free('Wheel.Rear', Vector3.Right())];
 	let changed = 0;
 	let turned = 0;
+	const restOf = () => new Map(rider.nodes.map((n) => [n.name, nodeAt(n)]));
+	/** Stood on their soles, before the clip has touched them. */
+	const bound = restOf();
 	clips.forEach((clip) => scrub(clip, 0));
+	const sat = restOf();
+	const legs = riderLegs(sat, bound);
 	// The rider's hold on the bars, from where the clip's first frame seats them.
 	const steer = bike.nodes.find((n) => n.name === 'Steer');
 	const hold =
 		steer &&
 		riderHold({
-			rest: new Map(rider.nodes.map((n) => [n.name, nodeAt(n)])),
+			rest: sat,
 			bars: nodeAt(steer)
 		});
 	if (!hold) console.warn('Cyclone: the rider has no hold on the bars');
 	const limbs = new Map(rider.nodes.map((n) => [n.name, n]));
 	const held = new Quaternion();
+	let riding: { readonly pose: RidePose; readonly road: Road } | null = null;
+	/** Whether their hips and legs are off where they were made. */
+	let moved = false;
+	/** Their hips and legs back where they were made: the clip moves only some of them. */
+	const settle = () => {
+		if (!moved) return;
+		moved = false;
+		for (const name of RIDE_JOINTS) {
+			const [node, was] = [limbs.get(name), sat.get(name)];
+			if (!node || !was) continue;
+			node.position.set(was.at.x, was.at.y, was.at.z);
+			node.rotationQuaternion?.set(was.turn.x, was.turn.y, was.turn.z, was.turn.w);
+		}
+	};
+	// Down on its wheels (#4085): all of it, and the two hubs back up by as much.
+	const hubs = ['Hub.Front', 'Hub.Rear'].flatMap((name) => {
+		const node = joint(name);
+		if (!node) return [];
+		const over = node.parent instanceof TransformNode ? node.parent : null;
+		// (Straight up, in whatever each hangs from: the steering is raked.)
+		const up = { x: 0, y: 1, z: 0 };
+		const turn = over && over.name === 'Steer' ? back(nodeAt(over).turn) : null;
+		return [{ node, at: node.position.clone(), up: turn ? rotateVector(turn, up) : up }];
+	});
+	let squashed = 0;
+	const squash = (by: number) => {
+		if (by === squashed) return;
+		squashed = by;
+		root.position.y = -by;
+		for (const { node, at, up } of hubs)
+			node.position.set(at.x + up.x * by, at.y + up.y * by, at.z + up.z * by);
+	};
 	/** Their hands let go of the bars over the first of the change, and take them over the last of it (#3298). */
 	const grip = () => {
 		const share = barsIn(changed);
 		if (!hold || !share) return;
-		for (const [name, q] of hold.at(-turned * LOCK, turned)) {
+		const on = riding && legs ? legs.at(riding.pose, riding.road) : null;
+		if (on) {
+			moved = true;
+			for (const [name, { at, turn }] of on.joints) {
+				const node = limbs.get(name)!;
+				node.position.set(at.x, at.y, at.z);
+				(node.rotationQuaternion ??= new Quaternion()).set(turn.x, turn.y, turn.z, turn.w);
+			}
+		}
+		for (const [name, q] of hold.at(-turned * LOCK, turned, on?.body)) {
 			const at = limbs.get(name)?.rotationQuaternion;
 			if (at) Quaternion.SlerpToRef(at, held.copyFromFloats(q.x, q.y, q.z, q.w), share, at);
 		}
@@ -287,6 +336,9 @@ export function createCycloneModel(
 	let tip: Vector3 | null = null;
 	const gun = joints.get(GUN.part);
 	const stand = (pose: StancePose, k = 1, share = 1) => {
+		riding = null;
+		settle();
+		squash(0);
 		if (stance === undefined) {
 			clips.forEach((clip) => scrub(clip, 1));
 			if (gun) {
@@ -336,6 +388,7 @@ export function createCycloneModel(
 			changed = k;
 			if (stood) put(folded);
 			stood = false;
+			settle();
 			clips.forEach((clip) => scrub(clip, k));
 			grip();
 		},
@@ -353,6 +406,13 @@ export function createCycloneModel(
 		steer(k) {
 			bars(-k * LOCK);
 			turned = k;
+			grip();
+		},
+		ride(pose, road) {
+			if (!pose && !riding) return;
+			riding = pose && { pose, road };
+			squash(pose?.squash ?? 0);
+			if (!pose) settle();
 			grip();
 		},
 		roll: (metres) => wheels.forEach((spin) => spin((metres / WHEEL_RADIUS) % (Math.PI * 2))),

@@ -83,6 +83,7 @@ import { createDrivenCaster } from './drivenCaster';
 import { loadCyclone } from './cycloneModel';
 import { loadRand } from './randModel';
 import { createArmourLook, type Walker } from './cycloneArmour';
+import { createRideLook } from './rideLook';
 import { createCycloneView, PARKED_LEAN, type CycloneView } from './cycloneView';
 
 export interface DriveView {
@@ -121,7 +122,10 @@ export interface DriveView {
 	 * burn-out, in the fire that burnt on it.
 	 */
 	blew(id: number, at: Vec3): void;
-	/** Cyclone `id`'s armour came down at `speed` (m/s, core's `RunStep.armour.landed`): its knees bend (#3695). */
+	/**
+	 * Cyclone `id` came down at `speed` (m/s): its armour, whose knees bend (#3695, core's
+	 * `RunStep.armour.landed`), or its wheels, and its rider folds (#4085, `DriveEvent.landed`).
+	 */
 	landed(id: number, speed: number): void;
 	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910). */
 	filled(): void;
@@ -129,6 +133,8 @@ export interface DriveView {
 	muzzle(): Vec3 | null;
 	/** The hips of whoever rides Cyclone `id`, as last drawn (#3436); null with nobody drawn on it. */
 	hips(id: number): ReturnType<CycloneView['hips']>;
+	/** Where a rider's knee is on the road, as last drawn (#4085); null with none. */
+	knee(): Vec3 | null;
 	/** Whether car `id` is drawn with a rider of its own (#2910, a Cyclone's), so the pilot is not drawn in it. */
 	rides(id: number): boolean;
 	/** Settles once the Cyclones' model is in, or has failed to be (#2910); null without any. */
@@ -138,6 +144,10 @@ export interface DriveView {
 
 /** No car drawn faded (#3049). */
 const NONE: ReadonlySet<number> = new Set();
+/** How far (m) from the bike's middle a knee meets the ground; how far off the land's own height it is still on it; and the steepest it lies across it (radians). */
+const KNEE_OUT = 0.8;
+const ON_LAND = 0.2;
+const ACROSS = 0.3;
 /** What a car that rolls about its floor is moved by. */
 const NO_SHIFT: Vec3 = { x: 0, y: 0, z: 0 };
 
@@ -152,7 +162,9 @@ export function createDriveView(
 		fires = null,
 		tunnel = null,
 		cyclones = [],
-		newArmour = true
+		newArmour = true,
+		ridePose = true,
+		ground = null
 	}: {
 		lowPower?: boolean;
 		/** A street car, by id, that a hit crushed where it was parked: it smokes as a dead one (#1497). */
@@ -165,6 +177,10 @@ export function createDriveView(
 		cyclones?: readonly ParkedCar[];
 		/** Whether they change into the armour of #3428 (./cycloneSwapModel `pickNewArmour`), or the form their maker gave them. */
 		newArmour?: boolean;
+		/** Whether a rider works the Cyclone (#4085, ./rideLook `pickRidePose`), or sits still on it. */
+		ridePose?: boolean;
+		/** The open land's height at (x, z), for how it lies across a rider's knee. Null: flat. */
+		ground?: ((x: number, z: number) => number) | null;
 	} = {}
 ): DriveView {
 	let kit: KitItems | null = null;
@@ -194,6 +210,7 @@ export function createDriveView(
 		cyclone,
 		view: createCycloneView(scene, look, cycloneFiles, armourFile),
 		armour: createArmourLook(),
+		ride: createRideLook(),
 		/** Where it was last drawn; null while it is nowhere. */
 		at: null as Vec3 | null
 	}));
@@ -360,6 +377,13 @@ export function createDriveView(
 	};
 	/** Whether the player's own ridden vehicle was hidden on the last frame (#3396). */
 	let ownHidden = false;
+	/** How the land lies over across a rider (radians, + their right side up): level on anything that is not the land itself. */
+	const acrossAt = ({ x, y, z }: Vec3, heading: number): number => {
+		if (!ground || Math.abs(ground(x, z) - y) > ON_LAND) return 0;
+		const [rx, rz] = [Math.cos(heading) * KNEE_OUT, -Math.sin(heading) * KNEE_OUT];
+		const rise = ground(x + rx, z + rz) - ground(x - rx, z - rz);
+		return Math.max(-ACROSS, Math.min(ACROSS, Math.atan2(rise, 2 * KNEE_OUT)));
+	};
 	/** Each Cyclone this frame (#2894): under its rider, leant on its stand where it was left, on its side blown (#2902), or nowhere yet. */
 	const bikeFrame = (
 		drive: Drive | null | undefined,
@@ -396,6 +420,7 @@ export function createDriveView(
 			// Its feet stand it level: what is left of the bike's lean goes as it changes (#3298).
 			const wheels = 1 - (armour?.k ?? 0);
 			const { pitch, roll, lift, wheelie = 0 } = stance;
+			const ride = ridePose ? bike.ride(ridden, now, ridden ? acrossAt(at, heading) : 0) : null;
 			const running = ridden ? engineOn(ridden) : !!loose && runsLoose(loose);
 			view.frame(
 				{
@@ -404,15 +429,16 @@ export function createDriveView(
 					steer: ridden?.steer ?? 0,
 					stance: {
 						pitch: pitch * wheels,
-						roll: roll * wheels,
-						lift: lift * wheels,
+						roll: (roll + (ride?.roll ?? 0)) * wheels,
+						lift: (lift + (ride?.lift ?? 0)) * wheels,
 						wheelie: wheelie * wheels
 					},
 					ridden: !!ridden,
 					loose: !!loose,
 					running,
 					wreck,
-					armour
+					armour,
+					ride
 				},
 				eyeAt,
 				now
@@ -432,8 +458,17 @@ export function createDriveView(
 			return null;
 		},
 		hips: (id) => bikes.find((b) => b.cyclone.id === id)?.view.hips() ?? null,
+		knee() {
+			for (const { view } of ownHidden ? [] : bikes) {
+				const at = view.knee();
+				if (at) return at;
+			}
+			return null;
+		},
 		landed(id, speed) {
-			bikes.find((b) => b.cyclone.id === id)?.armour.landed(speed);
+			const bike = bikes.find((b) => b.cyclone.id === id);
+			bike?.armour.landed(speed);
+			bike?.ride.landed(speed);
 		},
 		filled() {
 			const by = playerFocus(scene);
