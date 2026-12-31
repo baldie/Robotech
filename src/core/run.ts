@@ -371,6 +371,7 @@ import {
 	withFoe,
 	withFoes
 } from './body/foes';
+import { inAirOf } from './onfoot/tossed';
 import { HEAL, healed, pilotHarm, type PilotHurt } from './onfoot/pilotHealth';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
@@ -6705,7 +6706,11 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length) return step;
 	if (run.death.mia) return regisTold(step, step, rules);
-	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
+	const quarry = {
+		position: bodyAt(run),
+		afoot: capsOf(run).body === 'pilot',
+		...(!run.drive && inAirOf(run.foot?.tossed) ? { aloft: true as const } : {})
+	};
 	const { world, soldiers, troopers, enforcers, royals, regis: her, swarm: trial } = rules.scouts;
 	// None of the big ones lands on one of them (#4163).
 	const players = [quarry.position, ...othersAt(run)];

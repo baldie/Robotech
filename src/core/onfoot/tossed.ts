@@ -43,6 +43,9 @@ export interface Tossed {
 export const lyingOn = (tossed: Tossed | undefined): Landed | null =>
 	tossed?.how === 'down' && tossed.ms < TOSSED.lieMs ? (tossed.side ?? 'back') : null;
 
+/** Whether they are off their feet in the air: held up, dropped or thrown, and on nothing. */
+export const inAirOf = (tossed: Tossed | undefined): boolean => !!tossed && tossed.how !== 'down';
+
 /** What of `intent` somebody tossed has: the look. Down, they stay low till they get up. */
 export const tossedIntent = (intent: FootIntent, tossed: Tossed): FootIntent => ({
 	forward: 0,
