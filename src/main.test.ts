@@ -637,6 +637,8 @@ describe('silences Earth loops, town bed, and soundtrack on Victory, credits, an
 			'const audioEnded = ended !== null || runSoundEnded(run, rules) || earthEnding.open;'
 		);
 		expect(source).toContain('cityAudio?.frame(cityClock, inCity, audioEnded);');
+		// #4189: ship hits stop under Victory and End run, not only the space mission's end.
+		expect(source).toMatch(/shipHitsArmed\(\{[^}]*ended: audioEnded,/s);
 		expect(source).toContain('const hushed = miaHushed(miaHushOn, fxDown) || earthEnding.open;');
 		expect(source).toContain('!paused && !audioEnded && run.drive.cls !==');
 	});

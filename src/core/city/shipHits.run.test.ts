@@ -5,7 +5,8 @@ import { buildCityRules } from '../net/cityRules';
 import { buildSpaceRules, cityRulesData, spaceRulesData } from '../net/rules';
 import { handoffStart, startRun, type RunStart } from '../net/start';
 import * as onFoot from '../onfoot';
-import { createRun, stepRun, type Run, type RunInput } from '../run';
+import { createRun, endlessRun, quitRun, stepRun, type Run, type RunInput } from '../run';
+import { runSoundEnded } from '../../ui/soundWire';
 import { SHIP_HITS, shipHitsArmed, startShipHits, stepShipHits } from './shipHits';
 
 // Ship hits (#743) in a real run (#3089): a run that came in keeps its arrival,
@@ -39,13 +40,13 @@ function flyIn(start: RunStart) {
 }
 
 /** When (s) each hit lands over `seconds` of the run going on as it is. */
-function hitsIn(run: Run, seconds: number): number[] {
+function hitsIn(run: Run, seconds: number, on: boolean = armed(run)): number[] {
 	const random = () => 0.5;
 	const dt = 0.1;
 	let state = startShipHits(random);
 	const fired: number[] = [];
 	for (let i = 1; i * dt <= seconds; i++) {
-		const step = stepShipHits(state, dt, { armed: armed(run), blocked: false }, random);
+		const step = stepShipHits(state, dt, { armed: on, blocked: false }, random);
 		state = step.state;
 		if (step.fired) fired.push(i * dt);
 	}
@@ -81,5 +82,32 @@ describe('ship hits in a run that flew in (#3089)', () => {
 		expect(shipHitsArmed({ ...on, inCity: false })).toBe(false);
 		expect(shipHitsArmed({ ...on, ended: true })).toBe(false);
 		expect(shipHitsArmed({ ...on, mia: true })).toBe(false);
+	});
+
+	// #4189: main.ts armed on the space mission's end only, so Victory and End run kept hitting.
+	it('none under Victory, nor under End run after going endless (#4189)', () => {
+		const base = createRun(city, 'deck');
+		const waves = city.waves!;
+		const won = {
+			...base,
+			waves: { ...base.waves!, phase: 'won' as const, phaseMs: waves.victoryMs + 1 }
+		};
+		expect(runSoundEnded(won, city)).toBe(true);
+		const wonAt = (r: Run) =>
+			shipHitsArmed({
+				inCity: true,
+				arrival: r.arrival,
+				ended: runSoundEnded(r, city),
+				mia: false
+			});
+		expect(wonAt(won)).toBe(false);
+		expect(hitsIn(won, 300, wonAt(won))).toEqual([]);
+		const endless = endlessRun({ ...won, waves: { ...won.waves, phaseMs: 0 } });
+		expect(endless.waves?.endless).toBeTruthy();
+		expect(wonAt(endless)).toBe(true);
+		const quit = quitRun(endless);
+		expect(quit.waves?.quit).toBe(true);
+		expect(wonAt(quit)).toBe(false);
+		expect(hitsIn(quit, 300, wonAt(quit))).toEqual([]);
 	});
 });
