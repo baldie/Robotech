@@ -7,6 +7,7 @@ import { createBiomeCardView, SLOW_MS } from '../biomeCard';
 import { createJoinCover } from '../mp/joinCover';
 import { createTipDeck, TIPS_KEY } from './deck';
 import { TIPS, type Tip } from './tips';
+import { showTitleTip } from './titleTip';
 import { createTipLine, pickTips, READ_MS, SWAP_MS, TIP_KEY, TIP_MS } from './tipLine';
 
 function memory(kept: Record<string, string> = {}) {
@@ -360,6 +361,82 @@ describe('the line on the page (#4108)', () => {
 	});
 });
 
+describe('the title’s one tip (#4202)', () => {
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	/** One load of the title, `ms` long. */
+	function load(store = memory(), search = '', ms = 60_000) {
+		const said: string[] = [];
+		const line = {
+			words: '',
+			get textContent() {
+				return this.words;
+			},
+			set textContent(now: string) {
+				said.push((this.words = now));
+			},
+			classList: { toggle: () => false }
+		};
+		const classes = new Set<string>();
+		const root = {
+			firstElementChild: line,
+			style: {},
+			parentElement: {
+				classList: { toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)) }
+			}
+		};
+		const page = {
+			root: root as never,
+			local: store,
+			still: () => false,
+			away: () => false,
+			now: () => Date.now()
+		};
+		const deck = createTipDeck(store);
+		const tip = showTitleTip(page, search, deck);
+		const first = line.words;
+		const tipped = classes.has('tipped');
+		vi.advanceTimersByTime(ms);
+		return { tip, deck, first, tipped, said, classes, words: () => line.words };
+	}
+	const idOf = (words: string) => TIPS.find((t) => t.words === words)?.id;
+
+	it('is only ever a space tip, one a load however long, and the next load’s is the next', () => {
+		const store = memory({ [TIPS_KEY]: '{"city":{"shown":["C1"],"been":true}}' });
+		const seen = Array.from({ length: 6 }, () => {
+			const one = load(store);
+			expect(one.said).toEqual([one.first]);
+			one.tip.ready();
+			return idOf(one.first);
+		});
+		expect(seen).toEqual([...idsOf('space'), 'S1']);
+		for (const other of ['?tips=c2', '?tips=e4'])
+			expect(idsOf('space')).toContain(idOf(load(memory(), other).first));
+		expect(idOf(load(memory(), '?tips=s4').first)).toBe('S4');
+	});
+
+	it('is up at once, and goes with the launch prompt or a failed load, its clock with it', () => {
+		for (const how of ['ready', 'clear'] as const) {
+			const one = load();
+			expect(one.tipped).toBe(true);
+			one.tip[how]();
+			expect([one.words(), one.classes.size, vi.getTimerCount()]).toEqual(['', 0, 0]);
+		}
+	});
+
+	it('space’s slow card goes on from it, on the same deck', () => {
+		const one = load();
+		one.tip.ready();
+		expect(one.deck.next('space')!.id).toBe('S2');
+	});
+
+	it('?tips=off shows none', () => {
+		const one = load(memory(), '?tips=off');
+		expect([one.first, one.tipped]).toEqual(['', false]);
+	});
+});
+
 describe('main.ts and the page wire it (#4108)', () => {
 	const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf-8');
 	const main = read('../../main.ts');
@@ -377,10 +454,26 @@ describe('main.ts and the page wire it (#4108)', () => {
 		);
 	});
 
-	it('shows while the world is covered, and the title’s own loading bar is as it was', () => {
+	it('shows while the world is covered', () => {
 		expect(read('../intro.css')).toMatch(/body\[data-covered\] main > :not\([^)]*#tip/);
+	});
+
+	it('the title’s own is under its bar, up before the models load, gone before the prompt (#4202)', () => {
 		const html = read('../../../index.html');
 		const title = html.slice(html.indexOf('id="intro"'), html.indexOf('</section>'));
-		expect(title).not.toMatch(/tip"/);
+		const at = title.indexOf('<p class="intro-tip" role="status"><span></span></p>');
+		expect(at).toBeGreaterThan(title.indexOf('class="intro-progress"'));
+		expect(main.indexOf('? showTitleTip(')).toBeLessThan(main.indexOf('function failLoad'));
+		expect(main).toMatch(/titleTip\?\.ready\(\);\s*overlay\?\.ready\(\);/);
+		const fail = main.slice(main.indexOf('function failLoad')).slice(0, 200);
+		expect(fail).toContain('titleTip?.clear()');
+	});
+
+	it('the title’s takes no room, so nothing moves as it comes or goes (#4202)', () => {
+		const css = read('../intro.css');
+		expect(css).toMatch(/#intro \{[^}]*gap: var\(--ui-space-2\);/);
+		expect(css).toMatch(
+			/\.intro-tip \{[^}]*height: 0;\s*margin: calc\(-1 \* var\(--ui-space-2\)\) 0 0;/
+		);
 	});
 });
