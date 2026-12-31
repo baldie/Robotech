@@ -308,7 +308,11 @@ export function createRemoteSeats(
 				}
 				if (!held) {
 					const make = makers[pose.body];
-					if (!make) continue;
+					if (!make) {
+						// Nothing to climb into (#4084): the pilot goes, as ever.
+						up?.dispose();
+						continue;
+					}
 					held = {
 						copy: dressedCopy(make, colour),
 						body: pose.body,
