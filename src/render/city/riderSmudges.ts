@@ -34,7 +34,7 @@ export const CLEAN: Smudges = { brown: 0, red: 0 };
 
 /** Taste: materials, a guess. The harm over which each comes up, its colour (sRGB) and how much of the paint it hides. */
 export const SMUDGE_LOOK = {
-	brown: { from: 0, to: 0.5, colour: [0.34, 0.23, 0.13], cover: 0.8 },
+	brown: { from: 0, to: 0.45, colour: [0.34, 0.23, 0.13], cover: 0.8 },
 	red: { from: 0.45, to: 0.8, colour: [0.52, 0.07, 0.06], cover: 0.88 }
 } as const;
 
