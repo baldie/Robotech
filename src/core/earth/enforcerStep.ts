@@ -35,10 +35,12 @@ export const stepOne = (
 	world: ScoutWorld,
 	pulses: readonly Pulse[],
 	fallen?: (building: number) => boolean,
-	shelter?: Shelter
+	shelter?: Shelter,
+	players: readonly Vec3[] = []
 ): EnforcerStep =>
 	stepEnforcer(s, quarry, world, STEP_MS, {
 		pulses,
+		players,
 		...(fallen ? { fallen } : {}),
 		...(shelter ? { shelter } : {})
 	});

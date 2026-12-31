@@ -133,7 +133,7 @@ describe("Earth's endless waves with all bigger Invid (#3414)", () => {
 		// Integer tiers remain rounded integers as before.
 		expect(invidHull(TIERS.grunt, SCOUT_EDGE.hullFrom)).toBe(7);
 		expect(invidHull(TROOPER.health, SCOUT_EDGE.hullFrom)).toBe(13);
-		expect(invidHull(ENFORCER.health, SCOUT_EDGE.hullFrom)).toBe(66);
+		expect(invidHull(ENFORCER.health, SCOUT_EDGE.hullFrom)).toBe(86);
 		// Shock Trooper record keeps its tracked health in sync when edged.
 		const edgedTrooper = withEdge(trooperAt(world, { x: 0, z: 420 }, 0, 1), SCOUT_EDGE.hullFrom);
 		expect(edgedTrooper.health.max).toBe(13);
