@@ -528,6 +528,9 @@ export class StreetSim {
 		this.stand(before, was.clock);
 		// Off the street before anything hits it: a car moved this step is met where it stands now.
 		this.clearMoved(step.run);
+		// ...and a gas pump that went up (#4019).
+		const pumps = rules.pumps?.code.pumpsCleared(step, rules);
+		if (pumps?.length) this.clear(pumps);
 		this.left = this.standingLeft(step.run);
 		this.crushed = [];
 		const { crush } = this.options;

@@ -17,6 +17,7 @@
  */
 import type { Rect } from '../city/layout';
 import type { Prefab, PrefabBox } from '../city/prefabs';
+import { stationParts } from './gasStation';
 
 export const RUIN_IDS = [
 	'ruin-shop',
@@ -368,24 +369,24 @@ const RUIN_PARTS: Readonly<Record<RuinId, () => PrefabBox[]>> = {
 	'water-tower': waterTowerParts
 };
 
-const made = new Map<RuinId, Prefab>();
+const made = new Map<string, Prefab>();
 
-/** Standing ruin `id` as a pre-built building (core/city/prefabs), built lazily on first use. */
+/** Standing ruin `id` as a pre-built building (core/city/prefabs), built lazily on first use. `whole`: the gas station as it stands before it blows (#4019, ./gasStation), on the same ground. */
 export function ruinPrefab(id: RuinId, whole = false): Prefab {
-	void whole;
-	let p = made.get(id);
+	const key = whole ? `${id} whole` : id;
+	let p = made.get(key);
 	if (!p) {
 		const { foot, color } = RUIN_FOOT[id];
 		p = {
 			foot,
-			parts: RUIN_PARTS[id](),
+			parts: whole ? stationParts() : RUIN_PARTS[id](),
 			color,
 			inset: 0.2,
 			slack: { along: 0, deep: 0 },
 			standIn: [],
 			seat: 0
 		};
-		made.set(id, p);
+		made.set(key, p);
 	}
 	return p;
 }

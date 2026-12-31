@@ -49,11 +49,11 @@ function off(s: GasStation, far: number): Vec3 {
 }
 const facing = (from: Vec3, to: { x: number; z: number }) =>
 	Math.atan2(to.x - from.x, to.z - from.z);
-/** The pilot `far` m from the first pump, facing it. */
-const before = (far: number, run = begin()): Run => {
+/** The pilot `far` m from the first pump, facing it, or with the `sight` on it: that is over their shoulder, so a little off the way they face. */
+const before = (far: number, run = begin(), sight = 0): Run => {
 	const s = station();
 	const at = off(s, far);
-	return placePilot(run, rules, at, facing(at, s.pumps[0]!.prop));
+	return placePilot(run, rules, at, facing(at, s.pumps[0]!.prop) - sight);
 };
 const STILL = hands();
 const SHOOT = hands({ shoot: () => true });
@@ -87,7 +87,7 @@ describe('the gas pumps in a run (#4019)', () => {
 
 	it('take a few of the pilot’s rounds, then one goes, then the other, then the station', () => {
 		const s = station();
-		const steps = play(before(12), 12_000, SHOOT);
+		const steps = play(before(12, begin(), 0.045), 12_000, SHOOT);
 		const shots = steps.filter((q) => q.blaster?.shot);
 		const [first, second, ...more] = blew(steps);
 		expect([first?.id, second?.id]).toEqual([pumpId(0, 0), pumpId(0, 1)]);

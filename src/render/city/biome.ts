@@ -139,6 +139,7 @@ import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { createAcUnitView, type AcUnitView } from './acUnitView';
 import { createReliefView, type ReliefView } from './reliefView';
 import { createPrefabView } from './prefabView';
+import { bothFall, createGasStationView, type GasStationView } from './gasStationView';
 import { createDepotStoresView } from './depotStoresView';
 import { createHoldJoinView } from './holdJoinView';
 import { createRoofPlantView, type RoofPlantView } from './roofPlantView';
@@ -312,6 +313,8 @@ export interface CityBiome {
 	readonly garages: GarageView | null;
 	/** The Earth town's corporate office exterior metal stair (#3444); null elsewhere. */
 	readonly officeStair: OfficeStairView | null;
+	/** The Earth town's gas stations that still stand whole (#4019). */
+	readonly gasStations: GasStationView | null;
 	/** ...and its trucks (#2903). */
 	readonly trucks: TruckView | null;
 	/** ...and its Flowers of Life (#3227). */
@@ -628,6 +631,8 @@ export function loadCityBiome(
 		? createPrefabView(scene, layout, look, { lowPower })
 		: null;
 	if (prefabs) props.holdSettle?.(prefabs.ready);
+	// ...and the gas stations that stand whole (#4019), which are no kit's.
+	const gasStations = createGasStationView(scene, layout, look);
 	// The furniture in the Earth town's houses (#3095), behind the biome card, not mid-run.
 	// Macross City's still loads as the first building is neared.
 	if (localeOf(layout).abandoned && pickInteriors(search) && pickOffices(search))
@@ -716,7 +721,7 @@ export function loadCityBiome(
 					relief,
 					stores,
 					roofPlant: plantView,
-					prefabs,
+					prefabs: gasStations ? bothFall(prefabs, gasStations) : prefabs,
 					hung: props.hung,
 					props,
 					// As core/city/ruinSim reads them, so a building's toughness reads the same;
@@ -861,6 +866,7 @@ export function loadCityBiome(
 			...(thrust?.meshes ?? []),
 			...(garages?.meshes ?? []),
 			...(officeStair ? [officeStair.mesh] : []),
+			...(gasStations?.meshes ?? []),
 			...(trucks?.meshes ?? []),
 			...(flowers?.meshes ?? []),
 			...(birds ? [birds.mesh] : []),
@@ -946,6 +952,7 @@ export function loadCityBiome(
 		drive,
 		garages,
 		officeStair,
+		gasStations,
 		trucks,
 		flowers,
 		birds,

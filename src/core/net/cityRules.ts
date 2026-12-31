@@ -14,6 +14,8 @@
  */
 import { BOOST_WAKE, pickBoostWake } from '../city/boostWake';
 import { groundTop } from '../city/ground';
+import { GAS_PUMPS, pickGasPumps } from '../earth/gasPumps';
+import { GAS_PUMP_CODE, gasStations } from '../earth/gasPumpStep';
 import { MINE, mineSpots, pickShotMines } from '../earth/mines';
 import {
 	INVID_WAVE_CODE,
@@ -451,6 +453,10 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				birds: pickBirds(search) ? birdRules(sim) : null,
 				// The houses' own doors (#3366), pushed open on foot.
 				swingDoors: { code: SWING_DOOR_CODE, at: townDoors(sim.layout) },
+				// The gas stations' pumps (#4019, Experimental `?gaspumps=on`): off, nothing sets one off.
+				pumps: pickGasPumps(search)
+					? { tuning: GAS_PUMPS, code: GAS_PUMP_CODE, at: gasStations(sim) }
+					: null,
 				mines: {
 					tuning: MINE,
 					// Bought at the trucks (#2903): only a capture's lie at the start.

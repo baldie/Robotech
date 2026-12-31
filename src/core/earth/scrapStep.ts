@@ -75,6 +75,8 @@ export function partNow(run: Run, rules: RunRules, place: number, sure = false):
 	if (building !== undefined && fallenIn(rules)(building)) return kit.houses.edge(building);
 	if ('house' in p)
 		return (sure ? kit.houses.of(p.house) : kit.houses.known(p.house))?.[p.nth] ?? null;
+	// The pump it was in has gone up (#4019).
+	if (rules.pumps?.code.pumpGone(run, rules, building, p.part)) return null;
 	if (!p.car) return p.part;
 	const { id } = p.car;
 	const moved = run.cars?.find((c) => c.id === id);

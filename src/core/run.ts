@@ -2648,7 +2648,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and last the glass, from all of it (#363).
 	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 	// What all of that sets off next (#2901).
-	const shaken = minesShaken(shattered, rules);
+	const mined = minesShaken(shattered, rules);
+	const shaken = rules.pumps?.code.pumpsStruck(mined, rules) ?? mined;
 	// The doors swing off whoever is at one (#3366), everybody standing where the step leaves them.
 	const swung = rules.swingDoors?.code.swung(run, shaken, rules) ?? shaken;
 	// A Shock Trooper under the ground feels every mine and car that went off (#3425).
@@ -2677,6 +2678,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052).
 	return rules.scouts?.colony?.code.sealed(run, done, rules) ?? done;
 }
+
+/** `step` with the gas pumps due to (#4019) gone up. */
+const gasGoes = (step: RunStep, rules: RunRules): RunStep =>
+	rules.pumps?.code.pumpsGo(step, rules) ?? step;
 
 /** Whether the hand blaster is up: a shot not long ago. */
 const blasterUp = (blaster: Blaster | undefined, rules: RunRules): boolean =>
@@ -2938,7 +2943,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		? flown
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
-			: blasted(minesGo(scouted(flown, rules), rules, was.clock));
+			: blasted(gasGoes(minesGo(scouted(flown, rules), rules, was.clock), rules));
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),

@@ -445,7 +445,7 @@ function propsOf(
 	return out;
 }
 
-/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there, or with the `opening` (#2913). `flowers` false: no Flower of Life in it (#3227); `barricades` false: none in its streets (#3270). */
+/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there, or with the `opening` (#2913). `flowers` false: no Flower of Life in it (#3227); `barricades` false: none in its streets (#3270). `wholeGas`: its gas stations stand whole (#4019), for pumps that blow. */
 export function townLayout(
 	seed: number,
 	yard: boolean | 'opening' = false,
@@ -453,7 +453,6 @@ export function townLayout(
 	barricades = true,
 	wholeGas = false
 ): CityLayout {
-	void wholeGas;
 	const rnd = seeded((seed ^ 0x2889ea27) >>> 0);
 	const plan = streetsOf(rnd);
 	const { streets } = plan;
@@ -468,7 +467,7 @@ export function townLayout(
 	const { buildings: withOffice, officeStair } = pickOffice(seed, residential, roads);
 	// Standing ruins further out (#3405): appended after the houses so house indices stay intact,
 	// and laid before props, land, garages, trucks, flowers and yards so all keep clear of them.
-	const ruins = layRuins(seed, plan.main, plan.sides, roads, withOffice);
+	const ruins = layRuins(seed, plan.main, plan.sides, roads, withOffice, wholeGas);
 	const buildings = [...withOffice, ...ruins];
 	const memory: RoofMemory = [];
 	const roofs = buildings
