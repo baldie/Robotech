@@ -24,23 +24,15 @@ export type LineId = keyof typeof LINES;
 /** The lines that call for something: up when the player is lost, blinking twice as they come. */
 export const FLASHES: ReadonlySet<LineId> = new Set<LineId>(['breach']);
 
-export const isLineId = (x: unknown): x is LineId =>
-	typeof x === 'string' && Object.hasOwn(LINES, x);
-
 /** The line on screen, and for how long it has been. */
 export interface LineUp {
 	readonly id: LineId;
 	readonly ms: number;
 }
 
-/** Who a line greets: only a device that has not done what it asks yet, or everybody. */
-export type MissionText = 'first' | 'every';
-
 /**
- * Options > Experimental > Mission text: null (off) unless `?missiontext=first`
- * or `every`. `sim`: core decides when each line is due.
+ * On every run, for everyone (#4103, David: "mission text every run"), unless
+ * `?missiontext=off`, for captures and tests. `sim`: core decides when each line is due.
  */
-export function pickMissionText(search: string): MissionText | null {
-	const said = new URLSearchParams(search).get('missiontext')?.trim().toLowerCase();
-	return said === 'first' || said === 'every' ? said : null;
-}
+export const pickMissionText = (search: string): boolean =>
+	new URLSearchParams(search).get('missiontext')?.trim().toLowerCase() !== 'off';

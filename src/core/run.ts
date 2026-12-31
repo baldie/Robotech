@@ -157,7 +157,6 @@ import {
 	SLIPSTREAM,
 	type SlipstreamTuning
 } from './mission/slipstream';
-import type { LineId, MissionText } from './nudge/lines';
 import { createNudge, stepNudge, type Nudge } from './nudge/space';
 import type { YardNudge } from './nudge/yard';
 import type { IntruderAi } from './mission/tactics';
@@ -801,8 +800,8 @@ export interface RunRules {
 	readonly intruderAi?: IntruderAi | null;
 	/** Riding the intruder's thruster wake in the chase (#267, Options > Experimental > Slipstream). Absent or null: off. */
 	readonly slipstream?: SlipstreamTuning | null;
-	/** Mission text (#3829, core/nudge): null or absent is none. Space's, and Earth's opening's (#3830). */
-	readonly nudge?: MissionText | null;
+	/** Mission text (#3829, core/nudge): on every run (#4103), in space and in Earth's opening (#3830). Off or absent: none. */
+	readonly nudge?: boolean;
 	/**
 	 * The craft and the space intruder hit and bounce off each other (#903,
 	 * collision/ram). Absent or null: they pass through, as before.
@@ -1299,7 +1298,7 @@ export interface Run {
 	readonly fall: number;
 	/** How deep in the intruder's wake the craft rides, 0 to 1 (#267). Absent while Slipstream is off. */
 	readonly wake?: number;
-	/** Mission text (#3829, core/nudge): the line up, and what says who is lost. Absent while it is off. */
+	/** Mission text (#3829, core/nudge): the line up, and what says who is lost. Absent where there is none. */
 	readonly nudge?: Nudge | YardNudge;
 	/** The shield, the player's health (#227): read it with shieldFraction at `clock`. */
 	readonly shield: ShieldState;
@@ -1956,8 +1955,6 @@ export interface RunStep {
 	 * the moment the HUD's target brackets fly in to the intruder. Absent: not.
 	 */
 	readonly acquired?: true;
-	/** What a line of mission text asks was done this step (#3829), with it on: the page remembers it. Absent: nothing. */
-	readonly learned?: LineId;
 	readonly parked?: {
 		readonly fired: boolean;
 		readonly hit: boolean;
@@ -2656,7 +2653,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		withWeapons = rest;
 	}
 	// ...and whether any is noticing the pilot on foot (#3468).
-	const told = missionTold(run, noticedStep(downed(run, withWeapons, rules)), rules);
+	const told = missionTold(noticedStep(downed(run, withWeapons, rules)), rules);
 	// ...and the tank the Dev section keeps full (#4044, debug).
 	const done = told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
 	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052, tools only).
@@ -2664,11 +2661,11 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 }
 
 /** Mission text (#3829, core/nudge): the line due now, everything having moved. A player alone in space only. */
-function missionTold(was: Run, step: RunStep, rules: RunRules): RunStep {
+function missionTold(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.nudge || !run.nudge || run.others) return step;
 	// Earth's yard (#3830) has its own.
-	if ('bike' in run.nudge) return rules.opening?.code.nudged(was, step, rules) ?? step;
+	if ('bike' in run.nudge) return rules.opening?.code.nudged(step, rules) ?? step;
 	const { mission, death, autopilot, foot } = run;
 	const nudge = stepNudge(
 		run.nudge,
@@ -2683,13 +2680,9 @@ function missionTold(was: Run, step: RunStep, rules: RunRules): RunStep {
 			ship: mission.ship,
 			clear: (from, to) => !rules.occluders || !ray(rules.occluders, from, to, 'lock')
 		},
-		STEP_MS,
-		rules.nudge
+		STEP_MS
 	);
-	const next = nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
-	// Into the ship: what "Chase the intruder" asks is done.
-	const done = was.mission.phase !== 'ended' && mission.phase === 'ended';
-	return done ? { ...next, learned: 'chase' } : next;
+	return nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
 }
 
 /**
