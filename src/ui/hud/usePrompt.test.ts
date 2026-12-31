@@ -310,6 +310,23 @@ describe('the grapple’s mash on touch (#2355)', () => {
 	});
 });
 
+describe('the way out of a Shock Trooper’s claw (#4073)', () => {
+	it('is the Use on every device, pressed again and again, the ring how near it is', () => {
+		const shown = (device: 'mouse' | 'gamepad' | 'touch') =>
+			useView('struggle', device, false, 0, 0.4);
+		const ring = { ring: true, fill: 0.4, held: true };
+		expect(shown('mouse')).toMatchObject({
+			...ring,
+			key: 'F',
+			label: 'Press repeatedly to break free'
+		});
+		expect(shown('gamepad')).toMatchObject({ ...ring, key: 'B' });
+		// The prompt is the button there: no key to name.
+		expect(shown('touch')).toMatchObject({ ...ring, key: null, label: 'Tap fast to break free' });
+		expect(pickUse('struggle').centre).toBe('struggle');
+	});
+});
+
 describe('the canister Throw prompt (#3820)', () => {
 	it('moves to the corner only for a canister to throw', () => {
 		expect(cornerOffer('throw')).toBe(true);

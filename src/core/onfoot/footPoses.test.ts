@@ -154,6 +154,9 @@ describe('they look before they turn (#4080, move 10)', () => {
 		expect(last(steps(away, STAND_STILL, 1)).facing).toBeGreaterThan(2);
 		expect(last(steps(away, { ...STAND_STILL, crouch: true }, 1)).facing).toBeLessThan(0.3);
 		expect(last(steps(away, { ...STAND_STILL, radar: true }, 1)).facing).toBeLessThan(0.3);
+		// Thrown (#4073), they lie and get up the way they landed.
+		const thrown = { ...away, tossed: { how: 'down', ms: 0, side: 'back' } as const };
+		expect(last(steps(thrown, STAND_STILL, 1.5)).facing).toBe(0);
 		const off = { ...PILOT, stepRound: false };
 		expect(last(steps(away, STAND_STILL, 1, off)).facing).toBe(0);
 		const up = { ...away, grounded: false, position: { x: 0, y: 30, z: 0 } };

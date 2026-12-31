@@ -1,3 +1,4 @@
+import { TOSSED, type Tossed } from '../../onfoot/tossed';
 import { describe, expect, it } from 'vitest';
 import { createMode } from '../../guardian/mode';
 import { LOOK_ROUND } from '../../onfoot/footPoses';
@@ -127,6 +128,16 @@ describe('the pose a page sends for its own seat (#1607)', () => {
 		const stance = (foot: typeof pilot) => seatPose({ craft: parked, foot, mode: null }, 12).stance;
 		expect(stance(pilot)).toBe('slide');
 		expect(stance({ ...pilot, grounded: false })).toBe('air');
+	});
+
+	it('says which side a thrown pilot lies on, and nothing of it once they get up (#4073)', () => {
+		const pilot = { ...createPilot({ x: 2, y: 0, z: 3 }, 0), crouch: 1 };
+		const stance = (tossed: Tossed, more = {}) =>
+			seatPose({ craft: parked, foot: { ...pilot, tossed, ...more }, mode: null }, 12).stance;
+		expect(stance({ how: 'down', ms: 100, side: 'back' })).toBe('back');
+		expect(stance({ how: 'down', ms: 100, side: 'front' })).toBe('front');
+		expect(stance({ how: 'down', ms: TOSSED.lieMs + 1, side: 'front' })).toBe('crouch');
+		expect(stance({ how: 'held', ms: 100 }, { grounded: false })).toBe('air');
 	});
 
 	it('says when the pilot brakes, and where the head looks off the body (#4080)', () => {

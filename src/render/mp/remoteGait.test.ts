@@ -228,6 +228,23 @@ describe("another player's contact shadow stays off a jumping pilot's boots (#30
 		expect(createRemoteGait().step(at(9, 0, 0, 0, { stance: 'slide' })).slide).toBe(1);
 	});
 
+	it.each(['back', 'front'] as const)(
+		'lies on its %s where it was thrown, then stands again (#4073)',
+		(stance) => {
+			const gait = createRemoteGait();
+			const from = walk(gait, { tick: 0, x: 0, z: 0 }, 30, 0, 5).end;
+			const down = walk(gait, from, 40, 0, 0, 0, { stance });
+			expect(down.pose.lying?.side).toBe(stance);
+			expect(down.pose.lying?.k ?? 0).toBeGreaterThan(0.95);
+			const up = walk(gait, down.end, 90, 0, 0).pose;
+			expect(up.lying?.k ?? 0).toBeLessThan(0.02);
+			expect(createRemoteGait().step(at(9, 0, 0, 0, { stance })).lying).toEqual({
+				k: 1,
+				side: stance
+			});
+		}
+	);
+
 	it('leans the way they go, looks round and brakes as the local pilot does, by the pose alone (#4080)', () => {
 		const gait = createRemoteGait();
 		// Strafing to their right (+x, facing +z), then stood looking left, then braking.

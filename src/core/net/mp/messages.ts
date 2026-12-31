@@ -47,10 +47,11 @@ import type { Snapshot } from '../snapshots';
  * 23 (#3396): a record may say how the wheel has zoomed the camera (`zoom`), which
  * the guns fire along: a version 22 room refuses it at the door.
  * 24 (#4042): a pilot's `stance` may be `slide`, which a version 23 room refuses.
- * 25 (#4080): a pilot's `stance` may be `brake`, and a pilot may say where they
- * `look`: a version 24 room refuses both.
+ * 25 (#4073): ...and `back` or `front`, lying where a throw left them, which a version 24 one refuses.
+ * 26 (#4080): a pilot's `stance` may be `brake`, and a pilot may say where they
+ * `look`: a version 25 room refuses both.
  */
-export const MP_VERSION = 25;
+export const MP_VERSION = 26;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -163,8 +164,9 @@ export interface Pose {
 	readonly smokes?: true;
 	/**
 	 * On foot only (#2348): what the motion cannot say. `crouch`, down more than
-	 * halfway; `air`, off the ground; `slide`, sliding off a Cyclone (#4042);
-	 * `brake`, braking from a sprint (#4080). Absent, on its feet. The legs' walk, run
+	 * halfway; `air`, off the ground; `slide`, sliding off a Cyclone (#4042); `back` and
+	 * `front`, lying on it where a throw left them (#4073); `brake`, braking from a sprint
+	 * (#4080). Absent, on its feet. The legs' walk, run
 	 * and lean come from the drawn motion on the other page
 	 * (render/mp/remoteGait), never from animation frames on the wire.
 	 */
@@ -224,8 +226,8 @@ export interface PoseArms {
 	};
 }
 
-/** A pilot on foot's stance on the wire (#2348): crouched, in the air, sliding (#4042), or braking from a sprint (#4080). */
-export type PilotStance = 'crouch' | 'air' | 'slide' | 'brake';
+/** A pilot on foot's stance on the wire (#2348): crouched, in the air, sliding (#4042), lying on their back or front (#4073), or braking from a sprint (#4080). */
+export type PilotStance = 'crouch' | 'air' | 'slide' | 'back' | 'front' | 'brake';
 
 /**
  * The flight stick on the wire: what the hands did, nothing derived

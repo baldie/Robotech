@@ -38,6 +38,7 @@ import {
 	type Quat,
 	type Vec3
 } from '../math';
+import type { Landed } from './tossed';
 import type { FootPoses } from './footPoses';
 
 /** The rig's joints, in the model's skin order. */
@@ -179,6 +180,8 @@ export interface PilotBodyInput {
 	 * it. Under the guard and the radar button. Absent reads as none.
 	 */
 	readonly slide?: number;
+	/** 0 .. 1 into lying where a throw left them (#4073, `SPRAWL`), eased by the stage, and on which side. Absent: not. */
+	readonly lying?: { readonly k: number; readonly side: Landed };
 	/**
 	 * The lean the way it goes, the look round and the brake (#4080,
 	 * ./footPoses), on its feet only: the guard, the crouch, the jump, the
@@ -548,6 +551,49 @@ function slideLayer(
 	const plants = free === 'R' ? k * (1 - carry) : k;
 	for (const [name, q] of down)
 		joints[name] = plants >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, plants);
+}
+
+/**
+ * Lying where a throw left them (#4073), on their back or their front: a silhouettes
+ * guess, not yet seen by David. Flat out from the hips, one knee drawn up a little
+ * and the arms fallen out from the sides. `thick` is how far (m) the body reaches
+ * past its joints either way, so none of it is in the ground.
+ */
+export const SPRAWL = {
+	thick: { hips: 0.13, chest: 0.15, head: 0.13, arm: 0.07 },
+	angles: { thighL: 0.05, thighR: 0.2, splayL: 0.16, splayR: -0.2, kneeL: 0.08, kneeR: 0.35 },
+	arms: { drop: 0.75, elbow: 0.45 },
+	/** The toes pointed (rad), so on their front the boots lie along the ground. */
+	toes: { back: 0.35, front: 1.25 }
+} as const;
+
+/** Seconds the body goes down, or gets up, over, about a third of the way (#4073). */
+export const SPRAWL_EASE = 0.09;
+
+function sprawlAngles(side: Landed): Angles {
+	const { angles, arms, toes } = SPRAWL;
+	return {
+		...{ pitch: 0, lean: 0, twist: 0, swingL: 0, swingR: 0, curl: 0.5, nod: 0, gap: 0, breath: 0 },
+		...angles,
+		...arms,
+		// On their front a knee can only bend up off the ground.
+		...(side === 'front' ? { thighR: 0, thighL: 0 } : {}),
+		ankleL: toes[side],
+		ankleR: toes[side],
+		...SQUARE
+	};
+}
+
+/** The lowest any of a lying body is: its joints, and as far past each as it is thick. */
+function lowestOf(joints: Partial<Record<PilotJoint, Quat>>): number {
+	const { at } = solve({ joints, lift: { x: 0, y: 0, z: 0 } });
+	const { hips, chest, head, arm } = SPRAWL.thick;
+	return Math.min(
+		at.hips.y - hips,
+		at.chest.y - chest,
+		at.head.y - head,
+		...(['L', 'R'] as const).flatMap((s) => [at[`lower_arm_${s}`].y - arm, at[`hand_${s}`].y - arm])
+	);
 }
 
 /** The Earth pilot's arm (m, assets/source/earth-pilot), whose slide it is: the left shoulder in the chest's frame, the upper arm, and the forearm to the wrist. */
@@ -1560,7 +1606,11 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	const slide = clamp(input.slide ?? 0, 0, 1) * (1 - air);
 	const free = input.aim?.side === 'L' ? 'R' : 'L';
 	const stood = blend(parts);
-	const blended = slide > 0 ? mixAngles(stood, slideAngles(free), slide) : stood;
+	const slid = slide > 0 ? mixAngles(stood, slideAngles(free), slide) : stood;
+	// Down where a throw left them (#4073), over all of that but the guard.
+	const lies = clamp(input.lying?.k ?? 0, 0, 1) * (1 - clamp(input.guard ?? 0, 0, 1));
+	const side = input.lying?.side ?? 'back';
+	const blended = lies > 0 ? mixAngles(slid, sprawlAngles(side), lies) : slid;
 	if (input.breath)
 		blended.breath = clamp(input.breath.idle, 0, 1) * w.stand * breathAt(input.breath.phase);
 	// The MIA guard (#1102): whole at 1, so nothing else (a breath, a stride) shows through.
@@ -1574,6 +1624,12 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 				: blended;
 	const joints = rotations(angles, carry);
 	if (slide > 0 && guard < 1) slideLayer(joints, free, slide * (1 - guard), carry);
+	if (lies > 0)
+		joints.hips = slerp(
+			joints.hips ?? IDENTITY,
+			about('x', side === 'back' ? -Math.PI / 2 : Math.PI / 2),
+			lies
+		);
 	if (guard > 0)
 		for (const [name, q] of Object.entries(guardArms()) as [PilotJoint, Quat][])
 			joints[name] = guard >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, guard);
@@ -1603,7 +1659,10 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		][])
 			joints[name] = held >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, held);
 	}
-	const lowest = Math.min(...contactPoints({ joints, lift: { x: 0, y: 0, z: 0 } }).map((p) => p.y));
+	const lowest = Math.min(
+		...contactPoints({ joints, lift: { x: 0, y: 0, z: 0 } }).map((p) => p.y),
+		...(lies > 0 ? [lowestOf(joints)] : [])
+	);
 	// A run's flight (#541) rides up off the floor; the weights already carry the ground's share.
 	// The guard (#1102) stands on its feet wherever the blow caught it, so nothing eases on.
 	const hang = air * (1 - guard);
