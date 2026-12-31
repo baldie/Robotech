@@ -306,6 +306,8 @@ const OPTIONAL = [
 	'held',
 	'radar',
 	'look',
+	'reacts',
+	'shove',
 	'car',
 	'mid',
 	'boost',

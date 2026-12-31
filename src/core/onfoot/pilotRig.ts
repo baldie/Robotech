@@ -200,7 +200,11 @@ export interface PilotBodyInput {
 	 * `pace`'s, forward whichever way it goes.
 	 */
 	readonly poses?: FootPoses;
-	/** What the body does for a claw, a window, a big drop or a blast (#4082, ./reactions). Absent: none. */
+	/**
+	 * What the body does for a claw, a window, a big drop or a blast (#4082,
+	 * ./reactions, `REACTION_POSE`). The MIA guard, a throw, the slide and the
+	 * roll win over all of it, and a gun held out keeps its arm. Absent: none.
+	 */
 	readonly reacts?: Reacting;
 	/**
 	 * Sat in a car (#1333, `SEATED`): the driver's hands on the wheel, the
@@ -662,6 +666,181 @@ export const SLIDE_POSE = {
 	front: { thigh: 1.52, knee: 0.14, ankle: -0.1, splay: 0.12 },
 	under: { thigh: 1.27, knee: 2.75, ankle: 1.1, splay: 0.5 }
 } as const;
+
+/**
+ * What the body does for what happens to it (#4082, ./reactions), silhouettes
+ * guesses, not yet seen by David; that it does each is his (2026-12-30).
+ *
+ * `glass`: the MIA guard's own arms (`GUARD`) over legs that run or jump on, the
+ * body `lean` into it and the helmet down `nod`, `upright` of a run's own lean taken out so the
+ * arms are before the helmet. `land`: down deep, the left foot
+ * ahead (`front`, m from its hip) and the right knee under them, bent over by
+ * `pitch`, `lean` and `over` to the left hand, whose fingertips are on the
+ * ground at `hand` (m out, ahead of the hips and up, the wrist's). `flinch`: the
+ * shoulders in and the helmet down, the knees given a little, the left wrist
+ * over the helmet at `over` (m off the chest's joint, in its frame). `claw`: thrown
+ * `sway` rad the way it shoved them, the arms flung out, then a foot planted that
+ * way (`catch` of the brake's own stance, `BRAKE_POSE`).
+ */
+export const REACTION_POSE = {
+	glass: { lean: 0.1, nod: 0.4, upright: 0.55 },
+	land: {
+		front: { out: 0.05, down: 0.27, ahead: 0.24 },
+		rear: { thigh: 0.62, knee: 2.45, ankle: -0.55, splay: 0.16 },
+		pitch: 0.5,
+		lean: 0.75,
+		over: 0.4,
+		nod: -0.1,
+		hand: { out: 0.3, ahead: 0.42, up: 0.15 },
+		/** The other arm, back and out for balance. */
+		drop: 0.95,
+		swing: -0.7,
+		elbow: 0.5
+	},
+	flinch: {
+		lean: 0.16,
+		/** ...and on its feet this much more. */
+		more: 0.14,
+		nod: 0.45,
+		thigh: 0.3,
+		knee: 0.55,
+		drop: 1.1,
+		swing: 0.75,
+		elbow: 1.5,
+		over: { x: -0.02, y: 0.5, z: 0.21 },
+		hang: { x: 1, y: -0.25, z: 0.35 }
+	},
+	claw: { sway: 0.5, whip: 0.3, drop: 0.55, fling: 0.6, elbow: 0.55, catch: 0.85 }
+} as const;
+
+/** The legs and the body of a big drop's crouch (#4082). */
+function landedAngles(): Angles {
+	const L = REACTION_POSE.land;
+	const { out, down, ahead } = L.front;
+	const front = reach(out, down, ahead);
+	return {
+		...KNEEL,
+		pitch: L.pitch,
+		lean: L.lean,
+		thighL: front.thigh,
+		kneeL: front.knee,
+		ankleL: front.ankle,
+		splayL: front.splay,
+		thighR: L.rear.thigh,
+		kneeR: L.rear.knee,
+		ankleR: L.rear.ankle,
+		splayR: -L.rear.splay,
+		drop: L.drop,
+		swingL: 0.4,
+		swingR: L.swing,
+		elbow: L.elbow,
+		curl: 0.5,
+		nod: L.nod
+	};
+}
+
+/** `a` with what the body does for the shove, the glass and the blast (#4082), all but the arms' own. */
+function reactingAngles(a: Angles, r: Reacting, standing: number): Angles {
+	const { glass: G, flinch: F, claw: C } = REACTION_POSE;
+	let out = r.land > 0 ? mixAngles(a, landedAngles(), r.land) : a;
+	if (r.claw > 0) {
+		const over = r.claw * r.sway;
+		const caught = {
+			...braking({ k: 1, ahead: r.ahead, left: r.left, foot: r.foot }, out),
+			drop: C.drop + 0.3
+		};
+		out = mixAngles(out, caught, r.claw * r.catch * C.catch * standing);
+		out = {
+			...out,
+			pitch: out.pitch + over * C.sway * 0.5 * r.ahead,
+			lean: out.lean + over * C.sway * r.ahead,
+			roll: out.roll + over * C.sway * r.left,
+			// The head comes after.
+			nod: out.nod - over * C.whip * r.ahead,
+			drop: out.drop + (C.drop - out.drop) * over,
+			swingL: out.swingL + over * C.fling * (0.5 + r.ahead),
+			swingR: out.swingR + over * C.fling * (r.ahead - 0.5),
+			elbow: out.elbow + (C.elbow - out.elbow) * over
+		};
+	}
+	const { glass, flinch } = r;
+	// On its feet the knees give; down on one already, they have.
+	const dip = flinch * standing;
+	return {
+		...out,
+		pitch: out.pitch * (1 - glass * G.upright),
+		lean: out.lean + glass * G.lean + flinch * (F.lean + F.more * standing),
+		nod: out.nod + glass * G.nod + flinch * F.nod,
+		thighL: out.thighL + dip * F.thigh,
+		thighR: out.thighR + dip * F.thigh,
+		kneeL: out.kneeL + dip * F.knee,
+		kneeR: out.kneeR + dip * F.knee,
+		ankleL: out.ankleL + dip * (F.thigh - F.knee),
+		ankleR: out.ankleR + dip * (F.thigh - F.knee),
+		drop: out.drop + (F.drop - out.drop) * flinch,
+		swingL: out.swingL + (F.swing - out.swingL) * flinch,
+		swingR: out.swingR + (F.swing - out.swingR) * flinch,
+		elbow: out.elbow + (F.elbow - out.elbow) * flinch
+	};
+}
+
+/** The left arm and hand with the wrist at `to` (the chest's frame, off its joint), the hand turned `hand` in the model's. */
+function leftArmTo(
+	to: Vec3,
+	hang: Vec3,
+	chest: Quat,
+	hand: Quat,
+	curl: number
+): readonly (readonly [PilotJoint, Quat])[] {
+	const { arm, fore } = reachArm('L', sub(to, SLIDE_ARM.shoulder), hang);
+	return [
+		['upper_arm_L', arm],
+		['lower_arm_L', fore],
+		['hand_L', multiply(back(multiply(chest, multiply(arm, fore))), hand)],
+		['fingers_1_L', about('z', -curl)],
+		['fingers_2_L', about('z', -curl * 1.2)],
+		['thumb_L', about('y', -curl * 0.6)]
+	];
+}
+
+/** The arms' part of it (#4082): a hand to the ground, an arm over the helmet, or both crossed before it. */
+function reactingArms(joints: Partial<Record<PilotJoint, Quat>>, r: Reacting): void {
+	const layer = (arms: readonly (readonly [PilotJoint, Quat])[], k: number) => {
+		for (const [name, q] of arms) joints[name] = slerp(joints[name] ?? IDENTITY, q, k);
+	};
+	if (r.land > 0) {
+		const L = REACTION_POSE.land;
+		joints.spine = multiply(about('z', -L.over * r.land), joints.spine ?? IDENTITY);
+		joints.neck = multiply(about('z', L.over * 0.7 * r.land), joints.neck ?? IDENTITY);
+		const flat = { joints, lift: { x: 0, y: 0, z: 0 } };
+		const { at, turn } = solve(flat);
+		const floor = Math.min(...contactPoints(flat).map((p) => p.y));
+		const inChest = (v: Vec3) => rotateVector(back(turn.chest), v);
+		const to = inChest(
+			sub({ x: L.hand.out, y: floor + L.hand.up, z: at.hips.z + L.hand.ahead }, at.chest)
+		);
+		// The fingers down and a little ahead.
+		const down = multiply(about('x', -0.35), about('z', -Math.PI / 2));
+		layer(leftArmTo(to, inChest({ x: 1, y: 0, z: -0.6 }), turn.chest, down, 0.25), r.land);
+	}
+	if (r.flinch > 0) {
+		const F = REACTION_POSE.flinch;
+		const { turn } = solve({ joints, lift: { x: 0, y: 0, z: 0 } });
+		const { arm, fore } = reachArm('L', sub(F.over, SLIDE_ARM.shoulder), F.hang);
+		// The hand goes on along the forearm.
+		const along = multiply(turn.chest, multiply(arm, fore));
+		layer(leftArmTo(F.over, F.hang, turn.chest, along, 0.6), r.flinch);
+	}
+	if (r.glass > 0) {
+		// Up before the helmet however far the chest leans: half its turn taken back out.
+		const { turn } = solve({ joints, lift: { x: 0, y: 0, z: 0 } });
+		const level = slerp(IDENTITY, back(turn.chest), REACTION_POSE.glass.upright);
+		const arms = guardArms();
+		for (const s of ['L', 'R'] as const)
+			arms[`upper_arm_${s}`] = multiply(level, arms[`upper_arm_${s}`]!);
+		layer(Object.entries(arms) as [PilotJoint, Quat][], r.glass);
+	}
+}
 
 /** Seconds the body goes into or out of the slide over, about a third of the way (#4042). */
 export const SLIDE_EASE = 0.06;
@@ -1791,6 +1970,18 @@ function yielded(poses: FootPoses, input: PilotBodyInput): FootPoses {
 	return { ...poses, look: poses.look * free, chest };
 }
 
+/** The reactions (#4082) at `rest` of themselves, and what wants the arms or the body for something the player pressed. */
+function yieldedTo(r: Reacting, rest: number, brace: number, input: PilotBodyInput): Reacting {
+	const idle = rest * (1 - brace) * (1 - clamp(input.press ?? 0, 0, 1));
+	return {
+		...r,
+		claw: r.claw * rest,
+		glass: r.glass * rest,
+		land: r.land * idle * (1 - clamp(input.air, 0, 1)),
+		flinch: r.flinch * idle * (1 - clamp(input.air, 0, 1))
+	};
+}
+
 /**
  * The pose for this frame. On the ground the lowest contact touches y = 0;
  * in the air the hips keep their height and the legs tuck under them.
@@ -1833,6 +2024,9 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		(1 - slide) *
 		(1 - lies) *
 		(1 - ball);
+	// The reactions (#4082): the guard, a throw, the slide and the roll win over them.
+	const rest = (1 - clamp(input.guard ?? 0, 0, 1)) * (1 - slide) * (1 - lies) * (1 - ball);
+	const reacts = input.reacts && rest > 0 ? yieldedTo(input.reacts, rest, brace, input) : undefined;
 	const upright = standing(input.stride, input.gait, travel, input.moving, pace, poses);
 	const steps = clamp(input.moving ?? smoothstep(0, STAND_WALK.still, input.gait), 0, 1);
 	const plant = brace * (1 - steps) * (1 - (poses?.brake.k ?? 0));
@@ -1857,8 +2051,8 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	const lain = lies > 0 ? mixAngles(slid, sprawlAngles(side), lies) : slid;
 	// In a ball off the Cyclone (#4093), over all of that but the guard.
 	const balled = ball > 0 ? mixAngles(lain, BALL, ball) : lain;
-	const blended =
-		stance && brace > 0 ? squaredOff(balled, stance.side, stance.pitch, brace) : balled;
+	const moved = reacts ? reactingAngles(balled, reacts, w.stand) : balled;
+	const blended = stance && brace > 0 ? squaredOff(moved, stance.side, stance.pitch, brace) : moved;
 	if (input.breath)
 		blended.breath = clamp(input.breath.idle, 0, 1) * w.stand * breathAt(input.breath.phase);
 	// The MIA guard (#1102): whole at 1, so nothing else (a breath, a stride) shows through.
@@ -1871,6 +2065,7 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 				? mixAngles(blended, GUARD_ANGLES, guard)
 				: blended;
 	const joints = rotations(angles, carry);
+	if (reacts) reactingArms(joints, reacts);
 	if (slide > 0 && guard < 1) slideLayer(joints, free, slide * (1 - guard), carry);
 	if (lies > 0)
 		joints.hips = slerp(

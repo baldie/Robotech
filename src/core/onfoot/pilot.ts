@@ -28,7 +28,7 @@ import { chamferCut, localTop, nearestOnPlan, type Box } from '../collision/prox
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { stepBrake, stepRound } from './footPoses';
-import type { Reaction } from './reactions';
+import { landingOf, reactionOn, reactTo, type Reaction } from './reactions';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 import { drawnTo, tossedIntent, tossedOn, type Tossed } from './tossed';
 import { rollKeeps, tumbleOn, type Tumble } from './tumble';
@@ -236,7 +236,7 @@ export interface Pilot {
 	readonly brake?: number;
 	/** Stepping round on the spot to face the look (#4080, ./footPoses `LOOK_ROUND`): ms into it. Absent: not. */
 	readonly turning?: number;
-	/** What their body does for a claw, a window, a big drop or a blast (#4082, ./reactions). Absent: nothing. */
+	/** What their body does for a claw, a window, a big drop or a blast (#4082, ./reactions): for the pose alone. Absent: nothing. */
 	readonly reaction?: Reaction;
 	/** Seconds left on a jump pressed in the air (#1008); absent reads as none. */
 	readonly jumpBuffer?: number;
@@ -493,6 +493,11 @@ export function stepPilot(
 	const strideGait = Math.max(gait, gaitTarget, grounded ? pace / tuning.jog : 0);
 	const cadence = grounded ? pace / strideLengthAt(crouch, tuning, strideGait) : 0;
 	const stride = pilot.stride + cadence * dt;
+	// For the pose alone (#4082): a big drop's crouch, over once a direction is pressed.
+	const pushes = push > 0.1;
+	const aged = reactionOn(pilot.reaction, grounded, pushes, dtMs);
+	const lands = slides || tossed || tumble ? undefined : landingOf(fell, pushes);
+	const reaction = lands ? reactTo(aged, lands) : aged;
 	const footfall = grounded && pace > 0.5 && Math.floor(stride) > Math.floor(pilot.stride);
 	return {
 		pilot: {
@@ -511,6 +516,7 @@ export function stepPilot(
 			...(next ? { tossed: next } : {}),
 			...(rolls ? { tumble: rolls } : {}),
 			...(brake === undefined ? {} : { brake }),
+			...(reaction ? { reaction } : {}),
 			...(round.turning === undefined ? {} : { turning: round.turning }),
 			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
 			...(grounded ? {} : { fallFrom: peak }),
