@@ -161,7 +161,7 @@ describe("another player's Battloid and Guardian walking gait (#3646)", () => {
 		expect(back).toBeLessThan(-0.1);
 	});
 
-	it('rocks from each new blow once, away from it whatever way it faces, and from none it had before it was seen (#4079)', () => {
+	it('rocks from each new blow once, away from it, and from none it had before it was seen (#4079)', () => {
 		const blow = (atMs: number) => ({
 			struck: { atMs, strength: 1, down: false, direction: { x: 1, y: 0, z: 0 } }
 		});
