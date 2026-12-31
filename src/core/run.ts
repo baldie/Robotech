@@ -2129,7 +2129,7 @@ export interface RunStep {
 		readonly beams?: readonly SoldierBeam[];
 		/** A Shock Trooper (#3425, #3732, earth/trooper): its footfalls on foot, ridge, swell, breaking out, digging in. */
 		readonly stomps?: readonly Vec3[];
-		/** ...where it began to swell its ball of thrust, to fly: apart from `lifts`, which a Scouts' voice replaces (#3433). */
+		/** ...where it, a Soldier or an Enforcer (#4163) began to swell its ball of thrust, to fly: apart from `lifts`, which a Scouts' voice replaces (#3433). */
 		readonly takeoffs?: readonly Vec3[];
 		readonly ridges?: readonly Vec3[];
 		readonly swells?: readonly Vec3[];
@@ -6740,6 +6740,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	if (run.death.mia) return regisTold(step, step, rules);
 	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
 	const { world, soldiers, troopers, enforcers, royals, regis: her, swarm: trial } = rules.scouts;
+	// None of the big ones lands on one of them (#4163).
+	const players = [quarry.position, ...othersAt(run)];
 	// The one the Regis is in (#3916) stands and gestures.
 	const speaks = her && run.regis?.speaks;
 	const pulses = pulsesOf(step, rules);
@@ -6770,7 +6772,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			(s.royal && royals
 				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
 				: s.enforcer && enforcers
-					? enforcers.stepOne(s, seen, world, pulses, fallen, shelter)
+					? enforcers.stepOne(s, seen, world, pulses, fallen, shelter, players)
 					: s.trooper && troopers
 						? troopers.stepOne(
 								s,
@@ -6786,7 +6788,18 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 								troopers.graspOf(run)
 							)
 						: s.kind && soldiers
-							? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
+							? soldiers.stepOne(
+									s,
+									seen,
+									world,
+									step,
+									pulses,
+									others,
+									fallen,
+									rumbles,
+									shelter,
+									players
+								)
 							: stepScout(
 									s,
 									seen,
@@ -6892,14 +6905,14 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		w.down && (w.scout.kind === 'enforcer' || w.scout.kind === 'royalCommand') ? [w.down] : []
 	);
 	const bled = went.flatMap((w) => w.bled ?? []);
-	const rising = (kind?: 'shockTrooper') =>
+	const rising = (kind?: Scout['kind']) =>
 		went.flatMap(({ scout }, k) =>
 			scout.kind === kind && scout.flight?.phase === 'swell' && !run.scouts![k]!.flight
 				? [scout.position]
 				: []
 		);
 	const lifts = rising();
-	const takeoffs = troopers ? rising('shockTrooper') : [];
+	const takeoffs = (['shockTrooper', 'soldier', 'enforcer'] as const).flatMap(rising);
 	// Where the step leaves them, pushed apart and all, as `invidActs` tells it (#3692).
 	const spotted = went.flatMap((w, k) =>
 		w.raised === 'spotted' ? [next.scouts![k]!.position] : []

@@ -117,7 +117,7 @@ describe("the relay's board (#1589)", () => {
 				(_, k) =>
 					soldierCount(k) * TIERS.grunt +
 					trooperCount(k) * 2 * TIERS.grunt +
-					enforcerCount(k) * TIERS.leader +
+					enforcerCount(k) * 1.3 * TIERS.leader +
 					(pinkCount(k) + greenCount(k)) * 5 * TIERS.grunt
 			).reduce((a, b) => a + b);
 		const run = post({ kills, scouts, worth, wave: 19, ms: kills * 5_000, build: '#3745' });
