@@ -212,7 +212,7 @@ describe('startMusic', () => {
 			sfx: { resume() {}, setMuted: (m: boolean) => calls.push(m ? 'mute' : 'unmute') },
 			store
 		});
-		expect(FakeAudio.instances[1]!.muted).toBe(true);
+		expect(FakeAudio.instances.at(-1)!.muted).toBe(true);
 		expect(again.textContent).toBe('Unmute music');
 		expect(againSound.textContent).toBe('Unmute sound');
 		expect(calls).toEqual(['mute']);
@@ -350,6 +350,8 @@ describe('startMusic', () => {
 				sfx: quiet
 			});
 			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			music.play();
 			music.duck(0.2);
 			expect(audio.volume).toBeCloseTo(0.95);
 			for (let i = 0; i < 40; i++) music.duck(0.2);
@@ -365,6 +367,8 @@ describe('startMusic', () => {
 				soundButton as unknown as HTMLButtonElement,
 				{ onLaunch: true, sfx: quiet }
 			);
+			FakeAudio.allow = true;
+			music.play();
 			soundButton.dispatchEvent(new Event('click'));
 			for (let i = 0; i < 40; i++) music.duck(0.2);
 			expect(FakeAudio.instances[0]!.volume).toBe(1);
@@ -386,6 +390,7 @@ describe('startMusic', () => {
 				});
 				spell.setOverride('blob:spell');
 				FakeAudio.allow = true;
+				music.play();
 				const frames = (n: number, trapped: boolean, cassette = 0) => {
 					for (let i = 0; i < n; i++) {
 						const heard = spell.frame({
@@ -564,7 +569,7 @@ describe('startMusic', () => {
 	});
 
 	describe('player-supplied local music override (#3581)', () => {
-		it('fills an empty slot immediately after launch, loops, ducks, mutes and clears back to silent', async () => {
+		it('fills an empty slot immediately after launch, plays once, ducks, mutes and clears back to silent', async () => {
 			const button = fakeButton();
 			const music = startSilent(button as unknown as HTMLButtonElement, sound(), {
 				onLaunch: true,
@@ -579,7 +584,7 @@ describe('startMusic', () => {
 			music.setOverride('blob:my-start-song');
 			await settle();
 			expect(audio.src).toBe('blob:my-start-song');
-			expect(audio.loop).toBe(true);
+			expect(audio.loop).toBe(false);
 			expect(audio.paused).toBe(false);
 
 			// Ducks and mutes as the game soundtrack does.
@@ -619,7 +624,7 @@ describe('startMusic', () => {
 			await settle();
 			vi.spyOn(audio, 'play').mockRejectedValueOnce(new DOMException('paused', 'AbortError'));
 			let broken = 0;
-			music.setOverride('blob:slow-to-load', () => broken++);
+			music.setOverride('blob:slow-to-load', { onBroken: () => broken++ });
 			await settle();
 			expect(broken).toBe(0);
 			expect(audio.src).toBe('blob:slow-to-load');
@@ -640,7 +645,7 @@ describe('startMusic', () => {
 
 			let brokenCalls = 0;
 			FakeAudio.brokenSrc = 'corrupt-song';
-			music.setOverride('blob:corrupt-song', () => brokenCalls++);
+			music.setOverride('blob:corrupt-song', { onBroken: () => brokenCalls++ });
 			await settle();
 			// Immediately reverts to the game's track and notifies the caller.
 			expect(brokenCalls).toBe(1);
@@ -673,61 +678,147 @@ describe('startMusic', () => {
 			expect(audio.paused).toBe(false);
 		});
 
-		it('plays a one-shot moment without looping, notifies onEnded, honours key, and stays muted when Music is muted (#3719)', async () => {
+		it('stays muted across tracks, and pressing Music in a silence only mutes', async () => {
 			const button = fakeButton();
 			const music = startSilent(button as unknown as HTMLButtonElement, sound(), {
 				onLaunch: true,
 				sfx: quiet
 			});
-			const audio = FakeAudio.instances[0]!;
 			FakeAudio.allow = true;
 			music.play();
+			music.setOverride('blob:one');
 			await settle();
-
-			let ended = 0;
-			music.setOverride('blob:new-wave', {
-				loop: false,
-				key: 1,
-				onEnded: () => {
-					ended++;
-					music.setOverride('blob:calm', { loop: true });
-				}
-			});
-			await settle();
-			expect(audio.src).toBe('blob:new-wave');
-			expect(audio.loop).toBe(false);
-			expect(audio.plays).toBe(1);
-
-			// Calling again with the same key does not restart the playing one-shot.
-			music.setOverride('blob:new-wave', {
-				loop: false,
-				key: 1,
-				onEnded: () => {
-					ended++;
-					music.setOverride('blob:calm', { loop: true });
-				}
-			});
-			await settle();
-			expect(audio.plays).toBe(1);
-
-			// Mute music silences whatever moment plays, and persists across switches.
 			button.dispatchEvent(new Event('click'));
-			expect(audio.muted).toBe(true);
-
-			// Natural end returns cleanly to the continuous loop, still muted.
-			audio.dispatchEvent(new Event('ended'));
+			music.request('blob:two', { battle: true });
 			await settle();
-			expect(ended).toBe(1);
-			expect(audio.src).toBe('blob:calm');
-			expect(audio.loop).toBe(true);
-			expect(audio.muted).toBe(true);
+			expect(FakeAudio.instances.every((a) => a.muted)).toBe(true);
 
-			// Re-triggering the same one-shot with a new key plays it again from the top.
-			music.setOverride('blob:new-wave', { loop: false, key: 2 });
+			for (const a of FakeAudio.instances) a.dispatchEvent(new Event('ended'));
+			button.dispatchEvent(new Event('click'));
 			await settle();
-			expect(audio.src).toBe('blob:new-wave');
-			expect(audio.loop).toBe(false);
-			expect(audio.currentTime).toBe(0);
+			expect(button.textContent).toBe('Mute music');
+			expect(FakeAudio.instances.every((a) => a.paused && !a.muted)).toBe(true);
+		});
+	});
+
+	describe('fades (#4101)', () => {
+		const sounding = () =>
+			FakeAudio.instances.filter((a) => !a.paused).map((a) => [a.src, a.volume] as const);
+		async function playing(url: string, context?: () => AudioContext | null) {
+			const music = startSilent(fakeButton() as unknown as HTMLButtonElement, sound(), {
+				onLaunch: true,
+				sfx: quiet,
+				...(context ? { context } : {})
+			});
+			FakeAudio.allow = true;
+			music.play();
+			music.setOverride(url);
+			await settle();
+			return music;
+		}
+		const run = (music: ReturnType<typeof startSilent>, ms: number) => {
+			for (let t = 0; t < ms; t += 20) music.frame(20);
+		};
+
+		it('crossfades two elements over 5 s, both under the duck', async () => {
+			const music = await playing('blob:calm');
+			expect(music.request('blob:battle', { battle: true })).toBe(true);
+			run(music, 2500);
+			await settle();
+			const half = Math.SQRT1_2;
+			expect(sounding().map(([src]) => src)).toEqual(['blob:calm', 'blob:battle']);
+			for (const [, volume] of sounding()) expect(volume).toBeCloseTo(half);
+			for (let i = 0; i < 40; i++) music.duck(0.5);
+			for (const [, volume] of sounding()) expect(volume).toBeCloseTo(half / 2);
+			run(music, 2540);
+			expect(sounding()).toEqual([['blob:battle', 0.5]]);
+		});
+
+		it('is stepped once a frame by the page', () => {
+			expect(mainSource.match(/soundtrack\.frame\(/g)).toHaveLength(1);
+		});
+
+		it('fades out over 5 s outside battle, and starts nothing', async () => {
+			const music = await playing('blob:calm');
+			expect(music.request('blob:stealth')).toBe(false);
+			run(music, 4900);
+			expect(sounding().map(([src]) => src)).toEqual(['blob:calm']);
+			run(music, 60_000);
+			await settle();
+			expect(sounding()).toEqual([]);
+		});
+
+		it('a restart mid-fade plays at once, at full volume and alone', async () => {
+			const music = await playing('blob:calm');
+			music.request('blob:battle', { battle: true });
+			run(music, 1000);
+			music.setOverride('blob:start');
+			music.restart();
+			await settle();
+			expect(sounding()).toEqual([['blob:start', 1]]);
+		});
+
+		it('a battle file that will not play leaves the old one fading, and says so', async () => {
+			const music = await playing('blob:calm');
+			const broken = vi.fn();
+			FakeAudio.brokenSrc = 'corrupt';
+			music.request('blob:corrupt', { battle: true, onBroken: broken });
+			await settle();
+			expect(broken).toHaveBeenCalledOnce();
+			expect(sounding().map(([src]) => src)).toEqual(['blob:calm']);
+		});
+
+		it('a tab hidden mid-crossfade is left with one track', async () => {
+			const doc = Object.assign(new EventTarget(), { hidden: false });
+			vi.stubGlobal('document', doc);
+			const music = await playing('blob:calm');
+			music.request('blob:battle', { battle: true });
+			run(music, 1000);
+			await settle();
+			doc.hidden = true;
+			doc.dispatchEvent(new Event('visibilitychange'));
+			expect(sounding()).toEqual([['blob:battle', 1]]);
+		});
+
+		describe('where the volume is fixed (iOS)', () => {
+			beforeEach(() => {
+				vi.stubGlobal(
+					'Audio',
+					class extends FakeAudio {
+						constructor() {
+							super();
+							Object.defineProperty(this, 'volume', { get: () => 1, set() {} });
+						}
+					}
+				);
+			});
+
+			it('fades through a gain', async () => {
+				const gains: { gain: { value: number }; connect(): void }[] = [];
+				const ctx = {
+					state: 'running',
+					destination: {},
+					createGain() {
+						const gain = { gain: { value: 1 }, connect() {} };
+						gains.push(gain);
+						return gain;
+					},
+					createMediaElementSource: () => ({ connect() {} })
+				} as unknown as AudioContext;
+				const music = await playing('blob:calm', () => ctx);
+				music.request('blob:battle', { battle: true });
+				run(music, 2500);
+				await settle();
+				expect(sounding()).toHaveLength(2);
+				for (const { gain } of gains) expect(gain.value).toBeCloseTo(Math.SQRT1_2);
+			});
+
+			it('cuts rather than play two songs at full volume when there is no context', async () => {
+				const music = await playing('blob:calm');
+				music.request('blob:battle', { battle: true });
+				await settle();
+				expect(sounding()).toEqual([['blob:battle', 1]]);
+			});
 		});
 	});
 });
