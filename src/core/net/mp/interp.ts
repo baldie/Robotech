@@ -126,6 +126,8 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		...(crouch > 0 && { crouch }),
 		// The last blow on it (#4079): the newer pose's.
 		...(b.struck && { struck: b.struck }),
+		// Their pilot lost out of it (#4084): the newer pose's.
+		...(b.lost && { lost: b.lost }),
 		// What a Battloid's arms are doing (#3006), at this moment.
 		...(arms && { arms }),
 		// The car they sit in (#2489): its lean eased, its state the newer pose's.

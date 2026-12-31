@@ -14,6 +14,7 @@ import type { CarRide } from '../../core/net/mp/messages';
 import { seatedPose, type CarSeatPose } from '../city/seatedPose';
 import { cityLookOf } from '../city/haze';
 import { createPilotView, type PilotView } from '../city/pilotView';
+import { climbed } from '../climb';
 import type { CraftCopy } from './remoteCraft';
 import { createRemoteGait } from './remoteGait';
 
@@ -47,7 +48,8 @@ export function createRemotePilot(
 		view,
 		grip: () => view.grip(),
 		fade: (k) => view.fade(k),
-		place(pose) {
+		ready: () => view.materials.size > 0,
+		place(pose, climb) {
 			// In a car (#2489), sat in the seat they took as the local pilot is (#1333), legs still.
 			const seat = pose.car && seatOf(pose.car);
 			if (seat) {
@@ -62,7 +64,8 @@ export function createRemotePilot(
 			// Its legs from its motion and stance (#2348), and the contact shadow the
 			// local pilot has (#935, #1737) under the soles, on any ground: none in the
 			// air (#3003), where the cast shadow alone says how high it is.
-			view.show(gait.step(pose));
+			const drawn = gait.step(pose);
+			view.show(climb ? climbed(drawn, climb) : drawn);
 		},
 		dispose() {
 			root.dispose();

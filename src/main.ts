@@ -311,6 +311,7 @@ import type { Carrier, DepotView } from './render/city/depotView';
 import { pilotHarm } from './core/onfoot/pilotHealth';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
+import { pickClimb, type Way } from './render/climb';
 import type { wireBlaster } from './render/blaster.wire';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
@@ -2874,6 +2875,9 @@ const padReplay = createPadReplay();
  * out in a city; put away with it.
  */
 let footStage: FootStage | null = null;
+/** Out of the Veritech or into it since the last frame (#4084), for the climb to be drawn. */
+const climbOn = pickClimb(search);
+let climbs: Way | null = null;
 /** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
 let ownLivery: Livery = 'red';
 /** The local Veritech's accent colour (#3649): the seat's colour in multiplayer, else null (original yellow). */
@@ -4786,6 +4790,8 @@ function reset(again = false, inWorld = false) {
 	mpTabs?.clearSmoke();
 	sparkMs = 0;
 	marks.reset();
+	climbs = null;
+	footStage?.climb(null, null);
 	footStage?.frame(null, 0);
 	// A shared world's city stays as everybody has left it (#2434).
 	if (!sharedWorld) wholeCity();
@@ -5812,6 +5818,7 @@ engine.runRenderLoop(() => {
 		}
 		// The pilot climbs out of the Veritech (#728).
 		if (step.foot?.exited) engineSound.film.exit();
+		if (step.foot?.exited || step.foot?.boarded) climbs = step.foot.exited ? 'out' : 'in';
 		if (step.foot?.boarded && untouched(prev.hangar)) document.body.dataset['spare'] = 'boarded';
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
@@ -6443,6 +6450,12 @@ engine.runRenderLoop(() => {
 	const onFeet = playerMode === 'foot' && !ownEyes && down === null && !gunOut;
 	const getsOff = cityHere()?.drive?.leaving(onFeet ? pilotNow : null, run.cars, fxClock) ?? false;
 	footStage?.leaving(getsOff);
+	const boarded = climbOn && down === null ? run.mode : null;
+	footStage?.climb(
+		boarded && { at: pose.position, turn: pose.orientation, stand: boarded.stand },
+		climbs
+	);
+	climbs = null;
 	const footFrame =
 		footStage?.frame(pilotNow && lowered(pilotNow, fell?.eye ?? 0), dt, camZoom, ownEyes) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
@@ -8033,6 +8046,7 @@ engine.runRenderLoop(() => {
 						sweep,
 						canopy: run.mode.canopy,
 						out: pilotOut,
+						climbing: footStage?.climbsIn ?? false,
 						plume: guardianCode.core.footThrust(
 							run.mode,
 							run.boost,
