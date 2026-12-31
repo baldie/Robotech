@@ -550,6 +550,7 @@ import {
 import { createGuardianLoad } from './core/guardian/load';
 import { calmed, createShake, kick, settle } from './core/collision/shake';
 import { fallShake, pickFootShake, pilotGroundShake, worldJolt } from './core/onfoot/footShake';
+import { FLASH_SIZE } from './core/earth/beamScorch';
 import { tremorFelt } from './core/earth/tremors';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
@@ -5743,8 +5744,10 @@ engine.runRenderLoop(() => {
 					Number(document.body.dataset['enforcerCrash'] ?? 0) + 1
 				);
 			}
+			// What it burns into the ground stays there (#4290).
+			if (heavy?.beam) marks.beamBurns(heavy.beam);
 			if (heavy?.beam && Math.floor(run.clock / 100) !== Math.floor(prev.clock / 100)) {
-				graze.spark(heavy.beam.to, 4);
+				graze.spark(heavy.beam.to, FLASH_SIZE);
 			}
 			// A Royal Command Battloid (#3432): heard before it is seen; and its swarm, each one as it goes off.
 			// Its engine and its pods opening are David's own once loaded (#3956), in place of these.
@@ -8169,6 +8172,8 @@ engine.runRenderLoop(() => {
 	marks.scorchFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Wreck scorch (#788): where this frame's kills came down, on the same clock.
 	marks.wreckScorchFrame(inCity);
+	// The Enforcer's beam's (#4290): on the same clock.
+	marks.beamScorchFrame(inCity);
 	// Bullet holes (#483): drawn on the same clock.
 	marks.holesFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Hop cracks (#804): on the same clock.
