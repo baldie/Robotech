@@ -4,13 +4,14 @@ import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Gait } from '../core/guardian/guardian';
 import { defaultBattloidTuning, defaultGuardianTuning } from '../core/guardian/mode';
 import './gltf';
 import { BOOTS } from './newVeritech';
-import { createPartSwap, isNewVeritech, stretchAt, SWAP_EASE } from './partSwap';
+import { createPartSwap, isNewVeritech, stretchAt, SWAP_EASE, warmHidden } from './partSwap';
 import { createTransformView, type TransformView } from './transform';
 
 const STILL: Gait = { right: 0, left: 0, bob: 0 };
@@ -120,6 +121,30 @@ describe('the New Veritech on today’s clip (#4282)', () => {
 			for (const m of meshes) m.computeWorldMatrix(true);
 			expect(uneven(), `step ${i}`).toEqual(asked);
 		}
+	});
+
+	it('has the paint of its hidden parts drawn from the load, once each, as they will draw', async () => {
+		const rig = await rigOf(scene, 'new-veritech');
+		const paint = { F: new StandardMaterial('F', scene), B: new StandardMaterial('B', scene) };
+		for (const n of rig.transformNodes) {
+			const which = /^New:([FB]):\w+$/.exec(n.name)?.[1] as 'F' | 'B' | undefined;
+			if (!which) continue;
+			const mesh = new Mesh(n.name, scene);
+			mesh.setVerticesData('position', [0, 0, 0]);
+			mesh.setVerticesData('uv', [0, 0]);
+			mesh.material = paint[which];
+			mesh.receiveShadows = true;
+			mesh.parent = n;
+		}
+		createPartSwap(rig.transformNodes);
+		const warm = warmHidden(rig.transformNodes);
+		expect(warm.map((m) => m.material)).toEqual([paint.B]);
+		const [stand] = warm;
+		expect(stand!.isEnabled()).toBe(true);
+		expect(stand!.nonUniformScaling).toBe(true);
+		expect(stand!.receiveShadows).toBe(true);
+		expect(stand!.isVerticesDataPresent('uv')).toBe(true);
+		expect(stand!.isVerticesDataPresent('color')).toBe(false);
 	});
 
 	it('is its own size but for the moment it changes over', () => {

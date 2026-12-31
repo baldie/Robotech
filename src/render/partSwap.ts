@@ -10,7 +10,9 @@
  */
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Node } from '@babylonjs/core/node';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { warmShader, type WarmOptions } from './warmShader';
 
 /** How long (clip seconds) before and after its change a part is drawn out or in. A silhouettes guess. */
 export const SWAP_EASE = 0.6;
@@ -82,4 +84,33 @@ export function createPartSwap(nodes: readonly Node[]): PartSwap | null {
 		for (const mesh of node.getChildMeshes()) mesh.computeWorldMatrix(true);
 	}
 	return swap;
+}
+
+/** The vertex buffers a part may carry that its paint's shader reads. */
+const KINDS: WarmOptions['kinds'] = ['position', 'normal', 'uv', 'uv2', 'color'];
+
+/**
+ * The paint of the parts hidden now, each drawn unseen from the load (#4325, ./warmShader): a
+ * hidden part is asked whether it is ready, but the loading card's frames never draw it, and
+ * drawn it takes another shader. Once the craft is lit, its parts as they start.
+ */
+export function warmHidden(nodes: readonly Node[]): Mesh[] {
+	const warm = new Map<string, Mesh>();
+	for (const n of nodes) {
+		if (!PART.test(n.name) || n.isEnabled(false)) continue;
+		for (const mesh of n.getChildMeshes()) {
+			const { material } = mesh;
+			if (!material) continue;
+			const kinds = KINDS.filter((k) => mesh.isVerticesDataPresent(k));
+			const key = `${material.uniqueId}:${kinds.join()}`;
+			if (warm.has(key)) continue;
+			const stand = warmShader(mesh.getScene(), material, { kinds });
+			// All else the shader is chosen by, as the part has it.
+			stand.receiveShadows = mesh.receiveShadows;
+			stand.scaling.z = UNEVEN;
+			stand.computeWorldMatrix(true);
+			warm.set(key, stand);
+		}
+	}
+	return [...warm.values()];
 }
