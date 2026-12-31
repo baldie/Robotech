@@ -236,5 +236,20 @@
     "cooldownUntil": "2026-12-31T19:45Z",
     "judge": "2026-12-31T06:06Z and ~15 merges (H34-builder-changed-tests/1)",
     "judged": "2026-12-31T06:30Z revert (H34-builder-changed-tests/1: first-ci quick test failures 4 of 28 against 4 of 96, no time saved); PR #4194 merged 07:44:52Z"
+  },
+  "BUILDER_SELF_CHECK": {
+    "value": "on: builders check their own diff for the faults reviews keep finding, before they push (PR #3846, merged 8df5acee)",
+    "source": "tools/autonomy/builder-brief.md (#3834); AGY's brief, by Tower",
+    "changed": "2026-12-29T18:53Z",
+    "cooldownUntil": "2026-12-30T06:53Z",
+    "judge": "first 40 reviewed PRs opened with it (H26-self-check/1)",
+    "judged": "2026-12-31T10:22Z keep (H26-self-check/1: 4 of the first 40 sent back, 12 of 123 so far, against 15 of 57)"
+  },
+  "PROSE_CARRY": {
+    "value": "on: a clean refresh keeps the Pass when only context lines moved in Taste.md, CutList.md or CREDITS.md (PR #3867, #3880)",
+    "source": "tools/autonomy (#3857, #3880)",
+    "changed": "2026-12-29T21:25Z",
+    "cooldownUntil": "2026-12-30T09:25Z",
+    "judge": "2026-12-31T16:22Z and ~15 merges (H27-prose-carry/1; clock started 2026-12-31T10:22Z)"
   }
 }
