@@ -34,8 +34,8 @@ export const CLEAN: Smudges = { brown: 0, red: 0 };
 
 /** Taste: materials, a guess. The harm over which each comes up, its colour (sRGB) and how much of the paint it hides. */
 export const SMUDGE_LOOK = {
-	brown: { from: 0, to: 0.5, colour: [0.29, 0.2, 0.12], cover: 0.82 },
-	red: { from: 0.5, to: 0.85, colour: [0.55, 0.07, 0.06], cover: 0.88 }
+	brown: { from: 0, to: 0.5, colour: [0.34, 0.23, 0.13], cover: 0.8 },
+	red: { from: 0.45, to: 0.8, colour: [0.52, 0.07, 0.06], cover: 0.88 }
 } as const;
 
 /** What a rider hurt by `harm` (0 .. 1, core pilotHarm) wears, `armoured` of the way into the armour. */
@@ -69,17 +69,17 @@ float smudgeNoise(vec3 p) {
 		f.z
 	);
 }
-// Patches a hand across with ragged edges, spreading as 'much' goes up from nothing.
-float smudgePatch(vec3 p, float much) {
-	float n = 0.68 * smudgeNoise(p * 9.0) + 0.32 * smudgeNoise(p * 31.0);
-	float edge = mix(0.86, 0.5, much);
-	return smoothstep(edge, edge + 0.07, n) * min(1.0, much * 4.0);
+// Patches a hand across with ragged edges, spreading as 'much' goes up from nothing; the lower 'least', the more in the end.
+float smudgePatch(vec3 p, float much, float least) {
+	float n = 0.6 * smudgeNoise(p * 10.0) + 0.4 * smudgeNoise(p * vec3(38.0, 24.0, 38.0));
+	float edge = mix(0.8, least, much);
+	return smoothstep(edge, edge + 0.17, n) * min(1.0, much * 4.0);
 }
 vec3 smudged(vec3 c, vec3 p, vec2 worn) {
 	if (worn.x > 0.0)
-		c = mix(c, ${vec3(SMUDGE_LOOK.brown.colour)}, ${SMUDGE_LOOK.brown.cover.toFixed(2)} * smudgePatch(p + 4.0, worn.x));
+		c = mix(c, ${vec3(SMUDGE_LOOK.brown.colour)}, ${SMUDGE_LOOK.brown.cover.toFixed(2)} * smudgePatch(p + 4.0, worn.x, 0.5));
 	if (worn.y > 0.0)
-		c = mix(c, ${vec3(SMUDGE_LOOK.red.colour)}, ${SMUDGE_LOOK.red.cover.toFixed(2)} * smudgePatch(p * vec3(1.15, 0.8, 1.15) + 11.0, worn.y));
+		c = mix(c, ${vec3(SMUDGE_LOOK.red.colour)}, ${SMUDGE_LOOK.red.cover.toFixed(2)} * smudgePatch(p + 11.0, worn.y, 0.56));
 	return c;
 }
 `;

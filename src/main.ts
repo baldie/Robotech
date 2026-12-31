@@ -2330,11 +2330,14 @@ function chaseStages(): StartStage[] {
 		// `?shotkills=N` (#1589, #3411, capture only; `sim`): N kills already down, for Earth score shots.
 		const kills = shotKills(search);
 		if (kills) lost.push({ kind: 'tally', kills });
-		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
-		if (lost.length) return lost;
+		// `?shothurt=<0..1>` (#4072, capture only; `sim`): the rider that much hurt, on foot or in the saddle.
+		const harm = shotHurt(search);
+		const hurt: StartStage[] = harm ? [{ kind: 'hurt', harm }] : [];
+		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }, ...hurt];
+		if (lost.length) return [...lost, ...hurt];
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
 		const riding = new URLSearchParams(search).get('shotdrive') === 'whole';
-		return riding ? [{ kind: 'drive', dying: false }] : [];
+		return riding ? [{ kind: 'drive', dying: false }, ...hurt] : hurt;
 	}
 	if (!startChase) return carSideStage();
 	const stages: StartStage[] = [];
@@ -2391,9 +2394,6 @@ function chaseStages(): StartStage[] {
 	// `?shothull=N` (#1823, capture only; `sim`): the hull N hits in, for the HUD's hull ticks.
 	const hull = shotHull(search);
 	if (hull) stages.push({ kind: 'hull', hits: hull });
-	// `?shothurt=<0..1>` (#4072, capture only; `sim`): the Earth rider that much hurt, for their smudges.
-	const hurt = shotHurt(search);
-	if (hurt) stages.push({ kind: 'hurt', harm: hurt });
 	// `?shotkills=N` (#1589, capture only; `sim`): N grunts already down, for the score.
 	const kills = shotKills(search);
 	if (kills) stages.push({ kind: 'tally', kills });
