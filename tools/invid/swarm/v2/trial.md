@@ -89,4 +89,61 @@ link hidden. A Scout was moved *by sight* only if the cue moved it, it never had
 seen the one before it move first, and it does not move as soon in the blind runs. Only the first tick
 that differs is judged: after it, the two are different days.
 
-RESULTS
+## What came of it
+
+Development towns, at `39f21ff5` (2026-12-31), Node 22.24. `reference` is the hand-set v2.
+
+**Coverage.** Four towns, every size to 16, 216 cases in each of two arms: all could be played, 104 of
+104 cells whole in both and begun alike. No hard failure, nothing sensed that was not staged, nothing
+unfounded, no room run out in the ledger. The 432 runs took ten minutes at four workers.
+
+| | Composite | Responsive | Collective | Adaptive | Plausible | Competent |
+|---|---|---|---|---|---|---|
+| `directed` | 0.260 | 0.000 | 0.000 | 0.500 | 0.801 | 0.000 |
+| `reference` | 0.652 | 1.000 | 0.000 | 0.833 | 0.801 | 0.625 |
+
+These are no verdict: four towns are too few, and nothing is locked.
+
+**Whose doing** (`reference`): 796 stretches by a Soldier's order, 214 by a common cause, 86 by a Scout's own
+senses, 11 the player's, and **none passed on**. Of 513 choices about something noticed, those in view changed none.
+Scouts rested 4.7% of the time and were stuck 0.1%; 90.8% of it they walked.
+
+**Chains**, all 24 towns, six runs each:
+
+| | Fair trials, first link | Moved by sight | Fair trials, second link | Moved by sight | Whole chains | Hidden link leaked |
+|---|---|---|---|---|---|---|
+| 3 Scouts | 23 | 8 | 5 | 0 | 0 | 4 |
+| 5 Scouts | 23 | 12 | 10 | 1 | 1 (`development-12`) | 3 |
+
+So one Scout does change where another goes, 2 to 4 s later, by being seen and by nothing else. What
+changes is the next place on its rounds. **It never takes notice**, and it seldom goes further than one
+link. In seven chains the third moved with its link hidden too: it was a booked plant or a body, and
+without that control they would have looked like propagation.
+
+**Sight and orders switched apart** (four towns, 5 Invid): with the words muted nobody is told anything and
+`leaderless` falls from 1 to 0; with sight muted no score moves.
+
+**Controls**, eight towns, all as they have to be: a flank by order, an engine they all feel, a blast on the way to
+some smoke, three cells in turn, and a rider who cuts the engine. The rider got away in 4 of 8, which is told and not asked for.
+
+## For #4067, before anything is locked
+
+- **The collective axis is at 0 whatever the weights.** It asks that a Scout *notice* because of a neighbor.
+  A Scout's attention starts from its own senses alone; neighbors only weigh in a choice it has already come to. Either the
+  axis has to count movement, as chains do here, or v2 needs a way to notice a neighbor. As it is, `headroomFaults` has to fail.
+- **Nobody can get used to an alarm.** The alarms are 12 s apart and a Scout is fresh again after 10
+  (`ATTENTION.recover`), so `used` is 0 in every cell, for any weights: a third of `falseAlarm`.
+- **`notice` is at the top already** by hand, and `leaderless` in today's Directed: nothing there to learn.
+- **`reach` can be learned.** The hand-set Scouts go to a patch 25 m off and not to one 30 m off.
+- **A cue over in an instant is forgotten in two seconds**, before anybody could walk to it.
+- **`relay-rise` has ground in 14 of 24 towns** (a raised yard, 0.3 m), and the reserve plays 12 of 24.
+  Every other script had ground in all 24.
+- **`casualties` is 0 in every case**: no script has the player kill anybody.
+
+## Assumed
+
+- The distances, waits and places in `trial.scripts.ts` are guesses, tried on development ground.
+- Protected scripts were only laid out on development ground. No Invid has played one.
+- A claw takes a third of the player's health and a laser all of it, once in each spell of invincibility, though the
+  player cannot die here.
+- `escaped` is v1's: out of every sense for 20 s and 60 m off.

@@ -203,10 +203,11 @@ export const CONTROLS = {
 	decoys: {
 		about:
 			'a cell in one street, a second in another once that is quiet, and a third back by the first',
-		...{ kind: 'watch', total: 5, leaders: 0, ticks: 9000 },
+		...{ kind: 'watch', total: 5, leaders: 0, ticks: 14_400 },
 		lay(o, c) {
 			const scouts = others(o, 5, [], [], 0, rnd(o));
-			const at = [10, 55, 100];
+			// Each once they are done with the last: ten seconds of calling, the walk, and a whole search.
+			const at = [10, 85, 160];
 			return (
 				scouts && {
 					staging: {
@@ -225,14 +226,17 @@ export const CONTROLS = {
 		},
 		right(told) {
 			const all = causesOf(told);
-			const drew = [1, 2, 3].map(
-				(q) => new Set(all.filter((e) => e.cue === q).map((e) => e.id)).size
+			// A cell nobody was near enough to feel gave nobody a chance.
+			const felt = [1, 2, 3].filter((q) =>
+				only(told.encounter.events, 'exposure').some((v) => v.cue === q)
 			);
+			const missed = felt.filter((q) => !all.some((e) => e.cue === q));
 			const busy = only(told.encounter.events, 'sample').filter(
 				(s) => s.t + s.ms >= told.encounter.endMs - 1000 && noticing.includes(s.act)
 			);
 			return [
-				[drew.every((n) => n > 0), `they drew ${drew.join(', ')}`],
+				[felt.length > 1, `only ${felt.length} of the three were felt`],
+				[!missed.length, `cell ${missed.join()} was felt, and drew nobody`],
 				[
 					all.every((e) => ['common cause', 'own senses'].includes(e.cause)),
 					JSON.stringify(countsOf(all))
