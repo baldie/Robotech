@@ -223,8 +223,8 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 			if (swing.way === 'off') swing.stop();
 		},
 		/**
-		 * Getting off (#4086), once a frame in place of the ride: `bike` as it was left, leant
-		 * `parked` on its stand, their own feet at `feet`. Null once they are on them.
+		 * Getting off (#4086), once a frame in place of the ride: `bike` as it was left, on
+		 * its stand, their own feet at `feet`. Null once they are drawn on those.
 		 */
 		leaving(
 			clock: number,
