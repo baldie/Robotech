@@ -5,7 +5,7 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Gait } from '../core/guardian/gait';
+import type { Gait } from '../core/guardian/guardian';
 import { defaultBattloidTuning, defaultGuardianTuning } from '../core/guardian/mode';
 import './gltf';
 import { BOOTS } from './newVeritech';
