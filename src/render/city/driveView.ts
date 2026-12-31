@@ -143,7 +143,9 @@ export interface DriveView {
 		drive: Drive,
 		from: Vec3,
 		world: Parameters<typeof mountSide>[3],
-		pilot: Parameters<typeof mountSide>[4]
+		pilot: Parameters<typeof mountSide>[4],
+		/** They came down onto it out of the air, this fast (m/s, #4263): into the saddle, with no leg swung over. */
+		fell?: number
 	): void;
 	gotOff(id: number): void;
 	/**

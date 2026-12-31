@@ -221,6 +221,8 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 		/** Core's word that its rider got on from this side (#4086), or off it. */
 		gotOn: (from: -1 | 1) => swing.on(from),
 		gotOff: () => swing.off(),
+		/** Core's word that they came down into the saddle out of the air (#4263), from `at` beside and `up` over it (m), at `speed` (m/s). */
+		dropped: (() => {}) as (at: ReturnType<typeof fromBike>, up: number, speed: number) => void,
 		/** On their own feet from now on, if they were getting off. */
 		stopLeaving() {
 			if (swing.way === 'off') swing.stop();

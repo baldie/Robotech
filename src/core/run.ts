@@ -1877,6 +1877,8 @@ export interface RunStep {
 			readonly bike?: true;
 			/** ...with nothing in its tank (#4095). */
 			readonly dry?: true;
+			/** ...out of the air, no Use pressed (#4263, drive/saddleDrop): how fast they came down (m/s). */
+			readonly fell?: number;
 		};
 		/** The throttle tried on a dry bike (#4095): once a press, however long it is held. */
 		readonly clicked?: true;

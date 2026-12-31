@@ -104,10 +104,15 @@ export interface RidePose {
 	readonly side: number;
 	readonly out: number;
 	readonly ahead: number;
+	/** Coming down into the saddle (#4263, ./saddleDrop): this far over it still, to its right and ahead (m). */
+	readonly drop: number;
+	readonly dropRight: number;
+	readonly dropAhead: number;
 }
 export const SEATED: RidePose = {
 	...{ tuck: 0, sit: 0, hang: 0, foot: 0, slide: 0, rise: 0, fold: 0, squash: 0 },
-	...{ push: 0, stroke: 0, beside: 0, side: -1, out: 0, ahead: 0 }
+	...{ push: 0, stroke: 0, beside: 0, side: -1, out: 0, ahead: 0 },
+	...{ drop: 0, dropRight: 0, dropAhead: 0 }
 };
 
 /** The road under the bike, in the file's frame: `up` off it, and how far the bike's own origin is over it (m). */

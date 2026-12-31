@@ -8,6 +8,7 @@ export * from './armourStep';
 export * from './bail';
 export * from './bootDrop';
 export * from './brakeSlide';
+export * from './saddleDrop';
 export * from './saddleGun';
 export * from './saddleStep';
 export * from './cyclone';
