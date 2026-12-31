@@ -390,6 +390,7 @@ import {
 import type { Disc } from './earth/invidDiscs';
 import type { SoldierStep } from './earth/soldier';
 import type { Colony } from './earth/colony';
+import type { CuriousTold } from './earth/colony/attend';
 import type { ColonyRun } from './earth/colony/evidence';
 import type { Regis, REGIS_CODE, RegisSaid } from './earth/regis';
 import type { SOLDIER_CODE } from './earth/soldierStep';
@@ -2150,6 +2151,8 @@ export interface RunStep {
 	};
 	/** What each Scout went by this step (#3507, earth/swarm), where a tool asks for it: never in play. */
 	readonly minds?: readonly ScoutTold[];
+	/** What each Invid had its mind on this step (#4059, earth/colony/attend), where a tool asks for it: never in play. */
+	readonly curious?: readonly CuriousTold[];
 	/** Leader command events issued and received this step (#3509, earth/swarm), where a tool asks for it: never in play. */
 	readonly orders?: readonly OrderEvent[];
 	/** A line of the Regis's starting through one of the Invid (#3916, earth/regis), ending, or cut short. Absent: none did. */

@@ -9,6 +9,7 @@
  */
 import { worldHeld, type Run, type RunRules, type RunStep } from '../../run';
 import type { Scout } from '../scout';
+import type { Curiosity } from './attend';
 import type { ColonyRun, Fact, Occurrence, Sensed } from './evidence';
 import { leftOf, NO_COLONY, sealTick } from './ledger';
 import type { Producer } from './producers';
@@ -23,6 +24,8 @@ export interface Colony {
 	readonly producers: readonly Producer[];
 	readonly trials: Trials;
 	readonly code: typeof COLONY_CODE;
+	/** What they do about it (#4059, ./attend). Absent: nothing. */
+	readonly curious?: Curiosity;
 }
 
 /** What `s` makes of the tick just sealed, and of what still lies about. */

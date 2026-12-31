@@ -42,6 +42,7 @@
  */
 import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
+import type { Attention } from './colony/attention';
 import type { Sensed } from './colony/evidence';
 import { isRuinId } from './ruinPlans';
 import { box, type Box } from '../collision/proxy';
@@ -461,8 +462,19 @@ export interface Scout {
 	readonly edge?: number;
 	/** What it sensed of the last step (#4052, ./colony): its own to go by, and no other's. Absent: nothing, or a run without that. */
 	readonly senses?: readonly Sensed[];
+	/** What it has its mind on, and is used to (#4059, ./colony/attention). Absent: nothing, or a run without that. */
+	readonly attention?: Attention;
 	/** Thrown back off its feet (#3585, Boot drop): ground slide and recovery timer. Absent: on its feet. */
 	readonly knocked?: Knocked;
+}
+
+/**
+ * What a Scout with nothing else on does about something it noticed (#4059, ./colony/attend):
+ * goes and looks from `to`, or stands and looks from where it is. It is no lead on anybody.
+ */
+export interface Heed {
+	readonly look: Spot;
+	readonly to?: Spot;
 }
 
 /** What a Scout is after: handed to it, whoever it is. */
