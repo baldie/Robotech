@@ -22,7 +22,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import type { Scout } from '../../core/earth/scout';
+import { TROOPER_SCALE, type Scout } from '../../core/earth/scout';
 import { thrustOf } from '../../core/earth/scoutFly';
 import { ARRIVALS, skyLook } from '../../core/earth/arrivals';
 import type { Vec3 } from '../../core/math';
@@ -45,7 +45,7 @@ export const BALL = {
 /** A Soldier's (#3424), to come down on (#3431) and to fly (#4163): on its own back. */
 const SOLDIER_BACK = { up: 1.35, back: 0.6 } as const;
 /** ...and a Shock Trooper (#3425) the same. */
-const TROOPER_BACK = { up: 3.4, back: 1.75 } as const;
+const TROOPER_BACK = { up: 4.6 * TROOPER_SCALE, back: 2.5 * TROOPER_SCALE } as const;
 /** An Enforcer's as it flies over the town (#4163): between its engines, and this many times a Scout's. A guess. */
 const ENFORCER_BACK = { up: 7.3, back: 3.6, big: 2.6 } as const;
 /**

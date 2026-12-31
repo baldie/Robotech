@@ -638,15 +638,15 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
-		// The Invid Shock Trooper (#3246): BrunoJavierLorenzaLE3's, a 3D printer's kit of
-		// about 2.5 million triangles put together, painted, slimmed and jointed by
-		// tools/assets/blender/shock_trooper.py. Its shell, eye, guns, the caps that go on
-		// instead of the guns, and the light in the guns' mouths are a mesh each, on one
-		// skeleton of 22 joints. 4.8 m high with its guns. Its origin is the ground
-		// under its hips, so its pivot stays.
+		// The Invid Shock Trooper (#4289): IronBob's, a 3D printer's model of about 460,000
+		// triangles, with the shoulder guns of BrunoJavierLorenzaLE3's (#3246), put together,
+		// painted, slimmed and jointed by tools/assets/blender/shock_trooper.py. Its shell,
+		// eye, guns, and the light in the guns' mouths are a mesh each, on one skeleton of 22
+		// joints. 6.4 m high with its guns; the game draws it to `TROOPER_TALL`
+		// (src/core/earth/scout.ts). Its origin is the ground under its hips, so its pivot stays.
 		id: 'invid-shock-trooper',
 		source: 'assets/source/invid-shock-trooper/trooper.glb',
-		realWorldLength: 4.8,
+		realWorldLength: 6.4,
 		longestAxis: 'y',
 		variants: {
 			picked: CYCLONE_SETTINGS(16_500)
