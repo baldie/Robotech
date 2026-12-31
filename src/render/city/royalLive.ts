@@ -18,10 +18,12 @@ import {
 	LIMP,
 	POINT,
 	poseAt,
+	SUMMON,
 	with_,
 	type ArmPose,
 	type RoyalPose
 } from './royalMoves';
+import { NO_REGARD, type Regard } from './regard';
 
 export interface RoyalLiving {
 	/** 0 on its feet to 1 hanging in the air, and how far it leans into its flight (0 to 1). */
@@ -46,19 +48,44 @@ export interface RoyalLiving {
 	readonly struck: number;
 	readonly hurt: number;
 	readonly fallen: number;
+	/** The arm that points held up to call instead, 0 to 1; and, pointing, how far down from level the place is (radians) (#4060). */
+	readonly call?: number;
+	readonly down?: number;
+	/** What its eye is on, and where the place it points at is. */
+	readonly regard?: Regard;
 }
+
+/** Pointing, its chest goes round with its arm: this far for a place straight ahead, and no further than the other for one to its side (radians). */
+const CHEST = { ahead: 0.2, most: 0.5 } as const;
 
 /** Its arms drawn back as its pods open. */
 const BACK: ArmPose = arm([0.22, 0, 0.16], [-0.5, 0, 0]);
 
 export function liveAt(now: RoyalLiving): RoyalPose {
-	const { air, lean, bank, s, crouch, guard, pods, struck, hurt, fallen } = now;
+	const {
+		air,
+		lean,
+		bank,
+		s,
+		crouch,
+		guard,
+		pods,
+		struck,
+		hurt,
+		fallen,
+		regard: g = NO_REGARD
+	} = now;
 	if (fallen > 0) return poseAt('down', fallen);
 	const base = air < 1 ? leaving(air, crouch, air > 0 ? 1 : 0, s, 0) : flying(lean, s, 0);
 	// Flat out its arms are swept back: what they do is done hanging, or on its feet.
 	const free = 1 - step(lean, 0.25, 0.8);
 	const [point, waver, aim] = [now.point * free, now.waver * free, now.aim * free];
+	const call = (now.call ?? 0) * free;
 	const up = guard * free;
+	/** Its chest round toward the place, and its arm down to it. */
+	const round = Math.max(-CHEST.most, Math.min(CHEST.most, g.arm ?? 0)) * point * (1 - aim);
+	const down = now.down ?? 0;
+	const at: ArmPose = down ? { ...POINT, arm: [POINT.arm[0] + down, 0, POINT.arm[2]] } : POINT;
 	const kicks = now.kick * aim;
 	const recoil: ArmPose = {
 		...LEVEL,
@@ -71,15 +98,16 @@ export function liveAt(now: RoyalLiving): RoyalPose {
 		// Out round its chest on the way up.
 		return { ...way, arm: [back, roll, out + 2.8 * up * (1 - up)] };
 	};
-	const left = armMix(armMix(base.arms.L, BRACE, aim * (1 - point)), POINT, point);
+	const left = armMix(armMix(base.arms.L, BRACE, aim * (1 - Math.max(point, call))), at, point);
+	const raised = call ? armMix(left, SUMMON, call) : left;
 	const right = armMix(armMix(base.arms.R, HALF, waver), recoil, aim);
 	const body = with_(
 		with_(base.body, drift(s), step(air, 0.8, 1) * (1 - 0.7 * lean)),
 		{
 			up: -0.05 * kicks - 0.08 * struck,
-			ahead: 0.1 * aim - 0.16 * kicks + 0.1 * pods * free - 0.3 * struck,
+			ahead: -0.12 * g.start + 0.1 * aim - 0.16 * kicks + 0.1 * pods * free - 0.3 * struck,
 			pitch: 0.03 * aim - 0.04 * kicks + 0.5 * pods * free + 0.1 * up + 0.06 * hurt - 0.14 * struck,
-			yaw: 0.16 * aim - 0.2 * point * (1 - aim) + 0.12 * struck,
+			yaw: 0.16 * aim - CHEST.ahead * point * (1 - aim) + round + 0.12 * struck,
 			roll: bank - 0.05 * hurt
 		},
 		1
@@ -88,14 +116,18 @@ export function liveAt(now: RoyalLiving): RoyalPose {
 	return {
 		...base,
 		body,
-		arms: { L: armMix(both(left), LIMP, 0.5 * hurt * (1 - Math.max(up, point))), R: both(right) },
+		arms: {
+			L: armMix(both(raised), LIMP, 0.5 * hurt * (1 - Math.max(up, point, call))),
+			R: both(right)
+		},
 		// Its eye stays on them.
 		head: [
-			base.head[0] + (0.1 * up - 0.42 * pods - 0.12 * struck) * free,
-			base.head[1] + (0.2 * point * (1 - aim) - 0.16 * aim - 0.15 * struck) * free
+			base.head[0] + (0.1 * up - 0.42 * pods - 0.12 * struck - 0.1 * call - 0.12 * g.start) * free,
+			base.head[1] +
+				(0.2 * point * (1 - aim) - 0.16 * aim - 0.15 * struck + g.head - 0.6 * round) * free
 		],
 		pods,
-		eye: clamp(mix(0.85, 1, Math.max(aim, point, air)) * (1 - fails) - 0.4 * struck),
+		eye: clamp(mix(0.85, 1, Math.max(aim, point, call, air)) * (1 - fails) - 0.4 * struck),
 		muzzle: Math.max(0.28 * waver, now.lit),
 		rounds: pods > 0.02 ? 0.55 + 0.45 * now.kick : 0
 	};
