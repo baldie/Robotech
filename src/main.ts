@@ -272,6 +272,7 @@ import {
 } from './core/biomeCard/card';
 import { createBiomeCardView, SLOW_MS } from './ui/biomeCard';
 import { createJoinCover } from './ui/mp/joinCover';
+import { createTipLine } from './ui/tips/tipLine';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
@@ -427,6 +428,7 @@ import { pickRadarZoom } from './core/onfoot/suitRadar';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
+import { pickArmourSalvo } from './render/city/armourSalvo';
 import { createWingtipTrailsView } from './render/wingtipTrails';
 import {
 	crouchAngle,
@@ -838,6 +840,19 @@ const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const biome = pickBiome(search);
+/** The tips while a place loads (#4108). With no title, up from here, under the loading line; space's wait for its card. `?tips=off` is the kill switch: `view`. */
+const tips = createTipLine(
+	{
+		root: document.querySelector<HTMLElement>('#tip')!,
+		local: browserStore(),
+		session: sessionStore(),
+		still: prefersReducedMotion,
+		away: () => document.hidden,
+		now: () => performance.now()
+	},
+	search
+);
+if (biome !== 'space' && !introEnabled(search)) tips.cover(biome, 1);
 /** The Earth town (#2889): the city's streets and rooms, with no ship round them and no Veritech. */
 const onEarth = biome === 'earth';
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
@@ -1056,6 +1071,7 @@ loading.textContent = loadingLine(biome);
 /** Say why the game stopped, on the title and on the loading line (?intro=0). */
 function failLoad(message: string, error: unknown): never {
 	loading.textContent = message;
+	tips.clear();
 	overlay?.fail(message);
 	throw error;
 }
@@ -1303,7 +1319,8 @@ overlay?.ready();
 /** The biome card's screen (#1756, #2006): the run's card's, or the join cover's while that is up. */
 const cardView = createBiomeCardView(
 	document.querySelector<HTMLElement>('#biome-card')!,
-	biomeName(biome)
+	biomeName(biome),
+	tips
 );
 /** Over a multiplayer join, from the click until its world is drawn (#2876). */
 const joinCover = createJoinCover(cardView, biomeName('city'), biomeName(biome));
@@ -1581,8 +1598,8 @@ function awaitBiome(inCity: boolean, join: JoinWait | null = null): Promise<void
 // With no title the card is up from here, over what is left of the boot, not from the first frame (#3304).
 if (cardOn && !intro) cardView.show(1, continued ? SLOW_MS : 0);
 if (cardOn) void awaitBiome(onGround(biome));
-// With no card to take over the one up since the first paint (#2907, index.html), it goes now.
-else if (continued) cardView.show(0, 0);
+// With no card to take over the one up since the first paint (#2907, index.html), it goes now, and any tip (#4108).
+else cardView.show(0, 0);
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
@@ -2030,6 +2047,9 @@ let blasterAsked = false;
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
+/** The armour's missiles curl round one another (#4088), each to where its Invid is. */
+const salvoCurls = pickArmourSalvo(location.search);
+const scoutAtId = (id: number) => run.scouts?.find((s) => s.id === id)?.position ?? null;
 // Soft wingtip condensation ribbons (#2143, standard since #2250; soft look settled on #2270).
 const wingtipTrails = createWingtipTrailsView(game.scene, {
 	lowPower: isLowPower()
@@ -7438,18 +7458,21 @@ engine.runRenderLoop(() => {
 			said
 		);
 		regisView?.frame(shapes, said, alpha, fxClock);
-		soldierView?.frame(shapes, alpha, fxClock, said);
-		royalView?.frame(shapes, run.swarm, alpha, fxClock);
+		// The colony's tick, where it keeps a mind (#4060): then they show what they notice and are told. No game does yet (#4065).
+		const mind = rules.scouts?.colony?.curious ? run.colony?.tick : undefined;
+		soldierView?.frame(shapes, alpha, fxClock, said, mind);
+		royalView?.frame(shapes, run.swarm, alpha, fxClock, mind);
 		trooperView?.frame(
 			shapes,
 			run.discs,
 			alpha,
 			fxClock,
 			[...(royalView?.balls() ?? []), ...(scoutView?.balls() ?? [])],
-			said
+			said,
+			mind
 		);
 		ridgeView?.frame(run.scouts ?? [], alpha, fxClock);
-		enforcerView?.frame(shapes, alpha, fxClock, said);
+		enforcerView?.frame(shapes, alpha, fxClock, said, mind);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.
 		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
 			const world = rules.scouts?.world;
@@ -7502,7 +7525,8 @@ engine.runRenderLoop(() => {
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		smallOnes ? ARMOUR_FELT.missile : 1
+		smallOnes ? ARMOUR_FELT.missile : 1,
+		smallOnes && salvoCurls ? scoutAtId : null
 	);
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = cityHere()?.supplies ?? null;

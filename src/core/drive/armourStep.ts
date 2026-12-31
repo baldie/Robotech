@@ -115,9 +115,10 @@ export interface ArmourEvent {
 	/** The gun's round, and its heat's sound. */
 	readonly shot?: BlasterShot;
 	readonly cue?: 'overheat' | 'dry';
-	/** Missiles that left the forearms, whether a salvo began, a press while they reload (#3470), and where each that burst did. */
+	/** Missiles that left it, whether a salvo began (its panels open, #4088) and whether its first one left, a press while they reload (#3470), and where each that burst did. */
 	readonly launched?: number;
 	readonly salvo?: true;
+	readonly away?: true;
 	readonly empty?: true;
 	readonly bursts?: readonly Burst[];
 }
@@ -820,6 +821,9 @@ export function armourFires(
 			...(cue ? { cue } : {}),
 			...(flew.launched ? { launched: flew.launched } : {}),
 			...(flew.salvo ? { salvo: true as const } : {}),
+			...(flew.launched && missiles.queued + flew.launched === salvo
+				? { away: true as const }
+				: {}),
 			...(empty ? { empty: true as const } : {}),
 			...(flew.bursts.length ? { bursts: [...(step.armour?.bursts ?? []), ...flew.bursts] } : {})
 		}

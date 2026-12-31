@@ -31,6 +31,7 @@ call twice.
 | **Earth:** flying the Alpha is put off. Don't propose it | "As for the alpha fighter we'll defer that decision until later" | 2026-12-23, chat, [#2746](https://github.com/baldie/Robotech/issues/2746) |
 | **Earth, co-op:** its own world on the title, endless from the first wave | "Its own world"; "if its multiplayer, it immediately is endless loop" | 2026-12-27 and 28, chat, [#3434](https://github.com/baldie/Robotech/issues/3434) |
 | **Both openings:** a few short lines for newcomers are welcome, then they go | "I do think the game could use a bit of instruction for those unfamiliar with the franchise." "Little nudges like that." | 2026-12-29, chat, [#3829](https://github.com/baldie/Robotech/issues/3829). Replaces the "no tutorial text" on #2734 and #2746 |
+| **Loading screens:** short tips about the place you are going to, one after another | "We should cycle through game tips in loading screens. Like hiding in the flower of life. Tips should be biome specific" | 2026-12-30, chat, [#4108](https://github.com/baldie/Robotech/issues/4108). Replaces Scout's "No tips" on #1756 |
 
 ## Held elsewhere, so not repeated
 

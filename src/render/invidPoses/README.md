@@ -34,6 +34,15 @@ the link to what is on the screen. The blue post is whoever they are after.
 | `enforcer` | `patrol look turn windup chin flinch down` |
 | `royal`, `royalgreen` | `patrol watch point windup pods guard land flinch down` |
 
+**An order, and a thing noticed** (#4060), which the game draws only where the colony keeps a
+mind (not yet: #4065). The Scout's are #4061's.
+
+| Caste | Poses |
+|---|---|
+| `soldier`, `royal`, `royalgreen` | `orders`: calls, then points at the place |
+| `soldier`, `trooper`, `enforcer` | `heed`: called from its left, sent to its right. `lost`: its leader falls |
+| all but `scout` | `wonder`: something it cannot make out. `start`: something strong, all at once |
+
 Only the Scout has poses of its own for noticing, tending and searching today, so no other
 caste lists them. Not drawn here: the ridge a buried Trooper pushes up, the cone of a
 Scout's searching eye, a Scout's own discs and a Royal's missiles (a replay has the last two).
@@ -41,7 +50,8 @@ Scout's searching eye, a Scout's own discs and a Royal's missiles (a replay has 
 **Replays** play 20 s of core's own rules, in a town and a run made for the viewer, with the
 player standing still and unkillable: `replay:swarm:<gap|escape|lure|soldier>:<n>`,
 `replay:soldier:<m>`, `replay:trooper:<m>`, `replay:enforcer:<m>`, `replay:royal:<m>`,
-`replay:sky:<s>`, `replay:regis:<kind>:<m>`. The arguments are those of the `?shot…=` words;
+`replay:sky:<s>`, `replay:regis:<kind>:<m>`, and `replay:orders:<m>` and
+`replay:royalorders:<m>`, the Soldier's and the Royal's with a mind kept. The arguments are those of the `?shot…=` words;
 `swarm=`, `bigger=`, `wave=` and `invidbleed=` count too. A pose may stand beside one.
 
 ## Captures
@@ -58,6 +68,12 @@ npm run shot -- "biome=earth&cityseed=5&intro=0&scout=off&invidpose=trooper:rise
 
 The first two are one pair of sequences, close and from the street, frame for frame. Never
 `--upload` them: enemy designs are not posted.
+
+Orders, each beside what it must not be taken for (firing, shields, pods, landing, climbing
+out), from down the street: `invid-orders-soldier`, `-royal`, `-royal-pods`, `-royal-land`,
+`-soldier-heeds`, `-trooper`, `-trooper-dig`, `-enforcer`, `-replay`, with
+`--no-hud --frames 5 --every 20`. Held with `poseat=`, the light at a Soldier's fist can be
+drawn far too big: it is sized by where the eye was before. Play it instead.
 
 ## Adding a pose
 
