@@ -18,7 +18,8 @@ export default function wireCycloneHumAudio(deps: SoundWireDeps): SoundWire {
 	);
 	return {
 		step({ step, run }) {
-			if (step.cells?.refused) hum.current?.fail();
+			// Got on with its tank empty (#4095): it does not start.
+			if (step.drive?.in?.dry) hum.current?.fail();
 			// How far any live Invid is noticing the pilot on foot this step.
 			if (run.tank) hum.current?.step(step.noticed ?? 0);
 		},

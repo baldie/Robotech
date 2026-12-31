@@ -278,8 +278,8 @@ nav button:focus-visible::before,
 #meters .can.on[data-part] {
 	--lit: #f08cb4;
 }
-/* The Cyclone's tank refused a rider, being empty (#2897, a ui guess): one
-   ring round its ticks for a moment. No words. */
+/* The Cyclone's tank is empty as its rider gets on (#2897, #4095, a ui guess): one
+   ring round its ticks for a moment. */
 #meters .meter[data-refused] .ticks {
 	outline: 2px solid var(--ui-amber);
 	outline-offset: 2px;
@@ -2102,6 +2102,16 @@ body[data-telemetry='boot'] #lock {
 	clip-path: var(--ui-shape);
 	background: var(--ui-fill);
 	z-index: -1;
+}
+/* The tank is empty under its rider (#4095, a ui guess): amber on the dark plate, as written. */
+#tank-words {
+	background: var(--ui-fill);
+	padding: var(--ui-space-2) var(--ui-space-4);
+	font-family: var(--ui-font);
+	font-weight: var(--ui-weight);
+	font-size: var(--ui-step-1);
+	letter-spacing: var(--ui-track);
+	color: var(--ui-amber);
 }
 #mission-line strong {
 	color: var(--ui-amber);

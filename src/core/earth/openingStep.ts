@@ -180,7 +180,7 @@ function nudged(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.nudge || !run.nudge || !('bike' in run.nudge)) return step;
 	const id = rules.drive?.standing?.[0]?.id;
-	const bike = run.cars?.find((c) => c.id === id);
+	const bike = run.drive?.id === id ? run.drive : run.cars?.find((c) => c.id === id);
 	const nudge = stepYard(
 		run.nudge,
 		{
@@ -188,8 +188,9 @@ function nudged(was: Run, step: RunStep, rules: RunRules): RunStep {
 			carrying: carries(run),
 			fuelled: fuelled(run),
 			pouring: run.cells?.pourMs !== undefined,
-			riding: !!run.drive,
-			refused: step.cells?.refused === 'empty',
+			// On it dry (#4095), there is still the same to do.
+			riding: !!run.drive && !run.drive.dry,
+			triedDry: !!step.drive?.in?.dry,
 			bike: bike ? { x: bike.x, y: bike.y, z: bike.z } : null
 		},
 		STEP_MS,
