@@ -11,14 +11,22 @@ import { clearLine } from '../../guide/alert';
 import type { Vec3 } from '../../math';
 import { worldHeld, type Run, type RunRules, type RunStep } from '../../run';
 import type { Scout } from '../scout';
+import { houseFell, wentOff } from './blasts';
 import type { ColonyRun, Fact, Occurrence, Sensed } from './evidence';
+import { glassBroke } from './glass';
 import { leftOf, NO_COLONY, sealTick } from './ledger';
 import type { Producer } from './producers';
 import { acuityOf, project } from './project';
-import { handBlaster } from './weapons';
+import { armourFired, blasterFired } from './weapons';
 
 /** Every source the game has so far. The order is no matter: ids go by `SOURCES`. */
-export const PRODUCERS: readonly Producer[] = [handBlaster];
+export const PRODUCERS: readonly Producer[] = [
+	blasterFired,
+	armourFired,
+	glassBroke,
+	wentOff,
+	houseFell
+];
 
 export interface Colony {
 	readonly producers: readonly Producer[];

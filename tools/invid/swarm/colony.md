@@ -9,7 +9,7 @@ because nothing reads what they sensed yet (#4059).
 ```
 npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180
 npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180 --script my-events.json
-npx vitest run src/core/earth/colony tools/invid/swarm/colony.inject
+npx vitest run src/core/earth/colony tools/invid/swarm/colony.inject tools/invid/swarm/colony.produce
 ```
 
 The first prints one JSON line: the revision, the command, what happened, how much was
@@ -71,26 +71,67 @@ anything here.
 
 | Slot | Source | Reported today | Whose |
 |---|---|---|---|
-| 0 | `weapon` | `hand:muzzle`, the hand blaster going off | here; the rest #4057 |
-| 1 | `impact` | `hand:strike`, a wall or the ground; `pane:<id>`, a window it broke | here; the rest #4057 |
-| 2 | `blast` | nothing yet: mines, missiles, cars | #4057 |
-| 3 | `collapse` | nothing yet: a house coming down | #4057 |
+| 0 | `weapon` | The player's guns and missiles going off | #4052, #4057 |
+| 1 | `impact` | Their rounds on a wall or the ground; any window breaking | #4052, #4057 |
+| 2 | `blast` | Missiles bursting, mines, cars | #4057 |
+| 3 | `collapse` | A house coming down | #4057 |
 | 4 | `trail` | nothing yet: dust, smoke | #4056 |
 | 5 | `life` | nothing yet: birds going up, one of theirs falling | #4056 |
 | 6 | `script` | whatever a tool says | `colony.inject.ts` |
 
-| Cue | Flash | Sight | Sound | Pulse | Told already (`echo`) |
-|---|---|---|---|---|---|
-| `hand:muzzle` | 0.6, 60 m | | 0.6, 45 m | 0.6, 30 m | pulse, sound |
-| `hand:strike` | | 0.4, 35 m | 0.3, 20 m | | |
-| `pane:<id>` | | 0.6, 50 m | 0.6, 40 m | | |
+### From source to event
 
-Each is a strength on top of it and the distance at which it is nothing. The 45 m and the
-30 m are the game's own (`HEARS.shot`, `BLASTER.ping`). The others are starting guesses.
+Each row is a fact the step already told (`RunStep`), read once the step is done. A
+strength is what it is on top of it; the distance is where it is nothing.
 
-An empty press is nothing. A round spent in the air is only `hand:muzzle`, and so is one
-that hits an Invid, which knows by its own path. The Cyclone's saddle and armour guns are
-not reported yet (#4057).
+| What happens | Read from | Key | Flash | Sight | Sound | Pulse | Shake | Told already (`echo`) |
+|---|---|---|---|---|---|---|---|---|
+| Hand blaster fired | `blaster.shot`, `.ping` | `hand:muzzle` | 0.6, 60 m | | 0.6, 45 m | 0.6, 30 m | | pulse, sound |
+| Saddle gun fired | `blaster.shot`, `.saddle` | `saddle:muzzle` | 0.6, 60 m | | 0.6, 45 m | | | sound |
+| Armour gun fired | `armour.shot` | `armour:muzzle` | 0.8, 90 m | | 0.7, 90 m | | | sound |
+| Armour missiles leaving, all of one step | `armour.launched` | `armour:launch` | 0.6, 70 m | | 0.6, 60 m | | | |
+| A round of the first two on a wall or the ground | `shot.lands`, `.to`, `.travelMs` | `hand:strike`, `saddle:strike` | | 0.4, 35 m | 0.3, 20 m | | | |
+| A round of the armour's there | the same | `armour:strike` | | 0.5, 45 m | 0.4, 30 m | | | |
+| Windows going from whole to broken, by anything: one for each house a step | `glass.broke` | `pane:<id>`, the nearest to the hit | | 0.6, 50 m | 0.6, 40 m | | | |
+| A missile bursting, on an Invid or not | `armour.bursts` | `missile:<place>` | 1, 150 m | 0.8, 100 m | 1, 150 m | | 1, 150 m | sound, shake |
+| A mine | `mines.blew` | `mine:<id>` | same | same | same | | same | sound, shake |
+| A car that was driven | `carBlasts` | `car:<id>` | same | same | same | | same | shake |
+| A car of the street's | `street.blasts` | `parked:<id>` | same | same | same | | same | shake |
+| A house starting down | `ruins.events`, `fall` | `house:<id>` | | 1, 120 m | 1, 150 m | | 1, 150 m | |
+
+The game's own numbers are how far a gun and a blast are heard (`HEARS`), a blast is felt
+in the ground (`SHAKES.blast`) and the blaster is felt (`BLASTER.ping`). The others are
+starting guesses. Blasts and falls can hurt, so they are kept first.
+
+- **An origin and an impact are two.** The impact comes when the round gets there
+  (`delay`, from `travelMs`), and glass when the first pane goes (`Break.at`).
+- **Nothing for nothing.** An empty or overheated press has no shot. A round spent in the
+  air, or into an Invid, is the muzzle alone: that Invid knows by its own path (`shotFrom`).
+  Glass already broken is not in `glass.broke` again.
+- **A round that breaks the window it struck is the window**, and not a strike as well. A
+  blast beside a house and that house's windows are two things, in two places.
+- **Chains.** A mine set off by a car or a mine goes off on a later tick, as one of its own.
+- **A car is not marked as heard**: no older path tells a Soldier of one. Only a Shock
+  Trooper under the ground has felt it.
+- **An Invid is not told of a window its own shot broke** (`Fact.by`): a Soldier's laser,
+  an Enforcer's beam coming on, and discs, by who let them go.
+- **A house is placed 2 m over its roof**, since its own walls hide its middle. One stood
+  right under it does not see that.
+
+### Not reported
+
+| What | Why |
+|---|---|
+| Invid lasers, discs, beams and missiles: fired, landing on a wall, or bursting | Not among this ticket's sources. What they break or blow up is reported |
+| Windows broken by a Royal Command Battloid's missiles, as its own doing | The step does not say whose missile it was, so it is told of them as anyone is |
+| Who set off a car | The step has its kind (`who`) and not its id |
+| Windows with `?glass=off` | Nothing breaks: the round is a strike |
+| A house's rumble before it falls | An older path answers it already (`shakenBy`) |
+| A round or a blade on an Invid's body, one of them falling | #4056 has losses |
+| Smoke, dust and rubble after | #4056. All here have no `life`: over at once |
+| Things ridden or kicked over, the Cyclone hitting a wall | No ticket yet. A window it goes through is reported |
+| A thrown cell cracking | The older pulse tells it (`pulsesOf`) |
+| The Veritech's guns and missiles, the beacon, a Zentraedi's fire | None of it is in the Earth town |
 
 **To add a source**, write a `Producer` in a file of its own and put it in `PRODUCERS`
 (`src/core/earth/colony/index.ts`). It goes by the step's own facts and never by a camera,
