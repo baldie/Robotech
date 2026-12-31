@@ -16,6 +16,7 @@ apart from the game.
 | **Benchmark** | [`bench.md`](bench.md), [`bench.ts`](bench.ts), [`bench.test.ts`](bench.test.ts) | `npm run swarm:bench`: local-awareness tick budget at 1–50 Scouts and PC/phone baseline (#3508) |
 | **Artifact** | [`frozen.ts`](frozen.ts), [`frozen/first.table.json`](frozen/first.table.json), [`frozen/first.manifest.json`](frozen/first.manifest.json), [`swarmOption.ts`](../../../src/core/earth/swarmOption.ts) | Frozen hand-made `reference` table (`learned: false`, SHA-256 `29544dc3…`), shipped as Earth's Directed default (#3512, #3734) |
 | **Report** | [`first.md`](first.md), [`final.md`](final.md), [`final.results.json`](final.results.json), [`playtest.md`](playtest.md), [`jams.md`](jams.md) | First search (#3512), final evaluation (#3513), development playtest links (`gap`, `escape`, `lure`, `soldier`, #3511, #3514), and jam observer (#3503) |
+| **Colony v2** | [`colony-v2.md`](colony-v2.md), [`v2/colony.md`](v2/colony.md) | Five minutes with no player in the run, quiet or disturbed on a script, and the development baseline (#4053) |
 
 ## Runner commands
 
