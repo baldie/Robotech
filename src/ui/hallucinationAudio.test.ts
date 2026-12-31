@@ -218,6 +218,62 @@ describe('createHallucinationAudio (#3713)', () => {
 		expect(el.currentTime).toBe(0);
 	});
 
+	describe('MIA (#4287)', () => {
+		const frames = (
+			audio: ReturnType<typeof createHallucinationAudio>,
+			n: number,
+			over: { mia?: boolean; ended?: boolean; state?: HallucinationState } = {}
+		) => {
+			for (let i = 0; i < n; i++)
+				audio.frame({
+					...{ state: trapped(2000), frameMs: 20, paused: false, ended: false, muted: false },
+					...over
+				});
+		};
+
+		it('fades over 5 s, stays silent under the screen, and a retry can play it again', async () => {
+			const el = new FakeAudio();
+			const audio = createHallucinationAudio({ element: () => el });
+			audio.setOverride('blob:song');
+			frames(audio, 50);
+			await Promise.resolve();
+			// The run's end showing over it (Earth's scores) does not cut it short.
+			frames(audio, 125, { mia: true, ended: true });
+			expect(el.volume).toBeCloseTo(0.5);
+			frames(audio, 120, { mia: true });
+			expect(el.paused).toBe(false);
+			frames(audio, 10, { mia: true });
+			expect([el.paused, el.volume]).toEqual([true, 0]);
+			frames(audio, 100, { mia: true });
+			expect(el.paused).toBe(true);
+			audio.reset();
+			frames(audio, 50);
+			expect([el.paused, el.volume]).toEqual([false, 1]);
+		});
+
+		it('where the volume is fixed (iOS) fades through a gain, or stops at once without one', async () => {
+			for (const running of [true, false]) {
+				const el = new FakeAudio();
+				Object.defineProperty(el, 'volume', { get: () => 1, set() {} });
+				const gain = { gain: { value: 1 }, connect() {} };
+				const ctx = {
+					...{ state: 'running', destination: {}, createGain: () => gain },
+					createMediaElementSource: () => ({ connect() {} })
+				} as unknown as AudioContext;
+				const audio = createHallucinationAudio({
+					element: () => el,
+					context: () => (running ? ctx : null)
+				});
+				audio.setOverride('blob:song');
+				frames(audio, 50);
+				await Promise.resolve();
+				frames(audio, 125, { mia: true });
+				expect(el.paused).toBe(!running);
+				if (running) expect(gain.gain.value).toBeCloseTo(0.5);
+			}
+		});
+	});
+
 	it('reports an unplayable override and clears its source', () => {
 		const el = new FakeAudio();
 		const broken = vi.fn();

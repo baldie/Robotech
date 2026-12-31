@@ -1,0 +1,41 @@
+parts.glb is made (#4282) from the two models below, by tools/assets/blender/new_veritech.py: cut into
+parts, each fitted to a joint of today's Veritech, and from the battloid's left arm and leg a right one.
+As it holds parts of a CC-BY-NC-SA work, it is itself under CC-BY-NC-SA-4.0. Their own notices follow.
+
+----
+
+Model Information:
+* title:	SM Phoenix Hawk remix
+* source:	https://cults3d.com/en/3d-model/game/sm-phoenix-hawk-remix
+* author:	CANDYBARS
+* based on:	the original by Southern Mountain, https://www.thingiverse.com/thing:4640054
+
+Model License:
+* license type:	CC-BY-NC-SA (Creative Commons Attribution-NonCommercial-ShareAlike), as the Cults page names it for both; the version was not noted
+* requirements:	Both authors must be credited. No commercial use. Modified versions must have the same license.
+
+print.stl is Pose 2 of the download, its triangles unchanged. battloid.glb is a modified
+version (#4281), shared under the same license, CC-BY-NC-SA: turned from a 3D-printing
+file into a game model, sized and painted by tools/assets/blender/vf1j.py. So is anything
+made from it.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "SM Phoenix Hawk remix" (https://cults3d.com/en/3d-model/game/sm-phoenix-hawk-remix) by CANDYBARS, a remix of Southern Mountain's original (https://www.thingiverse.com/thing:4640054), both licensed under CC-BY-NC-SA
+
+
+----
+
+Model Information:
+* title:	Macross Veritech Fighter Second Form
+* source:	https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9
+* author:	Crusty Bread (https://sketchfab.com/CrustyBread)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Macross Veritech Fighter Second Form" (https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) by Crusty Bread (https://sketchfab.com/CrustyBread) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+fighter.glb is a modified version (#4281) of assets/source/veritech, which is the model as it
+came: turned to face the other way, sized and painted by tools/assets/blender/vf1j.py.

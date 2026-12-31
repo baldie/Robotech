@@ -15,7 +15,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
 import { SEAT_COLOURS } from '../../core/net/mp/colour';
-import { transformVariant, variantRoot } from '../gameAssets';
+import { NEW_VERITECH_MODEL, transformVariant, variantRoot } from '../gameAssets';
+import { pickNewVeritech } from '../newVeritech';
 import { castingCopy, dressedCopy, type CraftCopy } from './remoteCraft';
 import { veritechCopy } from './veritechCopy';
 
@@ -31,9 +32,10 @@ export interface RemoteCraftModel {
 type Shade = (meshes: readonly AbstractMesh[]) => void;
 type StandIn = (meshes: readonly AbstractMesh[], root: TransformNode) => () => void;
 
-/** The low-power Veritech every other player is drawn as. */
+/** The low-power Veritech every other player is drawn as: the new one where this page has it on (#4282). */
 export function fetchRemoteCraft(scene: Scene): Promise<AssetContainer> {
-	const { model } = CRAFTS[PLAYER_CRAFT];
+	const isNew = pickNewVeritech(globalThis.location?.search ?? '');
+	const model = isNew ? NEW_VERITECH_MODEL : CRAFTS[PLAYER_CRAFT].model;
 	return LoadAssetContainerAsync(variantRoot(model, transformVariant(true)) + 'scene.gltf', scene);
 }
 

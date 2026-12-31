@@ -272,6 +272,37 @@ describe("Minmei's cassette's song from the stereo (#569)", () => {
 		}
 	});
 
+	it('fades out over 5 s at MIA, unheard but running on; the next run has it back (#4287)', async () => {
+		const { audio, elements, ctx, launch } = setup();
+		launch();
+		const full = audio.frame(stereo, true, ear);
+		await settle();
+		const at = (s: number, mia = true) => {
+			ctx.currentTime = s;
+			return audio.frame(stereo, true, ear, false, mia);
+		};
+		expect(at(10)).toBeCloseTo(full);
+		expect(at(12.5)).toBeCloseTo(full * Math.SQRT1_2);
+		expect(ctx.gains[0]!.gain.target).toBeCloseTo(full * Math.SQRT1_2);
+		expect(at(14.9)).toBeGreaterThan(0);
+		expect(at(15)).toBeCloseTo(0);
+		expect(at(60)).toBe(0);
+		expect(elements[0]!.paused).toBe(false);
+		expect(at(61, false)).toBeCloseTo(full);
+	});
+
+	it('a disc put in while the player is MIA is not heard (#4287)', () => {
+		const { audio, launch } = setup();
+		launch();
+		expect(audio.frame(stereo, false, ear, false, true)).toBe(0);
+		expect(audio.frame(stereo, true, ear, false, true)).toBe(0);
+		// Nor one that takes the place of a song still fading.
+		audio.frame(stereo, true, ear);
+		expect(audio.frame(stereo, true, ear, false, true)).toBeGreaterThan(0);
+		audio.rewind();
+		expect(audio.frame(stereo, true, ear, false, true)).toBe(0);
+	});
+
 	it('a play refused for want of a gesture is tried again on the next one', async () => {
 		const { audio, elements, gestures, launch } = setup({ refuse: 'NotAllowedError' });
 		launch();

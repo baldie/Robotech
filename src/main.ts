@@ -554,6 +554,7 @@ import { tremorFelt } from './core/earth/tremors';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
+import { pickNewVeritech, WINGTIP } from './render/newVeritech';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import {
@@ -1060,7 +1061,9 @@ const soundtrack = startMusic(music, soundMute, {
 // Player-supplied local music (#3581, #3719): never blocks boot; overrides tracks locally when picked.
 const customMusic = createCustomMusic();
 // Flowers of Life hallucination music (#3713): silent until a player swaps in `earth_music_invid_hallucination`.
-const hallucinationAudio = createHallucinationAudio();
+const hallucinationAudio = createHallucinationAudio({
+	context: () => engineSound.bus()?.ctx ?? null
+});
 const hallucinationShow = pickHallucinationShow(search);
 // Which moment's track plays, and when one may start (#3719, #4101).
 const musicDirector = createMusicDirector(soundtrack, customMusic);
@@ -1128,7 +1131,8 @@ const game = await createScene(engine, overlay?.progress, {
 	search,
 	// Guardian loads the hero with its transformation kept (tools/assets, #218);
 	// Battloid, with the whole of it (#219); a low-power device, their lite forms (#258).
-	craftVariant: guardianTuning ? transformVariant(heroLite) : GAME_VARIANT,
+	craftVariant:
+		guardianTuning || pickNewVeritech(search) ? transformVariant(heroLite) : GAME_VARIANT,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 // The shadow audit (#1650, tools/shot/shadows.ts): every standing, opaque mesh
@@ -2087,7 +2091,8 @@ const salvoCurls = pickArmourSalvo(location.search);
 const scoutAtId = (id: number) => run.scouts?.find((s) => s.id === id)?.position ?? null;
 // Soft wingtip condensation ribbons (#2143, standard since #2250; soft look settled on #2270).
 const wingtipTrails = createWingtipTrailsView(game.scene, {
-	lowPower: isLowPower()
+	lowPower: isLowPower(),
+	...(pickNewVeritech(search) && { tip: WINGTIP })
 });
 // The Low Poly VFX Kit's metal sparks (#2175, standard since #2370): trailing a driven
 // car's scrape, bursting from a dying ceiling light.
@@ -4648,7 +4653,9 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
 		engineSound.film.discInsert(click.scale, click.pan);
 	}
 	const playingNow = live && songOn(c, run.clock);
-	const heard = (songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded)) ?? 0;
+	const mia = run.death.mia !== null;
+	const heard =
+		(songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded, mia)) ?? 0;
 	discSongEnded = false;
 	return heard;
 }
@@ -7647,7 +7654,8 @@ engine.runRenderLoop(() => {
 			state: run.hallucination,
 			frameMs: dt,
 			paused: paused || document.hidden,
-			ended: audioEnded || down !== null,
+			ended: audioEnded,
+			mia: run.death.mia !== null,
 			muted: soundtrack.isMuted(),
 			duck: soundtrack.soundMuted() ? 1 : under
 		});
