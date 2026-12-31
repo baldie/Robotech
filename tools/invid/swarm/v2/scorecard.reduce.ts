@@ -152,7 +152,7 @@ export const only = <T extends Event['type']>(events: readonly Event[], type: T)
 	events.filter((v): v is Of<T> => v.type === type);
 
 /** Every Scout's spells of noticing, the earliest first, each with what brought it on. */
-function spellsOf(
+export function spellsOf(
 	samples: ReadonlyMap<number, readonly Sample[]>,
 	events: readonly Event[]
 ): readonly Spell[] {
