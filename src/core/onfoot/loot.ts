@@ -28,7 +28,7 @@ export const LOOT_KINDS: readonly LootKind[] = [
  * What the radar marks: a pickup by its kind, a foe (#654), the spare
  * Veritech waiting at its bay (#676), or the stereo in its radio shop (#690).
  */
-export type RadarKind = LootKind | 'foe' | 'spare' | 'stereo';
+export type RadarKind = LootKind | 'foe' | 'spare' | 'stereo' | 'salvage';
 
 /** A radar mark's shape on the pilot's storey: told apart by shape as well as colour. */
 export type LootShape =
@@ -42,7 +42,8 @@ export type LootShape =
 	| 'boombox'
 	| 'cross'
 	| 'garage'
-	| 'cyclone';
+	| 'cyclone'
+	| 'nut';
 
 /*
  * Taste call (taste:ui, #556; a guess not yet seen by David, Taste.md): one
@@ -119,6 +120,18 @@ export const STEREO_LOOK: { readonly colour: string; readonly shape: LootShape }
 	shape: 'boombox'
 };
 
+/*
+ * Taste call (taste:ui, #4098; a guess, not yet seen by David): a salvage point
+ * on Earth's radar (scrap still to take) is a violet hex nut (#9b6bff): wreckage and
+ * hardware, never a pickup, so no beam and no blip. No other mark is violet or
+ * a hexagon; loot.test.ts holds it ΔE 13 from every other mark under the three
+ * colour-vision simulations and off the foe's red hue.
+ */
+export const SALVAGE_LOOK: { readonly colour: string; readonly shape: LootShape } = {
+	colour: '#9b6bff',
+	shape: 'nut'
+};
+
 /**
  * Always shown on the radar (#998): the kinds the pilot must always be able to
  * find in a city this size, whatever the distance. On the scope each is held
@@ -138,6 +151,7 @@ export const ALWAYS_SHOWN: Readonly<Record<RadarKind, boolean>> = {
 	foe: false,
 	cassette: true,
 	stereo: true,
+	salvage: false,
 	spare: true,
 	beacon: true
 };
@@ -157,7 +171,9 @@ export const radarLook = (
 			? SPARE_LOOK
 			: kind === 'stereo'
 				? STEREO_LOOK
-				: LOOT_LOOK[kind];
+				: kind === 'salvage'
+					? SALVAGE_LOOK
+					: LOOT_LOOK[kind];
 
 /** A kind's colour as sRGB, 0 to 1 a channel, for a shader. */
 export function lootRgb(kind: LootKind): [number, number, number] {

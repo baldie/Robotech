@@ -27,6 +27,7 @@ import { outOfCut } from '../collision/cuts';
 import { chamferCut, localTop, nearestOnPlan, type Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
+import { stepBrake, stepRound } from './footPoses';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 import { drawnTo, tossedIntent, tossedOn, type Tossed } from './tossed';
 
@@ -70,6 +71,9 @@ export interface PilotTuning {
 	 * (`?strafe=off`): it turns to face the way it runs, as before.
 	 */
 	faceLook: boolean;
+	/** Standing, a look past the neck's reach turns the body round to it (#4080). Absent or false: it stays as it
+	 * stood. On for a pilot on foot only (net/cityRules): the Cyclone's armour copies `PILOT` and turns its own way. */
+	stepRound?: boolean;
 	/** A ledge this high (m) is stepped onto rather than walked into. */
 	stepUp: number;
 	/** Down a step this deep (m) it keeps its feet rather than falling. */
@@ -221,6 +225,13 @@ export interface Pilot {
 	readonly slide?: true;
 	/** In something's hands, thrown by it, or down from that (#4073, ./tossed). Absent: none of it. */
 	readonly tossed?: Tossed;
+	/**
+	 * Braking from a sprint let go (#4080, ./footPoses `BRAKE`): ms into it. Said
+	 * for the pose alone: nothing the pilot does reads it. Absent: not.
+	 */
+	readonly brake?: number;
+	/** Stepping round on the spot to face the look (#4080, ./footPoses `LOOK_ROUND`): ms into it. Absent: not. */
+	readonly turning?: number;
 	/** Seconds left on a jump pressed in the air (#1008); absent reads as none. */
 	readonly jumpBuffer?: number;
 	/**
@@ -387,6 +398,17 @@ export function stepPilot(
 		const most = tuning.turnRate * dt;
 		facing += clamp(gap, -most, most);
 	}
+	// On its feet with nothing pressed (#4080, ./footPoses): a look past the
+	// neck's reach turns the body round to it, and a sprint let go is braked.
+	const idle = push <= 0.1 && !air && !scoped && !intent.crouch && !pilot.slide && !tossed;
+	const round =
+		idle && crouch < 0.1 && tuning.faceLook && tuning.stepRound
+			? stepRound(turnBetween(facing, yaw), pilot.turning, dtMs)
+			: { by: 0 };
+	facing += round.by;
+	// Run up to by their own legs, not knocked to it.
+	const ran = pilot.gait > 0.9 ? Math.hypot(pilot.vx, pilot.vz) : 0;
+	const brake = stepBrake(pilot.brake, idle, ran, dtMs);
 
 	// The move, cut so no piece goes further than half the radius on plan, or
 	// half a step up or down (#1008): a fast pilot meets a thin wall in some
@@ -468,6 +490,8 @@ export function stepPilot(
 			crouch,
 			...(slide ? { slide: true as const } : {}),
 			...(next ? { tossed: next } : {}),
+			...(brake === undefined ? {} : { brake }),
+			...(round.turning === undefined ? {} : { turning: round.turning }),
 			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
 			...(grounded ? {} : { fallFrom: peak }),
 			...radar

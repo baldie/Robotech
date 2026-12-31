@@ -5,7 +5,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CYCLONE_HANDLING } from '../../core/drive';
 import { createCycloneModel, loadCyclone } from './cycloneModel';
 import type { PreviewLoad } from './modelPreviews';
-import { leantBy, RIDE_LOOK, roadUnder, springAt, TYRE } from './rideLook';
+import { leantBy, RIDE_LOOK, roadUnder, springAt, STAND_LEAN, TYRE } from './rideLook';
 import { SEATED, type RidePose } from './ridePose';
 
 const FLAT = { pitch: 0, roll: 0, lift: 0 };
@@ -24,6 +24,9 @@ const MOVES: Readonly<Record<string, (k: number) => Moment>> = {
 	brake: (k) => ({ pose: { sit: wave(k) } }),
 	slide: (k) => ({ pose: { foot: wave(k), slide: 1 }, roll: LEANT * wave(k) }),
 	stop: (k) => ({ pose: { foot: -wave(k) }, roll: RIDE_LOOK.tilt * wave(k) }),
+	push: (k) => ({ pose: { push: wave(Math.min(1, k * 1.3)), stroke: k * 0.8 } }),
+	mount: (k) => ({ pose: { beside: 1 - k, side: -1 }, roll: STAND_LEAN * (1 - k) }),
+	'mount right': (k) => ({ pose: { beside: 1 - k, side: 1 }, roll: STAND_LEAN * (1 - k) }),
 	air: (k) => ({ pose: { rise: wave(k) } }),
 	land: (k) => ({
 		pose: {
@@ -41,6 +44,13 @@ const POSES: readonly (readonly [string, string, number])[] = [
 	['Braking', 'brake', 0.5],
 	['Sliding right', 'slide', 0.5],
 	['Stopped', 'stop', 0.5],
+	['Pushes off', 'push', 0.2],
+	['Pushed off', 'push', 0.6],
+	['Beside it', 'mount', 0],
+	['Leg going over', 'mount', 0.35],
+	['Leg over', 'mount', 0.5],
+	['Nearly on', 'mount', 0.75],
+	['From the right', 'mount right', 0.5],
 	['In the air', 'air', 0.5],
 	['Lands hard', 'land', 0.22]
 ];

@@ -83,7 +83,9 @@ import { createDrivenCaster } from './drivenCaster';
 import { loadCyclone } from './cycloneModel';
 import { loadRand } from './randModel';
 import { createArmourLook, type Walker } from './cycloneArmour';
-import { createRideLook } from './rideLook';
+import type { Pilot } from '../../core/onfoot/pilot';
+import { mountSide, standsStill } from './legSwing';
+import { createRideLook, type RideLook } from './rideLook';
 import { createCycloneView, PARKED_LEAN, type CycloneView } from './cycloneView';
 
 export interface DriveView {
@@ -129,6 +131,21 @@ export interface DriveView {
 	 * `RunStep.armour.landed`), or its wheels, and its rider folds (#4085, `DriveEvent.landed`).
 	 */
 	landed(id: number, speed: number): void;
+	/** The pilot got on this Cyclone (#4086) from where they stood in `world`, or stepped off it: a leg over, where there is room (./legSwing). */
+	gotOn(
+		drive: Drive,
+		from: Vec3,
+		world: Parameters<typeof mountSide>[3],
+		pilot: Parameters<typeof mountSide>[4]
+	): void;
+	gotOff(id: number): void;
+	/**
+	 * Once a frame, before `frame`: whether a rider is drawn getting off a Cyclone (#4086), in place
+	 * of the pilot on foot, `feet`. Null, or doing anything but standing or walking: on their own at once.
+	 */
+	leaving(feet: Pilot | null, cars: readonly MovedCar[] | undefined, clock: number): boolean;
+	/** The hips of whoever is drawn getting off (#4086); null with nobody. */
+	leavingHips(): ReturnType<CycloneView['hips']>;
 	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910). */
 	filled(): void;
 	/** The tip of the gun of the Cyclone in armour, as last drawn (#2915); null with none. */
@@ -168,6 +185,8 @@ export function createDriveView(
 		armourMoves = true,
 		armourSalvo = true,
 		ridePose = true,
+		pushOff = true,
+		legSwing = false,
 		ground = null
 	}: {
 		lowPower?: boolean;
@@ -187,6 +206,10 @@ export function createDriveView(
 		armourSalvo?: boolean;
 		/** Whether a rider works the Cyclone (#4085, ./rideLook `pickRidePose`), or sits still on it. */
 		ridePose?: boolean;
+		/** Whether they push off from a stop with their feet (#4086, ./rideLook `pickPushOff`). */
+		pushOff?: boolean;
+		/** Whether they are seen to swing a leg over it (#4086, ./legSwing `pickLegSwing`). */
+		legSwing?: boolean;
 		/** The open land's height at (x, z), for how it lies across a rider's knee. Null: flat. */
 		ground?: ((x: number, z: number) => number) | null;
 	} = {}
@@ -218,7 +241,9 @@ export function createDriveView(
 		cyclone,
 		view: createCycloneView(scene, look, cycloneFiles, armourFile),
 		armour: createArmourLook({ moves: armourMoves, salvo: armourSalvo }),
-		ride: createRideLook(),
+		ride: createRideLook({ pushes: pushOff }),
+		/** Its rider getting off it this frame (#4086). */
+		off: null as RideLook | null,
 		/** Where it was last drawn; null while it is nowhere. */
 		at: null as Vec3 | null
 	}));
@@ -429,7 +454,9 @@ export function createDriveView(
 			// Its feet stand it level: what is left of the bike's lean goes as it changes (#3298).
 			const wheels = 1 - (armour?.k ?? 0);
 			const { pitch, roll, lift, wheelie = 0 } = stance;
-			const ride = ridePose ? bike.ride(ridden, now, ridden ? acrossAt(at, heading) : 0) : null;
+			const off = !ridden && !wreck ? bike.off : null;
+			const ride =
+				off ?? (ridePose ? bike.ride(ridden, now, ridden ? acrossAt(at, heading) : 0) : null);
 			const running = ridden ? engineOn(ridden) : !!loose && runsLoose(loose);
 			view.frame(
 				{
@@ -443,6 +470,7 @@ export function createDriveView(
 						wheelie: wheelie * wheels
 					},
 					ridden: !!ridden,
+					leaving: !!off,
 					harm,
 					loose: !!loose,
 					running,
@@ -480,6 +508,27 @@ export function createDriveView(
 			bike?.armour.landed(speed);
 			bike?.ride.landed(speed);
 		},
+		gotOn(drive, from, world, pilot) {
+			const bike = bikes.find((b) => b.cyclone.id === drive.id);
+			if (!legSwing || !ridePose || !bike) return;
+			const side = mountSide(from, drive, bike.cyclone, world, pilot);
+			if (side) bike.ride.gotOn(side);
+		},
+		gotOff(id) {
+			if (legSwing && ridePose) bikes.find((b) => b.cyclone.id === id)?.ride.gotOff();
+		},
+		leaving(feet, cars, clock) {
+			for (const bike of bikes) {
+				bike.off = null;
+				const left = cars?.find((c) => c.id === bike.cyclone.id);
+				if (!feet || !standsStill(feet) || !left || left.loose || left.dead)
+					bike.ride.stopLeaving();
+				else if (bike.view.rides)
+					bike.off = bike.ride.leaving(clock, left, feet.position, acrossAt(left, left.heading));
+			}
+			return bikes.some((b) => b.off);
+		},
+		leavingHips: () => bikes.find((b) => b.off)?.view.hips() ?? null,
 		filled() {
 			const by = playerFocus(scene);
 			if (!by) return;

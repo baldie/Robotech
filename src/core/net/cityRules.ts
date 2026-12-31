@@ -103,6 +103,7 @@ import { ECONOMY, pickStorePause } from '../economy/economy';
 import { dollOrder } from '../economy/dolls';
 import { HAND, handEnabled } from '../hand/hand';
 import { pickStrafe } from '../input/strafe';
+import { pickStepRound } from '../onfoot/footPoses';
 import type { Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
 import { lazyPaneIndex, paneIndex, type PaneIndex } from '../onfoot/openWindows';
@@ -247,6 +248,8 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 		fly: still ? (state) => state : base.fly,
 		hull: { sealed: sim.collider.graze, open: sim.collider.graze },
 		intro: null,
+		// Mission text (#4103) is the chase's in space, and Earth's opening's below.
+		nudge: false,
 		spawn: sim.spawn,
 		...missionRules('city', search),
 		...(still ? { gravity: null } : {}),
@@ -415,7 +418,7 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				},
 				opening,
 				// Mission text (#3830) is the opening's: none in town.
-				nudge: opening ? (rules.nudge ?? null) : null,
+				nudge: !!opening && !!base.nudge,
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
 					tuning: CELLS,
@@ -738,7 +741,7 @@ function footRules(
 	return {
 		foot: {
 			// The feel (#1008, standard since #1082): Quake III's.
-			tuning: { ...pilot.PILOT, faceLook: pickStrafe(search) },
+			tuning: { ...pilot.PILOT, faceLook: pickStrafe(search), stepRound: pickStepRound(search) },
 			world,
 			code: pilot,
 			// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.

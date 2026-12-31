@@ -35,7 +35,8 @@ import { createMesaView, type MesaView } from './mesaView';
 import { pickArmourMoves } from './armourMoves';
 import { pickArmourSalvo } from './armourSalvo';
 import { pickNewArmour } from './cycloneSwapModel';
-import { pickRidePose } from './rideLook';
+import { pickLegSwing } from './legSwing';
+import { pickPushOff, pickRidePose } from './rideLook';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
@@ -153,6 +154,7 @@ import {
 	type LootPoint,
 	type RadarKind
 } from '../../core/onfoot/loot';
+import { pickFootPoses } from '../../core/onfoot/footPoses';
 import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
 import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
@@ -787,6 +789,8 @@ export function loadCityBiome(
 					armourMoves: pickArmourMoves(search),
 					armourSalvo: pickArmourSalvo(search),
 					ridePose: pickRidePose(search),
+					pushOff: pickPushOff(search),
+					legSwing: pickLegSwing(search),
 					ground: layout.land ? (x, z) => landTop(layout, x, z) : null
 				})
 			: null;
@@ -1243,6 +1247,7 @@ function footKit(
 				shutters: !!localeOf(layout).shell && pickShutters(search),
 				lifts: pickLifts(search),
 				pilotLean: pickPilotLean(search),
+				footPoses: pickFootPoses(search),
 				breath: pickBreath(search),
 				pilotShadow: pickPilotShadow(search),
 				lowPower,

@@ -1845,6 +1845,9 @@ export function seatedPilot(
 	delete (seated as { jumpBuffer?: number }).jumpBuffer;
 	// Nor a slide (#4042): they are sat in it now.
 	delete (seated as { slide?: true }).slide;
+	// Nor a brake or a turn on the spot half done (#4080).
+	delete (seated as { brake?: number }).brake;
+	delete (seated as { turning?: number }).turning;
 	// Nor the suit's radar held enlarged (#3395): nothing steps it here to see it let go.
 	const radar = stepSuitRadar(pilot.radar, false, false, STEP_MS);
 	return {

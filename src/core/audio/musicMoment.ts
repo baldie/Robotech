@@ -93,6 +93,19 @@ export interface MusicMomentState {
 	readonly lastTriumphMs: number;
 }
 
+/** The moments that are battle, in any biome: they crossfade (#4101, `./musicMix`). */
+const BATTLE: ReadonlySet<MusicMomentId> = new Set<MusicMomentId>([
+	'cityIntruders',
+	'earthNewWave',
+	'earthBattle',
+	'earthDanger',
+	'earthTriumph'
+]);
+
+/** Whether `state` calls for battle music. */
+export const inBattle = (state: Pick<MusicMomentState, 'loop' | 'active'>): boolean =>
+	BATTLE.has(state.active) || BATTLE.has(state.loop);
+
 export const MUSIC_MOMENT_IDLE: MusicMomentState = {
 	clockMs: -1,
 	loop: 'start',
@@ -386,8 +399,8 @@ export function stepMusicMoment(
 	let lastTriumphMs = state.lastTriumphMs;
 	let nextDownMs = recentDownMs;
 
-	// Danger wins: never let a non-wave-complete sting hide active danger.
-	if (nextLoop === 'earthDanger' && oneshot !== null && oneshot !== 'waveComplete') {
+	// Danger wins over any sting, and a battle that begins under `waveComplete` ends it (#4101).
+	if (nextLoop === 'earthDanger' || (nextLoop === 'earthBattle' && oneshot === 'waveComplete')) {
 		oneshot = null;
 	}
 
@@ -427,8 +440,8 @@ export function stepMusicMoment(
  * - For an active one-shot: plays it once if a player file (or game track)
  *   exists; otherwise leaves what plays today uninterrupted and sets
  *   `oneshotUnfilled: true` so the caller can clear the one-shot.
- * - For a continuous loop: walks its `fallback` chain (ending at `start`),
- *   so missing tracks never cut to silence when `start` or a fallback has audio,
+ * - For a continuous moment (`loop`; no track repeats since #4101): walks its `fallback` chain (ending at `start`),
+ *   so a missing track gives way to `start` or a fallback that has audio,
  *   and with no folder picked returns `{ momentId: null, url: null, loop: true }`.
  */
 export function resolveMusicPlayback(

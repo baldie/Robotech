@@ -26,11 +26,10 @@ import { createCycloneSwapModel } from './cycloneSwapModel';
 import { createStandIn } from './cycloneStandIn';
 import { STANDING } from './cycloneStance';
 import type { CityLook } from './looks';
-import { leantBy, roadUnder, type RideLook } from './rideLook';
+import { leantBy, roadUnder, STAND_LEAN, type RideLook } from './rideLook';
 import { LEVEL_ROAD, RIDE, type RidePose, type Road } from './ridePose';
 
-/** Standing with nobody on it, it leans this far onto its stand, to its left (radians). */
-export const PARKED_LEAN = 0.14;
+export const PARKED_LEAN = STAND_LEAN;
 
 /**
  * Burnt out (#2902, #2910), a guess (Taste.md): over on its left side, its bars
@@ -52,6 +51,8 @@ export interface CyclonePose {
 	readonly stance: CarTilt;
 	/** Somebody rides it. Absent: parked. */
 	readonly ridden?: boolean;
+	/** Somebody is drawn getting off it (#4086), though nobody rides it. */
+	readonly leaving?: boolean;
 	/** It rolls on with nobody on it (#3816): its stand is up. */
 	readonly loose?: boolean;
 	/** Its engine runs (core/drive engineOn). */
@@ -73,6 +74,7 @@ export interface BodyPose {
 	/** How far the wheels have rolled (m). */
 	readonly rolled: number;
 	readonly ridden: boolean;
+	readonly leaving: boolean;
 	readonly loose: boolean;
 	readonly running: boolean;
 	readonly wreck: boolean;
@@ -271,7 +273,20 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			const at = placeOf(joint);
 			return { ...at, y: at.y - RIDE.puck };
 		},
-		frame({ at, steer, rolled, ridden, loose, running, wreck: blown, harm, filled, armour, ride }) {
+		frame({
+			at,
+			steer,
+			rolled,
+			ridden,
+			leaving,
+			loose,
+			running,
+			wreck: blown,
+			harm,
+			filled,
+			armour,
+			ride
+		}) {
 			const k = armour?.k ?? 0;
 			// A bike again before it is burnt out, or that would put its parts back.
 			if (k === 0 && changed > 0) {
@@ -286,7 +301,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 				suitUp(waiting);
 				waiting = null;
 			}
-			const on = ridden && !blown;
+			const on = (ridden || leaving) && !blown;
 			if (on !== seated) {
 				model.seat((seated = on));
 				pose++;
@@ -406,6 +421,7 @@ export function createCycloneView(
 				steer,
 				stance,
 				ridden = false,
+				leaving = false,
 				loose = false,
 				running = false,
 				wreck = false,
@@ -459,7 +475,7 @@ export function createCycloneView(
 			};
 			body?.frame(
 				{
-					...{ at: over, steer, rolled, ridden, loose, running, wreck, harm, filled },
+					...{ at: over, steer, rolled, ridden, leaving, loose, running, wreck, harm, filled },
 					ride: ride && { pose: ride.pose, road: under() },
 					armour: armour && paced(armour, k >= 1 && run ? (forth - was) / run : 0)
 				},

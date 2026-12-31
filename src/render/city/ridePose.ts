@@ -57,7 +57,31 @@ export const RIDE = {
 	/** In the air: up off the seat (m), bent at the waist (radians). */
 	rise: { up: 0.15, back: 0.05, lean: 0.12 },
 	/** Landing: folded down over the tank (radians, m). */
-	fold: { lean: 0.5, down: 0.03 }
+	fold: { lean: 0.5, down: 0.03 },
+	/**
+	 * Pushing off (#4086): both boots on their toes this far out, from this far ahead (m), left behind
+	 * as the bike goes; the heels up (radians, m); and the rider heaving forward over the bars.
+	 */
+	push: { out: 0.3, ahead: 0.08, heel: 0.6, up: 0.115, down: 0.04, forward: 0.09, lean: 0.48 },
+	/**
+	 * A leg over (#4086). Stood beside it, the hips this far out and ahead of its middle (m); the
+	 * standing boot and the one swung over, from there; and that one's way over the seat, on
+	 * the bike (m: out to the side they stand on, up, ahead).
+	 */
+	mount: {
+		out: 0.5,
+		ahead: -0.22,
+		boot: { out: 0.04, ahead: 0.06 },
+		swung: { out: -0.1, ahead: -0.12 },
+		over: [
+			[-0.26, 1.1, -0.86],
+			[-0.02, 1.42, -0.84],
+			[0.3, 1.1, -0.78]
+		],
+		/** Stood up straight from how they sit (radians), and the hip lifted on the leg going over. */
+		lean: -0.72,
+		hip: 0.42
+	}
 } as const;
 
 /** What the rider is doing, each eased (./rideLook). Sides are -1 the left .. 1 the right. */
@@ -72,9 +96,18 @@ export interface RidePose {
 	readonly fold: number;
 	/** How far the bike is down on its wheels (m); under 0, up off them. */
 	readonly squash: number;
+	/** Pushing off with both boots (#4086), and how far the road has gone by since they went down (m). */
+	readonly push: number;
+	readonly stroke: number;
+	/** Getting on or off (#4086): 0 sat on it .. 1 stood beside it, on `side`, this much further out and ahead than `RIDE.mount` (m). */
+	readonly beside: number;
+	readonly side: number;
+	readonly out: number;
+	readonly ahead: number;
 }
 export const SEATED: RidePose = {
-	...{ tuck: 0, sit: 0, hang: 0, foot: 0, slide: 0, rise: 0, fold: 0, squash: 0 }
+	...{ tuck: 0, sit: 0, hang: 0, foot: 0, slide: 0, rise: 0, fold: 0, squash: 0 },
+	...{ push: 0, stroke: 0, beside: 0, side: -1, out: 0, ahead: 0 }
 };
 
 /** The road under the bike, in the file's frame: `up` off it, and how far the bike's own origin is over it (m). */
@@ -97,6 +130,20 @@ const X = { x: 1, y: 0, z: 0 };
 const Y = { x: 0, y: 1, z: 0 };
 const Z = { x: 0, y: 0, z: 1 };
 const SIDES = ['L', 'R'] as const;
+const mixed = (a: Vec3, b: Vec3, k: number): Vec3 => add(a, scale(sub(b, a), k));
+/** Along a smooth line through all of `points`, 0 the first .. 1 the last. */
+function through(points: readonly Vec3[], k: number): Vec3 {
+	const last = points.length - 1;
+	const i = Math.min(last - 1, Math.floor(clamp(k, 0, 1) * last));
+	const t = clamp(k, 0, 1) * last - i;
+	const [b, c] = [points[i]!, points[i + 1]!];
+	const [a, d] = [points[i - 1] ?? b, points[i + 2] ?? c];
+	const [t2, t3] = [t * t, t * t * t];
+	return add(
+		add(scale(a, (-t3 + 2 * t2 - t) / 2), scale(b, (3 * t3 - 5 * t2 + 2) / 2)),
+		add(scale(c, (-3 * t3 + 4 * t2 + t) / 2), scale(d, (t3 - t2) / 2))
+	);
+}
 const LEG = ['upper_leg', 'lower_leg', 'foot'] as const;
 /** The joints the pose moves that the hold on the bars does not. */
 export const RIDE_JOINTS: readonly string[] = [
@@ -121,14 +168,33 @@ export function riderLegs(
 	const legs = SIDES.map((side) => ({ side, sat: chain(rest, side), up: chain(stood, side) }));
 	if (legs.some((l) => !l.sat || !l.up)) return null;
 	const hipsAt = rest.get('hips')!;
+	const stoodHips = stood.get('hips')!;
 	return {
 		at(pose, road) {
 			const { tuck, sit, hang, foot, rise, fold } = pose;
 			const [off, down] = [Math.abs(hang), Math.abs(foot)];
 			// Hung off, they are as low as they go: none of the tuck on top.
 			const low = tuck * (1 - off);
+			const { push, stroke, beside } = pose;
+			/** The file's x toward the side they get on and off (#4086). */
+			const near = pose.side > 0 ? -1 : 1;
+			const { mount } = RIDE;
+			/** How far their weight has gone over to the leg they stand on. */
+			const stands = smoothstep(0.1, 0.85, beside);
+			/** How far the other has come over the seat; and at its highest there. */
+			const comes = smoothstep(0.1, 0.9, beside);
+			const high = Math.sin(comes * Math.PI);
+			const place = { out: mount.out + pose.out, ahead: mount.ahead + pose.ahead };
+			/** `up` over the road at (x, z), square to it. */
+			const onRoad = (x: number, z: number, up: number): Vec3 =>
+				add(
+					{ x, y: -(road.over + road.up.x * x + road.up.z * z) / Math.max(0.3, road.up.y), z },
+					scale(road.up, up)
+				);
+			/** How far the bike lies over to its right (radians). */
+			const over = Math.atan2(road.up.x, road.up.y);
 			// The rider's right is -x.
-			const hips: JointAt = {
+			const sat: JointAt = {
 				at: add(hipsAt.at, {
 					x: -hang * RIDE.hang.out - foot * RIDE.foot.over,
 					y:
@@ -137,9 +203,11 @@ export function riderLegs(
 						low * RIDE.tuck.down -
 						off * RIDE.hang.down -
 						down * RIDE.foot.down -
+						push * RIDE.push.down -
 						fold * RIDE.fold.down,
 					z:
-						sit * RIDE.sit.ahead -
+						sit * RIDE.sit.ahead +
+						push * RIDE.push.forward -
 						low * RIDE.tuck.back -
 						off * RIDE.hang.back -
 						rise * RIDE.rise.back
@@ -149,10 +217,24 @@ export function riderLegs(
 					hipsAt.turn
 				)
 			};
+			const hips: JointAt = beside
+				? {
+						at: mixed(
+							sat.at,
+							onRoad(near * place.out, place.ahead, stoodHips.at.y - 0.015),
+							stands
+						),
+						turn: multiply(
+							// Upright, whatever the bike does, with the hip of the leg going over drawn up.
+							turnAbout(Z, -over * stands - near * high * mount.hip),
+							slerp(sat.turn, stoodHips.turn, stands)
+						)
+					}
+				: sat;
 			const heightOf = (p: Vec3) => dot(p, road.up) + road.over;
 			const joints = new Map<string, JointAt>([['hips', hips]]);
-			for (const { side, sat, up } of legs) {
-				const [, hip0, knee0, ankle0] = sat as [JointAt, JointAt, JointAt, JointAt];
+			for (const { side, sat: made, up } of legs) {
+				const [, hip0, knee0, ankle0] = made as [JointAt, JointAt, JointAt, JointAt];
 				const out = side === 'L' ? 1 : -1;
 				const mine = (v: number) => clamp(-v * out, 0, 1);
 				const [h, f] = [mine(hang), mine(foot)];
@@ -169,12 +251,12 @@ export function riderLegs(
 					z: heel.ahead * h
 				});
 				let tread = ankle0.turn;
-				const stands = up![3]!;
+				const boot = up![3]!;
 				const level = carry(Y, X, road.up, unit(sub(X, scale(road.up, road.up.x))));
-				const flat = multiply(level, stands.turn);
+				const flat = multiply(level, boot.turn);
 				if (h > 0) {
 					tread = slerp(tread, flat, Math.min(1, h * 3));
-					const short = stands.at.y + heel.clear - heightOf(ankle);
+					const short = boot.at.y + heel.clear - heightOf(ankle);
 					if (short > 0) ankle = add(ankle, scale(road.up, short * Math.min(1, h * 3)));
 				}
 				if (f > 0) {
@@ -185,16 +267,42 @@ export function riderLegs(
 						z: stop.ahead + (slide.ahead - stop.ahead) * pose.slide
 					};
 					// Straight up or down the bike to the road there, and up by the boot.
-					const lift = (stands.at.y - heightOf(spot)) / Math.max(0.3, road.up.y);
+					const lift = (boot.at.y - heightOf(spot)) / Math.max(0.3, road.up.y);
 					ankle = add(ankle, scale(sub({ ...spot, y: lift }, ankle), f));
 					tread = slerp(tread, flat, f);
+				}
+				if (push > 0) {
+					// On its toes where it was put, and the bike gone on from there.
+					const { push: p } = RIDE;
+					const spot = onRoad(out * p.out, p.ahead - stroke, boot.at.y + p.up);
+					ankle = mixed(ankle, spot, push);
+					tread = slerp(tread, multiply(turnAbout(X, p.heel), flat), push);
+				}
+				/** Which way the knee points, over how it was made to. */
+				let ahead = 0;
+				if (beside > 0) {
+					const planted = out === near;
+					const [x, z] = planted
+						? [place.out + mount.boot.out, place.ahead + mount.boot.ahead - stroke]
+						: [place.out + mount.swung.out, place.ahead + mount.swung.ahead];
+					const spot = onRoad(near * x, z, boot.at.y);
+					const on = planted ? smoothstep(0, 0.25, beside) : comes;
+					ankle = planted
+						? mixed(ankle, spot, on)
+						: through(
+								[ankle, ...mount.over.map(([a, b, c]) => ({ x: near * a, y: b, z: c })), spot],
+								on
+							);
+					tread = slerp(tread, flat, on);
+					ahead = on;
 				}
 
 				// ---- the knee: on the ring it can swing round, out till it meets the road ----
 				const to = sub(ankle, thigh.at);
 				const far = clamp(length(to), Math.abs(la - lb) + 1e-3, (la + lb) * 0.998);
 				const u = unit(to);
-				const e1 = unit(sub(a, scale(u, dot(a, u))));
+				const pole = ahead ? add(unit(a), scale(Z, 1.5 * ahead)) : a;
+				const e1 = unit(sub(pole, scale(u, dot(pole, u))));
 				let e2 = cross(u, e1);
 				if (e2.x * out < 0) e2 = scale(e2, -1);
 				const along = (la * la - lb * lb + far * far) / (2 * far);
@@ -226,8 +334,6 @@ export function riderLegs(
 				joints.set(`lower_leg_${side}`, inside(upper, lower, `lower_leg_${side}`));
 				joints.set(`foot_${side}`, inside(lower, tread, `foot_${side}`));
 			}
-			/** How far the bike lies over to its right (radians). */
-			const over = Math.atan2(road.up.x, road.up.y);
 			const drawn = (side: number): Vec3 => {
 				const h = clamp(hang * side, 0, 1);
 				// The inside elbow low toward the road; both in and down behind the screen.
@@ -242,17 +348,27 @@ export function riderLegs(
 						sit * RIDE.sit.lean +
 						off * RIDE.hang.lean +
 						rise * RIDE.rise.lean +
+						push * RIDE.push.lean +
+						stands * mount.lean +
+						// Bent over the bars as the leg goes over.
+						high * 0.45 +
 						fold * RIDE.fold.lean,
 					trunk: multiply(
 						turnAbout(Y, -hang * RIDE.hang.shoulders),
-						turnAbout(Z, hang * RIDE.hang.roll)
+						turnAbout(Z, hang * RIDE.hang.roll - over * stands)
 					),
 					// Eyes up over the screen, and nearer level than the bike.
 					head: multiply(
 						turnAbout(Z, -0.4 * over * off),
 						multiply(turnAbout(Y, -hang * 0.35), turnAbout(X, -sit * RIDE.sit.head))
 					),
-					elbows: { L: drawn(-1), R: drawn(1) }
+					elbows: { L: drawn(-1), R: drawn(1) },
+					upright: stands,
+					// The hand by the bike keeps its grip the longest.
+					free: {
+						L: near > 0 ? smoothstep(0.55, 1, beside) : smoothstep(0.15, 0.6, beside),
+						R: near < 0 ? smoothstep(0.55, 1, beside) : smoothstep(0.15, 0.6, beside)
+					}
 				}
 			};
 		}
