@@ -808,7 +808,8 @@ length of the beam (2.2 s) leans on the Reference Guide's "up to three seconds".
 - **David's** (chat, 2026-12-27): "Their beams have a slow wind up and should shake the
   ground if you're near where a beam hits. Enforcers also shake the ground as it walks."
 - **Invented:** three lights before it fires, that it cannot turn while it does, and that
-  its beam hurts its own side. Flying, which the show's one can, it does not do here.
+  its beam hurts its own side. It flies, as the show's one can, but far slower: over the
+  houses from one street to another, then it has to rest (#4163).
 
 ### The Royal Command Battloid (Gosu): the one that thinks
 
@@ -873,7 +874,8 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
 
 - **David's** (chat, 2026-12-27): "In the show, the soldiers were the smart ones. But
   they only walked. Never ran. They should direct the other invid". The page above
-  says nothing of how it moves or whether it leads.
+  says nothing of how it moves or whether it leads. In the game it still never runs, and
+  since #4163 it also flies, which no page read here shows.
 - **Different from the show's pages:** robotech.com has the Enforcer commanding in
   the field. In this game that job is the Soldier's, by David's word. It gives no
   orders to a Royal Command Battloid, and takes them from one (David, the same day).

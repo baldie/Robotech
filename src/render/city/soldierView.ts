@@ -62,8 +62,10 @@ export interface Motion {
 	readonly minds: Minding;
 }
 
+/** How much of its walk it is at: none of it off the ground (#4163), however fast it goes. */
+const paceOf = (s: Scout) => (s.flight ? 0 : s.speed / SOLDIER.walk);
 export const settledOn = (s: Scout): Motion => ({
-	walk: s.speed / SOLDIER.walk,
+	walk: paceOf(s),
 	health: s.health.left,
 	up: 0,
 	down: 0,
@@ -90,7 +92,7 @@ export function follow(
 		return;
 	}
 	const { point, laser } = s.soldier ?? {};
-	m.walk += (s.speed / SOLDIER.walk - m.walk) * (1 - Math.exp(-ms / EASE.walk));
+	m.walk += (paceOf(s) - m.walk) * (1 - Math.exp(-ms / EASE.walk));
 	m.health += (s.health.left - m.health) * (1 - Math.exp(-ms / EASE.hit));
 	const says = saidBy(line, s.id);
 	// Its arm stays on the place a while after its order is given.
@@ -113,7 +115,7 @@ export function livingOf(m: Motion, s: Scout, alpha: number): Living | null {
 	const smooth = (k: number) => k * k * (3 - 2 * k);
 	const down = Math.min(1, m.fallen / SOLDIER_FALL.dropMs);
 	return {
-		steps: (s.walked - back) / SOLDIER.stride,
+		steps: (s.walked - (s.flight ? 0 : back)) / SOLDIER.stride,
 		walk: Math.min(1, m.walk),
 		up: smooth(m.up),
 		down: smooth(m.down),

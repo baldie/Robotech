@@ -19,6 +19,8 @@ const { layout } = world;
 const WEST = -Math.PI / 2;
 /** In the main street, looking down it to the west. */
 const stood = (x = 60, heading = WEST): Scout => enforcerAt(world, { x, z: 0 }, heading, 7);
+/** `s`, never rested enough to fly (#4163). */
+const grounded = (s: Scout): Scout => ({ ...s, flyMs: 1e9 });
 const heard = (s: Scout, p: Vec3): Scout => ({
 	...s,
 	alert: { ...s.alert, state: 'heard', at: p }
@@ -33,7 +35,7 @@ const mid = { x: (plan.x0 + plan.x1) / 2, z: (plan.z0 + plan.z1) / 2 };
 
 describe('how it gets about (#3426)', () => {
 	it('walks the roads for minutes, down the middle, slowly, and into no house', () => {
-		const { s, steps } = watch(stood(), world, 240, never);
+		const { s, steps } = watch(grounded(stood()), world, 240, never);
 		expect(s.walked).toBeGreaterThan(300);
 		expect(wrongs(world, steps)).toEqual([]);
 		for (const { scout } of steps) expect(scout.speed).toBeLessThanOrEqual(ENFORCER.walk + 1e-6);
@@ -59,7 +61,7 @@ describe('how it gets about (#3426)', () => {
 
 	it('goes in off the sand by the end of a street, and hurries only out there', () => {
 		const { s, steps } = watch(
-			enforcerAt(world, { x: RINGS.spine + RINGS.sand[1] + 50, z: 60 }, WEST),
+			grounded(enforcerAt(world, { x: RINGS.spine + RINGS.sand[1] + 50, z: 60 }, WEST)),
 			world,
 			220,
 			never
@@ -210,7 +212,7 @@ describe('what it knows (#3426)', () => {
 		expect(a.find((x) => x.begins)!.sweeps).toEqual(b.find((x) => x.begins)!.sweeps);
 	});
 
-	it('feels an engine from across the town, walks to where it can reach it and fires at that', () => {
+	it('feels an engine from across the town, goes to where it can reach it and fires at that', () => {
 		const engine = at(-120, 0);
 		const pulse = { at: engine, reach: 260, runs: true as const };
 		const { steps } = watch(
