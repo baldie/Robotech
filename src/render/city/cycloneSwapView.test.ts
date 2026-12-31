@@ -13,8 +13,10 @@ import { ARMOUR, createArmour } from '../../core/drive/armour';
 import type { Drive } from '../../core/drive/drive';
 import { carCaster } from '../casters';
 import { auditShadows } from '../shadowPolicy';
+import { fallingPose } from './armourFall';
 import { createArmourLook } from './cycloneArmour';
 import { PACK_JET } from './cycloneJet';
+import { STANDING } from './cycloneStance';
 import { CYCLONE_URLS, loadCyclone, type CycloneModels } from './cycloneModel';
 import {
 	createCycloneView,
@@ -253,6 +255,25 @@ describe('the new armour in the town (#3428)', () => {
 			expect(burnt(mesh('shell'))).toBe(0);
 		}
 	);
+
+	it('lost in the armour, it stays upright and whole as it burns, and the next run’s is clean (#4089)', () => {
+		const armour = (ms: number) => ({
+			k: 1,
+			stance: fallingPose(STANDING, { ahead: -1, right: 0 }, ms, 0),
+			fell: Math.min(1, ms / 300)
+		});
+		for (const ms of [0, 150, 1000]) {
+			pose({ armour: armour(ms), wreck: true });
+			const { x, z } = root().rotationQuaternion!;
+			expect(Math.hypot(x, z), `${ms} ms`).toBeLessThan(1e-6);
+			expect(mesh('shell').isEnabled()).toBe(true);
+			expect(burnt(mesh('shell'))).toBeCloseTo(Math.min(1, ms / 300));
+			for (const name of WRECK.gone) expect(nodes(name)[0]!.scaling.length()).toBeGreaterThan(0);
+		}
+		pose();
+		expect(mesh('Cyclone mesh').isEnabled()).toBe(true);
+		for (const end of ['shell', 'Cyclone mesh']) expect(burnt(mesh(end))).toBe(0);
+	});
 
 	it('lies where it blew: a wreck rolls nothing off', () => {
 		const look = createArmourLook();
