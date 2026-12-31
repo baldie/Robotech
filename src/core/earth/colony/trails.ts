@@ -60,6 +60,7 @@ export const cycloneDust: Producer = ({ was, step: { run }, rules, tick }) => {
 	const lies = (was.colony?.patches ?? []).filter(
 		(p) => p.key.startsWith(KEY) && leftOf(p, tick) > 0
 	);
+	let room = DUST.most - lies.length;
 	const facts: Fact[] = [];
 	for (const { id, raised } of bikes(run.drive, run.cars, (k) => rules.drive?.cars[k]?.cls)) {
 		if (!raised) continue;
@@ -69,7 +70,7 @@ export const cycloneDust: Producer = ({ was, step: { run }, rules, tick }) => {
 		const [near] = lies
 			.filter((p) => gap(p.cue.at, at) < DUST.apart)
 			.sort((a, b) => gap(a.cue.at, at) - gap(b.cue.at, at));
-		if (!near && lies.length >= DUST.most) continue;
+		if (!near && room-- <= 0) continue;
 		const strength = DUST.strength * (DUST.least + (1 - DUST.least) * k);
 		facts.push({
 			source: 'trail',

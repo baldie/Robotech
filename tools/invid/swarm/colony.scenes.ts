@@ -31,7 +31,7 @@ export interface Scene {
 	readonly run: Run;
 	readonly script: readonly Beat[];
 	/** What happens to the run between two steps, before tick `t`: a hit from out of the town. */
-	readonly before?: (run: Run, t: number, rules: RunRules) => Run;
+	readonly before?: ((run: Run, t: number, rules: RunRules) => Run) | undefined;
 	readonly ticks: number;
 }
 

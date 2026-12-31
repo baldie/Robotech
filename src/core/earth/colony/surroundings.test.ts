@@ -105,7 +105,7 @@ describe('the dust a Cyclone leaves (#4056)', () => {
 		expect(said(cycloneDust, loose({ vy: -1 }))).toEqual([]);
 		expect(said(cycloneDust, loose({ dead: true }))).toEqual([]);
 		// Stopped, whoever left it.
-		const { loose: _, vx: _x, vz: _z, ...parked } = loose().cars![0]!;
+		const parked = { id: bike.id, x: SAND, y: 0, z: 0, heading: 0, health: 3, dead: false };
 		expect(said(cycloneDust, { drive: null, cars: [parked] })).toEqual([]);
 		// Shoved is not rolling loose.
 		expect(said(cycloneDust, { drive: null, cars: [{ ...parked, vz: 40 }] })).toEqual([]);
@@ -129,6 +129,18 @@ describe('the dust a Cyclone leaves (#4056)', () => {
 			for (const p of after.patches) expect(spots).toContain(p.cue.at.z);
 		}
 		expect(sealTick(after, []).patches).toEqual([]);
+	});
+
+	it('is no more than that of two at once either', () => {
+		let colony = NO_COLONY;
+		for (let t = 0; t < 600; t++) {
+			const z = t * 0.8;
+			const { cars } = loose({ id: bike.id, x: SAND + 60, z, vz: 48 });
+			const { drive } = ridden({ id: -1, z, vz: 48 });
+			colony = sealTick(colony, said(cycloneDust, { cars: cars!, drive: drive! }, {}, { colony }));
+			expect(colony.patches.length).toBeLessThanOrEqual(DUST.most);
+		}
+		expect(colony.dropped).toEqual({});
 	});
 
 	it('is one episode round and round on one spot', () => {
