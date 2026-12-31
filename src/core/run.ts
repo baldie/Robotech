@@ -1872,7 +1872,11 @@ export interface RunStep {
 			readonly shut?: true;
 			/** Onto a bike (#2894): no door. */
 			readonly bike?: true;
+			/** ...with nothing in its tank (#4095). */
+			readonly dry?: true;
 		};
+		/** The throttle tried on a dry bike (#4095): once a press, however long it is held. */
+		readonly clicked?: true;
 		readonly out?: true;
 		/** Thrown off it (#3378): it went over backward. `out` with it; no Use was pressed. */
 		readonly thrown?: true;

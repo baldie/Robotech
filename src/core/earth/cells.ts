@@ -27,6 +27,7 @@ import { reachOf } from '../collision/reach';
 import { drop, type Hand } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { Bar } from '../meters/meters';
+import type { Run } from '../run';
 import { atAlphaWreck } from './alphaWreck';
 import { CELLS } from './cellTuning';
 import type { ThrownCell } from './decoy';
@@ -74,6 +75,12 @@ export interface Cells {
 
 export function createTank(t: CellTuning = CELLS): Bar {
 	return { level: t.start, max: t.tank };
+}
+
+/** What the screen says of an empty tank. */
+export function emptyWords(run: Pick<Run, 'drive' | 'tank'>): string | null {
+	void run;
+	return null;
 }
 
 /** The tank after `dtMs` with the engine running. */

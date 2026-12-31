@@ -364,13 +364,13 @@ describe('beside a spot, whatever is in hand (#3438)', () => {
 		const [down] = play(by, 10, held(0));
 		expect(down!.run.drive ?? null).toBeNull();
 		expect(last(play(down!.run, 10, TAP)).drive?.id).toBe(BIKE);
-		// With an empty tank, the tap is refused and nothing says Get on.
+		// With an empty tank too (#4095).
 		const dry = { ...by, tank: { ...by.tank!, level: 0 } };
-		expect(offers(dry)).toEqual(['salvage', null]);
+		expect(offers(dry)).toEqual(['salvage', 'in']);
 		const [dryDown] = play(dry, 10, held(0));
 		const [dryTap] = play(dryDown!.run, 10, TAP);
-		expect(dryTap!.run.drive ?? null).toBeNull();
-		expect(dryTap!.cells).toEqual({ refused: 'empty' });
+		expect(dryTap!.run.drive?.id).toBe(BIKE);
+		expect(dryTap!.drive?.in?.dry).toBe(true);
 		// Something lying at the pilot's feet takes the tap instead of the Cyclone.
 		const { x, y, z } = by.foot!.position;
 		const hand = by.hand!;

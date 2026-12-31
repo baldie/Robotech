@@ -482,7 +482,7 @@ export interface Drive extends MovedCar {
 	 */
 	readonly seized?: true;
 	/** Its tank has run dry (#2897, the Cyclone): it rolls on, steered and braked, with no engine. */
-	readonly dry?: true;
+	readonly dry?: true | 'boarded';
 	/** Ground velocity, m/s. */
 	readonly vx: number;
 	readonly vz: number;
@@ -587,6 +587,11 @@ export function takesGas(
 	t: Pick<DriveTuning, 'gasButton'> = DRIVE
 ): boolean {
 	return !!d && t.gasButton && d.seat === 'driver' && engineOn(d) && !holdsWheels(d.armour);
+}
+
+/** Whether the phone shows the Accelerate button. */
+export function offersGas(d: Parameters<typeof takesGas>[0], t?: Pick<DriveTuning, 'gasButton'>) {
+	return takesGas(d, t);
 }
 
 /** The boost one fixed step on (#1393): toward 1 while `on`, toward 0 when not, at the tuning's rates. */

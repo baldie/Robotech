@@ -110,7 +110,7 @@ describe('pulling a pod (#3227)', () => {
 		expect(riding.drive?.id).toBe(bike.id);
 		expect(last(pulled(riding)).flowers).toEqual(run.flowers);
 		const dry = tapped({ ...by, tank: { ...by.tank!, level: 0 } });
-		expect([dry.run.drive, dry.cells]).toEqual([undefined, { refused: 'empty' }]);
+		expect([dry.run.drive?.id, dry.drive?.in?.dry]).toEqual([bike.id, true]);
 	});
 
 	it('says a tap gets on the Cyclone beside it, just when one does (#3343)', () => {
