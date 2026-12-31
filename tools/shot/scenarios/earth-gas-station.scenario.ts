@@ -7,7 +7,7 @@ const ON = `${EARTH}&scout=off&gaspumps=on`;
 /** 12 m off a pump, the sight on it. */
 const AIMED = 'shotpilot=-128.05:0:221.24:267.4';
 /** Enough rounds to set it off, one every 10 frames. */
-const SHOTS = [0, 1, 2, 3, 4].map((k) => ({ frame: 6 + 10 * k, press: ['KeyZ'] }));
+const SHOTS = [0, 1, 2, 3].map((k) => ({ frame: 6 + 10 * k, press: ['KeyZ'] }));
 const FRONT = '-140:2.5:223,24,~205,-9';
 
 /** A gas station whose pumps blow (#4019), and the wreck it is without the switch. */
@@ -38,20 +38,12 @@ export default {
 		frame: 42,
 		hud: true
 	},
-	'earth-gas-fall': {
-		about: 'The gas station sinking, both its pumps gone (#4019)',
-		query: `${ON}&${AIMED}`,
-		frameMs: 50,
-		steps: SHOTS,
-		frame: 168,
-		camera: FRONT
-	},
 	'earth-gas-rubble': {
 		about: 'What is left of the gas station (#4019)',
 		query: `${ON}&${AIMED}`,
-		frameMs: 50,
+		frameMs: 100,
 		steps: SHOTS,
-		frame: 260,
+		frame: 150,
 		camera: FRONT
 	}
 } satisfies Record<string, Scenario>;

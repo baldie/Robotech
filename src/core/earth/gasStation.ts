@@ -39,50 +39,38 @@ const trim = (...args: Parameters<typeof box>): StationBox => ({ ...box(...args)
 /** Where its two pumps stand: the middle of each island (./scrapLeft puts them there). */
 export const PUMP_SPOTS = { x: 2.6, z: 0 } as const;
 
-/** The sign's word, a stroke a run of cells: `[column, columns, row from the top]`. */
-const WORD: readonly (readonly [at: number, wide: number, row: number])[] = [
+/** The sign's word, in strokes that meet and never overlap: `[column, columns, row from the top, rows]`. */
+const WORD: readonly (readonly [at: number, wide: number, row: number, tall: number])[] = [
 	// G
-	...([
-		[0, 4, 0],
-		[0, 1, 1],
-		[0, 1, 2],
-		[2, 2, 2],
-		[0, 1, 3],
-		[3, 1, 3],
-		[0, 4, 4]
-	] as const),
+	[0, 1, 0, 5],
+	[1, 3, 0, 1],
+	[1, 2, 4, 1],
+	[3, 1, 2, 3],
+	[2, 1, 2, 1],
 	// A
-	...([
-		[5, 4, 0],
-		[5, 1, 1],
-		[8, 1, 1],
-		[5, 4, 2],
-		[5, 1, 3],
-		[8, 1, 3],
-		[5, 1, 4],
-		[8, 1, 4]
-	] as const),
+	[5, 1, 0, 5],
+	[6, 2, 0, 1],
+	[6, 2, 2, 1],
+	[8, 1, 0, 5],
 	// S
-	...([
-		[10, 4, 0],
-		[10, 1, 1],
-		[10, 4, 2],
-		[13, 1, 3],
-		[10, 4, 4]
-	] as const)
+	[10, 1, 0, 3],
+	[11, 3, 0, 1],
+	[11, 2, 2, 1],
+	[13, 1, 2, 3],
+	[10, 3, 4, 1]
 ];
 const CELL = { wide: 0.13, tall: 0.24, top: 6.35, middle: 8.45, count: 14 } as const;
 
 /** The word on the front of the sign, and on its back, each read from its own side. */
 function word(): StationBox[] {
 	return [1, -1].flatMap((side) =>
-		WORD.map(([at, wide, row]) => {
+		WORD.map(([at, wide, row, tall]) => {
 			const from = (at - CELL.count / 2) * CELL.wide * side;
 			const to = (at + wide - CELL.count / 2) * CELL.wide * side;
 			const [x0, x1] = [Math.min(from, to), Math.max(from, to)].map((v) => CELL.middle + v);
 			const top = CELL.top - row * CELL.tall;
 			const [z0, z1] = side > 0 ? [3.85, 3.92] : [3.41, 3.48];
-			return trim('white', x0!, x1!, z0, z1, top - CELL.tall, top);
+			return trim('white', x0!, x1!, z0, z1, top - tall * CELL.tall, top);
 		})
 	);
 }
