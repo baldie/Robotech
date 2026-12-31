@@ -11,12 +11,12 @@ import { worldHeld, type Run, type RunRules, type RunStep } from '../../run';
 import type { Scout } from '../scout';
 import { aftermath } from './aftermath';
 import { wentOff } from './bangs';
-import type { ColonyRun, Fact, Occurrence, Sensed } from './evidence';
+import type { Channel, ColonyRun, Fact, Occurrence, Sensed } from './evidence';
 import { glassBroke } from './glass';
 import { leftOf, NO_COLONY, sealTick } from './ledger';
 import { flocksUp, losses } from './life';
 import type { Producer } from './producers';
-import { project } from './project';
+import { project, type Refusal } from './project';
 import { calm, type Curiosity } from './attend';
 import { acuityOf, mediumOf, type Trials } from './senses';
 import { cycloneDust } from './trails';
@@ -42,20 +42,42 @@ export interface Colony {
 	readonly curious?: Curiosity;
 }
 
-/** What `s` makes of the tick just sealed, and of what still lies about. */
-function sensesOf(s: Scout, { tick, sealed, patches }: ColonyRun, rules: RunRules): Sensed[] {
+/** Why one was told nothing of a thing, or nothing by some of the ways it could have come. */
+export type Missed = Readonly<Partial<Record<Channel, Refusal>>> | 'senseless now' | 'its own';
+/** Told what one made of each thing there was, and what it missed: a tool's trace (tools/invid/swarm/colony.trace). */
+export type Asking = (o: Occurrence, sensed: Sensed | null, missed: Missed) => void;
+
+/**
+ * What `s` makes of the tick just sealed, and of what still lies about. `asking` only hears of
+ * it: asked again once the step is done and before the next, this comes to `Scout.senses`.
+ */
+export function sensesOf(
+	s: Scout,
+	{ tick, sealed, patches }: ColonyRun,
+	rules: RunRules,
+	asking?: Asking
+): Sensed[] {
+	// One that began this tick is among `sealed`.
+	const lying = patches.filter((p) => p.onset < tick);
 	const acuity = acuityOf(s, rules.scouts!.colony!.trials);
-	if (!acuity) return [];
+	if (!acuity) {
+		if (asking) for (const o of [...sealed, ...lying]) asking(o, null, 'senseless now');
+		return [];
+	}
 	const place = mediumOf(s, rules);
 	const out: Sensed[] = [];
 	const take = (o: Occurrence, left = 1) => {
-		if (o.by === s.id) return;
-		const sensed = project(o.cue, s.position, s.heading, acuity, place, tick - o.onset, left);
+		if (o.by === s.id) return asking?.(o, null, 'its own');
+		const missed: Partial<Record<Channel, Refusal>> = {};
+		const sensed = project(
+			...([o.cue, s.position, s.heading, acuity, place, tick - o.onset, left] as const),
+			asking && ((way, why) => (missed[way] = why))
+		);
 		if (sensed) out.push(sensed);
+		asking?.(o, sensed, missed);
 	};
 	for (const o of sealed) take(o);
-	// One that began this tick is among `sealed`.
-	for (const p of patches) if (p.onset < tick) take(p, leftOf(p, tick));
+	for (const p of lying) take(p, leftOf(p, tick));
 	return out;
 }
 
