@@ -6866,10 +6866,12 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const spotted = went.flatMap((w, k) =>
 		w.raised === 'spotted' ? [next.scouts![k]!.position] : []
 	);
-	const touched = went.flatMap((w) => w.touched ?? []);
+	// Killed in the air, an Enforcer's crash is all there is of its landing (#4167).
+	const crashes = (s: Scout) => !!enforcers?.goingDown(s);
+	const touched = went.flatMap((w) => (crashes(w.scout) ? [] : (w.touched ?? [])));
 	const tremors = [
 		...went.flatMap(({ landed, scout }): Tremor[] =>
-			landed ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
+			landed && !crashes(scout) ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
 		),
 		...(heaved?.tremors ?? [])
 	];

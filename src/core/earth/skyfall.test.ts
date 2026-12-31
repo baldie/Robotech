@@ -178,17 +178,17 @@ describe('a wave out of the sky (#3431)', () => {
 			const e = enforcerIn(start);
 			expect(inSky(e), label).toBe(true);
 			expect(e.position.y, label).toBeGreaterThan(minY);
-			const landTremors: {
-				readonly at: { x: number; y: number; z: number };
-				readonly speed: number;
-			}[] = [];
+			// Its body hitting the ground stands for the landing, once (#4167).
+			const crashes: { readonly x: number; readonly y: number; readonly z: number }[] = [];
+			const landTremors: number[] = [];
 			const stepTremors: number[] = [];
 			const heavySteps: number[] = [];
 			const touched: { x: number; y: number; z: number }[] = [];
 			const end = play(kill(start, tenth, e.id, e.health.max), 10, tenth, (step) => {
 				for (const t of step.tremors ?? []) {
 					if (t.who !== 'enforcer') continue;
-					if (t.kind === 'land') landTremors.push({ at: t.at, speed: t.speed });
+					if (t.kind === 'land') landTremors.push(step.run.clock);
+					if (t.kind === 'crash') crashes.push(t.at);
 					if (t.kind === 'step') stepTremors.push(step.run.clock);
 				}
 				if (step.scouts?.heavy?.steps?.length) heavySteps.push(step.run.clock);
@@ -200,17 +200,16 @@ describe('a wave out of the sky (#3431)', () => {
 			expect(end.waves!.kills, label).toBe(1);
 			expect(still.position.y, label).toBeLessThan(2);
 			expect(still.flight ?? still.drop, label).toBeUndefined();
-			expect(landTremors, label).toHaveLength(1);
+			expect(crashes, label).toHaveLength(1);
+			const [at] = crashes;
 			expect(
-				tremorShake(
-					{ ...landTremors[0]!.at, z: landTremors[0]!.at.z - 50 },
-					{ kind: 'land', who: 'enforcer', ...landTremors[0]! }
-				),
+				tremorShake({ ...at!, z: at!.z - 50 }, { kind: 'crash', who: 'enforcer', at: at! }),
 				label
 			).toBeGreaterThan(0);
+			expect(landTremors, label).toEqual([]);
 			expect(stepTremors, label).toEqual([]);
 			expect(heavySteps, label).toEqual([]);
-			expect(touched, label).toHaveLength(1);
+			expect(touched, label).toEqual([]);
 		}
 	});
 
