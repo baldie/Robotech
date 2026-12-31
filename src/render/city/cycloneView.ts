@@ -18,7 +18,7 @@ import { pilotCaster, setCarCaster } from '../casters';
 import { BIKE_REACH } from './carSquare';
 import type { Waist } from './cellView';
 import { stanceIn, type ArmourLook } from './cycloneArmour';
-import { fitCyclone } from './cycloneFittings';
+import { FILL, fitCyclone } from './cycloneFittings';
 import { createCycloneJet, JET, PACK_JET, type CycloneJet } from './cycloneJet';
 import { barsIn, createCycloneModel, type CycloneModel, type CycloneModels } from './cycloneModel';
 import { coarseCaster } from './cycloneShadow';
@@ -81,6 +81,8 @@ export interface BodyPose {
 	readonly harm: number;
 	/** Seconds since a cell was put to its tank; NaN for none. */
 	readonly filled: number;
+	/** ...from a hand drawn holding it over the tank (#4083). */
+	readonly byHand: boolean;
 	readonly armour: ArmourLook | null;
 	readonly ride: { readonly pose: RidePose; readonly road: Road } | null;
 }
@@ -112,8 +114,8 @@ export interface CycloneView {
 	frame(pose: CyclonePose, eye: Vec3, clock: number): void;
 	/** Drawn at all: a spare (#2902) is nowhere until it is called up. */
 	show(on: boolean): void;
-	/** A cell put in its tank (#2897) at `clock` (ms). */
-	fill(clock: number): void;
+	/** A cell put in its tank (#2897) at `clock` (ms), `byHand` by one drawn holding it (#4083). */
+	fill(clock: number, byHand?: boolean): void;
 	/** The tip of its gun in the world, in armour (#2915), as last drawn; null for a motorcycle. */
 	muzzle(): Vec3 | null;
 	/** Its rider's hips in the world as last drawn, and how the machine is turned (#3436); null with nobody on it. */
@@ -285,6 +287,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			wreck: blown,
 			harm,
 			filled,
+			byHand,
 			armour,
 			ride
 		}) {
@@ -333,7 +336,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			fittings.lights(running && !blown);
 			// Its lamps go with their parts; the light round them stays where a motorcycle's are.
 			fittings.halo(k === 0);
-			if (!blown) fittings.fill(filled);
+			if (!blown) fittings.fill(filled, byHand);
 			// The fine shadow (#2766): ridden, or with its pilot on foot near by; the coarse one else.
 			const near = pilotCaster(scene);
 			const fine = ridden || (!!near && Math.hypot(near.x - at.x, near.z - at.z) < BIKE_REACH);
@@ -400,6 +403,7 @@ export function createCycloneView(
 	let forth = 0;
 	let rolled = 0;
 	let filledAt = Number.NaN;
+	let byHand = false;
 	return {
 		meshes: () => body?.meshes ?? [],
 		get rides() {
@@ -415,8 +419,11 @@ export function createCycloneView(
 		show(on) {
 			root.setEnabled(on);
 		},
-		fill(clock) {
-			filledAt = clock;
+		fill(clock, hand = false) {
+			// One after another from the hand (#4083), the lid stays up between them.
+			const open = hand && byHand && (clock - filledAt) / 1000 < FILL.hold;
+			filledAt = open ? clock - FILL.lid * 1000 : clock;
+			byHand = hand;
 		},
 		frame(
 			{
@@ -481,7 +488,19 @@ export function createCycloneView(
 			};
 			body?.frame(
 				{
-					...{ at: over, steer, rolled, ridden, leaving, loose, running, wreck, harm, filled },
+					...{
+						at: over,
+						steer,
+						rolled,
+						ridden,
+						leaving,
+						loose,
+						running,
+						wreck,
+						harm,
+						filled,
+						byHand
+					},
 					ride: ride && { pose: ride.pose, road: under() },
 					armour: armour && paced(armour, k >= 1 && run ? (forth - was) / run : 0)
 				},

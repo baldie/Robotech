@@ -295,3 +295,14 @@ it('another player reacts as their pose says, and not with `?reactions=off` (#40
 		expect(walk(createRemoteGait(true, false), from, 9, 0, 0, 0, more).pose.reacts).toBeUndefined();
 	}
 });
+
+it("another player's hands do the job their pose says, and not with `?handjobs=off` (#4083)", () => {
+	const from = { tick: 0, x: 0, z: 0 };
+	const { pose } = walk(createRemoteGait(), from, 9, 0, 0, 0, { job: 'beacon' });
+	expect(pose.work?.map((w) => w.how)).toEqual(['beacon']);
+	expect(pose.work![0]!.k).toBeGreaterThan(0.8);
+	expect(pose.work![0]!.ms).toBeGreaterThan(100);
+	expect(pose.work![0]!.at.z).toBeGreaterThan(0.5);
+	const off = walk(createRemoteGait(true, true, false), from, 9, 0, 0, 0, { job: 'beacon' });
+	expect(off.pose.work).toBeUndefined();
+});

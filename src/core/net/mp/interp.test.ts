@@ -205,6 +205,15 @@ describe('a pose track (#1556)', () => {
 		expect(between.map((p) => [p?.reacts, p?.shove])).toEqual(between.map(() => ['claw', 0.5]));
 	});
 
+	it("keeps what a pilot's hands are at between poses (#4083)", () => {
+		const track = createPoseTrack({ delayMs: 0 });
+		const still: Pose = { ...line(0, 0), body: 'pilot' };
+		track.push(still);
+		track.sample(0);
+		track.push({ ...still, tick: 6, job: 'beacon' });
+		expect([10, 30, 50].map((now) => track.sample(now)?.job)).toEqual(Array(3).fill('beacon'));
+	});
+
 	it("keeps a pilot's stance between poses: the newer pose's, never lost (#2348)", () => {
 		const track = createPoseTrack({ delayMs: 0 });
 		const walk = {

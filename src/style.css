@@ -2028,6 +2028,29 @@ body[data-intro='title'] main > h1.visually-hidden {
 		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.1rem + clamp(104px, 9rem, 180px));
 	}
 }
+@media (max-width: 600px) and (min-height: 541px) {
+	/* Restart pass sits in the top row and Chat under Menu (#4229): upright, the wave pips
+	   and the countdown stand under the buttons' row, a little right of centre to clear
+	   the radar, the countdown under the pips. Always, so the pips stay put between waves. */
+	#waves {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.4rem);
+		left: max(58%, min(15rem, 50% + 2.6rem));
+	}
+	#economy .countdown {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 5.6rem);
+		left: max(58%, min(15rem, 50% + 2.6rem));
+		width: max-content;
+	}
+	/* Two lines on the narrowest phones, between the radar and Chat. */
+	#economy .clock {
+		max-width: calc(100vw - 14.4rem);
+		text-align: center;
+	}
+	/* The mission text steps under the pips. */
+	#mission-line {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 5.6rem);
+	}
+}
 #economy .chip {
 	pointer-events: auto;
 	display: inline-flex;
@@ -2103,6 +2126,39 @@ body[data-intro='title'] main > h1.visually-hidden {
 	}
 	#economy .store .title {
 		display: none;
+	}
+}
+/* A phone upright with the store open (#4229): the store grows up from the middle to the
+   buttons on a short screen, so the countdown stands under its foot, left of the Use cap. */
+@media (max-width: 600px) and (min-height: 541px) and (orientation: portrait) {
+	#economy[data-store='open'] .countdown {
+		--use-cap: clamp(4.75rem, 13vmin, 6.5rem);
+		top: calc(50% - var(--use-cap) / 2);
+		left: max(0.75rem, env(safe-area-inset-left));
+		width: calc(50% - var(--use-cap) / 2 - 1.1rem);
+		transform: none;
+		gap: 0.25rem;
+	}
+	#economy[data-store='open'] .clock {
+		max-width: none;
+		font-size: clamp(0.95rem, 4.2vmin, 1.1rem);
+	}
+	/* The chat's lines stay under Ready: the oldest go off the top, as when short of room. */
+	body:has(#economy[data-store='open']:not([hidden])) .mp-chat {
+		top: calc(50% + 4.2rem);
+	}
+}
+/* ...and on the shortest, where the store reaches the pips too, they stand left of
+   Restart pass, in the frame rate's place. */
+@media (max-width: 600px) and (min-height: 541px) and (max-height: 660px) and (orientation: portrait) {
+	body:has(#economy[data-store='open']:not([hidden])) #waves {
+		top: max(0.75rem, env(safe-area-inset-top));
+		left: auto;
+		right: 14.1rem;
+		transform: none;
+	}
+	body:has(#economy[data-store='open']:not([hidden])) #fps {
+		visibility: hidden;
 	}
 }
 #economy .store .title {

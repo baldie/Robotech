@@ -308,6 +308,7 @@ const OPTIONAL = [
 	'look',
 	'reacts',
 	'shove',
+	'job',
 	'car',
 	'mid',
 	'boost',
