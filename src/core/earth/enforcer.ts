@@ -16,7 +16,7 @@
  *   spot, slower than any of them, and stop. Fly over the houses to another spot on a road,
  *   or over the open sand, where that is sooner than walking (#4163, ./bigFly).
  *   Light the three rounds in each shoulder gun, one after another, and let them all go as
- *   one thick beam (./enforcerBeam) that goes through a house. Pulse small discs (./invidDiscs) from under its chin.
+ *   one thick beam (./enforcerBeam) that wrecks the house it hits. Pulse small discs (./invidDiscs) from under its chin.
  * - **What it cares about.** Wrecking whatever is where it has its quarry, from the first
  *   spot on a road its beam gets there from. It gives a place it sees nothing more of so
  *   many beams, and goes back to its rounds. It neither chases, searches nor hides.
@@ -35,7 +35,7 @@ import { aloft, ENFORCER_WINGS, falling, hopTo, keptOff, onFeet, unflown } from 
 import { ALERT, createAlert, stepAlert, type AlertTuning } from '../guide/alert';
 import { INVID_ENFORCER } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
-import { beamLine, type BeamLine } from './enforcerBeam';
+import { beamLine, housesTo, type BeamLine } from './enforcerBeam';
 import { ENFORCER_SIZE, outOf } from './enforcerBody';
 import { enforcerGround, roadsOf, WAY } from './enforcerWay';
 import { feltFrom, type Pulse } from './feel';
@@ -276,13 +276,13 @@ export function enforcerAt(
 
 type Fallen = (building: number) => boolean;
 
-/** Whether, stood at `here`, its beam would get as far as `at`: through as many houses as it can, and no further, and never through its own plant (`shelter`). */
+/** Whether, stood at `here`, its beam is worth firing at `at`: nothing in the way but as many houses as it takes on, which it wrecks (#4293), and never its own plant (`shelter`). */
 function reaches(w: ScoutWorld, here: Vec3, at: Vec3, fallen?: Fallen, shelter?: Shelter): boolean {
 	const from = muzzleOf({ position: here, heading: toward(here, at) });
 	if (shelter?.(here, at) || shelter?.(from, at)) return false;
 	const target = over(at, ENFORCER.at);
-	const { to } = beamLine(w, from, target, fallen);
-	return apart(from, to) >= apart(from, target) - 0.5;
+	const { to } = beamLine(w, from, target);
+	return apart(from, to) >= apart(from, target) - 0.5 && !!housesTo(w, from, target, fallen);
 }
 
 /** Spots it tries at a time, the nearest it first. */
@@ -520,9 +520,6 @@ export function stepEnforcer(
 			more = { ...more, lit: (n + 1) as 2 | 3 };
 		if (ms >= LIGHTS_MS - 1e-6 && aim) {
 			[phase, ms, burntMs] = ['beam', 0, 0];
-			// Straight ahead, as far off as that is.
-			const at = outOf(was, { x: 0, y: aim.y - here.y + t.at, z: apart(aim, here) });
-			line = beamLine(w, muzzleOf(was), at, fallen);
 			more = { ...more, begins: true };
 		}
 	} else if (phase === 'beam' && ms >= beamMs - 1e-6) {
@@ -536,7 +533,12 @@ export function stepEnforcer(
 		[goal, route, after] = [null, [], null];
 		mind = { ...mind, thinkMs: 0 };
 	}
-	if (phase === 'beam' && line) more = { ...more, sweeps: line };
+	if (phase === 'beam' && aim) {
+		// Straight ahead, as far off as that is: what is in the way of it now is ./enforcerStep's to find.
+		const at = outOf(was, { x: 0, y: aim.y - here.y + t.at, z: apart(aim, here) });
+		line = beamLine(w, muzzleOf(was), at);
+		more = { ...more, sweeps: line };
+	}
 
 	// Its body: turned on the spot, and then straight on.
 	const walks = idle && phase === 'walk' && !halts && !stands && !!goal;

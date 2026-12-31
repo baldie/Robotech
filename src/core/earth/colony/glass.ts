@@ -54,8 +54,7 @@ function shooterOf(building: number, panes: ReadonlySet<string>, { was, step }: 
 	const beam = scouts?.beams?.find((b) => b.pane !== undefined && panes.has(b.pane));
 	if (beam) return firedFrom(beam.from);
 	const { heavy } = scouts ?? {};
-	if (heavy?.begins && heavy.beam?.through.some((t) => t.building === building))
-		return firedFrom(heavy.beam.from);
+	if (heavy?.beam?.building === building) return heavy.by;
 	const disc = scouts?.discs?.find((d) => d.pane !== undefined && panes.has(d.pane));
 	if (!disc) return undefined;
 	// Which disc it was, the step does not say: the one no longer in the air that flew that way.

@@ -477,10 +477,19 @@ function playerLook(scene: Scene, search: string): CityLook {
 export function loadCityBiome(
 	scene: Scene,
 	search: string,
-	{ lowPower, graze }: { lowPower: boolean; graze: GrazeTuning }
+	{
+		lowPower,
+		graze,
+		seed: again
+	}: {
+		lowPower: boolean;
+		graze: GrazeTuning;
+		/** The town to come back to (#4018, core/earth/lastWreck). */
+		seed?: number | undefined;
+	}
 ): CityBiome {
 	// A new city every visit unless `?cityseed=` pins one.
-	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
+	const seed = pickCitySeed(search, () => again ?? Math.floor(Math.random() * 1e6));
 	// What the sim stands on (#835 slice 4, core/city/simCity): the layout, its one box set
 	// and the views of it, from the query and the seed, as a server builds it from the same data.
 	const sim = citySim(search, seed, { lowPower, graze });
