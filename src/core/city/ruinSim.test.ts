@@ -248,7 +248,7 @@ describe('buildings come down in the step (#2425)', () => {
 
 describe('a footbridge goes with either of its buildings (#4221)', () => {
 	const b = layout.bridges[0]!;
-	const ends = ownersOf(layout).against(b, b.y, 1.5);
+	const ends = ownersOf(layout).bridge(b);
 	const mid = { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 };
 	const uses: Use[] = ['playerRound', 'enemyRound', 'enemySight', 'missile', 'lock'];
 	const seen = occluders(sim.sim.world);
@@ -332,7 +332,7 @@ describe('a footbridge goes with either of its buildings (#4221)', () => {
 		sim.stand(run.ruins, run.clock);
 		const moved = new Set(tops().flatMap(([i, y], k) => (y === was[k]![1] ? [] : [i])));
 		const mine = layout.bridges.flatMap((o, i) =>
-			ownersOf(layout).against(o, o.y, 1.5).includes(ends[0]!) ? [i] : []
+			ownersOf(layout).bridge(o).includes(ends[0]!) ? [i] : []
 		);
 		expect([...moved]).toEqual(mine);
 		sim.stand(undefined, 0);
