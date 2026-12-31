@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { TOWNS as V1_TOWNS, townNames as v1TownNames, type Split } from '../protocol';
 
 export { SPLITS, type Split } from '../protocol';
-export const VERSION = 2;
+export const VERSION = 3;
 
 export const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -268,8 +268,8 @@ export const NUMBERS = {
 	settle: { pace: 6, detour: 1.5, searchMs: 35_000 },
 	/** Nothing on its own legs is quicker than this (m/s): sooner is a fault. */
 	topSpeed: 20,
-	/** A harmless alarm is raised `count` times, `everyMs` apart. */
-	repeats: { count: 4, everyMs: 12_000 },
+	/** A harmless alarm is raised `count` times, `everyMs` apart: sooner than one is fresh again (`ATTENTION.recover`, 10 s), or nobody could get used to it. */
+	repeats: { count: 4, everyMs: 6000 },
 	/** With its Soldier gone: still on the order up to `grace`, and at something of its own from `soon` to `late`. */
 	orphan: { graceMs: 3000, soonMs: 10_000, lateMs: 30_000 },
 	/**

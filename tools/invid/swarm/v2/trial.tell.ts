@@ -9,7 +9,11 @@
  * asked of it again (`sensesOf`), or its older senses' (`ScoutTold.stimulus`).
  */
 import { sensesOf } from '../../../../src/core/earth/colony';
-import { ATTENTION, type Doing } from '../../../../src/core/earth/colony/attention';
+import {
+	ATTENTION,
+	type Act as CuriousAct,
+	type Doing
+} from '../../../../src/core/earth/colony/attention';
 import { CURIOUS } from '../../../../src/core/earth/colony/curiosity';
 import { CHANNELS, type Channel } from '../../../../src/core/earth/colony/evidence';
 import { NEIGHBORS } from '../../../../src/core/earth/neighbors';
@@ -64,6 +68,22 @@ export interface Provenance {
 	/** Times one came to a choice about a thing it noticed, and how many the others it saw changed. */
 	readonly choices: number;
 	readonly bySight: number;
+	/** What its weights had a say in (#4067). */
+	readonly acts: Acts;
+}
+/** The Scouts' own choices, from what there was to choose to what their bodies did. */
+export interface Acts {
+	/** Choices about a thing noticed with more to do than carry on, and by each act how often it could be done. */
+	readonly open: number;
+	readonly offered: Readonly<Partial<Record<CuriousAct, number>>>;
+	readonly chose: Readonly<Partial<Record<CuriousAct, number>>>;
+	/** Ticks each act had its body, and ticks it was about one and something else had it. */
+	readonly ran: Readonly<Partial<Record<CuriousAct, number>>>;
+	readonly held: number;
+	/** Each choice in its order, `<who> <act>`. */
+	readonly settled: readonly string[];
+	/** Choices of where to go or look next, by the other table (../../../../src/core/earth/instincts). */
+	readonly weighed: number;
 }
 /** Where a Scout's time went, all of them together, ms: standing at a place is not being stuck at one. */
 export interface Time {
@@ -185,6 +205,13 @@ export function tell(c: Case, f: Fixture, town: number, asked: Asked): Told {
 	const poses: number[] = [];
 	const time = { up: 0, resting: 0, jammed: 0, aimless: 0, tending: 0, moving: 0, noticing: 0 };
 	const sums = { told: 0, choices: 0, bySight: 0 };
+	const acts = { open: 0, held: 0, weighed: 0, settled: [] as string[] };
+	const tally = { offered: {}, chose: {}, ran: {} } as Record<
+		'offered' | 'chose' | 'ran',
+		Partial<Record<CuriousAct, number>>
+	>;
+	const count = (of: keyof typeof tally, act: CuriousAct) =>
+		(tally[of][act] = (tally[of][act] ?? 0) + 1);
 	const jams = watchJams();
 	/** What each is off to see of its own accord, which ../jams.frame knows nothing of: it would have it on its rounds. */
 	let bound = new Map<number, Doing>();
@@ -242,6 +269,7 @@ export function tell(c: Case, f: Fixture, town: number, asked: Asked): Told {
 
 		// What each was given of the others as the step began, and what it was told in it.
 		for (const m of step.minds ?? []) {
+			if (m.weighed.length) acts.weighed++;
 			const chose = step.curious?.find((o) => o.id === m.id)?.options || m.weighed.length > 0;
 			for (const id of m.neighbors) {
 				const s = was.scouts!.find((o) => o.id === id)!;
@@ -254,7 +282,15 @@ export function tell(c: Case, f: Fixture, town: number, asked: Asked): Told {
 			}
 		}
 		for (const o of step.curious ?? []) {
-			if (!o.chose || o.kind !== 'scout') continue;
+			if (o.kind !== 'scout') continue;
+			if (o.doing && o.executed) count('ran', o.doing);
+			else if (o.doing) acts.held++;
+			if (!o.chose) continue;
+			const could = (o.options ?? []).filter((p) => p.feasible && p.does !== 'carry on');
+			if (could.length) acts.open++;
+			for (const { does } of could) count('offered', does);
+			count('chose', o.chose);
+			acts.settled.push(`${o.id} ${o.chose}`);
 			sums.choices++;
 			if (o.by === 'social') sums.bySight++;
 		}
@@ -475,7 +511,7 @@ export function tell(c: Case, f: Fixture, town: number, asked: Asked): Told {
 				[...ways].map(([w, { ticks, who }]) => [w, { ticks, who: who.size }])
 			),
 			...{ player: !!f.player, strays: [...strays], dropped, told: sums.told, via: [...via] },
-			...{ choices: sums.choices, bySight: sums.bySight }
+			...{ choices: sums.choices, bySight: sums.bySight, acts: { ...acts, ...tally } }
 		},
 		time,
 		jams: jams.report(),

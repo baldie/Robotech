@@ -311,7 +311,8 @@ describe('the report', () => {
 				told: 0,
 				via: [],
 				choices: 0,
-				bySight: 0
+				bySight: 0,
+				acts: { open: 0, held: 0, weighed: 0, settled: [], offered: {}, chose: {}, ran: {} }
 			}
 		},
 		time: { up: 1, resting: 1, jammed: 0, aimless: 0, tending: 0, moving: 0, noticing: 0 }
