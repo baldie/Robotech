@@ -34,6 +34,7 @@ import { createHandPoser, type Working } from '../../core/onfoot/handJobs';
 import { createReactionPoser, type Reacting } from '../../core/onfoot/reactions';
 import type { HandsAt } from './handItems';
 import type { Protoculture } from '../../core/onfoot/protoculture';
+import { climbed, createClimber, standing, type Climbed, type Way } from '../climb';
 import type { FootSurroundings } from '../../core/onfoot/exit';
 import { pickBuilding, type FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
@@ -81,7 +82,7 @@ import { cityLookOf } from './haze';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { dollScale } from '../../core/economy/dolls';
-import { createPilotView, type PilotView } from './pilotView';
+import { createPilotView, type PilotPose, type PilotView } from './pilotView';
 import { seatedPose, type CarSeatPose } from './seatedPose';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Livery } from '../../core/livery/livery';
@@ -247,6 +248,14 @@ export interface FootStage {
 	): void;
 	/** How hurt the pilot is (#4072, core pilotHarm), 0 .. 1: the smudges on the Earth rider's suit, from the next frame. */
 	hurt(harm: number): void;
+	/**
+	 * The Veritech they get out of and into (#4084, ../climb), as this frame draws
+	 * it, and whether they did either since the last: the next frame draws the
+	 * climb. Null (off, or none to climb): they stand on the ground at once.
+	 */
+	climb(machine: Climbed | null, way: Way | null): void;
+	/** Whether this frame drew them climbing in: the seat is empty until they are. */
+	readonly climbsIn: boolean;
 	/** The hand blaster's muzzle in the scene (m) as this frame drew it (#3245). Null with none drawn. */
 	readonly muzzle: Vec3 | null;
 	/**
@@ -361,6 +370,11 @@ export function createFootStage(
 	/** What the body does for a claw, a window, a big drop or a blast (#4082). */
 	let reactor = createReactionPoser();
 	let reacts: Reacting | undefined;
+	/** The climb out of the Veritech and in (#4084), and the pose it last drew, for the climb in to go on from. */
+	const climber = createClimber();
+	let machine: Climbed | null = null;
+	let onFeet: PilotPose | null = null;
+	let climbsIn = false;
 	/** What the hands are at (#4083): how each job shows, for how long this one has gone on (ms), and how far the body is drawn turned to it (rad). */
 	let hands = createHandPoser();
 	let work: readonly Working[] = [];
@@ -613,6 +627,13 @@ export function createFootStage(
 			shown = eye && bounds ? easeFade(shown, want, dtMs, BODY_FADE.pilot) : null;
 			pilotView?.fade(shown ?? 1);
 		},
+		climb(now, way) {
+			machine = now;
+			if (way) climber.go(way);
+		},
+		get climbsIn() {
+			return climbsIn;
+		},
 		get muzzle() {
 			return pilotView?.muzzle() ?? null;
 		},
@@ -634,6 +655,12 @@ export function createFootStage(
 				// In the machine a doll's burst is not drawn (#2425): the hand's take has its word.
 				bursts.length = 0;
 				if (near !== null || building >= 0) putAway();
+				// In it already, and drawn on the way up (#4084).
+				const up = climber.step(machine, null, dtMs);
+				const seen = up && onFeet && !(zoom?.firstPerson && ownEyes);
+				if (seen) pilotView?.show(climbed(onFeet!, up));
+				else if (climbsIn) pilotView?.show(null);
+				climbsIn = !!seen;
 				return null;
 			}
 			const cam = scene.activeCamera;
@@ -869,7 +896,19 @@ export function createFootStage(
 				swing >= 0.5 || fp
 					? null
 					: pilotBounds(pilot.position, heightAt(pilot.crouch ?? 0, tuning));
-			pilotView.show(
+			// Sat, carried, thrown or down, they are where core has them (#4084).
+			const own =
+				carSeat || inCar || aboard || isDowned || pilot.slide || pilot.tossed || pilot.tumble;
+			if (own) climber.clear();
+			const facing = pilot.facing + turned;
+			const climbs = own ? null : climber.step(machine, { at: pilot.position, facing }, dtMs);
+			climbsIn = false;
+			const show = (drawn: PilotPose | null) => {
+				// Nobody to climb in who is not drawn on their own feet.
+				onFeet = drawn && !own ? standing(drawn) : null;
+				pilotView?.show(drawn && climbs ? climbed(drawn, climbs) : drawn);
+			};
+			show(
 				carSeat
 					? carSeat.hidden || fp
 						? null

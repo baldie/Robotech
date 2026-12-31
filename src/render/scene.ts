@@ -174,6 +174,8 @@ export interface GameScene {
 			readonly canopy?: number;
 			/** The pilot is out on foot: the seat is empty. */
 			readonly out?: boolean;
+			/** They are in it, but still drawn climbing in (#4084): the seat is empty until they are. */
+			readonly climbing?: boolean;
 			/** The foot thrusters' target, 0..1 (#398, core/guardian footThrust). */
 			readonly plume?: number;
 			/** The two upper nozzles' target, 0..1 (#2245, core/guardian upperThrust): forward thrust in the air. */
@@ -807,7 +809,7 @@ export async function createScene(
 			// Once more on the frame it is back to Fighter, to put every part home:
 			// a replay out of the city (#302) passes no form, mid-transform or not.
 			// The canopy and the seat (#398): open and empty while the pilot is out.
-			cockpit?.pose(form?.canopy ?? 0, !form?.out);
+			cockpit?.pose(form?.canopy ?? 0, !form?.out && !form?.climbing);
 			// The feet's plumes (#398): nothing until it stands on its thrusters.
 			for (const b of footBurners) {
 				b.drive(form?.plume ?? 0, engine.getDeltaTime());
