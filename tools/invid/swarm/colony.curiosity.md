@@ -22,6 +22,7 @@ ended, and a digest. `--mute on` takes away all they see of each other.
 | `curiosity.ts` | What a Scout could do about it, the six weights, and seeing it through |
 | `attend.ts` | Both in a run: what comes first, the other castes, the trace |
 | `expression.ts` | What its bearing should say, for the poses and sounds to come |
+| `cues.ts` | When that changes, for the ear ([`colony.sounds.md`](colony.sounds.md), #4064) |
 
 ## One tick
 

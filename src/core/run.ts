@@ -399,6 +399,7 @@ import type { EnforcerStep } from './earth/enforcer';
 import { enforcerTakes } from './earth/enforcerBody';
 import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
 import type { OrderEvent, ScoutTold, Swarm } from './earth/swarm';
+import type { InvidCue } from './earth/colony/cues';
 import { acted, type InvidAct } from './earth/invidActs';
 import {
 	invidShotsOf,
@@ -2159,6 +2160,8 @@ export interface RunStep {
 	readonly regis?: readonly RegisSaid[];
 	/** What each Scout did this step (#3433, earth/invidActs), for the ear. */
 	readonly invidActs?: readonly InvidAct[];
+	/** What any Invid showed of what it noticed, as that changed (#4064, earth/colony/cues), for the ear. */
+	readonly invidCues?: readonly InvidCue[];
 	/** What every armed Invid's weapons did this step (#3747, earth/invidWeaponEvents): charges, cancels and shots. */
 	readonly invidWeapons?: readonly InvidWeaponEvent[];
 	/**
@@ -6777,6 +6780,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	});
 	const orders = relayed.orders;
 	const curious = minded?.told(next.scouts!);
+	const cues =
+		minded && rules.scouts.colony!.curious!.code.cuesOf(run.scouts, next.scouts!, run.colony!.tick);
 	const beforeHarm = next.pilotHurt?.damage ?? 0;
 	for (const w of went) {
 		if (!w.struck || next.death.mia) continue;
@@ -6866,6 +6871,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		run: next,
 		...(minds ? { minds } : {}),
 		...(curious ? { curious } : {}),
+		...(cues?.length ? { invidCues: cues } : {}),
 		...(orders ? { orders } : {}),
 		...(said.regis ? { regis: said.regis } : {}),
 		...(invidShots.length ? { invidWeapons: invidShots } : {}),
