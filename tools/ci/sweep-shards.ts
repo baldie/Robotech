@@ -148,7 +148,10 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	// Not measured in that run: the median of three CI runs on 2026-12-23.
 	'tools/regult/course/course.sweep.test.ts': 25,
 	// One cloud-session run, once it had more to do (#3991).
-	'src/core/earth/salvageProps.sweep.test.ts': 28
+	'src/core/earth/salvageProps.sweep.test.ts': 28,
+	// The same (#4051).
+	'tools/invid/swarm/v2/parity.sweep.test.ts': 62,
+	'tools/invid/swarm/v2/batch.sweep.test.ts': 25
 };
 
 /** The mean of the sweeps not listed. */
@@ -164,6 +167,9 @@ const OTHER_SECONDS = 7;
  */
 export const QUICK_SECONDS: Readonly<Record<string, number>> = {
 	'tools/invid/swarm/scenarios.test.ts': 46,
+	// One cloud-session run (#4051), and `scene` below.
+	'tools/invid/swarm/v2/batch.test.ts': 32,
+	'tools/invid/swarm/v2/scene.test.ts': 24,
 	'tools/invid/swarm/earth.test.ts': 22,
 	'tools/invid/swarm/runner.test.ts': 21,
 	'src/core/earth/invidWaves.test.ts': 19,
