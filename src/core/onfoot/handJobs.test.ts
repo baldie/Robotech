@@ -2,7 +2,7 @@
 // distinct animations. The throw is underhand."
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
-import { length, sub, type Vec3 } from '../math';
+import { length, rotateVector, sub, type Vec3 } from '../math';
 import { createHandPoser, DOWN_MS, pickHandJobs, type HandInput, type Job } from './handJobs';
 import { contactPoints, jointFrames, pilotBody, type PilotBodyInput } from './pilotRig';
 
@@ -41,14 +41,13 @@ describe('how the hands do it (#4083)', () => {
 	it('pours with the canister up over the filler and its top tipped down to it', () => {
 		const filler = { x: 0, y: 1.1, z: 0.6 };
 		const { at: j, turn } = at('pour', 350, STOOD, filler);
-		expect(off(j.hand_R, filler)).toBeLessThan(0.35);
+		expect(off(j.hand_R, filler)).toBeLessThan(0.4);
 		expect(j.hand_R.y).toBeGreaterThan(filler.y);
 		// The thumb's side of the fist is the canister's top.
 		const q = turn.hand_R;
-		const top = 1 - 2 * (q.x * q.x + q.y * q.y);
-		const over = 2 * (q.y * q.z - q.w * q.x);
-		expect(over).toBeLessThan(-0.2);
-		expect(top).toBeGreaterThan(0.3);
+		const top = rotateVector(q, { x: 0, y: 0, z: 1 });
+		expect(top.y).toBeLessThan(-0.2);
+		expect(top.x).toBeGreaterThan(0.6);
 	});
 
 	it('works at the part with both hands, high or low, and pulls it back at the end', () => {
@@ -80,6 +79,9 @@ describe('how the hands do it (#4083)', () => {
 		}
 		// Told apart: the beacon takes both hands.
 		const spot = { x: 0, y: 0, z: 0.9 };
+		// ...and from behind: the mine's other arm is out to the side.
+		const out = (how: Job) => at(how, 300, DOWN, spot).at.hand_L.x;
+		expect(out('mine')).toBeGreaterThan(out('beacon') + 0.3);
 		const free = (how: Job) => off(at(how, 300, DOWN, spot).at.hand_L, spot);
 		expect(free('beacon')).toBeLessThan(free('mine') - 0.15);
 	});

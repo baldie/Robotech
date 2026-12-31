@@ -2664,8 +2664,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const told = missionTold(noticedStep(downed(run, withWeapons, rules)), rules);
 	// ...and the tank the Dev section keeps full (#4044, debug).
 	const kept = told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
-	// ...and what the pilot on foot's body does for the glass and the blasts of it (#4082).
-	const done = reacts(kept, rules);
+	// ...and what the hands of the pilot on foot are at (#4083), and their body does for the glass and the blasts of it (#4082).
+	const done = reacts(works(kept, rules), rules);
 	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052).
 	return rules.scouts?.colony?.code.sealed(run, done, rules) ?? done;
 }
@@ -2673,6 +2673,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 /** Whether the hand blaster is up: a shot not long ago. */
 const blasterUp = (blaster: Blaster | undefined, rules: RunRules): boolean =>
 	!!rules.blaster && !!rules.foot?.code.blasterOut(blaster, rules.blaster);
+
+/** `step` with what its pilot on foot has their hands at (#4083, onfoot/handJobCauses). */
+const works = (step: RunStep, rules: RunRules): RunStep =>
+	rules.foot?.code.atWork(step, rules, () => fillerBeside(step.run, rules)) ?? step;
 
 /** `step` with what its pilot on foot reacts to in it (#4082, onfoot/reactionCauses). */
 function reacts(step: RunStep, rules: RunRules): RunStep {
@@ -4439,15 +4443,29 @@ function offeredCar(
 
 /** Whether the pilot on foot stands beside the Cyclone, as getting on it asks (#2897), or within `reach` m of it. */
 export function besideBike(run: Run, rules: RunRules, reach?: number): boolean {
+	return !!bikeBeside(run, rules, reach);
+}
+
+/** The Cyclone they stand beside so, or null. */
+function bikeBeside(run: Run, rules: RunRules, reach?: number): ParkedCar | null {
 	const kit = rules.drive;
 	const { foot: pilot } = run;
-	if (!kit || !pilot?.grounded || run.drive || run.tramRide || run.death.mia) return false;
+	if (!kit || !pilot?.grounded || run.drive || run.tramRide || run.death.mia) return null;
 	const tuning = reach === undefined ? kit.tuning : { ...kit.tuning, reach };
 	// Within a reach of its own (#2900), whatever other car is nearer.
 	const isBike = (c: ParkedCar) => !!kit.tuning.classes[c.cls].bike;
 	const cars = reach === undefined ? kit.cars : kit.cars.filter(isBike);
 	const offer = offeredCar(run, rules, pilot, tuning, cars);
-	return !!offer?.runs && !!kit.tuning.classes[offer.car.cls].bike;
+	return offer?.runs && kit.tuning.classes[offer.car.cls].bike ? offer.car : null;
+}
+
+/** Where the tank of the Cyclone the pilot stands beside opens (#4083), wherever that has been left. */
+function fillerBeside(run: Run, rules: RunRules): Vec3 | null {
+	const bike = bikeBeside(run, rules);
+	if (!bike || !rules.drive) return null;
+	const { x, y, z, heading } = rules.drive.code.carNow(bike, run.cars);
+	const { up, ahead } = rules.drive.code.CYCLONE_FILLER;
+	return { x: x + Math.sin(heading) * ahead, y: y + up, z: z + Math.cos(heading) * ahead };
 }
 
 /**

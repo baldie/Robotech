@@ -13,7 +13,7 @@
  *
  * Every number is a guess (Taste.md), not yet seen by David.
  */
-import type { Vec3 } from '../math';
+import { approach, type Vec3 } from '../math';
 
 /** The jobs: a throw's wind-up, from the press; the throw; the pour; the salvage; the mine; the beacon. */
 export const JOBS = ['wind', 'throw', 'pour', 'scrap', 'mine', 'beacon'] as const;
@@ -35,15 +35,19 @@ export const DOWN_MS = 260;
 /** `was` a step on: over in its time, off the ground, or with a direction pressed once the thing is down. */
 export function jobOn(
 	was: HandJob | undefined,
-	_grounded: boolean,
-	_pushes: boolean,
-	_dtMs: number
+	grounded: boolean,
+	pushes: boolean,
+	dtMs: number
 ): HandJob | undefined {
-	return was;
+	if (!was || !(was.how === 'throw' || was.how === 'mine' || was.how === 'beacon')) return was;
+	const ms = was.ms + dtMs;
+	if (was.how !== 'throw' && (!grounded || (pushes && ms > DOWN_MS))) return undefined;
+	return ms < JOB_MS[was.how] ? { ...was, ms } : undefined;
 }
 
 /** `job` as others are told of it (core/net). */
-export const jobSeen = (_job: HandJob | undefined): { readonly job?: Job } => ({});
+export const jobSeen = (job: HandJob | undefined): { readonly job?: Job } =>
+	job ? { job: job.how } : {};
 
 /** One job as the body does it this frame (./pilotRig PilotBodyInput). */
 export interface Working {
@@ -64,13 +68,56 @@ export interface HandInput {
 	readonly at?: Vec3 | undefined;
 }
 
+/** Seconds they go to a job over, and leave it, about a third of the way. */
+const EASE = { in: 0.035, out: 0.07 } as const;
+
+/** Where each goes with nothing said of where (another player's): a step ahead, as what is set down is. */
+const BY_DEFAULT: Readonly<Record<Working['how'], Vec3>> = {
+	throw: { x: 0, y: 0, z: 0 },
+	pour: { x: 0, y: 1.1, z: 0.6 },
+	scrap: { x: 0, y: 0.8, z: 0.75 },
+	mine: { x: 0, y: 0, z: 0.9 },
+	beacon: { x: 0, y: 0, z: 0.9 }
+};
+/** The Use's press toward a throw (ms, core/hold `HOLDS.throw`): the wind-up ends as it does. */
+export const WIND_MS = 350;
+
 /** One view's hands, stepped a frame at a time. Empty: they are at nothing. */
 export function createHandPoser() {
-	return { step: (_input: HandInput, _dtMs: number): readonly Working[] => [] };
+	/** Those showing, the newest last: what they were at goes as what they are at comes. */
+	let all: Working[] = [];
+	let was: Job | undefined;
+	let timed = 0;
+	return {
+		step({ job, ms, at }: HandInput, dtMs: number): readonly Working[] {
+			timed = job === was ? timed + dtMs : 0;
+			was = job;
+			const how = job === 'wind' ? 'throw' : job;
+			const into = ms ?? timed;
+			if (how && all.at(-1)?.how !== how) {
+				const { k } = all.find((w) => w.how === how) ?? { k: 0 };
+				all = [...all.filter((w) => w.how !== how), { how, k, ms: 0, at: BY_DEFAULT[how] }];
+			}
+			all = all
+				.map((w) =>
+					w.how === how
+						? {
+								how,
+								k: approach(w.k, 1, dtMs, EASE.in),
+								ms: job === 'wind' ? Math.min(into - WIND_MS, 0) : into,
+								at: at ?? BY_DEFAULT[how]
+							}
+						: { ...w, k: approach(w.k, 0, dtMs, EASE.out) }
+				)
+				.filter((w) => w.how === how || w.k > 0.005);
+			return all;
+		}
+	};
 }
 export type HandPoser = ReturnType<typeof createHandPoser>;
 
 /** `?handjobs=off` (#4083), the debug kill switch: none of it drawn, for you and the others. `view`. */
-export function pickHandJobs(_search: string): boolean {
-	return true;
+export function pickHandJobs(search: string): boolean {
+	const raw = new URLSearchParams(search).get('handjobs')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

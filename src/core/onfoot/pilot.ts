@@ -28,7 +28,7 @@ import { chamferCut, localTop, nearestOnPlan, type Box } from '../collision/prox
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { stepBrake, stepRound } from './footPoses';
-import type { HandJob } from './handJobs';
+import { jobOn, type HandJob } from './handJobs';
 import { landingOf, reactionOn, reactTo, type Reaction } from './reactions';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 import { drawnTo, tossedIntent, tossedOn, type Tossed } from './tossed';
@@ -501,6 +501,8 @@ export function stepPilot(
 	const aged = reactionOn(pilot.reaction, grounded, pushes, dtMs);
 	const lands = slides || tossed || tumble ? undefined : landingOf(fell, pushes);
 	const reaction = lands ? reactTo(aged, lands) : aged;
+	// ...and what the hands are at (#4083).
+	const job = jobOn(pilot.job, grounded, pushes, dtMs);
 	const footfall = grounded && pace > 0.5 && Math.floor(stride) > Math.floor(pilot.stride);
 	return {
 		pilot: {
@@ -520,6 +522,7 @@ export function stepPilot(
 			...(rolls ? { tumble: rolls } : {}),
 			...(brake === undefined ? {} : { brake }),
 			...(reaction ? { reaction } : {}),
+			...(job ? { job } : {}),
 			...(round.turning === undefined ? {} : { turning: round.turning }),
 			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
 			...(grounded ? {} : { fallFrom: peak }),

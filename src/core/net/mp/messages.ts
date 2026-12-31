@@ -56,8 +56,9 @@ import type { Snapshot } from '../snapshots';
  * `look`: a version 26 room refuses both.
  * 28 (#4093): a pilot's `stance` may be `thrown` or `roll`, off a Cyclone, which a version 27 room refuses.
  * 29 (#4082): a pilot may say what their body `reacts` to, and which way a claw's `shove` went: a version 28 room refuses both.
+ * 30 (#4083): a pilot may say what `job` their hands are at: a version 29 room refuses it.
  */
-export const MP_VERSION = 29;
+export const MP_VERSION = 30;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;

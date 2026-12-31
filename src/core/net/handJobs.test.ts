@@ -4,7 +4,7 @@
  * page and a server build (core/net/cityRules).
  */
 import { describe, expect, it } from 'vitest';
-import { BEACON } from '../beacon/beacon';
+import { BEACON, roofUnder } from '../beacon/beacon';
 import { MINE } from '../earth/mines';
 import * as mines from '../earth/mines.checks';
 import { bike, rules as town, standing, STREET } from '../earth/pickups.checks';
@@ -21,12 +21,17 @@ import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '.
 
 const STAND = hands();
 const HOLD = hands({ exitHeld: () => true });
+const TAP = hands({ exitTap: () => true });
 const WALK = { ...onFoot.STAND_STILL, forward: 1 };
 /** The Use pressed, held, and let go `ms` after the press. */
 const held =
 	(ms: number, after: RunInput = STAND) =>
-	(t: number) =>
-		t === 0 ? use : t * STEP_MS < ms ? (t * STEP_MS >= HOLDS.press ? HOLD : STAND) : after;
+	(t: number) => {
+		if (t === 0) return use;
+		if (t * STEP_MS < ms) return t * STEP_MS >= HOLDS.press ? HOLD : STAND;
+		// Let go early, it was a tap.
+		return ms < HOLDS.press && (t - 1) * STEP_MS < ms ? TAP : after;
+	};
 
 function play(run: Run, ms: number, at: (t: number) => RunInput, rules: RunRules): RunStep[] {
 	const steps: RunStep[] = [];
@@ -136,9 +141,16 @@ describe('the mine and the beacon (#4083)', () => {
 	/** On the first roof there is, the beacon in hand, held out to be planted. */
 	const roofed = (): Run => {
 		const run = afoot(calm);
-		const roof = calm.beacon!.roofs.find((r) => r.x1 - r.x0 > 16 && r.z1 - r.z0 > 16)!;
-		const at = { x: (roof.x0 + roof.x1) / 2, y: roof.y1, z: (roof.z0 + roof.z1) / 2 };
-		return placePilot({ ...run, beacon: { ...run.beacon!, phase: 'carried' } }, calm, at, 0);
+		const { roofs, tuning, post } = calm.beacon!;
+		const at = roofs
+			.map((r) => ({ r, x: r.x0 + 3, y: r.y1, z: r.z0 + 3 }))
+			.find((p) => roofUnder(roofs, p, tuning) === p.r && post(p))!;
+		return placePilot(
+			{ ...run, beacon: { ...run.beacon!, phase: 'carried' } },
+			calm,
+			{ x: at.x, y: at.y, z: at.z },
+			0
+		);
 	};
 
 	it('are down for as long as the pilot is, at the thing set', () => {

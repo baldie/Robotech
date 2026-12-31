@@ -23,6 +23,7 @@
  * than skating, at any pace.
  */
 import {
+	add,
 	approach,
 	clamp,
 	cross,
@@ -846,6 +847,348 @@ function reactingArms(joints: Partial<Record<PilotJoint, Quat>>, r: Reacting): v
 		for (const s of ['L', 'R'] as const)
 			arms[`upper_arm_${s}`] = multiply(level, arms[`upper_arm_${s}`]!);
 		layer(Object.entries(arms) as [PilotJoint, Quat][], r.glass);
+	}
+}
+
+/**
+ * What the hands do for the jobs on foot (#4083, ./handJobs), silhouettes guesses,
+ * not yet seen by David; that each has its own and that the throw is underhand
+ * are his (2026-12-30). Metres and radians, times in ms into the job.
+ *
+ * `throw`: the right arm swung back by `back` over the press, down to hang as the
+ * canister leaves it, and on up in front by `through`; the body dips `dip` as it
+ * passes. `pour`: the fist `up` over the filler and `short` of it, the canister in
+ * it tipped from upright over to the left by `tip`, the left hand on the machine `rest` off the
+ * filler. `scrap`: the hands `apart` at the part, each in and out by `dig` every
+ * `every`, and from `pull` hauled back `haul` and up. `mine` and `beacon`: down on
+ * a knee, the hips `ahead` over it, the right fist at the thing's own grip (`grip`
+ * over its foot: render/city/mineModel `MINE_GRIP`, depot/carry `BEACON_GRIP`)
+ * till it is let go. The mine is a long reach with the one arm, the chest turned
+ * `turn` into it and the other flung out behind for balance (`drop`, `swing`); the
+ * beacon has both hands at it, and they are up off it sooner.
+ */
+export const HAND_POSE = {
+	throw: { back: 0.95, through: 1.7, dip: 0.3, lean: 0.24, turn: 0.35, elbow: 0.12, bend: 0.5 },
+	pour: { up: 0.27, short: 0.13, tip: 2.05, from: 0.35, tips: [60, 230], rest: 0.2 },
+	scrap: { apart: 0.1, dig: 0.07, every: 420, pull: [2100, 2460], haul: 0.26, rise: 0.1 },
+	mine: { grip: 0.154, ahead: 0.2, off: [340, 640], turn: 0.4, drop: 0.3, swing: -0.55 },
+	beacon: { grip: 0.095, ahead: 0.2, off: [330, 560] },
+	/** The most the body bends to bring a hand to its work, on its feet and on a knee. */
+	stoop: { pitch: 0.55, lean: 0.85, thigh: 1.05, knee: 1.65 },
+	kneel: { pitch: 0.75, lean: 0.95 },
+	/** The middle of the right glove's fist past its wrist (render/city/pilotView `CVR3_FIST`). */
+	fist: { x: -0.07, y: -0.021, z: -0.01 },
+	/** How far from the shoulder a wrist is put with ease. */
+	reach: 0.45,
+	curl: 1.25
+} as const;
+
+/** Down on the right knee with the left foot out ahead (#4083), the hips so far forward: the lunge something is set down from. */
+function lungeAngles(a: Angles, forward: number): Angles {
+	const front = reach(0.03, 0.34, 0.42 - forward);
+	return {
+		...KNEEL,
+		headYaw: a.headYaw,
+		thighL: front.thigh,
+		kneeL: front.knee,
+		ankleL: front.ankle,
+		splayL: front.splay,
+		thighR: -0.45,
+		kneeR: 1.55,
+		ankleR: -0.5,
+		nod: 0.1
+	};
+}
+
+/** `a` bent `b` of the most it does, on its feet or down on a knee. */
+function stooped(a: Angles, b: number, kneels: boolean): Angles {
+	const S = HAND_POSE.stoop;
+	const { pitch, lean } = kneels ? HAND_POSE.kneel : S;
+	const legs = kneels ? 0 : b * b;
+	return {
+		...a,
+		pitch: a.pitch + pitch * b,
+		lean: a.lean + lean * b,
+		// The eyes on the work, not the ground.
+		nod: a.nod + 0.25 - 0.45 * b,
+		thighL: a.thighL + S.thigh * legs,
+		thighR: a.thighR + S.thigh * legs,
+		kneeL: a.kneeL + S.knee * legs,
+		kneeR: a.kneeR + S.knee * legs,
+		ankleL: a.ankleL + (S.thigh - S.knee) * legs,
+		ankleR: a.ankleR + (S.thigh - S.knee) * legs
+	};
+}
+
+/** Where a hand goes: its fist's middle, the way it is turned and the way its elbow hangs, all in the model's frame off its floor. */
+interface HandAt {
+	readonly side: 'L' | 'R';
+	readonly fist: Vec3;
+	readonly turn: Quat;
+	readonly hang: Vec3;
+}
+
+/** The two hands' places for `w`, whichever it uses. */
+function handsAt(w: Working): HandAt[] {
+	const { at, ms } = w;
+	const P = HAND_POSE;
+	const far = Math.max(Math.hypot(at.x, at.z), 1e-3);
+	const to = { x: at.x / far, y: 0, z: at.z / far };
+	const yaw = about('y', Math.atan2(to.x, to.z));
+	const both = (turn: (side: 'L' | 'R') => Quat, fist: (s: number) => Vec3): HandAt[] =>
+		(['L', 'R'] as const).map((side) => {
+			const s = side === 'L' ? 1 : -1;
+			return {
+				side,
+				fist: add(at, rotateVector(yaw, fist(s))),
+				turn: multiply(yaw, turn(side)),
+				hang: rotateVector(yaw, { x: s * 0.5, y: -1, z: -0.2 })
+			};
+		});
+	if (w.how === 'pour') {
+		const { up, short, tip, from, tips, rest } = P.pour;
+		// A canister's own shake as it empties.
+		const a = from + (tip - from) * smoothstep(tips[0], tips[1], ms) + 0.05 * Math.sin(ms / 28);
+		// The arm out to it, the wrist rolls its top over to their left.
+		const left = { x: to.z, y: 0, z: -to.x };
+		const top = { x: left.x * Math.sin(a), y: Math.cos(a), z: left.z * Math.sin(a) };
+		const right = fromAxes(scale(to, -1), cross(top, scale(to, -1)), top);
+		const lift = up - 0.05 * smoothstep(tips[0], tips[1], ms);
+		return [
+			{
+				side: 'R',
+				fist: { x: at.x - left.x * short, y: at.y + lift, z: at.z - left.z * short },
+				turn: right,
+				hang: rotateVector(yaw, { x: -0.7, y: -1, z: 0 })
+			},
+			{
+				side: 'L',
+				fist: add(at, rotateVector(yaw, { x: rest, y: 0.06, z: -0.02 })),
+				turn: multiply(yaw, pointing('L', -0.35)),
+				hang: rotateVector(yaw, { x: 0.6, y: -1, z: 0 })
+			}
+		];
+	}
+	if (w.how === 'scrap') {
+		const { apart, dig, every, pull, haul, rise } = P.scrap;
+		const out = smoothstep(pull[0], pull[1], ms);
+		const down = clamp((at.y - 1.1) * 0.9, -1.1, 0.5);
+		return both(
+			(side) => pointing(side, down),
+			(s) => {
+				const t = (2 * Math.PI * ms) / every + (s > 0 ? 0 : Math.PI);
+				const works = (1 - out) * dig;
+				return {
+					x: s * (apart + works * 0.4 * Math.cos(t)),
+					y: works * 0.6 * Math.cos(t) + rise * out,
+					z: -0.03 + works * Math.sin(t) - haul * out
+				};
+			}
+		);
+	}
+	const { grip } = P[w.how === 'mine' ? 'mine' : 'beacon'];
+	if (w.how === 'mine')
+		return [
+			{
+				side: 'R',
+				fist: { ...at, y: at.y + grip },
+				turn: multiply(yaw, pointing('R', -0.85)),
+				hang: rotateVector(yaw, { x: -0.7, y: 0.1, z: -1 })
+			}
+		];
+	// Round its mast, thumbs up; the left a little behind and to its side, steadying it.
+	return both(
+		(side) => pointing(side, side === 'R' ? -0.25 : -0.5),
+		(s) => (s < 0 ? { x: 0, y: grip, z: 0 } : { x: 0.1, y: grip + 0.02, z: -0.04 })
+	);
+}
+
+/** A wrist for `hand`, from the chest's joint in its own frame, on a body posed `joints`. */
+function wristIn(
+	hand: HandAt,
+	{ at, turn }: ReturnType<typeof solve>,
+	floor: number,
+	forward: number
+) {
+	const { x, y, z } = HAND_POSE.fist;
+	const palm = rotateVector(hand.turn, { x: hand.side === 'L' ? -x : x, y, z });
+	const spot = { ...hand.fist, y: hand.fist.y + floor, z: hand.fist.z - forward };
+	const inChest = rotateVector(back(turn.chest), sub(sub(spot, palm), at.chest));
+	const { shoulder } = SLIDE_ARM;
+	return sub(inChest, hand.side === 'L' ? shoulder : { ...shoulder, x: -shoulder.x });
+}
+
+/** The jobs that take the hands to a place, and how much of each is on this frame. */
+const goesTo = (w: Working): number => {
+	if (w.how === 'mine' || w.how === 'beacon') {
+		const { off } = HAND_POSE[w.how];
+		return w.k * smoothstep(0, 170, w.ms) * (1 - smoothstep(off[0], off[1], w.ms));
+	}
+	return w.how === 'throw' ? 0 : w.k;
+};
+
+/** How far through a throw's swing the arm is (rad ahead of hanging). */
+function swungAt(ms: number): number {
+	const { back: far, through } = HAND_POSE.throw;
+	// Back over the first of the press, and down again as it ends; then on, slowing.
+	if (ms < 0) return -far * smoothstep(-300, -150, ms) * (1 - smoothstep(-150, 40, ms) * 1.15);
+	return (
+		-far * (1 - smoothstep(-150, 40, 0) * 1.15) * (1 - Math.min(1, ms / 40)) +
+		through * (1 - (1 - Math.min(1, ms / 210)) ** 2)
+	);
+}
+
+/** What the jobs do to the body (#4083), `legs` 1 stood on them, and how far it is moved forward over its feet (m). */
+function workingAngles(a: Angles, work: readonly Working[], legs: number, k: number) {
+	let out = a;
+	let forward = 0;
+	for (const w of work) {
+		if (w.how === 'throw') {
+			const T = HAND_POSE.throw;
+			const on = w.k * k;
+			const low = on * smoothstep(-160, 0, w.ms) * (1 - smoothstep(60, 260, w.ms));
+			const turned = on * T.turn * clamp(swungAt(w.ms), -1, 0.8);
+			out = {
+				...out,
+				lean: out.lean + low * T.lean,
+				chestYaw: out.chestYaw + turned,
+				thighL: out.thighL + low * legs * T.dip,
+				thighR: out.thighR + low * legs * T.dip,
+				kneeL: out.kneeL + low * legs * T.dip * 2,
+				kneeR: out.kneeR + low * legs * T.dip * 2,
+				ankleL: out.ankleL - low * legs * T.dip,
+				ankleR: out.ankleR - low * legs * T.dip,
+				swingL: out.swingL - turned
+			};
+			continue;
+		}
+		const kneels = w.how === 'mine' || w.how === 'beacon';
+		// Setting something down the knee stays down till they are up; walking off, the legs walk.
+		const on = goesTo(w) * k;
+		if (on <= 0 && !kneels) continue;
+		const ahead = kneels ? HAND_POSE[w.how as 'mine' | 'beacon'].ahead : 0;
+		const lunge = kneels ? lungeAngles(out, ahead) : out;
+		const { turn, drop, swing } = HAND_POSE.mine;
+		const base = w.how === 'mine' ? { ...lunge, chestYaw: turn, drop, swingL: swing } : lunge;
+		const hands = handsAt(w);
+		/** Whether, bent `b`, the right hand is in easy reach of its place. */
+		const reaches = (b: number) => {
+			const flat = { joints: rotations(stooped(base, b, kneels)), lift: { x: 0, y: 0, z: 0 } };
+			const floor = Math.min(...contactPoints(flat).map((p) => p.y));
+			const hand = hands.find((h) => h.side === 'R')!;
+			return length(wristIn(hand, solve(flat), floor, ahead)) <= HAND_POSE.reach;
+		};
+		// The least bend that brings it there: the whole of it if none does.
+		let [low, high] = [0, 1];
+		if (reaches(0)) high = 0;
+		else
+			for (let n = 0; n < 6; n++) {
+				const mid = (low + high) / 2;
+				if (reaches(mid)) high = mid;
+				else low = mid;
+			}
+		// Hauled free, they come up off it.
+		const hauls = w.how === 'scrap' ? smoothstep(...HAND_POSE.scrap.pull, w.ms) : 0;
+		const bent = stooped(base, high * (1 - 0.45 * hauls), kneels);
+		const knee = kneels
+			? w.k * k * legs * smoothstep(0, 120, w.ms) * (1 - smoothstep(600, 700, w.ms))
+			: 0;
+		const still = mixAngles(out, stooped(base, 0, kneels), Math.max(knee, 0));
+		const to = mixAngles(out, bent, on);
+		// The legs a knee down by `knee`, the rest by the reach.
+		out = kneels
+			? { ...mixAngles(still, bent, on), ...legsOf(mixAngles(out, bent, knee)) }
+			: legs >= 1
+				? to
+				: { ...to, ...legsOf(mixAngles(out, to, legs)) };
+		forward += ahead * knee;
+	}
+	return { angles: out, forward };
+}
+
+const legsOf = (a: Angles) => ({
+	thighL: a.thighL,
+	thighR: a.thighR,
+	splayL: a.splayL,
+	splayR: a.splayR,
+	kneeL: a.kneeL,
+	kneeR: a.kneeR,
+	ankleL: a.ankleL,
+	ankleR: a.ankleR,
+	yawL: a.yawL,
+	yawR: a.yawR
+});
+
+/** The arms' part of the jobs (#4083), over the body as it is posed, `forward` m over its feet. */
+function workingArms(
+	joints: Partial<Record<PilotJoint, Quat>>,
+	work: readonly Working[],
+	forward: number,
+	/** The chest's turn before the jobs bent it: an arm not yet at its work hangs as it did, whatever the chest does. */
+	upright: Quat,
+	k: number
+): void {
+	const bent = solve({ joints, lift: { x: 0, y: 0, z: 0 } }).turn.chest;
+	const level = multiply(back(bent), upright);
+	for (const side of ['L', 'R'] as const) {
+		const name = `upper_arm_${side}` as const;
+		joints[name] = multiply(level, joints[name] ?? IDENTITY);
+	}
+	const put = (q: Partial<Record<PilotJoint, Quat>>, on: number) => {
+		for (const [name, to] of Object.entries(q) as [PilotJoint, Quat][])
+			joints[name] = slerp(joints[name] ?? IDENTITY, to, on);
+	};
+	const closed = (side: 'L' | 'R', curl: number) => {
+		const s = side === 'R' ? 1 : -1;
+		return {
+			[`fingers_1_${side}`]: about('z', s * curl),
+			[`fingers_2_${side}`]: about('z', s * curl * 1.2),
+			[`thumb_${side}`]: about('y', s * curl * 0.5)
+		} as Partial<Record<PilotJoint, Quat>>;
+	};
+	for (const w of work) {
+		const flat = { joints, lift: { x: 0, y: 0, z: 0 } };
+		const body = solve(flat);
+		if (w.how === 'throw') {
+			const T = HAND_POSE.throw;
+			const angle = swungAt(w.ms);
+			// Straight down past the hip, a little out from it, the palm turned to the front.
+			const hung = multiply(
+				about('x', -angle),
+				multiply(about('z', -0.14), about('z', Math.PI / 2))
+			);
+			const bend = T.elbow + T.bend * smoothstep(0.6, T.through, angle);
+			const open = smoothstep(0, 60, w.ms);
+			put(
+				{
+					upper_arm_R: multiply(back(body.turn.chest), hung),
+					lower_arm_R: multiply(about('y', bend), about('x', -1.3)),
+					hand_R: IDENTITY,
+					...closed('R', HAND_POSE.curl * (1 - 0.8 * open))
+				},
+				// Come out of it as the follow-through ends.
+				w.k * k * (1 - smoothstep(280, 450, w.ms))
+			);
+			continue;
+		}
+		const on = goesTo(w) * k;
+		if (on <= 0) continue;
+		const floor = Math.min(...contactPoints(flat).map((p) => p.y));
+		for (const hand of handsAt(w)) {
+			const { side } = hand;
+			const hang = rotateVector(back(body.turn.chest), hand.hang);
+			const { arm, fore } = reachArm(side, wristIn(hand, body, floor, forward), hang);
+			const wrist = multiply(body.turn.chest, multiply(arm, fore));
+			put(
+				{
+					[`upper_arm_${side}`]: arm,
+					[`lower_arm_${side}`]: fore,
+					[`hand_${side}`]: multiply(back(wrist), hand.turn),
+					...closed(side, HAND_POSE.curl)
+				},
+				on
+			);
+		}
 	}
 }
 
@@ -2059,7 +2402,18 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	// In a ball off the Cyclone (#4093), over all of that but the guard.
 	const balled = ball > 0 ? mixAngles(lain, BALL, ball) : lain;
 	const moved = reacts ? reactingAngles(balled, reacts, w.stand) : balled;
-	const blended = stance && brace > 0 ? squaredOff(moved, stance.side, stance.pitch, brace) : moved;
+	const shot = stance && brace > 0 ? squaredOff(moved, stance.side, stance.pitch, brace) : moved;
+	// The hands at a job (#4083), under all that wins over a reaction, and under a claw and the radar button.
+	const atWork =
+		rest *
+		(1 - brace) *
+		(1 - clamp(input.press ?? 0, 0, 1)) *
+		(1 - (reacts?.claw ?? 0)) *
+		(1 - (reacts?.glass ?? 0));
+	const work = input.work?.length && atWork > 0 ? input.work : null;
+	const onFeet = (1 - air) * (1 - steps);
+	const worked = work ? workingAngles(shot, work, onFeet, atWork) : { angles: shot, forward: 0 };
+	const blended = worked.angles;
 	if (input.breath)
 		blended.breath = clamp(input.breath.idle, 0, 1) * w.stand * breathAt(input.breath.phase);
 	// The MIA guard (#1102): whole at 1, so nothing else (a breath, a stride) shows through.
@@ -2073,6 +2427,10 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 				: blended;
 	const joints = rotations(angles, carry);
 	if (reacts) reactingArms(joints, reacts);
+	if (work) {
+		const { chest } = solve({ joints: rotations(shot, carry), lift: { x: 0, y: 0, z: 0 } }).turn;
+		workingArms(joints, work, worked.forward, chest, atWork);
+	}
 	if (slide > 0 && guard < 1) slideLayer(joints, free, slide * (1 - guard), carry);
 	if (lies > 0)
 		joints.hips = slerp(
@@ -2118,5 +2476,5 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	// The guard (#1102) stands on its feet wherever the blow caught it, so nothing eases on.
 	// A ball (#4093) is over where its soles would be, in the air too: it leaves the saddle at the saddle's height.
 	const hang = air * (1 - guard) * (1 - ball);
-	return { joints, lift: { x: 0, y: -lowest * (1 - hang) + angles.gap, z: 0 } };
+	return { joints, lift: { x: 0, y: -lowest * (1 - hang) + angles.gap, z: worked.forward } };
 }

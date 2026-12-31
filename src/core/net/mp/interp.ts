@@ -117,6 +117,7 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		// What the body reacts to (#4082): the newer pose's, eased on the page that draws it.
 		...(b.reacts && { reacts: b.reacts }),
 		...(b.shove !== undefined && { shove: b.shove }),
+		...(b.job && { job: b.job }),
 		// Its hull's smoke (#3038): the newer pose's.
 		...(b.smokes && { smokes: b.smokes }),
 		// Thrusters boosting (#2978, #3646) and Guardian/Battloid airborne (#3646): the newer pose's.

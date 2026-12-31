@@ -56,8 +56,8 @@ const turned = (p: Vec3, yaw: number): Vec3 => ({
 export interface MineView {
 	/** Settles once the model is in, or has failed and left the stand-in. */
 	readonly ready: Promise<void>;
-	/** The mine hung by its loop from the fist, or at the side with no fist drawn: long the way the pilot faces, its keypad outward. */
-	carried(by: KitCarrier): MineShown;
+	/** The mine hung by its loop from the fist, or at the side with no fist drawn: long the way the pilot faces, its keypad outward, or `turn` radians round from that. */
+	carried(by: KitCarrier, turn?: number): MineShown;
 	frame(mines: readonly MineShown[], eye: Vec3): void;
 	dispose(): void;
 }
@@ -137,13 +137,13 @@ export function createMineView(
 	};
 	return {
 		ready,
-		carried({ x, y, z, facing, grip }) {
+		carried({ x, y, z, facing, grip }, turn = 0) {
 			const hand = grip ?? {
 				x: x + Math.cos(facing) * 0.34,
 				y: y + 0.8,
 				z: z - Math.sin(facing) * 0.34
 			};
-			const yaw = facing - Math.PI / 2;
+			const yaw = facing - Math.PI / 2 + turn;
 			const loop = turned(MINE_GRIP, yaw);
 			return { x: hand.x - loop.x, y: Math.max(y, hand.y - loop.y), z: hand.z - loop.z, yaw };
 		},

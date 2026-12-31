@@ -32,22 +32,31 @@ export function createRemotePilot(
 	/** The small poses on foot (#4080): `?footpose=off` is false. */
 	poses = true,
 	/** What the body does for a claw, a window, a big drop or a blast (#4082): `?reactions=off` is false. */
-	reactions = true
+	reactions = true,
+	/** What the hands are at (#4083): `?handjobs=off` is false. */
+	jobs = true
 ): RemotePilot {
 	const view = createPilotView(scene, cityLookOf(scene), 'trellis', {
 		remote: true,
 		livery: liveryOf(colour)
 	});
 	const root = new TransformNode('mp-pilot', scene);
-	let gait = createRemoteGait(poses, reactions);
+	let gait = createRemoteGait(poses, reactions, jobs);
 	let sat = false;
+	/** The beacon in their hands, as last drawn (#4083). */
+	let planting: { readonly ms: number; readonly facing: number } | null = null;
 	return {
 		root,
 		meshes: [],
 		view,
 		grip: () => view.grip(),
+		planting() {
+			const grip = planting && view.grip();
+			return planting && grip ? { ...planting, grip } : null;
+		},
 		fade: (k) => view.fade(k),
 		place(pose) {
+			planting = null;
 			// In a car (#2489), sat in the seat they took as the local pilot is (#1333), legs still.
 			const seat = pose.car && seatOf(pose.car);
 			if (seat) {
@@ -57,12 +66,17 @@ export function createRemotePilot(
 				return;
 			}
 			// Out of it: a fresh stride, none of the car's speed in it.
-			if (sat) gait = createRemoteGait(poses, reactions);
+			if (sat) gait = createRemoteGait(poses, reactions, jobs);
 			sat = false;
 			// Its legs from its motion and stance (#2348), and the contact shadow the
 			// local pilot has (#935, #1737) under the soles, on any ground: none in the
 			// air (#3003), where the cast shadow alone says how high it is.
-			view.show(gait.step(pose));
+			const now = gait.step(pose);
+			view.show(now);
+			// Still said to be held, or being set down.
+			const sets = now.work?.find((w) => w.how === 'beacon');
+			if (pose.held === 'beacon') planting = { ms: -1, facing: now.facing };
+			else if (pose.job === 'beacon' && sets) planting = { ms: sets.ms, facing: now.facing };
 		},
 		dispose() {
 			root.dispose();

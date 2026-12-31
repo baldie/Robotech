@@ -14,6 +14,7 @@ import type { GunState } from '../../gun/gun';
 import type { Drive, ParkedCar } from '../../drive';
 import { heldOf } from '../../hand/hand';
 import { lookSeen } from '../../onfoot/footPoses';
+import { jobSeen } from '../../onfoot/handJobs';
 import { reactionSeen } from '../../onfoot/reactions';
 import type { Pilot } from '../../onfoot/pilot';
 import { suitPressOf } from '../../onfoot/suitRadar';
@@ -100,7 +101,12 @@ export function seatPose(
 			// Sat in a car (#2489), the car's is the whole of it.
 			...(car
 				? { car }
-				: { ...stanceOf(foot), ...(look && { look }), ...reactionSeen(foot.reaction) })
+				: {
+						...stanceOf(foot),
+						...(look && { look }),
+						...reactionSeen(foot.reaction),
+						...jobSeen(foot.job)
+					})
 		};
 	}
 	const foeAt =
