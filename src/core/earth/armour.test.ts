@@ -405,6 +405,28 @@ describe('its guns (#2915)', () => {
 		expect(again.filter((s) => s.armour?.salvo).length).toBe(2);
 	});
 
+	it('opens its panels for a tenth of a second, then sends them as it always has (#4088)', () => {
+		const steps = play(facing(armoured(), 45), 40, MISSILES);
+		const left = steps.flatMap((s, t) => (s.armour?.launched ? [t] : []));
+		expect(steps[0]!.armour).toMatchObject({ salvo: true });
+		expect(steps[0]!.armour!.away).toBeUndefined();
+		// (Six steps after the press; then one every 70 ms, and one salvo said to leave.)
+		expect(left).toEqual([6, 11, 15, 19]);
+		expect(steps.flatMap((s, t) => (s.armour?.away ? [t] : []))).toEqual([6]);
+		expect(steps[left[3]!]!.run.drive!.armour!.missiles.reloadMs).toBe(ARMOUR.missiles.reloadMs);
+	});
+
+	it('keeps the salvo where it folds before any has left, and spends it after (#4088)', () => {
+		const folded = (after: number) => {
+			const press = play(armoured(), after, MISSILES).at(-1)!.run;
+			return stepRun(stepRun(press, change, rules).run, STILL, rules).run.drive!.armour!.missiles;
+		};
+		expect(folded(3)).toMatchObject({ queued: 0, reloadMs: 0, launched: 0 });
+		const { queued, reloadMs, launched } = folded(9);
+		expect([queued, launched]).toEqual([0, 1]);
+		expect(reloadMs).toBeGreaterThan(4900);
+	});
+
 	describe('pressing for missiles while they reload (#3470)', () => {
 		/** Run `armoured()` through a salvo, then press at the given ticks after launch. */
 		const afterSalvo = () => {
@@ -523,6 +545,9 @@ describe('its guns (#2915)', () => {
 		});
 	});
 
+	/** Steps from the press to the last of a salvo leaving: its panels open first (#4088). */
+	const ALL_AWAY = 20;
+
 	/** `run` with Scouts at these spots ahead of it (m) and to its side, all after it. */
 	const bunch = (run: Run, spots: readonly (readonly [ahead: number, aside: number])[]): Run => ({
 		...run,
@@ -543,7 +568,7 @@ describe('its guns (#2915)', () => {
 	it('one missile is enough for a Scout, and on one alone the whole salvo goes for it (#3417)', () => {
 		const run = facing(armoured(), 45);
 		expect(salvo(run).down).toBe(1);
-		const sent = play(stepRun(run, MISSILES, rules).run, 14, STILL).at(-1)!.run;
+		const sent = play(stepRun(run, MISSILES, rules).run, ALL_AWAY, STILL).at(-1)!.run;
 		const { slots } = sent.drive!.armour!.missiles;
 		const after = slots.flatMap((m) => (m.live && m.homing ? m.on : []));
 		expect(after).toEqual([1, 1, 1, 1]);
@@ -571,6 +596,26 @@ describe('its guns (#2915)', () => {
 		expect(salvo(bunch(armoured(), spots)).down).toBeGreaterThanOrEqual(5);
 	});
 
+	it('takes down as many, its panels opening first, as it did with none (#4088)', () => {
+		const at = (openMs: number) => {
+			const classes = rules.drive!.tuning.classes;
+			const armour = { ...ARMOUR, missiles: { ...ARMOUR.missiles, openMs } };
+			const tuning = { ...rules.drive!.tuning };
+			tuning.classes = { ...classes, cyclone: { ...classes.cyclone, armour } };
+			const its = { ...rules, drive: { ...rules.drive!, tuning } };
+			return [12, 20, 30, 45, 60].map((off) => {
+				const spots = [-5, 0, 5].flatMap((z) => [[off, z] as const, [off + 6, z] as const]);
+				const first = stepRun(bunch(armoured(), spots), MISSILES, its);
+				let now = first.run;
+				for (let t = 0; t < 110; t++) now = stepRun(now, STILL, its).run;
+				return now.scouts!.filter((s) => !scoutUp(s)).length;
+			});
+		};
+		const total = (downs: number[]) => downs.reduce((a, b) => a + b, 0);
+		const [was, is] = [at(0), at(ARMOUR.missiles.openMs)];
+		expect(total(is), `${is} against ${was}`).toBeGreaterThanOrEqual(total(was));
+	});
+
 	it('a blast hurts no Scout well clear of it (#3417)', () => {
 		const run = bunch(armoured(), [
 			[45, 0],
@@ -583,7 +628,7 @@ describe('its guns (#2915)', () => {
 	describe('folded away with its missiles in the air (#3298)', () => {
 		/** The salvo away, and `then` the hands from its last one's leaving, by the tick. */
 		function sent(run: Run, then: (now: Run, t: number) => RunInput, ticks = 110) {
-			const steps = play(run, 14, MISSILES);
+			const steps = play(run, ALL_AWAY, MISSILES);
 			expect(steps.reduce((n, s) => n + (s.armour?.launched ?? 0), 0)).toBe(4);
 			for (let t = 0; t < ticks; t++) {
 				const now = steps.at(-1)!.run;
@@ -632,7 +677,7 @@ describe('its guns (#2915)', () => {
 		it('run dry, its rider off it at once, they fly on', () => {
 			const run = armoured();
 			const plain = bursts(sent(run, stays));
-			const steps = play(run, 14, MISSILES);
+			const steps = play(run, ALL_AWAY, MISSILES);
 			const last = steps.at(-1)!.run;
 			steps.push(...play({ ...last, tank: { level: 1e-6, max: 10 } }, 110, STILL));
 			expect(steps[offAt(steps)]!.run.clock).toBeLessThan(plain[0]!.clock);
@@ -658,7 +703,7 @@ describe('its guns (#2915)', () => {
 		it('another player taking it from under them does not take the missiles too', () => {
 			const run = armoured();
 			const plain = bursts(sent(run, stays));
-			const steps = play(run, 14, MISSILES);
+			const steps = play(run, ALL_AWAY, MISSILES);
 			const { id, x, y, z, heading, health } = steps.at(-1)!.run.drive!;
 			const theirs = { id, x, y, z, heading, health, dead: false, drivenBy: 9 };
 			const taken = applyAct(steps.at(-1)!.run, rules, { kind: 'cars', cars: [theirs] });
@@ -673,7 +718,7 @@ describe('its guns (#2915)', () => {
 				let world = createWorld(run, SOLO);
 				return mine.map((_, t) => {
 					const now = seatOf(world, SOLO);
-					const input = t < 14 ? MISSILES : leaves(now, t - 14);
+					const input = t < ALL_AWAY ? MISSILES : leaves(now, t - ALL_AWAY);
 					const out = stepWorld(world, { [SOLO]: input }, rules);
 					world = JSON.parse(JSON.stringify(out.world)) as typeof world;
 					const { drive, foot, aloft } = seatOf(world, SOLO);

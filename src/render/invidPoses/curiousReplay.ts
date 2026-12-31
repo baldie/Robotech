@@ -164,7 +164,7 @@ export function curiousTape(name: SceneName, base: RunRules): PoseTape {
 			invid,
 			// The post stands where there is something to see, while there is.
 			quarry: t >= from && t < from + life ? { ...at, y: at.y - 1 } : null,
-			minds: new Map(invid.map((s) => [s.id, mindOf(s)]))
+			scoutMinds: new Map(invid.map((s) => [s.id, mindOf(s)]))
 		};
 	};
 	const played = [momentOf(run, 0)];

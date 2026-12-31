@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it, vi } from 'vitest';
+import { expressionOf } from '../../core/earth/colony/expression';
 import { dataOf } from '../../core/earth/scout.checks';
 import { STEP_MS } from '../../core/loop';
 import { buildCityRules } from '../../core/net/cityRules';
@@ -129,6 +130,30 @@ describe('its poses (#4054)', () => {
 			expect(s!.before).toEqual({ position: was.position, heading: was.heading });
 			was = s!;
 		}
+	});
+
+	it('has every kind but the Scout show an order and what it notices, and only there (#4060)', () => {
+		for (const word of ['soldier', 'trooper', 'enforcer'])
+			for (const pose of ['heed', 'lost', 'wonder', 'start'])
+				expect(all).toContain(`${word}:${pose}`);
+		expect(all).toEqual(expect.arrayContaining(['soldier:orders', 'royal:orders', 'royal:wonder']));
+		for (const what of all) {
+			const [tape] = tapes(`invidpose=${what}`);
+			const minds = clipOf(what)!.clip.minds;
+			expect(tape!.at(40).mind, what).toBe(minds ? 40 : undefined);
+		}
+		// What the game draws today is what it drew: neither replay of it keeps a mind.
+		expect(tapes('invidpose=replay:soldier:24')[0]!.at(5).mind).toBeUndefined();
+		expect(tapes('invidpose=replay:orders:24')[0]!.at(5).mind).toBe(5);
+	}, 30_000);
+
+	it('has each of a crowd notice a thing in its own time, not all at the first one’s (#4060)', () => {
+		const [tape] = tapes('invidpose=soldier:start&posecount=4');
+		const moods = (t: number) => {
+			const { invid, mind } = tape!.at(t);
+			return invid.map((s) => expressionOf(s, mind!)?.since ?? 0);
+		};
+		expect(moods(66)).toEqual([30, 22, 14, 6]);
 	});
 
 	it('lines up sixteen, each its own, a little behind the last', () => {
@@ -305,7 +330,9 @@ describe('it keeps off the game being played (#4054)', () => {
 		let run: Run = startRun(rules, { from: 'deck', speed: 0, stages: [] });
 		for (let t = 0; t < 30; t++) run = stepRun(run, hands, rules).run;
 		expect(run.colony).toBeUndefined();
-		expect(readFileSync('src/main.ts', 'utf8')).toContain('run.colony ? scoutView.minds(');
+		expect(readFileSync('src/main.ts', 'utf8')).toContain(
+			'mind === undefined ? null : scoutView.minds('
+		);
 	});
 
 	it('knows every replay it offers', () => {

@@ -79,7 +79,7 @@ function play(tape: PoseTape, each: (f: Frame) => void, minded = true): void {
 		const s = now.invid[0]!;
 		m ??= settledOn(s);
 		followScout(m, s, STEP_MS, null, minded ? mindsOf(now) : null);
-		each({ t, s, m, e: now.minds?.get(s.id)?.expression ?? null });
+		each({ t, s, m, e: now.scoutMinds?.get(s.id)?.expression ?? null });
 	}
 }
 /** `model` as it is for `f`, its feet over the origin. */

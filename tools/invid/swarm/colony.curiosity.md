@@ -102,8 +102,8 @@ One table for every Scout. All the numbers are guesses to be tuned on developmen
 
 Nothing of theirs is tunable. Each looks up once from what is 0.25 or more to it. A Soldier
 and a Shock Trooper that is up turn to it if their own step left them standing. An Enforcer
-and a Royal do not turn: their feet and flight are #4060's. For them only the
-expression says anything.
+and a Royal do not turn: for them only the expression says anything, and their eyes and heads
+show it ([`colony.signals.md`](colony.signals.md), #4060). A Royal has one in the air too.
 
 ## For whoever draws or sounds it (#4060, #4061, #4064)
 
@@ -122,7 +122,7 @@ moved. `tallyOf` adds them up. The trace never goes back into a choice.
 
 - A Soldier that hears something does not go and search there: it only turns.
 - A walking Soldier or Shock Trooper does not stop to look.
-- Only the Scout shows any of it, and only in a run that keeps evidence (#4061, `src/render/city/scoutMien.ts`;
-  see it with `?invidpose=`, `src/render/invidPoses/README.md`).
+- A Scout's is drawn (#4061, `src/render/city/scoutMien.ts`), but no game keeps a mind yet (#4065):
+  see it with `?invidpose=`, `src/render/invidPoses/README.md`.
 - Before a game turns it on (#4065), `attention` comes off the Scouts a page is sent, as `senses` do
   ([`colony.md`](colony.md)).

@@ -13,6 +13,7 @@ import { STEP_MS } from '../../core/loop';
 import { barrelsOf } from './barrels';
 import { createDiscView, type Ball } from './discView';
 import { createLatePoses, reachOf } from './latePose';
+import { followRegard, mindsNothing, regardOf, type Minding } from './regard';
 import { armsOf, followSays, saysNothing, type Says } from './regisGesture';
 import { createTrooperLegs, type TrooperLegs } from './shockTrooperLegs';
 import { clamp } from './jointedMoves';
@@ -33,6 +34,9 @@ const EASE = {
 	sink: 2000
 } as const;
 
+/** How much slower its eye is than a Soldier's. */
+const HEAVY = 1.3;
+
 /** Bodies made at the load: as many as a wave ever has (core/earth/waveCounts `trooperCount`). */
 const WAITING = 3;
 
@@ -51,6 +55,8 @@ interface Motion {
 	pairs: number;
 	/** The Regis speaking through it (#3916). */
 	readonly says: Says;
+	/** What its eye is on, and what it was told (#4060). */
+	readonly minds: Minding;
 }
 const settledOn = (s: Scout): Motion => ({
 	aim: 0,
@@ -61,13 +67,16 @@ const settledOn = (s: Scout): Motion => ({
 	fallen: scoutUp(s) || s.drop ? 0 : EASE.gone,
 	sincePair: Infinity,
 	pairs: 0,
-	says: saysNothing()
+	says: saysNothing(),
+	minds: mindsNothing()
 });
 
 const smooth = (k: number) => k * k * (3 - 2 * k);
 
-/** `m` `ms` on, after `s`, the Regis speaking `line`. */
-function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null): void {
+/** `m` `ms` on, after `s`, the Regis speaking `line`, the colony at tick `mind`. */
+function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null, mind?: number): void {
+	// While the Regis speaks through it, it is hers.
+	followRegard(m.minds, s, ms, line?.who === s.id ? undefined : mind, HEAVY);
 	followSays(m.says, line, s.id, ms);
 	if (!scoutUp(s)) {
 		if (!s.drop) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
@@ -121,7 +130,12 @@ export function livingOf(m: Motion, s: Scout, sunk: number, alpha = 1): TrooperL
 			phase === 'up' && !s.flight && gun.heldMs === null && m.walk < 0.2 && m.grip === 0
 				? 0.4 * Math.sin((ms / 900) * Math.PI)
 				: 0,
-		says: armsOf(m.says)
+		says: armsOf(m.says),
+		// Its guns, its claw, a blow, flight and the ground come first.
+		regard: regardOf(
+			m.minds,
+			phase !== 'up' || s.knocked ? 1 : Math.max(m.aim, m.air, m.grip, gun.heldMs === null ? 0 : 1)
+		)
 	};
 }
 
@@ -138,7 +152,9 @@ export interface ShockTrooperView {
 		/** The balls of any other Invid's guns (#3432, ./royalView), drawn with its own. */
 		more?: readonly Ball[],
 		/** What the Regis says through one of them (#3916). */
-		line?: RegisLine | null
+		line?: RegisLine | null,
+		/** The colony's tick, where they show what they notice and are told (#4060). */
+		mind?: number
 	): void;
 	/** Settles once there is something to draw them with. */
 	readonly ready: Promise<void>;
@@ -195,7 +211,7 @@ export function createShockTrooperView(
 		Object.assign(spare.pop() ?? make(container), { motion: settledOn(s), up: scoutUp(s) });
 	return {
 		ready: Promise.all([loaded, shots.ready]).then(() => undefined),
-		frame(invid, discs, alpha, clock, more = [], line) {
+		frame(invid, discs, alpha, clock, more = [], line, mind) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
 			const balls: Ball[] = [...more];
@@ -215,7 +231,7 @@ export function createShockTrooperView(
 				if (!had) drawn.set(s.id, d);
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
-				follow(d.motion, s, ms, line);
+				follow(d.motion, s, ms, line, mind);
 				const { sunk, sunkBefore } = s.trooper!;
 				const { model, legs } = d;
 				const { root } = model;

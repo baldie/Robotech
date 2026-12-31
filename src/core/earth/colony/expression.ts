@@ -41,7 +41,10 @@ export const MOOD_TICKS = { startled: 30, lost: 60 } as const;
 
 export function expressionOf(s: Scout, tick: number): Expression | null {
 	if (!scoutUp(s) || s.alert.state !== 'unaware') return null;
-	if (s.claw || s.told || s.flight || s.knocked || buried(s)) return null;
+	// A Royal Command Battloid is at home in the air (#4060); for the rest a flight has the body.
+	if (s.claw || s.told || (s.flight && !s.royal) || s.flight?.sky) return null;
+	if (s.knocked || buried(s) || s.royal?.point || s.royal?.act) return null;
+	if (s.soldier?.point || s.soldier?.laser) return null;
 	const { focus, doing, before, ended } = s.attention ?? {};
 	if (!focus) {
 		const since = ended ? tick - ended.at : 0;
