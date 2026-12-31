@@ -274,9 +274,16 @@ const KIT_SHAPES: Partial<Record<ItemRef, (w: number, h: number, d: number) => B
 	'salvage/ac-group': () => [box({ x: 0, y: 0.52, z: -0.18 }, { x: 2.05, y: 0.52, z: 0.54 })],
 	'salvage/fuel-pump-open': () => [box({ x: 0, y: 1.01, z: -0.04 }, { x: 0.44, y: 1.01, z: 0.25 })],
 	'salvage/air-station': () => [box({ x: 0, y: 0.86, z: -0.04 }, { x: 0.3, y: 0.86, z: 0.19 })],
+	// Its body; behind that its rear wheels, its low tail, and its cab's back: two sides and a
+	// roof, open between them where the battery is taken out (#4230). Then its forks.
 	'salvage/forklift': () => [
 		box({ x: 0, y: 1.4, z: -0.1 }, { x: 1.04, y: 1.4, z: 0.98 }),
-		box({ x: 0, y: 0.14, z: 1.4 }, { x: 0.5, y: 0.14, z: 0.55 })
+		box({ x: 0, y: 0.285, z: -1.14 }, { x: 0.92, y: 0.285, z: 0.06 }),
+		box({ x: 0, y: 0.45, z: -1.34 }, { x: 0.5, y: 0.45, z: 0.26 }),
+		box({ x: -0.475, y: 1.1, z: -1.215 }, { x: 0.125, y: 1.1, z: 0.135 }),
+		box({ x: 0.475, y: 1.1, z: -1.215 }, { x: 0.125, y: 1.1, z: 0.135 }),
+		box({ x: 0, y: 2.26, z: -1.215 }, { x: 0.6, y: 0.06, z: 0.135 }),
+		box({ x: 0, y: 0.14, z: 1.275 }, { x: 0.5, y: 0.14, z: 0.425 })
 	],
 	'salvage/radio-table': () => [box({ x: 0, y: 0.4, z: -0.02 }, { x: 0.6, y: 0.4, z: 0.46 })],
 	'salvage/lawn-mower': () => [box({ x: 0, y: 0.2, z: 0 }, { x: 0.31, y: 0.2, z: 0.36 })],
