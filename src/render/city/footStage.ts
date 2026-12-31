@@ -30,6 +30,7 @@ import { approach, smoothstep, type Vec3 } from '../../core/math';
 import type { Waist } from './cellView';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import { createFootPoser, type FootPoses } from '../../core/onfoot/footPoses';
+import { createReactionPoser, type Reacting } from '../../core/onfoot/reactions';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootSurroundings } from '../../core/onfoot/exit';
 import { pickBuilding, type FootWorld } from '../../core/onfoot/world';
@@ -144,6 +145,8 @@ export interface FootStageOptions {
 	readonly footPoses?: boolean;
 	/** The rider takes a shooting stance as they fire (#4081): `?gunstance=off` is false, the gun arm alone. */
 	readonly gunStance?: boolean;
+	/** The body reacts to a claw, a window, a big drop and a blast (#4082): `?reactions=off` is false, to none. */
+	readonly reactions?: boolean;
 	/** The pilot breathes standing still (#1001): `?breath=off` is false, none. */
 	readonly breath?: boolean;
 	/** The pilot casts a shadow (#935): `?pilotshadow=off` is false, none. */
@@ -303,6 +306,7 @@ export function createFootStage(
 		pilotLean = true,
 		footPoses = true,
 		gunStance = true,
+		reactions = true,
 		breath: breathing = true,
 		pilotShadow = true,
 		lowPower = false,
@@ -342,6 +346,9 @@ export function createFootStage(
 	/** The lean, the look and the brake (#4080): a fresh one each time they are put away or sit down. */
 	let poser = createFootPoser();
 	let poses: FootPoses | undefined;
+	/** What the body does for a claw, a window, a big drop or a blast (#4082). */
+	let reactor = createReactionPoser();
+	let reacts: Reacting | undefined;
 	/** How hurt the pilot is (#4072). */
 	let harm = 0;
 	let carrying = false;
@@ -462,6 +469,8 @@ export function createFootStage(
 		breath = BREATH_START;
 		poser = createFootPoser();
 		poses = undefined;
+		reactor = createReactionPoser();
+		reacts = undefined;
 		slideK = 0;
 		ball = undefined;
 		braceK = 0;
@@ -641,6 +650,12 @@ export function createFootStage(
 					isStill(pilot.grounded || rideY !== null, pilot.vx, pilot.vz, pilot.crouch),
 					dtMs
 				);
+			// Downed, it holds as it was too, under the guard.
+			if (reactions && !isDowned) {
+				const { reaction, facing, vx, vz } = pilot;
+				const speed = Math.hypot(vx, vz);
+				reacts = reactor.step({ how: reaction?.how, shove: reaction?.shove, facing, speed }, dtMs);
+			}
 			if (carSeat) poser = createFootPoser();
 			// Downed, they hold where they were, as the breath does.
 			else if (footPoses && !isDowned) {
@@ -823,6 +838,7 @@ export function createFootStage(
 								...(guardT > 0 ? { guard: smoothstep(0, 1, guardT) } : {}),
 								...(press > 0 ? { press } : {}),
 								...(poses ? { poses } : {}),
+								...(reacts ? { reacts } : {}),
 								...(slideK > 0.01 ? { slide: slideK } : {}),
 								...(ball ? { tumble: ball } : {}),
 								...(lieK > 0.01 ? { lying: { k: lieK, side: lieSide } } : {}),

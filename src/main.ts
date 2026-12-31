@@ -4621,14 +4621,14 @@ const keyedButtons = {
  * The Use prompt (#920), each frame in the new scheme: the glyph, what a press
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
-function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
+function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null, armour = false) {
 	// The shared hold's ring (#1764): the repair's, the lift's or the beacon's, from core's one hold record,
 	// the lift's and the beacon's over the press too (#1842, #1868: the press's share before `held`).
 	const press = pressFill(run.presses?.exit, rules.useAtOnce);
 	const fill = holdProgress(pressHold(activeHold(run, rules), press));
 	const held = holdOffer(offer) && useHeld();
 	const device = hudDevice();
-	labelThumbButtons(keyedButtons, device, fighter);
+	labelThumbButtons(keyedButtons, device, fighter, armour);
 	// The grapple's ring (#2418): the mash's meter, core's grip, the whole grip long.
 	// ...and a Shock Trooper's claw's (#4073).
 	const mash = run.mode?.grip?.fill ?? rules.scouts?.troopers?.struggleOf(run) ?? null;
@@ -6914,7 +6914,7 @@ engine.runRenderLoop(() => {
 		// Get out is always there in the Veritech (#942): a side button, not the centred prompt.
 		const use = pickUse(useOffer, caps.side);
 		exitButton.show(use.side);
-		useFrame(use.centre, caps.input.map === 'flight', drive);
+		useFrame(use.centre, caps.input.map === 'flight', drive, armoured);
 	}
 	// The Drop button (#918, #924): on foot while the pilot holds something; in the Veritech hidden.
 	dropButton.show(

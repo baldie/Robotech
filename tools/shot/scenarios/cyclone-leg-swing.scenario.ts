@@ -24,7 +24,7 @@ const swing = (
 	}: { side?: number; steps?: Step[]; camera?: string | undefined } = {}
 ): Scenario => ({
 	about,
-	query: `${beside(side)}&legswing=on`,
+	query: beside(side),
 	steps: [...tap(20), ...steps],
 	frame,
 	...(camera ? { camera } : { hud: true })
@@ -44,7 +44,6 @@ export default {
 	'cyclone-leg-swing-empty': {
 		...dry,
 		about: 'Swinging a leg over the Cyclone with nothing in its tank (#4095, #4086)',
-		query: `${dry.query}&legswing=on`,
 		frame: 23
 	},
 	'cyclone-push-off': {

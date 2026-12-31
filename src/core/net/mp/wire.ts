@@ -11,6 +11,7 @@ import { CAMERA_ZOOM, isDefaultCameraZoom } from '../../camera/zoom';
 import type { InputIntent } from '../../input/intent';
 import type { ItemKind } from '../../hand/hand';
 import type { FootIntent } from '../../onfoot';
+import { REACTS, SHOVE_MAX } from '../../onfoot/reactions';
 import { axis, clamp, clampFlight, clampWalk } from '../axes';
 import { PRESSES, type InputRecord } from '../messages';
 import { CARS_A_SNAP, CARS_UP } from './cars';
@@ -315,6 +316,8 @@ const isPilotPose = poseOf('pilot', {
 	held: isHeld,
 	radar: flagOn,
 	look: isLook,
+	reacts: (x) => (REACTS as readonly unknown[]).includes(x),
+	shove: (x) => num(x) && Math.abs(x as number) <= SHOVE_MAX,
 	car: isRide
 });
 /**

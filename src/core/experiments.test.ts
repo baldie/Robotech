@@ -260,6 +260,13 @@ describe('switches David has decided (#302)', () => {
 		expect(experimentSearch('?hitring=on', stored)).toBe('?hitring=on');
 		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('hitring');
 	});
+	it('drops the Swing onto the Cyclone switch David kept on 2026-12-31 (#4181), harmlessly', () => {
+		const stored = loadExperiments(memory(JSON.stringify({ legswing: 'on' })));
+		expect(stored).toEqual({});
+		// No word reaches the link: everyone swings a leg over now.
+		expect(experimentSearch('', stored)).toBe('');
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('legswing');
+	});
 });
 
 describe('the experiment registry (#255)', () => {

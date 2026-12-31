@@ -195,6 +195,16 @@ describe('a pose track (#1556)', () => {
 		expect(Math.max(...looks)).toBeCloseTo(0.6, 6);
 	});
 
+	it('keeps what a pilot reacts to between poses, and a shove with it (#4082)', () => {
+		const track = createPoseTrack({ delayMs: 0 });
+		const walk: Pose = { ...line(0, 0), body: 'pilot' };
+		track.push(walk);
+		track.sample(0);
+		track.push({ ...walk, tick: 6, reacts: 'claw', shove: 0.5 });
+		const between = [10, 30, 50].map((now) => track.sample(now));
+		expect(between.map((p) => [p?.reacts, p?.shove])).toEqual(between.map(() => ['claw', 0.5]));
+	});
+
 	it("keeps a pilot's stance between poses: the newer pose's, never lost (#2348)", () => {
 		const track = createPoseTrack({ delayMs: 0 });
 		const walk = {

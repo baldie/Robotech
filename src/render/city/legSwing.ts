@@ -7,11 +7,7 @@ import { DRIVER_SIDE, leaveCar, type Drive, type ParkedCar } from '../../core/dr
 import { clamp, type Vec3 } from '../../core/math';
 import { RIDE } from './ridePose';
 
-/** `?legswing=on` (./legSwing.experiment.ts): `view`. */
-export const pickLegSwing = (search: string): boolean =>
-	new URLSearchParams(search).get('legswing')?.trim().toLowerCase() === 'on';
-
-/** Guesses (Taste.md), not yet seen by David. */
+/** Guesses that David kept as they are (#4181, Taste.md). */
 export const LEG_SWING = {
 	/** How long it takes (ms), stood still. */
 	on: 460,

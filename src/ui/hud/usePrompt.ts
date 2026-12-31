@@ -192,8 +192,14 @@ export type ThumbButton =
 /**
  * The key a thumb button stands for on this device, or null on touch.
  * `fighter`: the pad fires the Fighter's gun with B (#547), the walker's with RT.
+ * `armour`: in the Cyclone's armour the pad's missiles are RB (#4245).
  */
-export function buttonKey(id: ThumbButton, device: InputDevice, fighter = false): string | null {
+export function buttonKey(
+	id: ThumbButton,
+	device: InputDevice,
+	fighter = false,
+	armour = false
+): string | null {
 	if (device === 'touch') return null;
 	const pad = device === 'gamepad';
 	switch (id) {
@@ -204,7 +210,8 @@ export function buttonKey(id: ThumbButton, device: InputDevice, fighter = false)
 		case 'fire':
 			return pad ? padOf(fighter ? 'fighterFire' : 'fire') : keyOf('fire');
 		case 'missile':
-			return pad ? padOf('missile') : keyOf('missile');
+			// In the Cyclone's armour the pad's missiles are RB (#3299), for X jumps there.
+			return pad ? padOf(armour ? 'armourMissile' : 'missile') : keyOf('missile');
 		case 'hop':
 			return pad ? padOf('jump') : keyOf('jump');
 		case 'drop':
@@ -232,11 +239,12 @@ export interface KeyedElement {
 export function labelThumbButtons(
 	buttons: Partial<Record<ThumbButton, KeyedElement | null>>,
 	device: InputDevice,
-	fighter: boolean
+	fighter: boolean,
+	armour = false
 ) {
 	for (const [id, el] of Object.entries(buttons) as [ThumbButton, KeyedElement | null][]) {
 		if (!el) continue;
-		const key = buttonKey(id, device, fighter);
+		const key = buttonKey(id, device, fighter, armour);
 		if (key === el.getAttribute('data-key')) continue;
 		if (key) el.setAttribute('data-key', key);
 		else el.removeAttribute('data-key');

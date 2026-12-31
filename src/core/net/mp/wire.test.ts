@@ -277,6 +277,17 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 		expect(MP_VERSION).toBeGreaterThan(26);
 	});
 
+	it('takes a pilot reacting, and never a craft so nor a reaction there is not (#4082)', () => {
+		const foot = { ...pose, body: 'pilot' };
+		for (const reacts of ['claw', 'glass', 'land', 'flinch']) {
+			expect(isRoomUp(input([good], { ...foot, reacts, shove: 3.14 }))).toBe(true);
+			expect(isRoomUp(input([good], { ...pose, reacts }))).toBe(false);
+		}
+		for (const bad of [{ reacts: 'sneeze' }, { shove: 4 }, { shove: NaN }, { shove: '1' }])
+			expect(isRoomUp(input([good], { ...foot, ...bad })), JSON.stringify(bad)).toBe(false);
+		expect(MP_VERSION).toBeGreaterThan(28);
+	});
+
 	it('takes a pilot thrown off a Cyclone and rolling, and never a craft so (#4093)', () => {
 		for (const stance of ['thrown', 'roll']) {
 			expect(isRoomUp(input([good], { ...pose, body: 'pilot', stance }))).toBe(true);
