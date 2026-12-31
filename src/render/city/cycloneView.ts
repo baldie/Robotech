@@ -26,6 +26,8 @@ import { createCycloneSwapModel } from './cycloneSwapModel';
 import { createStandIn } from './cycloneStandIn';
 import { STANDING } from './cycloneStance';
 import type { CityLook } from './looks';
+import { leantBy, roadUnder, type RideLook } from './rideLook';
+import { LEVEL_ROAD, RIDE, type RidePose, type Road } from './ridePose';
 
 /** Standing with nobody on it, it leans this far onto its stand, to its left (radians). */
 export const PARKED_LEAN = 0.14;
@@ -60,6 +62,8 @@ export interface CyclonePose {
 	readonly harm?: number;
 	/** Folded round its rider, or on the way there or back (#2915). Null or absent: a motorcycle. */
 	readonly armour?: ArmourLook | null;
+	/** How its rider works it (#4085): `stance` is leant by it already. Null or absent: sat still. */
+	readonly ride?: RideLook | null;
 }
 
 /** What a body is told each frame. */
@@ -76,6 +80,7 @@ export interface BodyPose {
 	/** Seconds since a cell was put to its tank; NaN for none. */
 	readonly filled: number;
 	readonly armour: ArmourLook | null;
+	readonly ride: { readonly pose: RidePose; readonly road: Road } | null;
 }
 
 /** What stands on the view's root: the model, or its stand-in. */
@@ -93,6 +98,8 @@ export interface CycloneBody {
 	/** The tip of its gun in the world, in armour. */
 	muzzle?(): Vec3 | null;
 	hips?(): { readonly at: Vec3; readonly wide: number } | null;
+	/** Where its rider's knee is on the road (#4085). */
+	knee?(): Vec3 | null;
 	dispose(): void;
 }
 
@@ -109,6 +116,8 @@ export interface CycloneView {
 	muzzle(): Vec3 | null;
 	/** Its rider's hips in the world as last drawn, and how the machine is turned (#3436); null with nobody on it. */
 	hips(): Waist | null;
+	/** Where its rider's knee is on the road, in the world as last drawn (#4085); null with it up. */
+	knee(): Vec3 | null;
 	/** Whether it draws its own rider, so no one else should. */
 	readonly rides: boolean;
 	dispose(): void;
@@ -151,6 +160,28 @@ function paced(look: ArmourLook, more: number): ArmourLook {
 	return { ...look, stance: { ...look.stance, pace } };
 }
 
+/** Where a joint is in the world, posed since it was last drawn: every joint over it first. */
+function placeOf(joint: TransformNode): Vec3 {
+	const chain: TransformNode[] = [];
+	for (let n: TransformNode | null = joint; n; n = n.parent as TransformNode | null) chain.push(n);
+	for (const n of chain.reverse()) n.computeWorldMatrix(true);
+	const { x, y, z } = joint.absolutePosition;
+	return { x, y, z };
+}
+/** Whether a rider is posed the same, to well under a millimetre: sat still, their shadow is not drawn again. */
+function sameRide(a: BodyPose['ride'], b: BodyPose['ride']): boolean {
+	if (!a || !b) return a === b;
+	const all = ({ pose, road }: NonNullable<BodyPose['ride']>) => [
+		...Object.values(pose),
+		...Object.values(road.up),
+		road.over
+	];
+	const was = all(b);
+	return all(a).every((v, i) => Math.abs(v - was[i]!) < 1e-5);
+}
+/** So far off the seat, the knee is down. */
+const KNEE_DOWN = 0.8;
+
 /** The real Cyclone on `root`, which stands at the origin. */
 function realBody(scene: Scene, from: CycloneModels, root: TransformNode): CycloneBody {
 	const bare = createCycloneModel(scene, from, { ofItsOwn: true });
@@ -176,6 +207,9 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	let burnt = false;
 	let turned = 0;
 	let seated = false;
+	/** Off its seat to one side, and how its rider was last posed (#4085). */
+	let hung = 0;
+	let posed: BodyPose['ride'] = null;
 	let pose = 0;
 	let mine = false;
 	let changed = 0;
@@ -183,6 +217,8 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	const suitUp = (armour: AssetContainer) => {
 		const suited = createCycloneSwapModel(scene, bare, armour);
 		model = suited;
+		// Fitted with its rider sat as made: posed again next frame.
+		posed = null;
 		behind = suited.behind;
 		model.stand({ ...STANDING, settle: 0 });
 		jet.dispose();
@@ -226,15 +262,16 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			const suited = model !== bare && changed > 0.5;
 			const waist = suited ? model.joint('hips') : bare.nodes.rider.get('hips');
 			if (!waist || !seated) return null;
-			// Posed since it was last drawn: every joint over it first.
-			const chain: TransformNode[] = [];
-			for (let n: TransformNode | null = waist; n; n = n.parent as TransformNode | null)
-				chain.push(n);
-			for (const n of chain.reverse()) n.computeWorldMatrix(true);
-			const { x, y, z } = waist.absolutePosition;
-			return { at: { x, y, z }, wide: changed };
+			return { at: placeOf(waist), wide: changed };
 		},
-		frame({ at, steer, rolled, ridden, loose, running, wreck: blown, harm, filled, armour }) {
+		knee() {
+			if (!seated || changed > 0 || Math.abs(hung) < KNEE_DOWN) return null;
+			const joint = bare.nodes.rider.get(`lower_leg_${hung > 0 ? 'R' : 'L'}`);
+			if (!joint) return null;
+			const at = placeOf(joint);
+			return { ...at, y: at.y - RIDE.puck };
+		},
+		frame({ at, steer, rolled, ridden, loose, running, wreck: blown, harm, filled, armour, ride }) {
 			const k = armour?.k ?? 0;
 			// A bike again before it is burnt out, or that would put its parts back.
 			if (k === 0 && changed > 0) {
@@ -258,6 +295,13 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			const bars = blown ? WRECK.steer : steer * barsIn(k);
 			if (Math.abs(bars - turned) > 1e-4) {
 				model.steer((turned = bars));
+				pose++;
+			}
+			const rides = on ? ride : null;
+			hung = rides?.pose.hang ?? 0;
+			if (!sameRide(rides, posed)) {
+				model.ride(rides?.pose ?? null, rides?.road ?? LEVEL_ROAD);
+				posed = rides;
 				pose++;
 			}
 			if (armour?.stance) model.stand(armour.stance, k, stanceIn(k));
@@ -348,6 +392,7 @@ export function createCycloneView(
 			const { x, y, z, w } = root.rotationQuaternion!;
 			return on ? { ...on, turn: { x, y, z, w } } : null;
 		},
+		knee: () => body?.knee?.() ?? null,
 		show(on) {
 			root.setEnabled(on);
 		},
@@ -365,7 +410,8 @@ export function createCycloneView(
 				running = false,
 				wreck = false,
 				harm = 0,
-				armour = null
+				armour = null,
+				ride = null
 			},
 			eye,
 			clock
@@ -383,7 +429,8 @@ export function createCycloneView(
 				)
 			);
 			// A wheel up (#3235), it goes up about the axle of the other.
-			const { turn: q, shift } = reared(level, wreck ? 0 : (stance.wheelie ?? 0));
+			const up = wreck ? 0 : (stance.wheelie ?? 0);
+			const { turn: q, shift } = reared(level, up);
 			const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
 			const run = last ? (at.x - last.x) * sin + (at.z - last.z) * cos : 0;
 			const gone = last ? Math.hypot(at.x - last.x, at.z - last.z) : Infinity;
@@ -404,9 +451,16 @@ export function createCycloneView(
 			root.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
 			root.computeWorldMatrix(true);
 			const filled = (clock - filledAt) / 1000;
+			// The road as the bike has it, down on its springs by the squash.
+			const under = () => {
+				const on = reared(leantBy({ pitch, roll }), up);
+				const { up: off, over: high } = roadUnder(ride!.road, on.turn, stance.lift + on.shift.y);
+				return { up: off, over: high - ride!.pose.squash * off.y };
+			};
 			body?.frame(
 				{
 					...{ at: over, steer, rolled, ridden, loose, running, wreck, harm, filled },
+					ride: ride && { pose: ride.pose, road: under() },
 					armour: armour && paced(armour, k >= 1 && run ? (forth - was) / run : 0)
 				},
 				eye

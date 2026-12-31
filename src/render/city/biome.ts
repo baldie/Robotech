@@ -19,6 +19,7 @@ import {
 import { drivablePlacements, pickBrakeSlide } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
+import { landTop } from '../../core/earth/land';
 import { officeOwners } from '../../core/earth/officeStair';
 import { createOfficeStairView, type OfficeStairView } from './officeStairView';
 import { createBirdView, type BirdView } from './birdView';
@@ -33,6 +34,7 @@ import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
 import { createMesaView, type MesaView } from './mesaView';
 import { pickArmourMoves } from './armourMoves';
 import { pickNewArmour } from './cycloneSwapModel';
+import { pickRidePose } from './rideLook';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
@@ -781,7 +783,9 @@ export function loadCityBiome(
 					tunnel: layout.tunnel ?? null,
 					cyclones,
 					newArmour: pickNewArmour(search),
-					armourMoves: pickArmourMoves(search)
+					armourMoves: pickArmourMoves(search),
+					ridePose: pickRidePose(search),
+					ground: layout.land ? (x, z) => landTop(layout, x, z) : null
 				})
 			: null;
 	// The Cyclone's model (#2910), behind the biome card.
@@ -791,7 +795,8 @@ export function loadCityBiome(
 			? createDustView(scene, layout, look, {
 					lowPower,
 					trails: pickDustTrails(search),
-					marks: pickBrakeSlide(search) && !!cyclones.length
+					marks: pickBrakeSlide(search) && !!cyclones.length,
+					knee: () => drive?.knee() ?? null
 				})
 			: null;
 	const garages = createGarageView(scene, layout.garages ?? [], look, pickRepairKit(search));
