@@ -199,6 +199,7 @@ import {
 } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
+import { createMusicDirector } from './ui/musicDirector';
 import { createCustomMusic } from './ui/customMusic';
 import { customMusicShown } from './core/audio/customMusic';
 import {
@@ -207,12 +208,6 @@ import {
 	pickHallucinationShow
 } from './core/earth/hallucination';
 import { createHallucinationAudio } from './ui/hallucinationAudio';
-import {
-	finishMusicOneshot,
-	MUSIC_MOMENT_IDLE,
-	resolveMusicPlayback,
-	stepMusicMoment
-} from './core/audio/musicMoment';
 import { createEngineAudio } from './ui/engineAudio';
 import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import {
@@ -1014,35 +1009,21 @@ const intruderRolloff = pickRolloff(search);
 const worldCover = createWorldCover(document.body, [engineSound, shieldSound]);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
 const sfx = chainSfx(engineSound, shieldSound);
-const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
+const soundtrack = startMusic(music, soundMute, {
+	onLaunch: intro,
+	sfx,
+	store: browserStore(),
+	context: () => engineSound.bus()?.ctx ?? null
+});
 // Player-supplied local music (#3581, #3719): never blocks boot; overrides tracks locally when picked.
 const customMusic = createCustomMusic();
 // Flowers of Life hallucination music (#3713): silent until a player swaps in `earth_music_invid_hallucination`.
 const hallucinationAudio = createHallucinationAudio();
 const hallucinationShow = pickHallucinationShow(search);
-let musicMoment = MUSIC_MOMENT_IDLE;
-function syncSoundtrack() {
-	const plan = resolveMusicPlayback(musicMoment, (id) => customMusic.urlFor(id));
-	if (plan.oneshotUnfilled) {
-		musicMoment = finishMusicOneshot(musicMoment);
-	}
-	const activeId = plan.momentId;
-	soundtrack.setOverride(plan.url, {
-		loop: plan.loop,
-		...(!plan.loop ? { key: musicMoment.oneshotSeq } : {}),
-		...(activeId ? { onBroken: () => customMusic.reportUnplayable(activeId) } : {}),
-		...(!plan.loop
-			? {
-					onEnded: () => {
-						musicMoment = finishMusicOneshot(musicMoment);
-						syncSoundtrack();
-					}
-				}
-			: {})
-	});
-}
+// Which moment's track plays, and when one may start (#3719, #4101).
+const musicDirector = createMusicDirector(soundtrack, customMusic);
 function syncCustomMusic() {
-	syncSoundtrack();
+	musicDirector.filesChanged();
 	cassetteAudio?.setOverride(customMusic.urlFor('disc'), () =>
 		customMusic.reportUnplayable('disc')
 	);
@@ -4709,8 +4690,7 @@ function reset(again = false, inWorld = false) {
 	barrier?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
-	musicMoment = MUSIC_MOMENT_IDLE;
-	syncSoundtrack();
+	musicDirector.reset();
 	soundtrack.restart();
 	// And Minmei's song from its top, when the tape goes in again (#569).
 	// A shared world's song keeps playing for everyone when one player returns (#3759).
@@ -6042,17 +6022,7 @@ engine.runRenderLoop(() => {
 			layout: cityHere()?.layout ?? null
 		});
 		// Music moments (#3719): picked in core on the 60 Hz tick; render only switches tracks.
-		const nextMoment = stepMusicMoment(musicMoment, {
-			biome,
-			run,
-			step,
-			rules,
-			stepMs: STEP_MS
-		});
-		const momentChanged =
-			nextMoment.active !== musicMoment.active || nextMoment.oneshotSeq !== musicMoment.oneshotSeq;
-		musicMoment = nextMoment;
-		if (momentChanged) syncSoundtrack();
+		musicDirector.step({ biome, run, step, rules, stepMs: STEP_MS });
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -7519,6 +7489,8 @@ engine.runRenderLoop(() => {
 		});
 		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#3917): one call a frame for all.
 		soundtrack.duck(Math.min(musicDuck(cassetteHeard), regisVoice.music()), musicDuck(heard));
+		// Real time, paused or not: a fade never hangs half done behind the menu (#4101).
+		soundtrack.frame(Math.min(100, engine.getDeltaTime()));
 	}
 	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
 	const smallOnes = (run.aloft ?? run.drive?.armour)?.missiles;
