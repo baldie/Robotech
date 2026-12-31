@@ -7,9 +7,9 @@ contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
 Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
-must be credited. Ten are not. The large Zentraedi warships and the three
-other riders in Cyclone armour are **CC-BY-NC-SA**: credited, never used commercially,
-and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
+must be credited. Eleven are not. The large Zentraedi warships, the three
+other riders in Cyclone armour and the white and red Battloid are **CC-BY-NC-SA**: credited,
+never used commercially, and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
 copies shared under the same licence. The Invid Shock Trooper, the Invid
 Enforcer, the Invid Soldier and the Alpha Fighter are **MIT**: their copyright line and licence text,
 both below, travel with every copy. The Royal Command Battloid is used **with its
@@ -41,6 +41,31 @@ work is shared. These are the attribution lines the authors supplied, verbatim.
 `assets/source/veritech` — CC-BY-4.0
 
 > This work is based on "Macross Veritech Fighter Second Form" (https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) by Crusty Bread (https://sketchfab.com/CrustyBread) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### The white and red Battloid (#4281)
+
+`assets/source/vf1j-battloid` — CC-BY-NC-SA (Attribution-NonCommercial-ShareAlike)
+
+> This work is based on "SM Phoenix Hawk remix" (https://cults3d.com/en/3d-model/game/sm-phoenix-hawk-remix) by CANDYBARS, a remix of Southern Mountain's original (https://www.thingiverse.com/thing:4640054), both licensed under CC-BY-NC-SA
+
+Two makers: Southern Mountain made the original, and CANDYBARS posed it anew. The
+Cults page names the licence for both; the version was not noted. The files here
+and in the game are a **modified version**: its second pose, turned from a
+3D-printing file into a game model, sized and painted white and red by
+`tools/assets/blender/vf1j.py`. That modified version is shared under the same
+licence, CC-BY-NC-SA (ShareAlike), as the `license.txt` beside it says. The
+NonCommercial term fits this project, which is permanently non-commercial
+(`CONSTITUTION.md` §1). **If the game ever makes money, this model comes out, or
+its makers clear it first.**
+
+### The white and red fighter (#4281)
+
+`assets/source/vf1j-fighter` — CC-BY-4.0
+
+> This work is based on "Macross Veritech Fighter Second Form" (https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) by Crusty Bread (https://sketchfab.com/CrustyBread) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+A **modified version** of the fallback jet fighter above: turned to face the other
+way, sized and painted white and red by the same script.
 
 ### Star Defense Fortress 1 (SDF-1)
 

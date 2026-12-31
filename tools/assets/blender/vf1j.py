@@ -1,9 +1,9 @@
 # Vermilion Squadron's Veritech (#4281): Crusty Bread's fighter (CC BY 4.0) and CANDYBARS'
-# battloid (after Southern Mountain, CC BY-NC-SA 4.0; CREDITS.md) in one paint, white with
+# battloid (after Southern Mountain, CC BY-NC-SA; CREDITS.md) in one paint, white with
 # red trim, so the two read as one machine. Neither shape is changed: only paint, size and
 # which way it faces.
 #
-# Run with Blender 5.3 (assets/private.md), about two minutes each:
+# Run with Blender 5.3 (assets/private.md), under a minute each:
 #   blender --background --disable-autoexec --factory-startup \
 #     --python tools/assets/blender/vf1j.py -- fighter assets/source/veritech/scene.gltf <out dir> [draft]
 #   blender --background --disable-autoexec --factory-startup \

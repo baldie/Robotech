@@ -27,6 +27,36 @@ const beside = (seen: string, camera: string) =>
 		}
 	);
 
+/**
+ * The white and red Veritechs two by two (#4281): as painted beside one seat's colour, and
+ * two more seats' together, from the front, the back and the left side.
+ */
+const VF1J_VIEWS = {
+	front: { on: [0, -1], other: [0, 2], yaw: 90 },
+	back: { on: [0, -1], other: [0, 2], yaw: 270 },
+	side: { on: [-1, 0], other: [2, 0], yaw: 180 }
+} as const;
+const VF1J_PAIRS = { red: ['', 'blue'], seats: ['green', 'purple'] } as const;
+const vf1j = Object.fromEntries(
+	(['fighter', 'battloid'] as const).flatMap((shape) =>
+		Object.entries(VF1J_VIEWS).flatMap(([view, { on, other, yaw }]) =>
+			Object.entries(VF1J_PAIRS).map(([pair, [one, two]]) => {
+				const apart = view === 'side' && shape === 'fighter' ? 8.5 : shape === 'fighter' ? 7 : 6;
+				const [height, away] = shape === 'fighter' ? [4.5, 21] : [8, 25];
+				return [
+					`preview-vf1j-${shape}-${view}-${pair}`,
+					show(
+						`vf1j${shape}${one}`,
+						`The white Veritech as a ${shape}, ${one || 'in its red'} and ${two}: ${view} (#4281)`,
+						`&previewon=${26 + on[0] * apart},${on[1] * apart}&previewwith=vf1j${shape}${two},${other[0] * apart},${other[1] * apart}`,
+						{ camera: `-270:${height}:0,${view === 'side' ? away + 5 : away},${yaw},-6` }
+					)
+				];
+			})
+		)
+	)
+);
+
 export default {
 	'preview-shock-trooper': show(trooper, 'The Shock Trooper in the Earth town (#3246)', '', {
 		hud: true
@@ -209,5 +239,6 @@ export default {
 		'The Beta Fighter from behind, its engines lit (#3252)',
 		'&previewat=burn,0.5',
 		{ camera: '-164:3:0,13,245,-8' }
-	)
+	),
+	...vf1j
 } satisfies Record<string, Scenario>;
