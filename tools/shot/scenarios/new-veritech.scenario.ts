@@ -43,8 +43,8 @@ export default {
 	'new-veritech-reverse': shot(
 		'New Veritech (#4282): Guardian to Battloid, turned back midway',
 		STREET,
-		[...hold(2), { frame: 17, press: ['KeyX'] }],
-		44
+		[...hold(2), { frame: 20, press: ['KeyX'] }],
+		38
 	),
 	'new-veritech-drop': shot(
 		'New Veritech (#4282): Fighter to Guardian, the legs changing first, then the arms',
