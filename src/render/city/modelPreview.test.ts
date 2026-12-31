@@ -18,17 +18,28 @@ import {
 	pickPreviews,
 	showing
 } from './modelPreview';
+import { SEAT_COLOURS } from '../../core/livery/colours';
 import { PREVIEWS, type Preview } from './modelPreviews';
 
 describe('Model preview (#3246)', () => {
 	it('is one switch, off by default, with a choice for each model', () => {
 		expect(entry.param).toBe('preview');
 		expect(entry.options[0]).toEqual({ value: null, label: 'Off' });
-		expect(entry.options.slice(1).map((o) => o.value)).toEqual(PREVIEWS.map((p) => p.word));
+		expect(entry.options.slice(1).map((o) => o.value)).toEqual(
+			PREVIEWS.filter((p) => !p.unlisted).map((p) => p.word)
+		);
 		expect(new Set(PREVIEWS.map((p) => p.word)).size).toBe(PREVIEWS.length);
 		expect(pickPreview('')).toBeNull();
 		expect(pickPreview('?preview=off')).toBeNull();
 		for (const p of PREVIEWS) expect(pickPreview(`?preview=${p.word}`)).toBe(p);
+	});
+
+	it('keeps the white and red Veritechs out of the menu until #4282: captures only (#4281)', () => {
+		const unlisted = PREVIEWS.filter((p) => p.unlisted).map((p) => p.word);
+		expect(unlisted).toHaveLength(2 * (1 + SEAT_COLOURS.length));
+		expect(unlisted.every((w) => w.startsWith('vf1j'))).toBe(true);
+		const offered = EXPERIMENTS.flatMap((e) => e.options.map((o) => o.value));
+		expect(offered.filter((v) => v && unlisted.includes(v))).toEqual([]);
 	});
 
 	it('offers nobody who is not a player: an old link or pick of one is Off (#3392, Decision 0023)', () => {
