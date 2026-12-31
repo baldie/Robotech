@@ -2775,8 +2775,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// Every foe carries its id before anything saves a reference to it (#1540).
 	run = stampFoes(run);
 	// The run over (#1590): said once, then held as below.
-	const over = overNow(run);
-	if (over) {
+	if (overNow(run)) {
+		// With what died in its last step (#4219).
+		run = rules.invid?.code.lastCounted(run) ?? run;
+		const over = overNow(run)!;
 		const ended = { ...run, waves: { ...run.waves!, over: over.why, phaseMs: 0 } };
 		return { run: frozen(ended, input), contact: null, hit: null, over };
 	}
