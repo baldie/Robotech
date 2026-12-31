@@ -91,6 +91,28 @@ describe('the driven car’s own shadow map (#2766)', () => {
 			scene.dispose();
 		});
 
+	it('casts in the shader the buildings’ hulls already have, however the car is painted (#4186)', () => {
+		const { scene, rig, kit, pose, caster } = setup(true);
+		// A kit car carries its paint slots as vertex colours.
+		const body = kit.get(VAN)!.parts[0]!.mesh;
+		body.setVerticesData('color', new Float32Array(body.getTotalVertices() * 4).fill(1), false, 4);
+		scene.render();
+		scene.render();
+		const shaders = () =>
+			Object.keys(
+				(scene.getEngine() as unknown as { _compiledEffects: Record<string, unknown> })
+					._compiledEffects
+			);
+		const made = shaders();
+		caster.frame(kit, placement, pose);
+		scene.render();
+		scene.render();
+		expect(rig.stats().car.passes).toBeGreaterThan(0);
+		expect(shaders().filter((s) => !made.includes(s))).toEqual([]);
+		rig.dispose();
+		scene.dispose();
+	});
+
 	it('leaves the coarse maps: the driven cars’ casters skip it, and draw the others', () => {
 		const { scene, rig, kit } = setup(true);
 		const other = { ...placement, x: 6 };
