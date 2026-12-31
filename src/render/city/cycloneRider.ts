@@ -10,7 +10,17 @@
 //
 // Plain maths on the joints' own places, in the file's frame (glTF: the front
 // +z, the rider's left +x), so a test runs it without a scene.
-import { add, cross, dot, length, multiply, rotateVector, scale, sub } from '../../core/math';
+import {
+	add,
+	cross,
+	dot,
+	length,
+	multiply,
+	rotateVector,
+	scale,
+	slerp,
+	sub
+} from '../../core/math';
 import type { Quat, Vec3 } from '../../core/math';
 
 /** A joint in its parent. */
@@ -25,6 +35,9 @@ const SPINE = ['hips', 'spine', 'ribs', 'chest'] as const;
 /** How straight an arm may be, as a share of its length, before the rider leans in to reach, and the most they lean (radians). */
 const REACH = 0.97;
 const LEAN = 0.6;
+
+/** An arm let hang (#4086): the hand from the shoulder, out, down and ahead, as shares of the arm. */
+const HANG = { out: 0.16, down: 0.9, ahead: 0.12 } as const;
 
 /** How the head is held (radians): up off the tank, and into a turn at full lock. A guess (Taste.md). */
 export const RIDER_HEAD = { up: 0.22, into: 0.3 } as const;
@@ -80,6 +93,10 @@ export interface RiderBody {
 	readonly head: Quat;
 	/** Which way each elbow is drawn, over the side it was made on. */
 	readonly elbows: Readonly<Record<'L' | 'R', Vec3>>;
+	/** How far each hand has let go of its grip (#4086): 0 on it .. 1 down at their side. */
+	readonly free: Readonly<Record<'L' | 'R', number>>;
+	/** How little they lean in for a grip out of their reach: 0 as far as it takes .. 1 not at all. */
+	readonly upright: number;
 }
 
 export interface RiderHold {
@@ -144,6 +161,20 @@ export function riderHold({ rest, bars }: RiderJoints): RiderHold | null {
 	});
 	const armLength = (a: typeof left) =>
 		length(sub(a.lower.at, a.upper.at)) + length(sub(a.hand.at, a.lower.at));
+	/** Where a hand goes: its grip, or as far as it is let go, down beside the shoulder at `from`. */
+	const goalOf = (a: typeof left, angle: number, from: Vec3, body?: RiderBody): Vec3 => {
+		const held = grip(a.side, angle).at;
+		const free = body?.free[a.side] ?? 0;
+		if (!free) return held;
+		const by = armLength(a);
+		const out = a.side === 'L' ? 1 : -1;
+		const hung = add(from, {
+			x: out * HANG.out * by,
+			y: -HANG.down * by,
+			z: HANG.ahead * by
+		});
+		return add(held, scale(sub(hung, held), free));
+	};
 	/** How they sit with the bars turned `angle`: square, and as far forward as both hands need. */
 	const sit = (angle: number, on: Vec3, body?: RiderBody): Quat => {
 		const by = (lean: number) => {
@@ -151,11 +182,10 @@ export function riderHold({ rest, bars }: RiderJoints): RiderHold | null {
 			return multiply(body ? multiply(body.trunk, bent) : bent, square);
 		};
 		const reaches = (lean: number) =>
-			[left, right].every(
-				(a) =>
-					length(sub(grip(a.side, angle).at, leant(by(lean), a.upper, on).at)) <=
-					armLength(a) * REACH
-			);
+			[left, right].every((a) => {
+				const from = leant(by(lean), a.upper, on).at;
+				return length(sub(goalOf(a, angle, from, body), from)) <= armLength(a) * REACH;
+			});
 		const least = body?.lean ?? 0;
 		if (reaches(least)) return by(least);
 		let [short, enough] = [least, Math.max(LEAN, least + LEAN)];
@@ -164,7 +194,7 @@ export function riderHold({ rest, bars }: RiderJoints): RiderHold | null {
 			if (reaches(mid)) enough = mid;
 			else short = mid;
 		}
-		return by(enough);
+		return by(least + (enough - least) * (1 - (body?.upright ?? 0)));
 	};
 	return {
 		grip,
@@ -182,11 +212,12 @@ export function riderHold({ rest, bars }: RiderJoints): RiderHold | null {
 				const a = sub(lower.at, upper.at);
 				const b = sub(hand.at, lower.at);
 				const [la, lb] = [length(a), length(b)];
-				const to = sub(goal.at, upper.at);
+				const free = body?.free[side] ?? 0;
+				const to = sub(goalOf(made, angle, upper.at, body), upper.at);
 				const far = Math.min(Math.max(length(to), Math.abs(la - lb) + 1e-4), la + lb - 1e-4);
 				const u = unit(to);
 				// The elbow, on the side of the reach it was made on.
-				const pole = body ? add(unit(a), body.elbows[side]) : a;
+				const pole = body ? add(add(unit(a), body.elbows[side]), { x: 0, y: 0, z: -2 * free }) : a;
 				const out0 = unit(sub(pole, scale(u, dot(pole, u))));
 				const along = (la * la - lb * lb + far * far) / (2 * far);
 				const off = Math.sqrt(Math.max(0, la * la - along * along));
@@ -199,7 +230,11 @@ export function riderHold({ rest, bars }: RiderJoints): RiderHold | null {
 				const lowerTurn = multiply(carry(unit(b), was, unit(fore), now), lower.turn);
 				out.set(`upper_arm_${side}`, multiply(back(shoulder.turn), upperTurn));
 				out.set(`lower_arm_${side}`, multiply(back(upperTurn), lowerTurn));
-				out.set(`hand_${side}`, multiply(back(lowerTurn), goal.turn));
+				const held = multiply(back(lowerTurn), goal.turn);
+				// Let go, it hangs straight on from the forearm.
+				const { turn: made0 } = made.hand;
+				const loose = multiply(back(made.lower.turn), made0);
+				out.set(`hand_${side}`, free ? slerp(held, loose, free) : held);
 			}
 			const look = multiply(
 				turnAbout({ x: 0, y: 1, z: 0 }, -k * RIDER_HEAD.into),
