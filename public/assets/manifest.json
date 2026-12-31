@@ -1275,5 +1275,61 @@
 			"compress": "draco",
 			"textureCompress": "webp"
 		}
+	},
+	{
+		"id": "vf1j-battloid",
+		"variant": "picked",
+		"source": "assets/source/vf1j-battloid/battloid.glb",
+		"sourceHash": "61de0a355991ebb3",
+		"outputs": [
+			"battloid.glb",
+			"license.txt"
+		],
+		"bytes": 588908,
+		"sourceTriangles": 43681,
+		"triangles": 43681,
+		"primitives": 3,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 45000,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vf1j-fighter",
+		"variant": "picked",
+		"source": "assets/source/vf1j-fighter/fighter.glb",
+		"sourceHash": "1d18895842ff6555",
+		"outputs": [
+			"fighter.glb",
+			"license.txt"
+		],
+		"bytes": 383801,
+		"sourceTriangles": 19669,
+		"triangles": 19669,
+		"primitives": 3,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 20000,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
 	}
 ]

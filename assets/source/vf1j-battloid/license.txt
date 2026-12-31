@@ -5,7 +5,7 @@ Model Information:
 * based on:	the original by Southern Mountain, https://www.thingiverse.com/thing:4640054
 
 Model License:
-* license type:	CC-BY-NC-SA (Creative Commons Attribution-NonCommercial-ShareAlike), as both pages name it; the version was not noted
+* license type:	CC-BY-NC-SA (Creative Commons Attribution-NonCommercial-ShareAlike), as the Cults page names it for both; the version was not noted
 * requirements:	Both authors must be credited. No commercial use. Modified versions must have the same license.
 
 print.stl is Pose 2 of the download, its triangles unchanged. battloid.glb is a modified

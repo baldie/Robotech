@@ -6,6 +6,7 @@
 // file are fetched only by someone who picks it. The menu reads this list at boot, so
 // nothing here may import Babylon other than as a type. Never a person who is not a
 // player, nor a name of one (Decision 0023).
+import { SEAT_COLOURS } from '../../core/livery/colours';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
@@ -41,8 +42,24 @@ export interface Preview {
 	readonly word: string;
 	/** What the menu calls it. */
 	readonly label: string;
+	/** For captures by its URL word only: the menu does not offer it. */
+	readonly unlisted?: true;
 	readonly load: PreviewLoad;
 }
+
+/**
+ * The white and red Veritechs (#4281), each as painted and in every seat's colour
+ * (`vf1jfighter`, `vf1jfighterblue`). Unlisted: putting them in the game is #4282.
+ */
+const VF1J: readonly Preview[] = (['fighter', 'battloid'] as const).flatMap((shape) =>
+	[undefined, ...SEAT_COLOURS].map((seat) => ({
+		word: `vf1j${shape}${seat?.name ?? ''}`,
+		label: `White Veritech, ${shape}, ${seat?.name ?? 'as painted'}`,
+		unlisted: true as const,
+		load: async (scene: Scene) =>
+			(await import('./vf1jPreview')).default(shape, seat?.hex ?? null)(scene)
+	}))
+);
 
 export const PREVIEWS: readonly Preview[] = [
 	{
@@ -119,5 +136,6 @@ export const PREVIEWS: readonly Preview[] = [
 		word: 'betagreen',
 		label: 'Beta Fighter, green',
 		load: async (scene) => (await import('./betaPreview')).default('Green')(scene)
-	}
+	},
+	...VF1J
 ];
