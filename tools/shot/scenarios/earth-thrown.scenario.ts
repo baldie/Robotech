@@ -16,8 +16,8 @@ const thrown = (about: string, frame: number, camera: string | null): Scenario =
 });
 
 export default {
-	'earth-thrown-air': thrown('Thrown by a Shock Trooper: in the air', 62, 'pilot,4,~140,-8'),
-	'earth-thrown-down': thrown('...down where the throw left them', 78, 'pilot,3.5,~125,-25'),
-	'earth-thrown-up': thrown('...on their feet again', 100, 'pilot,4,~140,-12'),
+	'earth-thrown-air': thrown('Thrown by a Shock Trooper: in the air', 62, 'pilot,4,~200,-8'),
+	'earth-thrown-down': thrown('...down where the throw left them', 78, 'pilot,3.5,~215,-30'),
+	'earth-thrown-up': thrown('...on their feet again', 100, 'pilot,4,~200,-12'),
 	'earth-thrown-held': thrown('Held, as the player sees it: for the builder alone', 30, null)
 } satisfies Record<string, Scenario>;
