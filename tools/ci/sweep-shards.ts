@@ -20,6 +20,8 @@ import { BaseSequencer, type TestSpecification } from 'vitest/node';
  * makes the split less even, never wrong; re-measure when a shard runs long.
  */
 export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
+	// One cloud-session run (#4053).
+	'tools/invid/swarm/v2/colony.sweep.test.ts': 50,
 	'src/core/net/mp/carLeft.sweep.test.ts': 121,
 	'src/render/city/armouredRider.sweep.test.ts': 115,
 	'src/core/world/barriers.sweep.test.ts': 111,
@@ -285,6 +287,7 @@ export const QUICK_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/guide/entry.test.ts': 6,
 	'src/core/net/mp/worldBytes.test.ts': 6,
 	'src/core/spaceStakes.run.test.ts': 6,
+	'tools/invid/swarm/v2/colony.test.ts': 5,
 	'src/core/city/windowDolls.test.ts': 5,
 	'src/render/city/cycloneModel.test.ts': 5,
 	'src/core/net/mp/sharedClient.test.ts': 5,
