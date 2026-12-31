@@ -166,6 +166,7 @@ export function createDriveView(
 		cyclones = [],
 		newArmour = true,
 		armourMoves = true,
+		armourSalvo = true,
 		ridePose = true,
 		ground = null
 	}: {
@@ -182,6 +183,8 @@ export function createDriveView(
 		newArmour?: boolean;
 		/** Whether the armour has the four moves of #4087 (./armourMoves `pickArmourMoves`). */
 		armourMoves?: boolean;
+		/** Whether it braces and opens up for its missiles (#4088, ./armourSalvo `pickArmourSalvo`). */
+		armourSalvo?: boolean;
 		/** Whether a rider works the Cyclone (#4085, ./rideLook `pickRidePose`), or sits still on it. */
 		ridePose?: boolean;
 		/** The open land's height at (x, z), for how it lies across a rider's knee. Null: flat. */
@@ -214,7 +217,7 @@ export function createDriveView(
 	const bikes = cyclones.map((cyclone) => ({
 		cyclone,
 		view: createCycloneView(scene, look, cycloneFiles, armourFile),
-		armour: createArmourLook({ moves: armourMoves }),
+		armour: createArmourLook({ moves: armourMoves, salvo: armourSalvo }),
 		ride: createRideLook(),
 		/** Where it was last drawn; null while it is nowhere. */
 		at: null as Vec3 | null

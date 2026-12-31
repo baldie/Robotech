@@ -33,6 +33,7 @@ import { createThrustView, type ThrustView } from './thrustView';
 import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
 import { createMesaView, type MesaView } from './mesaView';
 import { pickArmourMoves } from './armourMoves';
+import { pickArmourSalvo } from './armourSalvo';
 import { pickNewArmour } from './cycloneSwapModel';
 import { pickRidePose } from './rideLook';
 import { createDriveView, type DriveView } from './driveView';
@@ -784,6 +785,7 @@ export function loadCityBiome(
 					cyclones,
 					newArmour: pickNewArmour(search),
 					armourMoves: pickArmourMoves(search),
+					armourSalvo: pickArmourSalvo(search),
 					ridePose: pickRidePose(search),
 					ground: layout.land ? (x, z) => landTop(layout, x, z) : null
 				})

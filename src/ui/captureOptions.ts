@@ -52,7 +52,7 @@ const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(
  * no entry. One missing here is counted as "not shown", never copied.
  */
 export const LINK_SWITCHES = list(`
-	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour armourjets armourmoves arrival at atrium
+	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour armourjets armourmoves armoursalvo arrival at atrium
 	autopilot avenue bakedcollision barragewarn battle battloidpace bay beacon beaconcut beaconfire
 	beaconpose beam beams bigboom bigger billboard biome biomecard birds boomat boostwake bootdrop bossmoves bosszoom
 	brakeslide breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm

@@ -35,7 +35,9 @@ describe('what the Cyclone’s armour looks and sounds like (#2915)', () => {
 		expect(seen({ footfall: true })).toEqual({});
 		expect(seen({ hurt: true })).toEqual({ blow: [[ARMOUR_FELT.blow]] });
 		expect(seen({ cue: 'overheat' })).toEqual({ gun: [[{ cue: 'overheat' }]] });
-		expect(seen({ salvo: true, launched: 1 })).toEqual({ launch: [[]] });
+		// Its panels open first (#4088, ui/armourPodsAudio.wire); the rush is the first one leaving.
+		expect(seen({ salvo: true })).toEqual({});
+		expect(seen({ launched: 1, away: true })).toEqual({ launch: [[]] });
 		expect(seen({ empty: true })).toEqual({ empty: [[]] });
 	});
 	it('burns as it jumps, and shakes as hard as it lands (#3299)', () => {

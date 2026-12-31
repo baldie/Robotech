@@ -433,6 +433,7 @@ import { pickRadarZoom } from './core/onfoot/suitRadar';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
+import { pickArmourSalvo } from './render/city/armourSalvo';
 import { createWingtipTrailsView } from './render/wingtipTrails';
 import {
 	crouchAngle,
@@ -2048,6 +2049,9 @@ let blasterAsked = false;
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
+/** The armour's missiles curl round one another (#4088), each to where its Invid is. */
+const salvoCurls = pickArmourSalvo(location.search);
+const scoutAtId = (id: number) => run.scouts?.find((s) => s.id === id)?.position ?? null;
 // Soft wingtip condensation ribbons (#2143, standard since #2250; soft look settled on #2270).
 const wingtipTrails = createWingtipTrailsView(game.scene, {
 	lowPower: isLowPower()
@@ -7507,7 +7511,8 @@ engine.runRenderLoop(() => {
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		smallOnes ? ARMOUR_FELT.missile : 1
+		smallOnes ? ARMOUR_FELT.missile : 1,
+		smallOnes && salvoCurls ? scoutAtId : null
 	);
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = cityHere()?.supplies ?? null;
