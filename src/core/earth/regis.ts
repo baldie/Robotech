@@ -44,6 +44,7 @@ import type { Pulse } from './feel';
 import { FLOWERS, PATCH, shelteredIn, type Shelter } from './flowers';
 import { shakenBy, type Rumble } from './houseHarm';
 import type { Spot } from './openGround';
+import { shown, type RegisShot } from './regisShot';
 import { cueOf, MOMENTS, type RegisMoment, type RegisTone, type RegisWords } from './regisLines';
 import { bleeding, limps, scoutUp, type Scout, type ScoutStep, type ScoutWorld } from './scout';
 import { scoutFiring } from './scoutDiscs';
@@ -125,6 +126,8 @@ export interface Regis {
 	readonly used: Partial<Record<RegisMoment, readonly number[]>>;
 	/** The last wave she knows of. */
 	readonly wave: number;
+	/** Her first line as it was shown (#4164, ./regisShot), kept so there is no second. Absent: none was. */
+	readonly shot?: RegisShot;
 }
 
 /** Why a line was cut short: the Invid she was in destroyed, thrown off its feet, running from a falling house, or no longer there; or she has something urgent to say. */
@@ -600,4 +603,4 @@ export function spoken(
 }
 
 /** What `RunRules.scouts.regis` brings with it, with the switch on. */
-export const REGIS_CODE = { holds, spoken } as const;
+export const REGIS_CODE = { holds, spoken, shown } as const;

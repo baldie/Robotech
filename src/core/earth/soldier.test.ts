@@ -39,6 +39,8 @@ function watch(
 	}
 	return { s, steps };
 }
+/** `s`, never rested enough to fly (#4163, ./bigFly.test). */
+const grounded = (s: Scout): Scout => ({ ...s, flyMs: 1e9 });
 const stood = (x = -60) => soldierAt(world, { x, z: 0 }, EAST, 7);
 /** Two Scouts ahead of it that have seen nothing. */
 const pair = [
@@ -67,7 +69,7 @@ describe('the Invid Soldier walks (#3424)', () => {
 
 	it.each([5, 1, 42])('goes the rounds of the streets at a walk, never stuck (seed %i)', (seed) => {
 		const town = townOf(seed).world;
-		let s = soldierAt(town, { x: 0, z: 0 }, EAST);
+		let s = grounded(soldierAt(town, { x: 0, z: 0 }, EAST));
 		const been = new Set<number>();
 		let still = 0;
 		for (let t = 0; t < (8 * 60_000) / STEP_MS; t++) {
@@ -84,7 +86,7 @@ describe('the Invid Soldier walks (#3424)', () => {
 
 	it('never goes faster, whatever happens: seen, shot at, sent, or its quarry right by it', () => {
 		const sent = give(
-			[stood()],
+			[grounded(stood())],
 			{ id: 1, rank: RANK.royalCommand, position: at(-90, 0) },
 			{
 				by: 1,
@@ -94,9 +96,9 @@ describe('the Invid Soldier walks (#3424)', () => {
 			}
 		);
 		const runs = [
-			watch(stood(), 20, (ms) => at(ms < 9000 ? 20 : -45, ms < 9000 ? 0 : 3)),
+			watch(grounded(stood()), 20, (ms) => at(ms < 9000 ? 20 : -45, ms < 9000 ? 0 : 3)),
 			watch(
-				{ ...stood(), alert: { ...stood().alert, state: 'heard', at: at(60, 0) } },
+				{ ...grounded(stood()), alert: { ...stood().alert, state: 'heard', at: at(60, 0) } },
 				20,
 				() => null
 			),
@@ -109,7 +111,7 @@ describe('the Invid Soldier walks (#3424)', () => {
 	});
 
 	it('is heard at every step, slow and even', () => {
-		const { steps } = watch(stood(), 20, () => at(70, 0));
+		const { steps } = watch(grounded(stood()), 20, () => at(70, 0));
 		const feet = steps.filter((s) => s.step).map((s) => s.ms);
 		expect(feet.length).toBeGreaterThan(10);
 		const gaps = feet.slice(3, 10).map((ms, k) => ms - feet[k + 2]!);
@@ -211,7 +213,7 @@ describe('two on their rounds (#4119)', () => {
 		const p = rounds[k]!;
 		const put = (dx: number, id: number, next: number): Scout => {
 			const s = soldierAt(world, { x: p.x + dx, z: p.z }, 0, id);
-			return { ...s, mind: { ...s.mind, next } };
+			return grounded({ ...s, mind: { ...s.mind, next } });
 		};
 		let two: readonly Scout[] = [put(-off, 7, k), put(off, 8, other)];
 		/** How often each has stood its time at a stop and gone on. */

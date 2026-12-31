@@ -25,4 +25,15 @@ for (const [place, { query, frame }] of Object.entries(PLACES))
 			...device
 		};
 
+// The title's own, under its bar (#4202): the longest space tip, the load held where it is.
+for (const [suffix, device] of Object.entries(DEVICES))
+	scenarios[`loading-tip-title${suffix}`] = {
+		about: 'The longest space tip under the title’s loading bar, the load held still (#4202)',
+		query: 'tips=s2',
+		frame: 1,
+		loading: '#intro .intro-tip',
+		hud: true,
+		...device
+	};
+
 export default scenarios;

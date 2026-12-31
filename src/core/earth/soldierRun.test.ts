@@ -256,7 +256,8 @@ describe('two of them with nobody about (#4119)', () => {
 		);
 		const two = [-2, 2].map((dx, i) => {
 			const s = soldierAt(world, { x: p.x + dx, z: p.z }, 0, 50 + i);
-			return { ...s, mind: { ...s.mind, next: k } };
+			// On their feet all the while (#4163).
+			return { ...s, flyMs: 1e9, mind: { ...s.mind, next: k } };
 		});
 		const run = { ...placePilot(begin(rules), rules, at(110, 0), EAST), scouts: two };
 		const { steps } = play(run, 60);

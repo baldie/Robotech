@@ -155,6 +155,21 @@ describe('the rider, as core has the ride (#4085)', () => {
 		expect(r.frame().pose.tuck).toBe(0);
 	});
 
+	it('puts its tilt on a foot away as fast as the pose goes, as it changes into armour (#4158)', () => {
+		const r = rider();
+		const stood = last(r.wait(800));
+		expect(stood.roll).toBeCloseTo(RIDE_LOOK.tilt, 2);
+		r.set({ armour: { k: 0.12 } as Drive['armour'] & object });
+		const changing = r.frame();
+		expect(Math.abs(changing.pose.foot)).toBeLessThan(1e-6);
+		expect(Math.abs(changing.roll)).toBeLessThan(1e-6);
+		// Half way in, between: never more than the tilt it stood with.
+		r.set({ armour: { k: 0.03 } as Drive['armour'] & object });
+		const early = r.frame();
+		expect(Math.abs(early.roll)).toBeLessThan(stood.roll);
+		expect(Math.abs(early.roll)).toBeGreaterThan(0);
+	});
+
 	it('pushes off with both feet from a full stop, and has them up again within the first second (#4086)', () => {
 		const r = rider();
 		r.wait(500);

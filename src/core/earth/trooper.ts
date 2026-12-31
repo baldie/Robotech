@@ -90,10 +90,10 @@ export const TROOPER = {
 	sunk: { under: 5.2, up: 0 },
 	/** Climbing all the way out onto its feet, and digging back in from there (ms). */
 	climbMs: 2000,
-	/** m/s under the ground: on its rounds, and after somebody. A pilot's sprint is 8.5. */
-	speed: { rounds: 7, hunt: 10.5 },
+	/** m/s under the ground: on its rounds, and after somebody. A pilot's sprint, 8.5, just outruns it (#4163). */
+	speed: { rounds: 5.6, hunt: 8.4 },
 	/** Scout-like ground walking speeds (m/s): patrolling, searching, chasing, and hurrying over bare sand (#3732). */
-	walk: { rounds: 5.2, search: 6, chase: 7.2, sand: 11 },
+	walk: { rounds: 4.16, search: 4.8, chase: 5.76, sand: 8.8 },
 	accel: 14,
 	brake: 26,
 	/** m/s up or down as it steps over a car or a pile. */
@@ -114,13 +114,14 @@ export const TROOPER = {
 		standOff: 20,
 		/** Minimum straight-line hop (m) so it never makes tiny hops on flat ground. */
 		minHop: 18,
-		speed: 15,
-		climb: 8,
-		sink: 5.2,
+		speed: 12,
+		climb: 6.4,
+		sink: 4.16,
 		accel: 12,
 		swellMs: 700,
 		outMs: 400,
-		longestMs: 13_000,
+		/** As long as its longest hop takes: slower since #4163, it reaches as far. */
+		longestMs: 16_250,
 		restMs: 22_000,
 		clear: 2.0
 	},

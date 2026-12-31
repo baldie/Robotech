@@ -2285,7 +2285,8 @@ body[data-mission-flash] :is(#mission-line, #target) {
 	text-transform: uppercase;
 }
 /* A tip under it (#4108): plain sentences, so they read easily. It changes in steps. */
-#tip {
+#tip,
+.intro-tip {
 	color: var(--ui-phos);
 	font-family: var(--ui-font);
 	/* A phone's 1rem is 14 px: these are read, not glanced at. */

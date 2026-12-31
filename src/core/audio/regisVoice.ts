@@ -1,11 +1,11 @@
 /**
  * The Regis's voice (#3917): David's 71 lines, heard from the Invid she is in. Engine-free:
  * the clips' measurements, how loud each plays, how it falls off with distance, its side, and
- * how far the music dips under it. core/earth/regis says which line is spoken and when;
+ * how far all else dips under it (#4164). core/earth/regis says which line is spoken and when;
  * src/ui/regisAudio plays it.
  *
  * Taste call (taste:audio): the recordings are David's, played as they are; the levels, the
- * distances and the music's dip are guesses, not yet heard by him.
+ * distances and the dip are guesses, not yet heard by him.
  */
 import type { Vec3 } from '../math';
 import { alarmVoice } from './carAlarm';
@@ -88,13 +88,13 @@ export const REGIS_CLIPS = {
 export type RegisClip = keyof typeof REGIS_CLIPS;
 
 export const REGIS_VOICE = {
-	/** Loudness (LUFS) with the ear right by the Invid: over all else of the Invid's, under the guns. */
-	lufs: -18,
-	/** No line is raised past this true peak (dBFS): a quiet one with one loud word stays a little quieter. */
+	/** Loudness (LUFS) with the ear right by the Invid: over all there is, once that has dipped (#4164). */
+	lufs: -14,
+	/** No line is raised past this true peak (dBFS): a quiet one with one loud word stays quieter. Most stop here. */
 	peakDb: -1.5,
 	/** Full within this (m), half as loud this much farther... */
 	near: 12,
-	halfAt: 45,
+	halfAt: 110,
 	/** ...and fading from here (m) to nothing here. She takes nobody over 60 m from a player. */
 	fadeFrom: 110,
 	far: 170,
@@ -103,8 +103,14 @@ export const REGIS_VOICE = {
 	cutS: 0.04,
 	/** How fast its level and side follow the Invid and the ear (s). */
 	followS: 0.05,
-	/** The music's level under her at her loudest; it eases there and back (ui/music `duck`). */
-	music: 0.5
+	/**
+	 * All other sound while she speaks (#4164): the level it goes down to, how long it takes
+	 * down and back up (s), and how long it stays down after a line for another at once. The
+	 * music eases at its own pace (ui/music `duck`).
+	 */
+	duck: { level: 0.25, downS: 0.15, upS: 0.8, holdS: 0.5 },
+	/** Fainter than this (0 to 1, `regisFalloff`) she is too far off to hush anything for. */
+	faint: 0.1
 } as const;
 
 /** The gain that lands `clip` at `REGIS_VOICE.lufs`, as near as its peak allows. */
