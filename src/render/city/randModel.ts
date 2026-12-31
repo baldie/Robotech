@@ -21,6 +21,34 @@ export const loadRand = (scene: Scene, url = RAND_URL): Promise<AssetContainer> 
 	LoadAssetContainerAsync(url, scene, { pluginExtension: '.glb' });
 
 /** `own`: the player's (#3428), ./jointedModel. */
+const shared = new WeakMap<Scene, { readonly file: Promise<AssetContainer>; users: number }>();
+/** The file, one for all in a scene who ask (#4277): each lets go of it with `release`, and the last disposes of it. */
+export function shareRand(scene: Scene): {
+	readonly file: Promise<AssetContainer>;
+	release(): void;
+} {
+	let on = shared.get(scene);
+	if (!on) shared.set(scene, (on = { file: loadRand(scene), users: 0 }));
+	const mine = on;
+	// One that failed is asked for again.
+	mine.file.catch(() => shared.get(scene) === mine && shared.delete(scene));
+	mine.users++;
+	let held = true;
+	return {
+		file: mine.file,
+		release() {
+			if (!held) return;
+			held = false;
+			if (--mine.users) return;
+			if (shared.get(scene) === mine) shared.delete(scene);
+			void mine.file.then(
+				(file) => file.dispose(),
+				() => {}
+			);
+		}
+	};
+}
+
 export const createRandModel = (
 	scene: Scene,
 	from: AssetContainer,

@@ -128,7 +128,9 @@ The files here and in the game are a **modified version** of a figure made for
 3D printing: one half mirrored, fewer triangles, new colours, taken apart at the
 helmet and knees, given a skeleton and refitted to it. In the game it is a suit,
 and nobody in particular. `earth-rider` moves by the skeleton and animation of
-danyelon's rider, above.
+danyelon's rider, above. With "Bigger boots" on (#4277) that rider, on the Cyclone and on
+foot, wears a part of another work in place of their own boots: the two boots of Rand's
+Cyclone armour, by DREAMTOYS, under CC-BY-NC-SA-4.0.
 
 ### The other rider in Cyclone armour (#3248)
 
@@ -176,7 +178,9 @@ rigged and made to move. Since #3428 it is what the player's Cyclone changes
 into on Earth, its helmet painted dark blue and white (#3685), its parts taking
 the place of danyelon's bike and EricBlend's rider (both above) one by one. Since
 #4276 its two exhaust pipes, lined on the side the print has cut open, are on
-danyelon's bike too, so the bike carries a part of this work under this licence.
+danyelon's bike too, so the bike carries a part of this work under this licence. With
+"Bigger boots" on (#4277) its two boots, their tops closed round the shin, are on
+EricBlend's rider too, on the bike and on foot, so the rider carries a part of it as well.
 That modified version is shared
 under the same licence, CC-BY-NC-SA-4.0 (ShareAlike), as the `license.txt` beside
 it says. The NonCommercial term fits this project, which is permanently

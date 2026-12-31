@@ -7,12 +7,15 @@ Model License:
 * license type:	CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
 * requirements:	Author must be credited. No commercial use. Modified versions must have the same license.
 
-This is a modified version (#3250, #3392, #4276), shared under the same license, CC-BY-NC-SA-4.0:
+This is a modified version (#3250, #3392, #4276, #4277), shared under the same license, CC-BY-NC-SA-4.0:
 turned from a 3D-printing file into a game model, taken apart along its plates,
 slimmed down, painted blue, rigged and
 made to move by tools/assets/blender/rand_cyclone.py. Its two exhaust pipes are lined and on
 joints of their own (tools/assets/pipes.ts), and the game's motorcycle, danyelon's Cyclone
-(assets/source/cyclone), wears them too: that part of the bike is this work, under this license.
+(assets/source/cyclone), wears them too: that part of the bike is this work, under this license. With "Bigger boots" on
+(#4277) the game's rider, EricBlend's (assets/source/earth-rider, assets/source/earth-pilot),
+wears its two boots, on the bike and on foot, their tops closed round the shin as the game
+loads: that part of the rider is this work, under this license.
 
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "Rand" by DREAMTOYS, from Cults (https://cults3d.com), licensed under CC-BY-NC-SA-4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)

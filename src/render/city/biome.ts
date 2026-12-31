@@ -35,6 +35,7 @@ import { createMesaView, type MesaView } from './mesaView';
 import { pickArmourFall } from './armourFall';
 import { pickArmourMoves } from './armourMoves';
 import { pickArmourSalvo } from './armourSalvo';
+import { pickBigBoots } from './bigBoots';
 import { pickNewPipes } from './cyclonePipes';
 import { pickNewArmour } from './cycloneSwapModel';
 import { pickPushOff, pickRidePose } from './rideLook';
@@ -804,6 +805,7 @@ export function loadCityBiome(
 					cyclones,
 					newArmour: pickNewArmour(search),
 					newPipes: pickNewPipes(search),
+					bigBoots: pickBigBoots(search),
 					armourMoves: pickArmourMoves(search),
 					armourSalvo: pickArmourSalvo(search),
 					armourFall: pickArmourFall(search),
@@ -1273,6 +1275,7 @@ function footKit(
 				handJobs: pickHandJobs(search),
 				breath: pickBreath(search),
 				pilotShadow: pickPilotShadow(search),
+				bigBoots: pickBigBoots(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
 				// So do the depots' fittings and the toolkit (#446), with Repair on.
