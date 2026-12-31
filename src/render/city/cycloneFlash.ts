@@ -96,12 +96,19 @@ export function flashOf(material: Material): CycloneFlashPlugin {
 	return has ?? new CycloneFlashPlugin(material);
 }
 
-/** Where each part's faces start in a mesh's indices, and, last, where they end. */
+/** What locks on with no part (#4276): the exhaust pipes, there all through the change. */
+export const APART = 'apart';
+const APART_ORDER = -1;
+
+/** Where each part's faces start in a mesh's indices, and, last, where they end. Before the first are those `APART`. */
 export type LockRuns = readonly number[];
 const sorted = new WeakMap<Geometry, LockRuns>();
 
 /** Puts `mesh`'s faces in the order their parts lock on: `lockOf` a joint's name. Once for all that share its geometry. */
-export function inLockOrder(mesh: Mesh, lockOf: (joint: string) => Lock | null): LockRuns {
+export function inLockOrder(
+	mesh: Mesh,
+	lockOf: (joint: string) => Lock | typeof APART | null
+): LockRuns {
 	const geometry = mesh.geometry!;
 	const known = sorted.get(geometry);
 	if (known) return known;
@@ -109,7 +116,7 @@ export function inLockOrder(mesh: Mesh, lockOf: (joint: string) => Lock | null):
 	const orders: number[] = [];
 	for (const b of mesh.skeleton!.bones) {
 		const lock = lockOf(b.getTransformNode()?.name ?? b.name);
-		orders[b.getIndex()] = lock ? LOCK_ORDER.indexOf(lock) : 0;
+		orders[b.getIndex()] = lock === APART ? APART_ORDER : lock ? LOCK_ORDER.indexOf(lock) : 0;
 	}
 	const joints = mesh.getVerticesData('matricesIndices')!;
 	const weights = mesh.getVerticesData('matricesWeights')!;
@@ -118,6 +125,7 @@ export function inLockOrder(mesh: Mesh, lockOf: (joint: string) => Lock | null):
 		for (let k = 1; k < 4; k++) if (weights[v * 4 + k]! > weights[v * 4 + most]!) most = k;
 		return orders[joints[v * 4 + most]!] ?? 0;
 	});
+	const apart: number[] = [];
 	const faces: number[][] = LOCK_ORDER.map(() => []);
 	const indices = mesh.getIndices()!;
 	for (let i = 0; i < indices.length; i += 3) {
@@ -125,19 +133,24 @@ export function inLockOrder(mesh: Mesh, lockOf: (joint: string) => Lock | null):
 		const [p, q, r] = [corners[a]!, corners[b]!, corners[c]!];
 		// Two of three say; else the first to go.
 		const lock = p === q || p === r ? p : q === r ? q : Math.min(p, q, r);
-		faces[lock]!.push(a, b, c);
+		(lock === APART_ORDER ? apart : faces[lock]!).push(a, b, c);
 	}
-	const runs = [0];
+	const runs = [apart.length];
 	for (const f of faces) runs.push(runs[runs.length - 1]! + f.length);
-	mesh.setIndices(faces.flat(), mesh.getTotalVertices());
+	mesh.setIndices([apart, ...faces].flat(), mesh.getTotalVertices());
 	mesh.setVerticesData(KIND, corners, false, 1);
 	sorted.set(geometry, runs);
 	return runs;
 }
 
-/** Draws `mesh`'s parts `from` up to `to` of `LOCK_ORDER`, and nothing for none. */
-export function showParts(mesh: AbstractMesh, runs: LockRuns, from: number, to: number): void {
-	const [start, end] = [runs[from]!, runs[to]!];
+/** Draws `mesh`'s parts `from` up to `to` of `LOCK_ORDER`, and nothing for none; from `APART`, what is that as well. */
+export function showParts(
+	mesh: AbstractMesh,
+	runs: LockRuns,
+	from: number | typeof APART,
+	to: number
+): void {
+	const [start, end] = [from === APART ? 0 : runs[from]!, runs[to]!];
 	const sub = mesh.subMeshes[0]!;
 	sub.indexStart = start;
 	sub.indexCount = end - start;

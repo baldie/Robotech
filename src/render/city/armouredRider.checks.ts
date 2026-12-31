@@ -40,8 +40,9 @@ export interface Rider {
 /** The light in its launchers is no piece of the armour. */
 const armour = (model: ArmouredRiderModel) => model.meshes.filter((m) => !m.name.endsWith('flash'));
 
-/** What Rand's has on its back (#3428, tools/assets/backPack.ts) is one piece with its chest. */
-const piece = (joint: string): string => (joint === 'pack' ? 'chest' : joint);
+/** What Rand's has on its back (#3428, tools/assets/backPack.ts), its exhaust pipes (#4276) too, is one piece with its chest. */
+const piece = (joint: string): string =>
+	joint === 'pack' || joint.startsWith('pipe_') ? 'chest' : joint;
 
 /** A file under public/, as a link the loader takes with no server. */
 async function local(url: string): Promise<string> {
