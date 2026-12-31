@@ -18,7 +18,7 @@
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Pilot } from '../onfoot/pilot';
-import { TOSSED, type Tossed } from '../onfoot/tossed';
+import { pressless, TOSSED, type Tossed } from '../onfoot/tossed';
 import type { PlayerId } from '../players/id';
 import { applyHit, pilotInvincible, type Run, type RunInput, type RunRules } from '../run';
 import { scoutUp, type Scout } from './scout';
@@ -125,6 +125,14 @@ export function letGo(own: TrooperMind, restMs: number = GRAB.restMs): TrooperMi
 	return { ...rest, grabRestMs: restMs, fireRestMs };
 }
 
+/** Taken hold of in the middle of a roll (#4093), it is over. */
+function withoutTumble(foot: Pilot): Pilot {
+	if (!foot.tumble) return foot;
+	const { tumble: _, ...rest } = foot;
+	void _;
+	return rest;
+}
+
 /** What it goes by to take hold of somebody. */
 interface Reaching {
 	/** Whether it sees them, on ground of its own, with nothing else to do. */
@@ -229,11 +237,7 @@ export function gripped(
 	const { foot } = run;
 	const holder = holderOf(run);
 	if (!foot || run.drive || run.death.mia || (!holder && !foot.tossed)) return null;
-	const pressed = input.exit?.() ?? false;
-	const tap = input.exitTap?.() ?? false;
-	const held = input.exitHeld?.() ?? false;
-	// The last press's release is still to come, and is nothing's (#1564): owed till it does.
-	const tapOwed = (pressed || !!run.tapOwed) && !tap && !held;
+	const { pressed, tapOwed, input: quiet } = pressless(input, !!run.tapOwed);
 	let { scouts } = run;
 	let tossed: Tossed | undefined = foot.tossed;
 	let thrown: Partial<Pilot> = {};
@@ -265,34 +269,11 @@ export function gripped(
 	const next: { -readonly [K in keyof Run]: Run[K] } = {
 		...spared(run, Math.max(safeMs, 2 * STEP_MS)),
 		...(scouts ? { scouts } : {}),
-		foot: { ...foot, ...thrown, ...(tossed ? { tossed } : {}) },
+		foot: { ...withoutTumble(foot), ...thrown, ...(tossed ? { tossed } : {}) },
 		tapOwed
 	};
 	if (!tapOwed) delete next.tapOwed;
-	const nothing = (read?: () => boolean) => () => {
-		read?.();
-		return false;
-	};
-	return {
-		run: next,
-		input: {
-			...input,
-			exit: () => false,
-			exitTap: () => false,
-			exitHeld: () => false,
-			fire: () => false,
-			transform: nothing(input.transform),
-			hold: nothing(input.hold),
-			battloid: nothing(input.battloid),
-			missile: nothing(input.missile),
-			shoot: nothing(input.shoot),
-			drop: nothing(input.drop),
-			buy: (item) => {
-				input.buy?.(item);
-				return false;
-			}
-		}
-	};
+	return { run: next, input: quiet };
 }
 
 /**

@@ -63,6 +63,7 @@ import {
 	type BrakeSlideTuning
 } from './brakeSlide';
 import type { SkidTuning } from './skid';
+import type { ThrownTuning } from './thrown';
 import { wheelieStep, type WheelieTuning } from './wheelie';
 
 export { parkCar, withMoved } from './left';
@@ -179,6 +180,8 @@ export interface DriveTuning {
 	readonly bootDrop?: BootDropTuning;
 	/** Fire at a sprint swings the armour's arm blade at an Invid close in front (#3817, Experimental, `?armblade=on`, ./armBlade). Absent: Fire is always the gun. */
 	readonly blade?: ArmBladeTuning;
+	/** A Scout's claw or a hard crash throws the Cyclone's rider off, and any fall of theirs ends in a tuck and roll (#4093, Earth, `?thrown=off`, ./thrown). Absent: only a wheelie gone over does, onto their feet. */
+	readonly thrown?: ThrownTuning;
 	/** Brake and full steer at speed slides the Cyclone round (#3587, standard on Earth since #3731, `?brakeslide=off`, ./brakeSlide). Absent: it brakes and steers. */
 	readonly slide?: BrakeSlideTuning;
 }
@@ -342,6 +345,8 @@ export interface MovedCar extends CarFire {
 	 * rest, or only shoved.
 	 */
 	readonly loose?: 'running' | 'off';
+	/** Thrown down (#4093, ./thrown), it is still falling onto its side (./wipeout `downStep`). Absent: it is not. */
+	readonly downs?: true;
 	/** Its driver's door stands open (#1333): never, once somebody got in, which shuts it. Absent reads as shut. */
 	readonly doorOpen?: boolean;
 	/**
@@ -1845,6 +1850,7 @@ export function seatedPilot(
 	delete (seated as { jumpBuffer?: number }).jumpBuffer;
 	// Nor a slide (#4042): they are sat in it now.
 	delete (seated as { slide?: true }).slide;
+	delete (seated as { tumble?: unknown }).tumble;
 	// Nor a brake or a turn on the spot half done (#4080).
 	delete (seated as { brake?: number }).brake;
 	delete (seated as { turning?: number }).turning;
@@ -1897,13 +1903,15 @@ const OUT_SPOTS: readonly [number, number][] = [
 /**
  * Out of the car (#810): the pilot set down beside it, facing its way, on
  * clear ground within a step of its wheels. Null if every side is blocked:
- * then they stay in.
+ * then they stay in. `aloft`: thrown off it in the air (#4093), with nothing under
+ * them there but a fall.
  */
 export function leaveCar(
 	d: Drive,
 	car: Pick<ParkedCar, 'hw' | 'hd'>,
 	world: FootSurroundings,
-	pilot: { radius: number; stepUp: number; headroom: number; height: number }
+	pilot: { radius: number; stepUp: number; headroom: number; height: number },
+	aloft = false
 ): Pilot | null {
 	const c = Math.cos(d.heading),
 		s = Math.sin(d.heading);
@@ -1915,7 +1923,8 @@ export function leaveCar(
 		const x = d.x + c * lx + s * lz;
 		const z = d.z - s * lx + c * lz;
 		const boxes: readonly Box[] = world.near(x, z, 3, d.y - 2, d.y + pilot.height + 2);
-		const ground = floorBelow(boxes, x, d.y + pilot.stepUp, z);
+		const floor = floorBelow(boxes, x, d.y + pilot.stepUp, z);
+		const ground = aloft ? Math.max(d.y, floor) : floor;
 		if (!Number.isFinite(ground) || Math.abs(ground - d.y) > pilot.stepUp) continue;
 		const p = { x, z };
 		pushClear(boxes, p, ground + pilot.stepUp, ground + pilot.headroom, pilot.radius);
