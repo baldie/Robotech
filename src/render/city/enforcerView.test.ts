@@ -184,7 +184,7 @@ describe('the view (#3426)', () => {
 		expect(high()).toBeLessThan(stood / 2);
 		view.frame([dead], 1, (clock += 16));
 		expect(high()).toBeLessThan(stood / 2);
-		view.frame([], 1, (clock += 16));
+		view.frame([], 1, clock + 16);
 	});
 
 	it('holds off collapsing and sinking while falling out of the sky, then collapses on the ground (#3773)', () => {
