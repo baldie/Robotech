@@ -15,6 +15,7 @@ import { away, begin, play, rules, rulesFor, sim } from './flowers.checks';
 import { HOME_PLANS, HOME_SCALE, kindOf, type HomeKind } from './homePlans';
 import { homesOf, type Home } from './homes.checks';
 import { scaled } from './homePrefabs';
+import { staysOn } from './thrown.checks';
 import { at, townOf } from './scout.checks';
 import { skyOf } from './scoutFly';
 
@@ -400,7 +401,11 @@ describe('the ways in past them (#3494)', () => {
 			};
 			let near = Infinity;
 			for (let t = 0; t < 180 && run.drive; t++) {
-				run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, gas: t < 45 }) }), rules).run;
+				run = stepRun(
+					run,
+					hands({ foot: () => ({ ...STAND_STILL, gas: t < 45 }) }),
+					staysOn(rules)
+				).run;
 				if (!run.drive) break;
 				const b = off(d, 0);
 				near = Math.min(near, (run.drive.x - b.x) * d.out[0] + (run.drive.z - b.z) * d.out[1]);

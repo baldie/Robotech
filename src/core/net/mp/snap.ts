@@ -56,7 +56,10 @@ const STANCE_BITS: Readonly<Record<PilotStance, number>> = {
 	slide: SLIDE,
 	back: LYING,
 	front: LYING + SLIDE,
-	brake: BRAKE
+	brake: BRAKE,
+	// Two of those bits at once are no stance of their own (#4093): thrown off a Cyclone, and rolling.
+	thrown: BRAKE + SLIDE,
+	roll: BRAKE + LYING
 };
 const ALL_STANCES = 2 + 4 + SLIDE + LYING + BRAKE;
 const STANCES = Object.keys(STANCE_BITS) as readonly PilotStance[];

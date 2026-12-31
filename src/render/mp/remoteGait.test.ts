@@ -224,6 +224,31 @@ describe("another player's contact shadow stays off a jumping pilot's boots (#30
 		expect(up).not.toHaveProperty('blaster');
 	});
 
+	it('tucks in the air and goes once over along the ground, forward or back, then stands (#4093)', () => {
+		for (const [facing, way] of [
+			[0, 1],
+			[Math.PI, -1]
+		] as const) {
+			const gait = createRemoteGait();
+			const from = walk(gait, { tick: 0, x: 0, z: 0 }, 30, 0, 5).end;
+			const air = walk(gait, from, 20, 0, 7, facing, { stance: 'thrown' });
+			expect(air.pose.tumble, 'in a ball').toBeDefined();
+			expect(air.pose.tumble!.k, 'tucked').toBeGreaterThan(0.8);
+			let { end } = air;
+			let last = air.pose.tumble!.turn;
+			for (let t = 0; t < 36; t += 4) {
+				const on = walk(gait, end, 4, 0, 5, facing, { stance: 'roll' });
+				end = on.end;
+				const { turn } = on.pose.tumble!;
+				expect(turn * way, `tick ${t}: over`).toBeGreaterThan(last * way);
+				last = turn;
+			}
+			expect(Math.abs(last)).toBeGreaterThan(5.5);
+			const up = walk(gait, end, 60, 0, 0, facing).pose;
+			expect(up).not.toHaveProperty('tumble');
+		}
+	});
+
 	it('is already down when first seen mid-slide (#4042)', () => {
 		expect(createRemoteGait().step(at(9, 0, 0, 0, { stance: 'slide' })).slide).toBe(1);
 	});

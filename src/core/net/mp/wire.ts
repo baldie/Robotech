@@ -310,7 +310,8 @@ const isCraftPose = poseOf('craft', {
 });
 const isPilotPose = poseOf('pilot', {
 	parked: isParked,
-	stance: (x) => ['crouch', 'air', 'slide', 'back', 'front', 'brake'].includes(x as string),
+	stance: (x) =>
+		['crouch', 'air', 'slide', 'back', 'front', 'brake', 'thrown', 'roll'].includes(x as string),
 	held: isHeld,
 	radar: flagOn,
 	look: isLook,

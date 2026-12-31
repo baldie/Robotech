@@ -131,4 +131,4 @@ export function createLegSwing() {
 
 /** Whether they are only standing there: anything else they do is drawn on their own feet at once. */
 export const standsStill = (p: Pilot): boolean =>
-	p.grounded && !p.slide && !p.tossed && !((p.crouch ?? 0) > 0.05);
+	p.grounded && !p.slide && !p.tossed && !p.tumble && !((p.crouch ?? 0) > 0.05);

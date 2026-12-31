@@ -35,7 +35,7 @@ import {
 	type ParkedCar,
 	type StreetProp
 } from './drive';
-import { fallStep, goingOver, lies } from './wipeout';
+import { downStep, fallStep, goingOver, lies, LYING } from './wipeout';
 
 /**
  * The street's props a driven car breaks (#1343), by their boxes in the foot
@@ -401,6 +401,9 @@ export function shoveCars(
 					dead: at.dead || died,
 					...(at.doorOpen !== undefined ? { doorOpen: at.doorOpen } : {}),
 					...(at.loadedAt !== undefined ? { loadedAt: at.loadedAt } : {}),
+					// A Cyclone on its side, or on its way there (#4093), is not stood up by a shove.
+					...(at.tilt && (at.downs || lies(at.tilt)) ? { tilt: at.tilt } : {}),
+					...(at.downs ? { downs: true as const } : {}),
 					...fireOf(at)
 				},
 				moves ? bvx : 0,
@@ -432,6 +435,7 @@ function atRest(m: MovedCar, vx: number, vz: number, spin: number, vy?: number):
 		dead: m.dead,
 		...(m.doorOpen !== undefined ? { doorOpen: m.doorOpen } : {}),
 		...(m.tilt ? { tilt: m.tilt } : {}),
+		...(m.downs ? { downs: true as const } : {}),
 		...(m.loadedAt !== undefined ? { loadedAt: m.loadedAt } : {}),
 		...fireOf(m)
 	};
@@ -449,6 +453,7 @@ const moving = (m: MovedCar) =>
 		m.vz !== undefined ||
 		m.spin !== undefined ||
 		m.vy !== undefined ||
+		m.downs === true ||
 		goingOver(m.tilt));
 
 /** Whether any moved car is still skidding or falling. */
@@ -546,18 +551,29 @@ export function slideCars(
 		}
 		// Shoved onto a kerb or down a slope, it sits on the ground there (#2331).
 		// A Cyclone on its side stays on it (#3378).
+		const bike = t.classes[car.cls].bike;
 		const tilt =
-			t.classes[car.cls].bike && m.tilt && lies(m.tilt)
-				? fallStep(m.tilt, dt)
-				: vy !== undefined
-					? m.tilt
-					: groundTilt(
-							(wx, wy, wz) => floorBelow(boxes, wx, wy, wz),
-							{ x, y, z, heading },
-							t.classes[car.cls].bike ? { hw: 0, hd: car.hd } : car,
-							t.kerb
-						);
-		const next = atRest({ ...m, x, y, z, heading, ...(tilt ? { tilt } : {}) }, vx, vz, spin, vy);
+			bike && m.tilt && m.downs
+				? downStep(m.tilt, dt)
+				: bike && m.tilt && lies(m.tilt)
+					? fallStep(m.tilt, dt)
+					: vy !== undefined
+						? m.tilt
+						: groundTilt(
+								(wx, wy, wz) => floorBelow(boxes, wx, wy, wz),
+								{ x, y, z, heading },
+								bike ? { hw: 0, hd: car.hd } : car,
+								t.kerb
+							);
+		const { downs, ...on } = m;
+		const down = downs && tilt && tilt.roll < LYING.roll ? { downs } : {};
+		const next = atRest(
+			{ ...on, ...down, x, y, z, heading, ...(tilt ? { tilt } : {}) },
+			vx,
+			vz,
+			spin,
+			vy
+		);
 		out = out.map((c) => (c.id === m.id ? next : c));
 	}
 	return out;

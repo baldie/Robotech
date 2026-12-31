@@ -27,9 +27,11 @@ import { CELLS } from './cells';
 import { hiddenIn } from './cells.checks';
 import type { Spot } from './openGround';
 import { apart, dataOf, townOf } from './scout.checks';
+import { staysOn } from './thrown.checks';
 
 const { sim, ground } = townOf(5);
-const rules = buildCityRules(dataOf(5, '&scout=off'), code, { sim });
+// Ridden for minutes into whatever is there: what is asked is the tank's (#4093).
+const rules = staysOn(buildCityRules(dataOf(5, '&scout=off'), code, { sim }));
 const begin = (draw = 0): Run => startRun(rules, { from: 'deck', speed: 0, stages: [], draw });
 const STILL = hands();
 const drive = (forward: number) =>
