@@ -7784,6 +7784,8 @@ engine.runRenderLoop(() => {
 			!glassInView(skyGaze) ? Infinity : (frozen || paused ? 0 : fxDt) / 1000
 		);
 		game.tiltBattle(skyTilt);
+		// The sun (#4264), before the storm lays its dust over the haze.
+		game.sunDown?.frame(run.waves, run.clock);
 		// The sandstorm (#2899) round the eye that draws, and its wind.
 		if (stormView) {
 			stormView.frame(drawn.eye, frozen || paused ? 0 : fxDt);

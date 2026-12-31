@@ -1,0 +1,60 @@
+// The sun goes down (#4264): which light a wave is fought in, and when it changes.
+import { describe, expect, it } from 'vitest';
+import type { Waves } from '../waves/waves';
+import { INVID_WAVES } from './invidWaves';
+import { SKYFALL } from './skyfall';
+import { lightOfWave, lightWanted, pickSunDown, SUN_DOWN, sunStep, type SunNow } from './sunDown';
+
+const waves = (index: number, phase: Waves['phase'], phaseMs = 0): Waves => ({
+	index,
+	phase,
+	phaseMs,
+	escorts: []
+});
+
+describe('the sun goes down (#4264)', () => {
+	it('is off unless asked for', () => {
+		expect(pickSunDown('?biome=earth')).toBe(false);
+		expect(pickSunDown('?sundown=on')).toBe(true);
+	});
+
+	it('goes 1, 2, 3, 2, 1 and on, and no light is fought in twice running (David)', () => {
+		const lights = Array.from({ length: 13 }, (_, i) => lightOfWave(i) + 1);
+		expect(lights).toEqual([1, 2, 3, 2, 1, 2, 3, 2, 1, 2, 3, 2, 1]);
+	});
+
+	it('stands still all through a fight and a win, and is the next one well before the lull ends', () => {
+		for (const index of [0, 1, 2, 3, 4]) {
+			for (const ms of [0, 1000, 500_000])
+				expect(lightWanted(waves(index, 'fighting', ms))).toBe(lightOfWave(index));
+			expect(lightWanted(waves(index, 'quiet'))).toBe(lightOfWave(index));
+			expect(lightWanted(waves(index, 'quiet', SUN_DOWN.changeMs))).toBe(lightOfWave(index + 1));
+			const half = lightWanted(waves(index, 'quiet', SUN_DOWN.changeMs / 2));
+			expect(half).toBeCloseTo((lightOfWave(index) + lightOfWave(index + 1)) / 2, 9);
+		}
+		expect(lightWanted(waves(2, 'won', 60_000))).toBe(2);
+		expect(SUN_DOWN.changeMs).toBeLessThan(INVID_WAVES.quietMs - 10_000);
+	});
+
+	it('hurries when Ready cuts the lull short, never jumping, and is done before the wave is down', () => {
+		let now: SunNow = sunStep(null, waves(0, 'quiet', 5000), 5000);
+		let last = now.light;
+		let ms = 0;
+		for (; now.light < 1; ms += 16) {
+			now = sunStep(now, waves(1, 'fighting', ms), 5000 + ms);
+			expect(now.light - last).toBeLessThan(0.01);
+			last = now.light;
+			expect(ms).toBeLessThan(10_000);
+		}
+		expect(ms).toBeLessThanOrEqual(SUN_DOWN.hurryMs + 16);
+		// The first of them is still coming down out of the sky.
+		expect(ms).toBeLessThan(SKYFALL.sureMs + SKYFALL.slowMs);
+	});
+
+	it('starts Try again in the afternoon at once, and a world joined late in its own light', () => {
+		const sunset = sunStep(null, waves(2, 'fighting'), 300_000);
+		expect(sunset.light).toBe(2);
+		expect(sunStep(sunset, waves(0, 'fighting'), 0).light).toBe(0);
+		expect(sunStep(sunset, null, 0).light).toBe(0);
+	});
+});

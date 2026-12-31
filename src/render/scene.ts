@@ -59,8 +59,10 @@ import { createFilmPass } from './city/filmPass';
 import { createHallucinationPass } from './city/hallucinationPass';
 import { pickCityLights } from './city/cityLights';
 import { cityLookOf, setCityAir } from './city/haze';
-import { TOWN_LIGHT } from './city/townLight';
+import { movingLight, TOWN_LIGHT, TOWN_LIGHTS } from './city/townLight';
 import { createDaySky } from './sky/daySky';
+import { createSunDown, type SunDownView } from './sky/sunDownView';
+import { pickSunDown } from '../core/earth/sunDown';
 import { pickBurner } from '../core/exhaust/plume';
 import type { Jet } from '../core/exhaust/scorch';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
@@ -124,6 +126,8 @@ const FOV = CAMERA_FOV;
 export interface GameScene {
 	readonly scene: Scene;
 	readonly mission: MissionView;
+	/** The Earth town's sun, going down with the waves (#4264); null with the switch off, and anywhere else. */
+	readonly sunDown: SunDownView | null;
 	/** A world point on the last rendered frame, in normalised device coordinates (y up) (#270). */
 	project(point: Vec3): { x: number; y: number; behind: boolean };
 	/** How the Fighter's feet are steered from the next `render` on (#2979, render/feetSteer); nothing with `?feetsteer=off`. */
@@ -375,7 +379,9 @@ export async function createScene(
 	const cityAir = pickCityAir(search, lowPower);
 	// Nobody lives in the Earth town (#2889): no window, lamp or shop is lit.
 	// It has a sun and an air of its own (#2890).
-	if (biome === 'earth') setCityAir(scene, cityAir, null, TOWN_LIGHT);
+	// The sun goes down (#4264): a light of its own, that a run changes.
+	const sinking = biome === 'earth' && pickSunDown(search) ? movingLight() : null;
+	if (biome === 'earth') setCityAir(scene, cityAir, null, sinking ?? TOWN_LIGHT);
 	else setCityAir(scene, cityAir, pickCityLights(search, lowPower));
 	// Every Veritech in cel bands (#2839), other players' too; `?craftcel=off` for the smooth paint.
 	setCraftCel(scene, pickCraftCel(search));
@@ -479,7 +485,7 @@ export async function createScene(
 	if (outside) {
 		const { key, haze } = cityLookOf(scene);
 		scene.clearColor = new Color4(...haze, 1);
-		createDaySky(scene, key, haze);
+		createDaySky(scene, key, haze, sinking ? TOWN_LIGHTS[0].sky : undefined);
 	} else createStars(scene);
 	// The battle's silhouettes now; its 3D hulls (#155; `?hulls=flat` for none)
 	// swap in when the flagship arrives. The first frame never waits for them.
@@ -695,6 +701,7 @@ export async function createScene(
 	return {
 		scene,
 		mission,
+		sunDown: sinking && createSunDown(scene, sinking),
 		shade: (meshes) => lighting.shade(meshes),
 		standIn(meshes, root) {
 			const held = lighting.addStandIn(meshes, root);

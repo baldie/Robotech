@@ -22,7 +22,9 @@ import { loadShockTrooper, SHOCK_TROOPER_URL } from './shockTrooperModel';
 import { createShockTrooperView } from './shockTrooperView';
 import { loadSoldier, SOLDIER_URL } from './soldierModel';
 import { createSoldierView } from './soldierView';
-import { TOWN_SUN } from './townLight';
+import { TOWN_LIGHT, TOWN_SUN } from './townLight';
+import { pickCityAir } from './cityAir';
+import { setCityAir } from './haze';
 
 const { world } = townOf(5);
 const eyeIn = (scene: Scene) => {
@@ -37,6 +39,7 @@ const eyeIn = (scene: Scene) => {
 describe('a pose held till it is seen (#3414)', () => {
 	const stage = () => {
 		const scene = new Scene(new NullEngine());
+		setCityAir(scene, pickCityAir('', false), null, TOWN_LIGHT);
 		const look = eyeIn(scene);
 		const held = createLatePoses(scene);
 		const root = new TransformNode('body', scene);
