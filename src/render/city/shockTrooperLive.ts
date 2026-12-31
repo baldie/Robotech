@@ -26,6 +26,8 @@ export interface TrooperLiving {
 	readonly look: number;
 	/** Each arm's part in what the Regis says through it, 0 to 1 (#3916). */
 	readonly says?: { readonly L: number; readonly R: number };
+	/** Its left claw out for somebody, or with them in it, 0 to 1 (#4073). */
+	readonly grip?: number;
 }
 
 type Turn = readonly [number, number, number];
@@ -98,7 +100,9 @@ export function liveAt(now: TrooperLiving): TrooperPose {
 		};
 		const carried = arm(arm(striding, FLOWN, air), BRACED, aim * (1 - air));
 		const said = now.says?.[side === 1 ? 'L' : 'R'] ?? 0;
-		return arm(arm(carried, OFFERS, said), LIMP, fallen);
+		// Its left claw out for somebody (#4073): the same way.
+		const out = side === 1 ? Math.max(said, now.grip ?? 0) : said;
+		return arm(arm(carried, OFFERS, out), LIMP, fallen);
 	};
 
 	const live = 1 - fallen;

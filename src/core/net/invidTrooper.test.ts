@@ -22,6 +22,16 @@ describe('`?shottrooper=N`, for a capture (#3425)', () => {
 		expect(isRunStart(from({ kind: 'trooper', off: 'far' }))).toBe(false);
 	});
 
+	it('under 10 m has one on its feet right in front of them, that takes hold of them (#4073)', () => {
+		expect(pickShotTrooper('?shottrooper=4')).toEqual({ kind: 'trooper', off: 4 });
+		expect(isRunStart(from({ kind: 'trooper', off: 15 }))).toBe(false);
+		const rules = rulesFor('&bigger=waves');
+		let run = startRun(rules, from({ kind: 'trooper', off: 4 }));
+		expect(apart(run.scouts![0]!.position, run.foot!.position)).toBeCloseTo(4, 1);
+		for (let t = 0; t < 60; t++) run = stepRun(run, hands(), rules).run;
+		expect(run.foot!.tossed?.how).toBe('held');
+	});
+
 	it('has one that far off under a yard, on its way: a ridge, a swell, and up in front of them', () => {
 		const rules = rulesFor('&bigger=waves');
 		let run = startRun(rules, from({ kind: 'trooper', off: 40 }));

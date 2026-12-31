@@ -1,14 +1,12 @@
 /**
  * World evidence for the Invid colony (#4052), put on a run's rules by a tool and by
  * nothing else yet: no link and no menu row turns it on. core/run knows it by one call,
- * `sealed`, the last thing a step does. A new source is a producer in `PRODUCERS`, and a
- * new sense is ./project's: neither needs a line of core/run.
+ * `sealed`, the last thing a step does. A new source is a producer in `PRODUCERS`, and
+ * what each Invid senses is ./senses': neither needs a line of core/run.
  *
  * With it on, the Invid still do just as they did: `Scout.senses` is there for the
  * attention to come (#4059), and nothing reads it.
  */
-import { clearLine } from '../../guide/alert';
-import type { Vec3 } from '../../math';
 import { worldHeld, type Run, type RunRules, type RunStep } from '../../run';
 import type { Scout } from '../scout';
 import { houseFell, wentOff } from './blasts';
@@ -16,7 +14,8 @@ import type { ColonyRun, Fact, Occurrence, Sensed } from './evidence';
 import { glassBroke } from './glass';
 import { leftOf, NO_COLONY, sealTick } from './ledger';
 import type { Producer } from './producers';
-import { acuityOf, project } from './project';
+import { project } from './project';
+import { acuityOf, mediumOf, type Trials } from './senses';
 import { armourFired, blasterFired } from './weapons';
 
 /** Every source the game has so far. The order is no matter: ids go by `SOURCES`. */
@@ -30,20 +29,19 @@ export const PRODUCERS: readonly Producer[] = [
 
 export interface Colony {
 	readonly producers: readonly Producer[];
+	readonly trials: Trials;
 	readonly code: typeof COLONY_CODE;
 }
 
 /** What `s` makes of the tick just sealed, and of what still lies about. */
 function sensesOf(s: Scout, { tick, sealed, patches }: ColonyRun, rules: RunRules): Sensed[] {
-	const acuity = acuityOf(s);
+	const acuity = acuityOf(s, rules.scouts!.colony!.trials);
 	if (!acuity) return [];
-	const { sight } = rules.scouts!.world;
-	const hides = rules.storm?.stormHides;
-	const clear = (eye: Vec3, to: Vec3) => !hides?.(eye, to) && clearLine(sight, eye, to);
+	const place = mediumOf(s, rules);
 	const out: Sensed[] = [];
 	const take = (o: Occurrence, left = 1) => {
 		if (o.by === s.id) return;
-		const sensed = project(o.cue, s.position, s.heading, acuity, clear, tick - o.onset, left);
+		const sensed = project(o.cue, s.position, s.heading, acuity, place, tick - o.onset, left);
 		if (sensed) out.push(sensed);
 	};
 	for (const o of sealed) take(o);
@@ -85,11 +83,15 @@ function sealed(was: Run, step: RunStep, rules: RunRules): RunStep {
 
 export const COLONY_CODE = { sealed } as const;
 
-/** `rules` with the evidence kept, by `producers`; the same `rules` where there are no Scouts. */
-export function withColony(rules: RunRules, producers: readonly Producer[] = PRODUCERS): RunRules {
+/** `rules` with the evidence kept, by `producers`, and `trials` on; the same `rules` where there are no Scouts. */
+export function withColony(
+	rules: RunRules,
+	producers: readonly Producer[] = PRODUCERS,
+	trials: Trials = {}
+): RunRules {
 	if (!rules.scouts) return rules;
 	return {
 		...rules,
-		scouts: { ...rules.scouts, colony: { producers, code: COLONY_CODE } }
+		scouts: { ...rules.scouts, colony: { producers, trials, code: COLONY_CODE } }
 	};
 }

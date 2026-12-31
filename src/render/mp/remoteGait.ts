@@ -20,10 +20,12 @@ import {
 	easeTravel,
 	isStill,
 	SLIDE_EASE,
+	SPRAWL_EASE,
 	stepBreath,
 	type BreathState
 } from '../../core/onfoot/pilotRig';
 import { SUIT_PRESS } from '../../core/onfoot/suitRadar';
+import type { Landed } from '../../core/onfoot/tossed';
 import type { PilotPose } from '../city/pilotView';
 
 /** Milliseconds a sender tick lasts: the fixed 60 Hz step. */
@@ -69,6 +71,9 @@ export function createRemoteGait(): RemoteGait {
 	let press = 0;
 	/** 0 .. 1 into the slide off the Cyclone (#4042). */
 	let slide = 0;
+	/** 0 .. 1 into lying where a throw left them (#4073), and on which side. */
+	let lie = 0;
+	let side: Landed = 'back';
 	/** The sender's tick last drawn in the air; null for none. */
 	let airTick: number | null = null;
 	return {
@@ -81,6 +86,8 @@ export function createRemoteGait(): RemoteGait {
 				last !== null &&
 				pose.y !== last.y;
 			const aloft = pose.stance === 'air' || landing;
+			const lies = pose.stance === 'back' || pose.stance === 'front';
+			if (pose.stance === 'back' || pose.stance === 'front') side = pose.stance;
 			const facing = 2 * Math.atan2(pose.qy, pose.qw);
 			const dtMs = last ? (pose.tick - last.tick) * TICK_MS : 0;
 			// First seen mid-animation (#3037, #3646): already in that stance/hold/press.
@@ -90,7 +97,8 @@ export function createRemoteGait(): RemoteGait {
 				air = pose.stance === 'air' ? 1 : 0;
 				press = pose.radar ? 1 : 0;
 				slide = pose.stance === 'slide' ? 1 : 0;
-				if (slide) crouch = 1;
+				lie = lies ? 1 : 0;
+				if (slide || lies) crouch = 1;
 			}
 			// A held stall, or the same pose again: the legs hold where they are.
 			if (last && dtMs > 0) {
@@ -103,7 +111,8 @@ export function createRemoteGait(): RemoteGait {
 				air = approach(air, grounded ? 0 : 1, dtMs, AIR_EASE);
 				const slides = pose.stance === 'slide';
 				slide = approach(slide, slides ? 1 : 0, dtMs, SLIDE_EASE);
-				const low = slides || pose.stance === 'crouch';
+				lie = approach(lie, lies ? 1 : 0, dtMs, SPRAWL_EASE);
+				const low = slides || lies || pose.stance === 'crouch';
 				crouch = approach(crouch, low ? 1 : 0, dtMs, PILOT.crouchTime / 3);
 				carry = approach(carry, pose.held ? 1 : 0, dtMs, CARRY_EASE);
 				const pressRate = pose.radar
@@ -114,7 +123,7 @@ export function createRemoteGait(): RemoteGait {
 				// As core steps the local pilot's (core/onfoot/pilot): the gait toward the
 				// pace over the jog, the stride by the ground covered at that gait's length.
 				// A slide (#4042) takes no steps.
-				const speed = slides ? 0 : Math.hypot(vx, vz);
+				const speed = slides || lies ? 0 : Math.hypot(vx, vz);
 				const gaitTarget = grounded ? Math.min(1, speed / PILOT.jog) : 0.3;
 				gait = approach(gait, gaitTarget, dtMs, GAIT_EASE);
 				if (grounded)
@@ -150,6 +159,7 @@ export function createRemoteGait(): RemoteGait {
 							aimPitch: 0
 						}
 					: {}),
+				...(lie > 0.01 ? { lying: { k: lie, side } } : {}),
 				...(breath.idle > 0 ? { breath: breath.phase, idle: breath.idle } : {}),
 				// The soles' height as the floor (#1737), for the contact shadow. In the air
 				// there is none (#3003): what is under a jump does not cross the wire.

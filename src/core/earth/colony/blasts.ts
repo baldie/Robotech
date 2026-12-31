@@ -18,6 +18,8 @@ export const BLAST = {
 	sound: { strength: 1, reach: HEARS.blast },
 	shake: { strength: 1, reach: SHAKES.blast }
 } as const;
+/** How far one spreads (m), as a missile's does at full strength: on a wall this far up, it still shakes the ground. */
+const SPREAD = 3;
 
 export const COLLAPSE = {
 	sight: { strength: 1, reach: 120 },
@@ -31,6 +33,7 @@ const blast = (key: string, at: Vec3, echo: readonly Channel[]): Fact => ({
 	source: 'blast',
 	key,
 	at,
+	radius: SPREAD,
 	channels: BLAST,
 	echo,
 	danger: true
@@ -62,15 +65,17 @@ export const wentOff: Producer = ({ was, step }) => {
 function collapse(id: number, b: Building): Fact {
 	const { x0, x1, z0, z1 } = footprintOf(b);
 	const { over, ...channels } = COLLAPSE;
+	const top = Math.max(...b.parts.map((p) => p.y1)) + over;
 	return {
 		source: 'collapse',
 		key: `house:${id}`,
 		at: {
 			x: (x0 + x1) / 2,
-			y: Math.max(...b.parts.map((p) => p.y1)) + over,
+			y: top,
 			z: (z0 + z1) / 2
 		},
-		radius: Math.hypot(x1 - x0, z1 - z0) / 2,
+		// All of it comes down on the ground, though it is told by its top.
+		radius: Math.max(Math.hypot(x1 - x0, z1 - z0) / 2, top - Math.min(...b.parts.map((p) => p.y0))),
 		channels,
 		danger: true
 	};

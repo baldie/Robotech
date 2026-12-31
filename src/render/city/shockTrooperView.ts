@@ -15,6 +15,7 @@ import { createDiscView, type Ball } from './discView';
 import { createLatePoses, reachOf } from './latePose';
 import { armsOf, followSays, saysNothing, type Says } from './regisGesture';
 import { createTrooperLegs, type TrooperLegs } from './shockTrooperLegs';
+import { clamp } from './jointedMoves';
 import { liveAt, type TrooperLiving } from './shockTrooperLive';
 import { createTrooperModel, loadShockTrooper, type TrooperModel } from './shockTrooperModel';
 import { poseAt, strike } from './shockTrooperMoves';
@@ -22,6 +23,7 @@ import { poseAt, strike } from './shockTrooperMoves';
 /** Its guns' way down and up, a pair's kick, walk/air easing, how long it feels a blow (ms); down: how long it slumps, and lies before it sinks away. */
 const EASE = {
 	aim: 420,
+	grip: 380,
 	walk: 160,
 	air: 220,
 	kick: 160,
@@ -37,6 +39,8 @@ const WAITING = 3;
 /** What a body is still coming out of: eased here, never read by the rules. */
 interface Motion {
 	aim: number;
+	/** Its left claw out for somebody (#4073). */
+	grip: number;
 	walk: number;
 	air: number;
 	health: number;
@@ -50,6 +54,7 @@ interface Motion {
 }
 const settledOn = (s: Scout): Motion => ({
 	aim: 0,
+	grip: 0,
 	walk: s.flight ? 0 : Math.min(1, s.speed / TROOPER.walk.chase),
 	air: s.flight?.phase === 'air' ? 1 : 0,
 	health: s.health.left,
@@ -69,7 +74,9 @@ function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null): void 
 		m.air += (0 - m.air) * (1 - Math.exp(-ms / EASE.air));
 		return;
 	}
-	const { phase, gun } = s.trooper!;
+	const { phase, gun, grab } = s.trooper!;
+	const reaches = grab?.phase === 'raise' || grab?.phase === 'hold';
+	m.grip = clamp(m.grip + (reaches ? ms : -ms) / EASE.grip);
 	m.health += (s.health.left - m.health) * (1 - Math.exp(-ms / EASE.hit));
 	const inAir = s.flight?.phase === 'air' ? 1 : 0;
 	m.air += (inAir - m.air) * (1 - Math.exp(-ms / EASE.air));
@@ -79,6 +86,7 @@ function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null): void 
 	const wantsAim =
 		phase === 'up' &&
 		!s.flight &&
+		!reaches &&
 		// Its guns go up out of the way while she speaks.
 		line?.who !== s.id &&
 		(gun.heldMs !== null || (s.alert.state === 'spotted' && s.alert.sees));
@@ -101,6 +109,7 @@ export function livingOf(m: Motion, s: Scout, sunk: number, alpha = 1): TrooperL
 		walk: m.walk,
 		air: smooth(m.air),
 		aim: smooth(m.aim),
+		grip: smooth(m.grip),
 		kick: Math.max(0, 1 - m.sincePair / EASE.kick) ** 2,
 		lit: swell(gun),
 		struck: Math.max(
@@ -109,7 +118,7 @@ export function livingOf(m: Motion, s: Scout, sunk: number, alpha = 1): TrooperL
 		),
 		fallen: smooth(Math.min(1, m.fallen / EASE.slump)),
 		look:
-			phase === 'up' && !s.flight && gun.heldMs === null && m.walk < 0.2
+			phase === 'up' && !s.flight && gun.heldMs === null && m.walk < 0.2 && m.grip === 0
 				? 0.4 * Math.sin((ms / 900) * Math.PI)
 				: 0,
 		says: armsOf(m.says)

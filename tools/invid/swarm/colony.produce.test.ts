@@ -1,12 +1,16 @@
 // The town's own weapons, windows, blasts and falling houses as evidence (#4057), each
 // played through `stepRun` in the real Earth town: ./colony.md has the table.
 import { describe, expect, it } from 'vitest';
+import { groundTop } from '../../../src/core/city/ground';
 import { footprintOf } from '../../../src/core/city/ruin';
 import { ARMOUR, standsArmoured } from '../../../src/core/drive/armour';
 import { withColony } from '../../../src/core/earth/colony';
 import type { Occurrence } from '../../../src/core/earth/colony/evidence';
+import { houseFell } from '../../../src/core/earth/colony/blasts';
 import { MINE } from '../../../src/core/earth/mines';
+import { royalAt } from '../../../src/core/earth/royal';
 import { scoutAt } from '../../../src/core/earth/scout';
+import { trooperAt } from '../../../src/core/earth/trooper';
 import { STEP_MS } from '../../../src/core/loop';
 import { placePilot } from '../../../src/core/onfoot/placePilot';
 import type { Vec3 } from '../../../src/core/math';
@@ -201,6 +205,60 @@ describe('a house coming down (#4057)', () => {
 		expect(seen!.run.scouts![0]!.senses).toContainEqual(
 			expect.objectContaining({ by: ['sight'], where: expect.objectContaining({ kind: 'patch' }) })
 		);
+	});
+});
+
+describe('who has it (#4058)', () => {
+	/** The ways each of `scouts` had what happened under `key`, on the first of `steps` it did. */
+	const waysOf = (steps: readonly RunStep[], key: string) => {
+		const step = steps.find((s) => s.run.colony!.sealed.some((o) => o.key === key));
+		expect(step, key).toBeDefined();
+		return step!.run.scouts!.map((s) => (s.senses ?? []).flatMap((o) => o.by));
+	};
+
+	it('a Royal hears the armour’s guns and its missiles leave, marked as heard already', () => {
+		const { rules, run } = armoured();
+		// Its back to them.
+		const royal = royalAt(rules.scouts!.world, { x: 20, z: 0 }, Math.PI / 2, 1, 0, 'pink');
+		for (const [beat, key] of [
+			[{ from: 0, ticks: 1, fire: true }, 'armour:muzzle'],
+			[press('missile'), 'armour:launch']
+		] as const) {
+			const steps = playOn({ ...run, scouts: [royal] }, rules, [beat], 10);
+			expect(waysOf(steps, key)[0], key).toContain('sound');
+			const step = steps.find((s) => s.run.colony!.sealed.some((o) => o.key === key))!;
+			expect(step.run.scouts![0]!.senses).toContainEqual(expect.objectContaining({ echo: true }));
+		}
+	});
+
+	it('a Shock Trooper under the ground feels a mine, a car and a house come down', () => {
+		const { rules, run } = begin();
+		const { world } = rules.scouts!;
+		const under = trooperAt(world, { x: ROAD.x + 30, z: ROAD.z }, 0, 1);
+		expect(under.trooper!.phase).toBe('under');
+		const car = rules.drive!.cars.find((c) => c.cls === 'car')!;
+		const burning = {
+			...{ id: car.id, ...ROAD, heading: 0, health: 0, dead: true },
+			burning: { until: run.clock + 5 * STEP_MS }
+		};
+		const start = {
+			...mined(away(run, rules), [{ ...ROAD, x: ROAD.x - 20 }], 2),
+			...{ cars: [burning], scouts: [under] }
+		};
+		const steps = playOn(start, rules, [], 20);
+		expect(waysOf(steps, 'mine:0')).toEqual([['shake']]);
+		expect(waysOf(steps, `car:${car.id}`)).toEqual([['shake']]);
+		// Any house at all, told as it starts down.
+		world.layout.buildings.forEach((_, building) => {
+			const events = [{ kind: 'fall' as const, building }];
+			const [fact] = houseFell({
+				...{ was: run, rules, tick: 1 },
+				step: { run, contact: null, hit: null, ruins: { events } }
+			});
+			const { at, radius } = fact!;
+			const over = at.y - groundTop(world.layout, at.x, at.z);
+			expect(over, `house ${building}`).toBeLessThanOrEqual(1 + radius!);
+		});
 	});
 });
 

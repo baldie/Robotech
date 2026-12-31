@@ -9,11 +9,14 @@ because nothing reads what they sensed yet (#4059).
 ```
 npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180
 npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180 --script my-events.json
+npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --soldiers 1 --ticks 60 --script tools/invid/swarm/colony.blast.json --shake on
 npx vitest run src/core/earth/colony tools/invid/swarm/colony.inject tools/invid/swarm/colony.produce
 ```
 
 The first prints one JSON line: the revision, the command, what happened, how much was
-sensed and dropped, and a digest of the final run. The pilot fires three shots. A
+sensed and dropped, and a digest of the final run. The pilot fires three shots. `--soldiers 1` adds a
+Soldier, `--shake on` the trial of a Scout's feet (below), and `by` in what it prints is how
+often each kind was told of something, by the way it came. A
 `--script` is a list of `Injected` (`colony.inject.ts`): a `Fact` without its `source`,
 and the ledger tick it happens on.
 
@@ -61,9 +64,57 @@ strength in hundredths and an age:
 A shot is two occurrences, at the muzzle and at the strike, and neither has a word of the
 other. One occurrence is one `Sensed`, however many ways it came.
 
-`acuityOf` is a stand-in until #4058: an ordinary Scout has its own eyes (70 m, its cone,
-walls and the dust) and its sense of Protoculture, and is deaf. No other caste senses
-anything here.
+## Who senses what
+
+`senses.ts` (#4058). `acuityOf` says what one of them has now, `mediumOf` what the place lets
+through, and `project` puts a cue to both. They are the game's own senses: the numbers come
+from `guide/skill`, `royal.ts`, `scout.ts` and the rest, not from copies here. The player is
+an argument of none of them.
+
+| Who | Eye up, m | Sight and flash: range, each side, all round inside | Protoculture | Hears | Feels the ground |
+|---|---|---|---|---|---|
+| Scout | 1.7 | 70 m, 60°, 3.5 m. Tending: 32° and no all-round. Peeking: its light's cone. Sharper with its `edge` | all kinds | nothing | no; in the trial, within 25 m and at 0.5 or more |
+| Soldier | 2.05, less ducked | 95 m, 60°, 4 m | nothing | all, as far as it carries | no |
+| Shock Trooper, up | 3.5 | 60 m, 65°, 5 m | all but a torn plant | nothing | no |
+| ...climbing out | 3.5 less how deep | the same once its eye is out | nothing | nothing | no |
+| ...digging in | | nothing at all | | | |
+| ...under the ground | | none | nothing | nothing | as far as it carries |
+| Enforcer | 7.5 | 100 m, 50°, 4 m | all but a torn plant | nothing | no |
+| Royal, pink | 7.4 | 150 m, 75°, 9 m | engines, cells, plants, at twice the reach | guns, from 320 m | no |
+| Royal, green | 7.4 | 80 m, 55°, 7 m | the same, at 0.35 of the reach | guns, from 60 m | no |
+
+- **Nobody** senses anything when down, coming down out of the sky, or knocked off its feet
+  (but for a Shock Trooper under the ground).
+- **An Enforcer** makes nothing of what is within 4.5 m of it on plan, so the row's 4 m
+  is never reached: it already ignores whoever is right under it.
+- **Told to leave a cell alone**, a Scout, a Shock Trooper or an Enforcer feels nothing raw
+  within 8 m of it. A Royal that has been fooled by one feels nothing raw at all.
+- **Distance** is in all three dimensions, from the eye; for the ground, from the feet.
+- **How strong**: the strength given, down in a straight line to nothing at its reach. A Royal
+  hears a gun by its own distance and not the gun's. Under half a hundredth it is nothing.
+- **How long**: a flash, a sound, a pulse and a shake are for the tick they happen. What stays
+  to be seen is looked for again every tick, from where the Invid is by then.
+- **What stops sight**: the walls, the dust, facing, range. It goes in at a window or an open
+  door and through a house by two windows, as their sight of the player does. A Soldier in a
+  house sees by its rooms. A Scout hunting with its searching eye to use looks in only by that.
+- **What stops a sound or a pulse**: nothing but distance, as it is in the game. A wall takes
+  the place away instead: heard and not seen, a thing has only a direction.
+- **The ground** is shaken by what is on it. More than 1 m over it, and more than its own
+  `radius`, a thing is in the air and shakes nothing. How high is by the ground under it.
+- **Order**: the cheap tests first. A sight line is traced once for each cue at the most, and
+  only for what is in range and in front.
+
+A sense says nothing of priority. Orders, a Royal's holding of fire and the shelter of a
+plant are what they were: nothing here writes to them.
+
+**The Scout's feet** are the one new sense, and a trial: `withColony(rules, producers,
+{ scoutShake: true })`, or `--shake on`. Off, a Scout has none. On, it must be standing on
+the ground: not flying, not on a roof. The two numbers are guesses (`SCOUT_SHAKE`).
+
+**What a sound or a pulse is `of`.** The filters need to tell a gun, a cell and a torn plant
+from the rest, so a `Payload` can say so. Leave it out for an engine's pulse and for any
+sound but a gun's. A producer that leaves it out for a gun makes one no Royal hears. The
+Invid is never told it.
 
 ## The registry
 
@@ -89,7 +140,7 @@ strength is what it is on top of it; the distance is where it is nothing.
 | Hand blaster fired | `blaster.shot`, `.ping` | `hand:muzzle` | 0.6, 60 m | | 0.6, 45 m | 0.6, 30 m | | pulse, sound |
 | Saddle gun fired | `blaster.shot`, `.saddle` | `saddle:muzzle` | 0.6, 60 m | | 0.6, 45 m | | | sound |
 | Armour gun fired | `armour.shot` | `armour:muzzle` | 0.8, 90 m | | 0.7, 90 m | | | sound |
-| Armour missiles leaving, all of one step | `armour.launched` | `armour:launch` | 0.6, 70 m | | 0.6, 60 m | | | |
+| Armour missiles leaving, all of one step | `armour.launched` | `armour:launch` | 0.6, 70 m | | 0.6, 60 m | | | sound |
 | A round of the first two on a wall or the ground | `shot.lands`, `.to`, `.travelMs` | `hand:strike`, `saddle:strike` | | 0.4, 35 m | 0.3, 20 m | | | |
 | A round of the armour's there | the same | `armour:strike` | | 0.5, 45 m | 0.4, 30 m | | | |
 | Windows going from whole to broken, by anything: one for each house a step | `glass.broke` | `pane:<id>`, the nearest to the hit | | 0.6, 50 m | 0.6, 40 m | | | |
@@ -111,6 +162,12 @@ starting guesses. Blasts and falls can hurt, so they are kept first.
 - **A round that breaks the window it struck is the window**, and not a strike as well. A
   blast beside a house and that house's windows are two things, in two places.
 - **Chains.** A mine set off by a car or a mine goes off on a later tick, as one of its own.
+- **Every gun, and a missile leaving, is `of: 'shot'`**, so that a Royal hears it as it does
+  by the older path.
+- **`echo` is of the thing and not of each kind of them.** A Royal has heard a launch already
+  and a Soldier has not, but both have it marked: better one told too little than two alarms.
+- **A blast spreads 3 m, and a falling house as far as it is tall or wide** (`radius`), so
+  the ground shakes with them though they are seen a little way up.
 - **A car is not marked as heard**: no older path tells a Soldier of one. Only a Shock
   Trooper under the ground has felt it.
 - **An Invid is not told of a window its own shot broke** (`Fact.by`): a Soldier's laser,

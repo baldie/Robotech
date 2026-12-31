@@ -171,6 +171,8 @@ export function stops(s: Scout | undefined, rumbles: readonly Rumble[] = []): Re
 	if (!s) return 'gone';
 	if (!scoutUp(s)) return 'down';
 	if (s.knocked) return 'thrown';
+	// It has somebody in its claw (#4073), and sees that through.
+	if (s.trooper?.grab) return 'fled';
 	return shakenBy(rumbles, s.position, has(s) && s.alert.sees) ? 'fled' : null;
 }
 
