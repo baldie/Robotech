@@ -21,7 +21,7 @@
  * heading's local +x, (cos yaw, -sin yaw), which is the render's own place
  * transform, so paint laid in a way's frame lands where these say.
  */
-import type { CityLayout, Rect, Way } from './layout';
+import { quadMeets, type CityLayout, type Rect, type Way } from './layout';
 import { hullOverlaps, inHull } from './hull';
 
 /** A point on plan. */
@@ -167,26 +167,20 @@ export function inMedian(way: Way, x: number, z: number, pad = 0): boolean {
 
 /** Whether rectangle `r` comes within `half` of the centre line, square-ended (separating axes, piece by piece). */
 export function hitsWay(way: Way, r: Rect, half: number): boolean {
-	const rect: XZ[] = [
-		[r.x0, r.z0],
-		[r.x1, r.z0],
-		[r.x1, r.z1],
-		[r.x0, r.z1]
-	];
-	return segments(way).some((s) => {
-		const quad = band(s, half, 0, s.length);
-		for (const [nx, nz] of [
-			[1, 0],
-			[0, 1],
-			[s.ux, s.uz],
-			[s.uz, -s.ux]
-		] as const) {
-			const p = quad.map(([x, z]) => x * nx + z * nz);
-			const q = rect.map(([x, z]) => x * nx + z * nz);
-			if (Math.max(...p) <= Math.min(...q) || Math.max(...q) <= Math.min(...p)) return false;
-		}
-		return true;
-	});
+	const by = Math.abs(half) + 1e-3;
+	for (const s of segments(way)) {
+		// Clear of the piece's own box and its half width: most are.
+		if (
+			r.x0 > Math.max(s.ax, s.bx) + by ||
+			r.x1 < Math.min(s.ax, s.bx) - by ||
+			r.z0 > Math.max(s.az, s.bz) + by ||
+			r.z1 < Math.min(s.az, s.bz) - by
+		)
+			continue;
+		const [a, b, c, d] = band(s, half, 0, s.length) as [XZ, XZ, XZ, XZ];
+		if (quadMeets(a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1], r, s.ux, s.uz)) return true;
+	}
+	return false;
 }
 
 /** The corners of a piece's band, `half` either side of its centre line, from `a` to `b` along it. */

@@ -308,10 +308,35 @@ export function worstTowers(
 	heights: readonly number[] = [2]
 ): { triangles: number; items: number; at: [number, number, number] } {
 	let worst = { triangles: 0, items: 0, at: [0, 0, 0] as [number, number, number] };
+	// What `towerFrame` asks of every piece from every eye, worked out once for them all (#4032).
+	const kinds = [...new Set(pieces.map((p) => p.placement.item))];
+	const costs = kinds.map(itemTriangles);
+	const reaches = kinds.map((item) => reachOf(item, lowPower) + GATHER_SLACK);
+	const drawn = pieces.map((p) => {
+		const kind = kinds.indexOf(p.placement.item);
+		const { x, y, z } = p.placement;
+		const reach = reaches[kind]!;
+		return { p, x, y, z, kind, reach, far: reach * reach };
+	});
+	const frame = (ex: number, ey: number, ez: number) => {
+		let triangles = 0;
+		const items = new Set<number>();
+		for (const { p, x, y, z, kind, reach, far } of drawn) {
+			const dx = x - ex;
+			if (dx > reach || dx < -reach) continue;
+			const dy = y - ey,
+				dz = z - ez;
+			if (dx * dx + dy * dy + dz * dz > far) continue;
+			if (p.kind !== 'crown' && !facesEye(p, { x: ex, z: ez }, GATHER_SLACK)) continue;
+			triangles += costs[kind]!;
+			items.add(kind);
+		}
+		return { triangles, items: items.size };
+	};
 	for (const y of heights)
 		for (let x = CITY.x0; x <= CITY.x1; x += step)
 			for (let z = CITY.z0; z <= CITY.z1; z += step) {
-				const f = towerFrame(pieces, [x, y, z], lowPower);
+				const f = frame(x, y, z);
 				if (f.triangles > worst.triangles) worst = { ...f, at: [x, y, z] };
 				else if (f.items > worst.items) worst = { ...worst, items: f.items };
 			}

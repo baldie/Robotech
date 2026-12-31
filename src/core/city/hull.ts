@@ -132,14 +132,13 @@ export function inHull(h: Hull, x: number, z: number, pad = 0): boolean {
 }
 
 const STEP = 0.5;
-const tables = new WeakMap<Hull, Map<string, Float64Array>>();
+const tables = new WeakMap<Hull, Readonly<Record<HullWall, Map<number, Float64Array>>>>();
 
 /** The road profile dilated by r, every STEP m from the -x end wall to the window's frame. */
 function kerbTable(h: Hull, wall: HullWall, r: number): Float64Array {
-	let byKey = tables.get(h);
-	if (!byKey) tables.set(h, (byKey = new Map()));
-	const key = `${wall}:${r}`;
-	const got = byKey.get(key);
+	let walls = tables.get(h);
+	if (!walls) tables.set(h, (walls = { south: new Map(), north: new Map() }));
+	const got = walls[wall].get(r);
 	if (got) return got;
 	const n = Math.ceil((windowFace() - CITY.x0) / STEP) + 1;
 	const out = new Float64Array(n).fill(r);
@@ -154,7 +153,7 @@ function kerbTable(h: Hull, wall: HullWall, r: number): Float64Array {
 			if (v > out[j]!) out[j] = v;
 		}
 	}
-	byKey.set(key, out);
+	walls[wall].set(r, out);
 	return out;
 }
 

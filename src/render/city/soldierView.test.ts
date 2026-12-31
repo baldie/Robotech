@@ -8,6 +8,7 @@ import { INNER_DOOR } from '../../core/city/interior';
 import { scoutAt, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import { SOLDIER, soldierAt } from '../../core/earth/soldier';
+import { soldierCount } from '../../core/earth/waveCounts';
 import { auditShadows } from '../shadowPolicy';
 import { amiss, soldier, type Soldier } from './soldier.checks';
 import { loadSoldier, SOLDIER_URL } from './soldierModel';
@@ -55,6 +56,19 @@ describe('the Soldier’s body in the game (#3424)', () => {
 		['goes through one', (k: number) => ({ duck: 1, walk: 1, steps: 2 * k })]
 	] as const)('%s with no piece through another, or its feet off their marks', (_, at) => {
 		for (let n = 0; n <= 12; n++) expect(wrong(at(n / 12)), `${n}/12`).toEqual([]);
+	});
+
+	it('gives a second body the first one’s measures, on its own joints (#4134)', () => {
+		const first = createSoldierRig(one.model);
+		const again = createSoldierRig(one.model, first);
+		const fresh = createSoldierRig(one.model);
+		expect(again.legs).toEqual(fresh.legs);
+		expect(again.touch.map((t) => [t.node.name, t.points])).toEqual(
+			fresh.touch.map((t) => [t.node.name, t.points])
+		);
+		expect(again.heels.map((h) => [h.node.name, h.point])).toEqual(
+			fresh.heels.map((h) => [h.node.name, h.point])
+		);
 	});
 
 	it('goes in under the head of an inside door', () => {
@@ -126,6 +140,42 @@ describe('the Soldiers drawn (#3424)', () => {
 		on({ ...plain, health: { ...plain.health, left: 0 } }, SOLDIER_FALL.goneMs + 300);
 		expect(bodies()).toBe(0);
 		view.dispose();
+		scene.getEngine().dispose();
+	});
+
+	it('has a body waiting for each of a wave, each with its own joints, so none is made as one first lands (#4134)', async () => {
+		const scene = new Scene(new NullEngine());
+		const file = `data:;base64,${readFileSync(`public${SOLDIER_URL}`).toString('base64')}`;
+		const view = createSoldierView(scene, loadSoldier(scene, file));
+		await view.ready;
+		const made = scene.meshes.length;
+		const bodies = () =>
+			scene.transformNodes.filter((n) => n.name === 'Invid Soldier' && n.isEnabled(false));
+		expect(bodies()).toHaveLength(0);
+		const most = Math.max(...Array.from({ length: 60 }, (_, wave) => soldierCount(wave)));
+		expect(most).toBeGreaterThan(1);
+		const wave = Array.from({ length: most }, (_, k) =>
+			soldierAt(world, { x: 12 * k, z: 0 }, 0, k + 1)
+		);
+		view.frame(wave, 1, 0);
+		expect(bodies()).toHaveLength(most);
+		expect(scene.meshes.length).toBe(made);
+		// The last one falls, about its own heels: the first still stands.
+		const last = wave.at(-1)!;
+		const fallen = [...wave.slice(0, -1), { ...last, health: { ...last.health, left: 0 } }];
+		for (let t = 100; t <= SOLDIER_FALL.dropMs + 300; t += 100) view.frame(fallen, 1, t);
+		const leans = bodies()
+			.sort((a, b) => a.position.x - b.position.x)
+			.map((root) => {
+				root.computeWorldMatrix(true);
+				for (const node of root.getChildTransformNodes(false)) node.computeWorldMatrix(true);
+				const head = root.getChildTransformNodes(false).find((n) => n.name === 'Head')!;
+				return head.getAbsolutePosition().y;
+			});
+		expect(leans[0]!).toBeGreaterThan(1.5);
+		expect(leans.at(-1)!).toBeLessThan(1);
+		view.dispose();
+		expect(scene.meshes.filter((m) => m.name !== 'Invid Soldier laser')).toEqual([]);
 		scene.getEngine().dispose();
 	});
 

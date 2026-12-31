@@ -131,6 +131,7 @@
 **Restart.**
 **Start.**
 **`ci:fast --shard <n>/<count>`**
+**`ci:fast --changed`**
 **`ci:fast --no-tests`**
 **One longer look a day.**
 **Slow loads**
