@@ -12,6 +12,7 @@ import {
 	markContinue
 } from '../continue/continue';
 import { EARTH_WAVES } from '../earth/waveCounts';
+import { EXPERIMENTS, experimentSearch } from '../experiments';
 import { STEP_MS } from '../loop';
 import { cityRulesData } from '../net';
 import { applyAct } from '../net/acts';
@@ -255,5 +256,27 @@ describe('speedrun eligibility (#3750)', () => {
 		expect(isSpeedrunEligible({ ...base, why: 'quit' })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, endless: true })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, wave: 2 })).toBe(false);
+	});
+
+	it('keeps a finished run that has a looks-or-sound-only Experimental switch on, and refuses one that changes the rules (#4234)', () => {
+		const finished = (search: string) =>
+			isSpeedrunEligible({
+				fromNormalStart: true,
+				search,
+				multiplayer: false,
+				why: 'won',
+				endless: false,
+				wave: EARTH_WAVES
+			});
+		// Every word of every entry in the menu, stored beside Earth as a player has it.
+		const words = EXPERIMENTS.flatMap((e) =>
+			e.options.flatMap((o) => (o.value === null ? [] : [{ param: e.param, value: o.value }]))
+		);
+		const sim = new Set(['armblade', 'colony', 'regis']);
+		for (const { param, value } of words) {
+			const search = experimentSearch('', { toearth: 'on', [param]: value });
+			expect(cleanSpeedrunLink(search), search).toBe(!sim.has(param));
+			expect(finished(search), search).toBe(!sim.has(param));
+		}
 	});
 });
