@@ -57,6 +57,8 @@ export interface TipPage {
 	/** The tab is in the background: nobody is reading. */
 	readonly away: () => boolean;
 	readonly now: () => number;
+	/** One tip a load, of this place only, that never changes: the title's (#4202). */
+	readonly single?: Biome;
 }
 
 export function createTipLine(
@@ -64,7 +66,8 @@ export function createTipLine(
 	search: string,
 	deck: TipDeck = createTipDeck(page.local)
 ): TipLine {
-	const picked = pickTips(search);
+	const { single } = page;
+	const picked = pickTips(search, single ? TIPS.filter((t) => t.place === single) : TIPS);
 	const line = page.root.firstElementChild as HTMLElement;
 	const held = typeof picked === 'object' ? picked : null;
 	/** Put up by the first paint, from the page before. */
@@ -116,7 +119,7 @@ export function createTipLine(
 		up.ms += by;
 		if (held) return;
 		if (was < READ_MS && up.ms >= READ_MS) deck.read(up.tip);
-		if (up.ms < TIP_MS) return;
+		if (single || up.ms < TIP_MS) return;
 		const next = deck.next(up.place, up.tip);
 		if (next && next !== up.tip) put(next, up.place);
 		else up.ms = 0;

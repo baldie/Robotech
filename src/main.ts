@@ -274,7 +274,9 @@ import {
 } from './core/biomeCard/card';
 import { createBiomeCardView, SLOW_MS } from './ui/biomeCard';
 import { createJoinCover } from './ui/mp/joinCover';
+import { createTipDeck } from './ui/tips/deck';
 import { createTipLine } from './ui/tips/tipLine';
+import { showTitleTip } from './ui/tips/titleTip';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
@@ -851,19 +853,29 @@ const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const biome = pickBiome(search);
+/** Which tips this device has seen: one deck for every loading screen, the title's too. */
+const tipDeck = createTipDeck(browserStore());
+const tipPage = {
+	local: browserStore(),
+	still: prefersReducedMotion,
+	away: () => document.hidden,
+	now: () => performance.now()
+};
 /** The tips while a place loads (#4108). With no title, up from here, under the loading line; space's wait for its card. `?tips=off` is the kill switch: `view`. */
 const tips = createTipLine(
-	{
-		root: document.querySelector<HTMLElement>('#tip')!,
-		local: browserStore(),
-		session: sessionStore(),
-		still: prefersReducedMotion,
-		away: () => document.hidden,
-		now: () => performance.now()
-	},
-	search
+	{ ...tipPage, root: document.querySelector<HTMLElement>('#tip')!, session: sessionStore() },
+	search,
+	tipDeck
 );
 if (biome !== 'space' && !introEnabled(search)) tips.cover(biome, 1);
+/** The title's own, under its bar (#4202): one space tip until the launch prompt. Null with no title. */
+const titleTip = introEnabled(search)
+	? showTitleTip(
+			{ ...tipPage, root: document.querySelector<HTMLElement>('#intro .intro-tip')! },
+			search,
+			tipDeck
+		)
+	: null;
 /** The Earth town (#2889): the city's streets and rooms, with no ship round them and no Veritech. */
 const onEarth = biome === 'earth';
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
@@ -1083,6 +1095,7 @@ loading.textContent = loadingLine(biome);
 function failLoad(message: string, error: unknown): never {
 	loading.textContent = message;
 	tips.clear();
+	titleTip?.clear();
 	overlay?.fail(message);
 	throw error;
 }
@@ -1327,6 +1340,7 @@ const stormView: StormView | null = onEarth
 // Every shader not yet compiled starts compiling under the load screen (#795).
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
+titleTip?.ready();
 overlay?.ready();
 /** The biome card's screen (#1756, #2006): the run's card's, or the join cover's while that is up. */
 const cardView = createBiomeCardView(

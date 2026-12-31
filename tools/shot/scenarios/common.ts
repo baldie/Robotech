@@ -32,6 +32,8 @@ export interface Scenario {
 	device?: 'phone' | 'phone-landscape';
 	/** False shoots the canvas alone (default: no HUD, so the moment fills the frame). */
 	hud?: boolean;
+	/** Shoots the page as it loads, once this element holds words (#4202); `frame` counts for nothing. */
+	loading?: string;
 	/** True drops the reduced-motion preference, for effects it turns off (wingtip trails, #2277). */
 	motion?: boolean;
 }
