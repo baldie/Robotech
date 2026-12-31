@@ -2,7 +2,7 @@
 // plays them: the pilot's hands through `stepRun`.
 import { describe, expect, it } from 'vitest';
 import { groundTop } from '../city/ground';
-import { hitMany } from '../combat/damage';
+import { hitMany, TIERS } from '../combat/damage';
 import { heldBy, mineNow, stepRun, useOffer, activeHold } from '../run';
 import type { Run, RunStep } from '../run';
 import { HOLDS } from '../hold/hold';
@@ -363,14 +363,18 @@ describe('a mine that kills its own pilot (#4219)', () => {
 
 	it('counts the Invid it took with them', () => {
 		const { over, run } = lost(beside([scout(1)]));
-		expect(over).toMatchObject({ why: 'mia', kills: 1, scouts: 1, worth: 1, wave: 2 });
+		expect(over).toMatchObject({ why: 'mia', kills: 1, scouts: 1, worth: TIERS.grunt, wave: 2 });
 		expect(over!.score).toBeGreaterThan(0);
-		expect(run.waves).toMatchObject({ kills: 1, scouts: 1, worth: 1 });
+		expect(run.waves).toMatchObject({ kills: 1, scouts: 1, worth: TIERS.grunt });
 	});
 
 	it('counts one shot just before, on the step that says it is down, and each only once', () => {
 		// The first falls in the step that kills the pilot; the mine's own has not fallen yet.
-		expect(lost(beside([shot(1), scout(2)])).over).toMatchObject({ kills: 2, scouts: 2, worth: 2 });
+		expect(lost(beside([shot(1), scout(2)])).over).toMatchObject({
+			kills: 2,
+			scouts: 2,
+			worth: 2 * TIERS.grunt
+		});
 	});
 
 	it('counts what the same mine gives a pilot who lives, whoever it kills', () => {
