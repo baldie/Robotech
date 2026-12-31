@@ -25,6 +25,7 @@ import {
 import { outwards, RINGS } from '../earth/land';
 import { pickBigger } from '../earth/soldier';
 import { SOLDIER_CODE } from '../earth/soldierStep';
+import { colonised } from '../earth/colonyOption';
 import { swarmed } from '../earth/swarmOption';
 import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
@@ -460,13 +461,13 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 		: rules;
 }
 
-/** The city's rules, or the Earth town's, with the Invid swarm experiment in them where the query asks for it (#3511). */
+/** The city's rules, or the Earth town's, with the Invid's swarm (#3511) and, where the query asks for it, their colony (#4065) in them. */
 export function buildCityRules(
 	data: CityRulesData,
 	code: GuardianCode | null,
 	built: CityBuilt = {}
 ): RunRules {
-	return swarmed(cityRulesOf(data, code, built), data.search);
+	return colonised(swarmed(cityRulesOf(data, code, built), data.search), data.search);
 }
 
 /**

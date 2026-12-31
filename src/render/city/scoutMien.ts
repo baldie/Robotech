@@ -6,13 +6,17 @@
 // never the one it strikes with, and it cocks away from the leg it hangs over when hurt, so
 // curious looks like neither a wind-up nor a limp. Its feet stay where ./scoutLegs has them.
 //
-// Anything of the game's own (`expressionOf` null: alert, claw, orders, flight, a blow) lets go
-// of all of it at once. A run that keeps no evidence has none of it: Earth's Directed C is drawn
+// Anything of the game's own (`expressionOf` null: alert, claw, flight, a blow) lets go of all of
+// it at once; under orders its eye goes by those (`ordered`). A run that keeps no evidence has none of it: Earth's Directed C is drawn
 // as it was. Every number is a guess (taste: pacing, silhouettes), not yet seen by David.
-import { expressionOf, type Expression } from '../../core/earth/colony/expression';
+import { expressionOf, thereFor, type Expression } from '../../core/earth/colony/expression';
+import type { Following } from '../../core/earth/colony/signals';
+import { ORDERS } from '../../core/earth/invidOrders';
+import { STEP_MS } from '../../core/loop';
 import type { Scout, ScoutWorld } from '../../core/earth/scout';
 import { clamp, type Vec3 } from '../../core/math';
 import { ray } from '../../core/world/occlusion';
+import { REGARD } from './regard';
 import type { Arm } from './scoutMoves';
 
 /** What it is told of a Scout's mind, by whoever has the run (or a tape: ../invidPoses). */
@@ -113,6 +117,30 @@ function grooms({ id, mind, speed }: Scout): boolean {
 	return mind.dwellMs >= from && mind.dwellMs < from + ms;
 }
 
+/** At a loss: about where it is, once and a half each way, and no more of it as `k` goes to 1. */
+function looksAbout(k: number): Partial<Mien> {
+	const left = clamp(1 - k, 0, 1);
+	return {
+		...{ eye: 0.5 * Math.sin(k * 3 * Math.PI) * left, fix: 1, lit: left },
+		...{ cock: 0.3 * left, loose: 0.3 * left }
+	};
+}
+
+/**
+ * What an order has its eye do (#4065), as the rest of the Invid's do (./regard): to whoever
+ * calls it, then to the place, and about it once with nobody to lead it. Null once it is on its
+ * way. Core turns its body and holds it still: this only goes ahead of that.
+ */
+function ordered(s: Scout, { does, at, ms, since }: Following): Partial<Mien> | null {
+	if (does === 'lost') return looksAbout(ms / ORDERS.lostMs);
+	if (!at || (does === 'sent' && since >= REGARD.sentMs)) return null;
+	const { x, z } = s.position;
+	const near = Math.hypot(at.x - x, at.z - z) < 0.5;
+	const eye = near ? 0 : eyeTo(Math.atan2(at.x - x, at.z - z) - s.heading);
+	const turns = since / STEP_MS >= ONSET.cock;
+	return { eye, fix: 1, lit: 1, turn: turns ? clamp(0.3 * eye, -TURN_MOST, TURN_MOST) : 0 };
+}
+
 /** What `s` should come to look like. */
 function aims(s: Scout, e: Expression, minds: Minds): Partial<Mien> {
 	const { mood, since: t, confidence } = e;
@@ -134,8 +162,7 @@ function aims(s: Scout, e: Expression, minds: Minds): Partial<Mien> {
 				loose: t >= ONSET.loose ? sure : 0
 			};
 		case 'inspecting': {
-			const { there } = s.attention?.doing ?? {};
-			const at = there === undefined ? -1 : minds.tick(s) - there;
+			const at = thereFor(s, minds.tick(s));
 			if (at < 0) return { ...on, lean: 0.55, cock: 0.35, loose: 0.6 };
 			const room = minds.room?.(s, e.bearing ?? s.heading) ?? Infinity;
 			const free = clamp((room - ROOM.least) / (ROOM.all - ROOM.least), 0, 1);
@@ -170,25 +197,26 @@ function aims(s: Scout, e: Expression, minds: Minds): Partial<Mien> {
 				loose: t >= ONSET.loose ? 0.4 * sure : 0
 			};
 		}
-		case 'lost': {
-			// About where it is, once each way, and no more of it.
-			const left = clamp(1 - t / 60, 0, 1);
-			return {
-				...{ eye: 0.5 * Math.sin((t / 40) * 2 * Math.PI) * left, fix: 1, lit: left },
-				...{ cock: 0.3 * left, loose: 0.3 * left }
-			};
-		}
+		case 'lost':
+			return looksAbout(t / 60);
 	}
 }
 
-/** `m` `ms` on, after `s`. `minds` absent for one that something else has altogether. */
-export function followMien(m: Mien, s: Scout, ms: number, minds: Minds | null): void {
+/** `m` `ms` on, after `s`. `minds` absent for one that something else has altogether; `order`: what it is told, if that shows. */
+export function followMien(
+	m: Mien,
+	s: Scout,
+	ms: number,
+	minds: Minds | null,
+	order: Following | null = null
+): void {
 	const e = minds?.expression(s) ?? null;
-	const to: Mien = e && minds ? { ...NONE, ...aims(s, e, minds) } : NONE;
+	const has = e && minds ? aims(s, e, minds) : minds && order ? ordered(s, order) : null;
+	const to: Mien = has ? { ...NONE, ...has } : NONE;
 	for (const part of PARTS) {
 		// Its guard comes down slower than it went up.
 		const slow = part === 'brace' && to.brace < m.brace ? 3 : 1;
-		m[part] += (to[part] - m[part]) * (1 - Math.exp(-ms / (e ? AFTER[part] * slow : LET_GO)));
+		m[part] += (to[part] - m[part]) * (1 - Math.exp(-ms / (has ? AFTER[part] * slow : LET_GO)));
 	}
 }
 

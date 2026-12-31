@@ -20,6 +20,7 @@ import type { Arrival } from '../arrival/arrival';
 import { foeById } from '../body/foes';
 import type { ShieldState } from '../collision/shield';
 import type { CarSeat } from '../drive/drive';
+import type { Scout } from '../earth/scout';
 import { hullSmokes } from '../death/death';
 import type { FlightState } from '../flight/model';
 import { armsSeen, reachSeen, type ArmsSeen } from '../guardian/arms';
@@ -47,11 +48,12 @@ import type { Others, Run, RunRules } from '../run';
 import { spacyInstance } from '../spacy/lift';
 import type { PilotStance } from './mp/messages';
 
-/** The run's fields only the server steps by: the last foe id given, the fire on its way to a car, and what the foes hear of the world. */
+/** The run's fields only the server steps by: the last foe id given, the fire on its way to a car, what the foes hear of the world, and what the Invid could sense of it (#4065). */
 export const KEPT = [
 	'foeSerial',
 	'carStrikes',
-	'worldNoise'
+	'worldNoise',
+	'colony'
 ] as const satisfies readonly (keyof Run)[];
 type Kept = (typeof KEPT)[number];
 
@@ -252,15 +254,26 @@ function toldOthers(others: Others): Others {
 	return out;
 }
 
-/** What `id` is sent of `world`, under `rules` (where its hangars are). */
+/** `s` with nothing of its mind, for whoever asks without the rules that say how it looks. */
+function mindless({ senses, attention, ...rest }: Scout): Scout {
+	void [senses, attention];
+	return rest;
+}
+
+/** What `id` is sent of `world`, under `rules` (where its hangars are, and how its Invid's minds look). */
 export function viewOf(
 	world: World,
 	id: PlayerId,
-	rules: Pick<RunRules, 'places'> = {},
+	rules: Pick<RunRules, 'places' | 'scouts'> = {},
 	{ minds = false, still = NOBODY }: ViewOptions = {}
 ): View {
 	const seen: { -readonly [K in keyof Run]: Run[K] } = seatOf(world, id);
+	const { colony } = seen;
 	for (const k of KEPT) delete seen[k];
+	// What each Invid has on its mind goes as how it looks, and no more (earth/colony/shown).
+	if (colony && seen.scouts)
+		seen.scouts =
+			rules.scouts?.colony?.code.shown(seen.scouts, colony.tick) ?? seen.scouts.map(mindless);
 	// Where everybody else is MIA too, `up` has said it already.
 	const till = seen.others?.up && stillTill(world, id, still);
 	if (till !== undefined) seen.others = { ...seen.others!, stillTill: till };

@@ -2,8 +2,9 @@
 
 What happens in the Earth town, written down each tick so that its Invid can notice it
 (#4052; the design is [`colony-v2.md`](colony-v2.md), sections 2 and 9). The code is
-`src/core/earth/colony/`. Only a tool can put it in a run, with `withColony(rules)`: no
-link and no menu row does. With it on, the Invid still act exactly as they do without,
+`src/core/earth/colony/`. A run has it by a tool's `withColony(rules)`, or in the game by
+`?colony=reference` ([`colony.mode.md`](colony.mode.md), #4065), which puts `withCuriosity` on too.
+With it alone on, the Invid still act exactly as they do without,
 unless [`withCuriosity`](colony.curiosity.md) (#4059) is put on as well.
 
 ```
@@ -255,10 +256,9 @@ Two differences from the letter of the spec, both for patches:
 A patch never moves. Reported again under its key while it is still there, it is renewed
 in place and is the same episode; reported after it has gone, it is a new one.
 
-## Before a game can turn it on (#4065)
+## In a game (#4065)
 
-`run.colony` holds the exact causes. A page is sent its run through `core/net/view.ts`,
-so add `colony` to `KEPT` there first, and take `senses` off the Scouts sent.
-
-The picture draws no dust behind a Cyclone rolling with nobody on it, and the Invid would
-see some. Draw it (`render/city/dustView.ts`, by `raisedBy`) before a player can meet that.
+`run.colony` holds the exact causes, so no page is sent it, nor any Invid's `senses` or
+`attention` (`core/net/view.ts`). A page gets how each looks instead: `Scout.shows`, by
+`colony/shown.ts`. The dust of a Cyclone rolling with nobody on it, which the Invid see, is
+drawn where the colony is on.

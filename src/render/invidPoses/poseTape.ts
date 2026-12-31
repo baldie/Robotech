@@ -37,6 +37,8 @@ export interface PoseMoment {
 	readonly scoutMinds?: ReadonlyMap<number, PoseMind>;
 	/** The colony's tick, where they show what they notice and are told (#4060). */
 	readonly mind?: number;
+	/** The one of them the eye keeps to, by id; absent, it takes in all there are. */
+	readonly follow?: number;
 }
 export interface PoseTape {
 	readonly label: string;
@@ -66,7 +68,7 @@ export interface PoseClip {
 	/** Open ground before it (m), for a claw put out. */
 	readonly room?: number;
 	readonly discs?: (body: Scout, ms: number) => readonly Disc[];
-	/** It shows what it notices and is told (#4060), which the game does not yet. */
+	/** It shows what it notices and is told (#4060), as the game does with `?colony=reference`. */
 	readonly minds?: true;
 	/** On the one tick it fires alone. */
 	readonly beams?: (body: Scout, ms: number) => readonly SoldierBeam[];

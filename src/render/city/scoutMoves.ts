@@ -3,6 +3,7 @@
 // from across a street. It decides nothing. Every number is a guess (taste:
 // pacing, silhouettes), not yet seen by David.
 import { isSmoking } from '../../core/combat/damage';
+import { followSignal, type Following } from '../../core/earth/colony/signals';
 import type { RegisLine } from '../../core/earth/regis';
 import { clawLift, limps, SCOUT, scoutEdgeClaw, scoutUp, type Scout } from '../../core/earth/scout';
 import { armsOf, followSays, saysNothing, type Says } from './regisGesture';
@@ -177,6 +178,8 @@ export interface Motion {
 	readonly says: Says;
 	/** What it shows of what is on its mind (#4061); null where no evidence is kept. */
 	mien: Mien | null;
+	/** The order it is under (#4065), and for how long it has been that one. */
+	order: Following | null;
 }
 
 /** How flat out it goes on its rounds, of a chase's 1. */
@@ -200,7 +203,8 @@ export function settledOn(s: Scout): Motion {
 		air: s.flight?.legs ?? 0,
 		fallen: scoutUp(s) ? 0 : FALL.goneMs,
 		says: saysNothing(),
-		mien: null
+		mien: null,
+		order: null
 	};
 }
 
@@ -226,7 +230,11 @@ export function followScout(
 	minds?: Minds | null
 ): void {
 	if (minds) m.mien ??= plainMien();
-	if (m.mien) followMien(m.mien, s, ms, line?.who === s.id ? null : (minds ?? null));
+	const free = minds && line?.who !== s.id ? minds : null;
+	m.order = free ? followSignal(m.order, s, ms) : null;
+	// Its claw up, somebody in its sight, or in the air: it has eyes for that.
+	const heeds = !s.claw && !s.alert.sees && !s.flight;
+	if (m.mien) followMien(m.mien, s, ms, free, heeds ? m.order : null);
 	followSays(m.says, line, s.id, ms);
 	// As core has it; killed up there, its legs go limp.
 	m.air = s.flight?.legs ?? m.air * Math.exp(-ms / EASE.legs);

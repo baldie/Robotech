@@ -719,7 +719,7 @@ export interface RunRules {
 		readonly regis?: typeof REGIS_CODE;
 		/** The swarm mind (#3507, earth/swarm), Directed by default on Earth (#3734), or set by `?swarm=` / tools. Absent: the pre-swarm Scouts (`?swarm=current`). */
 		readonly swarm?: Swarm;
-		/** What happens in the town, written down for them to sense (#4052, earth/colony). Tools only: absent in every game. */
+		/** What happens in the town, written down for them to sense (#4052, earth/colony). Absent but by `?colony=reference` (#4065) and in tools. */
 		readonly colony?: Colony;
 	} | null;
 	/**
@@ -1569,7 +1569,7 @@ export interface Run {
 	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
-	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules, which no game has. */
+	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules. The server's alone: no page is sent it. */
 	readonly colony?: ColonyRun;
 	/** The Regis (#3916, earth/regis): the one of them she is in, and what she says through it. Absent without her rules. */
 	readonly regis?: Regis;
@@ -2664,7 +2664,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const told = missionTold(noticedStep(downed(run, withWeapons, rules)), rules);
 	// ...and the tank the Dev section keeps full (#4044, debug).
 	const done = told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
-	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052, tools only).
+	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052).
 	return rules.scouts?.colony?.code.sealed(run, done, rules) ?? done;
 }
 
@@ -6751,7 +6751,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const shakes =
 		troopers && run.scouts.some((s) => s.trooper) ? troopers.shakesOf(step, rules) : [];
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
-	// What each has its mind on, off what it sensed of the last step (#4059, tools only).
+	// What each has its mind on, off what it sensed of the last step (#4059).
 	const minded = rules.scouts.colony?.curious?.code.attending(run, rules, rumbles, fallen);
 	const invid = minded?.scouts ?? run.scouts;
 	const now = [...(soldiers?.heeding(invid) ?? invid)];

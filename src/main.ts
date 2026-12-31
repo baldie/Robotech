@@ -7518,8 +7518,9 @@ engine.runRenderLoop(() => {
 		const shapes = shapesOf(run.scouts ?? []);
 		// What the Regis says through one of them (#3916).
 		const said = run.regis?.speaks;
-		// The colony's tick, where it keeps a mind (#4060): then they show what they notice and are told. No game does yet (#4065).
-		const mind = rules.scouts?.colony?.curious ? run.colony?.tick : undefined;
+		// Where the colony keeps a mind (#4060, `?colony=reference`), they show what they notice and are told.
+		// What of it shows comes worked out on each (#4065, earth/colony/shown): the page has no tick of it, and needs none.
+		const mind = rules.scouts?.colony?.curious ? 0 : undefined;
 		scoutView?.frame(
 			shapes.filter((s) => !s.kind),
 			alpha,
@@ -7547,7 +7548,13 @@ engine.runRenderLoop(() => {
 			return world ? floorUnder(world, p, rules.ruins?.fallen) : 0;
 		});
 		// Dust trails (#3238, Experimental): behind the Cyclone where it is drawn, and the Invid.
-		cityHere()?.dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow);
+		// ...and any that rolls on with nobody on it, where the Invid go by its dust: they see none that is not there (#4065).
+		const dust = cityHere()?.dust;
+		const loose =
+			mind === undefined
+				? undefined
+				: dust?.loose(run.cars, (id) => rules.drive?.cars[id]?.cls, run.drive?.id);
+		dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow, loose);
 		// The light one peeks in with (#3237), on the walls of the house the pilot is in.
 		cityHere()?.searchLight?.frame(
 			run.scouts ?? [],
@@ -7579,7 +7586,7 @@ engine.runRenderLoop(() => {
 		shieldSound.duck(under);
 		const heard = hallucinationAudio.frame({
 			state: run.hallucination,
-			dt,
+			frameMs: dt,
 			paused: paused || document.hidden,
 			ended: audioEnded || down !== null,
 			muted: soundtrack.isMuted(),

@@ -51,6 +51,7 @@ import {
 	PROPS_3778,
 	AFTER_3965,
 	PROPS_3965,
+	PROPS_4222,
 	RIVER_CARS_1044
 } from './golden';
 import { furnitureBoxes, streetPropBoxes } from '../city/solids';
@@ -257,6 +258,7 @@ describe.each(Object.entries(LAYOUTS))(
 			...PROPS_3549[name as keyof typeof LAYOUTS],
 			...PROPS_3778[name as keyof typeof LAYOUTS],
 			...PROPS_3965[name as keyof typeof LAYOUTS],
+			...PROPS_4222[name as keyof typeof LAYOUTS],
 			// The jam's turned cars (#2545).
 			proxiesJam: AFTER_2545[name as keyof typeof LAYOUTS].proxiesJam
 		};
