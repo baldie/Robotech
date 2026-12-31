@@ -10,18 +10,23 @@
 import { worldHeld, type Run, type RunRules, type RunStep } from '../../run';
 import type { Scout } from '../scout';
 import { aftermath } from './aftermath';
+import { wentOff } from './bangs';
 import type { ColonyRun, Fact, Occurrence, Sensed } from './evidence';
+import { glassBroke } from './glass';
 import { leftOf, NO_COLONY, sealTick } from './ledger';
 import { flocksUp, losses } from './life';
 import type { Producer } from './producers';
 import { project } from './project';
 import { acuityOf, mediumOf, type Trials } from './senses';
 import { cycloneDust } from './trails';
-import { handBlaster } from './weapons';
+import { armourFired, blasterFired } from './weapons';
 
 /** Every source the game has so far. The order is no matter: ids go by `SOURCES`. */
 export const PRODUCERS: readonly Producer[] = [
-	handBlaster,
+	blasterFired,
+	armourFired,
+	glassBroke,
+	wentOff,
 	cycloneDust,
 	aftermath,
 	flocksUp,

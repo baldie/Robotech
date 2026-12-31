@@ -11,7 +11,7 @@ npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180
 npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180 --script my-events.json
 npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --soldiers 1 --ticks 60 --script tools/invid/swarm/colony.blast.json --shake on
 npx tsx tools/invid/swarm/colony.inject.ts --scene dust
-npx vitest run src/core/earth/colony tools/invid/swarm/colony.inject tools/invid/swarm/colony.scenes
+npx vitest run src/core/earth/colony tools/invid/swarm/colony.inject tools/invid/swarm/colony.produce tools/invid/swarm/colony.scenes
 ```
 
 The first prints one JSON line: the revision, the command, what happened, how much was
@@ -124,32 +124,75 @@ Invid is never told it.
 
 | Slot | Source | Reported today | Whose |
 |---|---|---|---|
-| 0 | `weapon` | `hand:muzzle`, the hand blaster going off | here; the rest #4057 |
-| 1 | `impact` | `hand:strike`, a wall or the ground; `pane:<id>`, a window it broke | here; the rest #4057 |
-| 2 | `blast` | nothing yet: mines, missiles, cars | #4057 |
-| 3 | `collapse` | nothing yet: a house coming down | #4057 |
-| 4 | `trail` | `dust:<bike>:<tick>`, a Cyclone's dust; the smoke of a blast, by the blast's own key: `mine:<tick>:<n>`, `burst:<tick>:<n>`, `car:<id>`, `house:<building>` | #4056 |
+| 0 | `weapon` | The player's guns and missiles going off | #4052, #4057 |
+| 1 | `impact` | Their rounds on a wall or the ground; any window breaking | #4052, #4057 |
+| 2 | `blast` | Missiles bursting, mines, cars, with the smoke of each | #4057, #4056 |
+| 3 | `collapse` | A house coming down, with its smoke | #4057, #4056 |
+| 4 | `trail` | `dust:<bike>:<tick>`, a Cyclone's dust. Smoke is reported here too, and is part of its blast | #4056 |
 | 5 | `life` | `flock:<n>`, birds going up; `fell:<id>`, one of theirs going down | #4056 |
 | 6 | `script` | whatever a tool says | `colony.inject.ts` |
 
-| Cue | Flash | Sight | Sound | Pulse | Told already (`echo`) |
-|---|---|---|---|---|---|
-| `hand:muzzle` | 0.6, 60 m | | 0.6, 45 m | 0.6, 30 m | pulse, sound |
-| `hand:strike` | | 0.4, 35 m | 0.3, 20 m | | |
-| `pane:<id>` | | 0.6, 50 m | 0.6, 40 m | | |
-| `dust:…` | | 0.25 to 0.7 by speed, 120 m | | | |
-| `mine:…`, `burst:…` | | 0.5, 90 m | | | |
-| `car:…` | | 0.6, 110 m | | | |
-| `house:…` | | 0.8, 160 m | | | |
-| `flock:…` | | 0.5, 90 m | | | |
-| `fell:…` | | 0.8, 60 m | | | |
+### From source to event
 
-Each is a strength on top of it and the distance at which it is nothing. The 45 m and the
-30 m are the game's own (`HEARS.shot`, `BLASTER.ping`). The others are starting guesses.
+Each row is a fact the step already told (`RunStep`), read once the step is done. A
+strength is what it is on top of it; the distance is where it is nothing.
 
-An empty press is nothing. A round spent in the air is only `hand:muzzle`, and so is one
-that hits an Invid, which knows by its own path. The Cyclone's saddle and armour guns are
-not reported yet (#4057).
+| What happens | Read from | Key | Flash | Sight | Sound | Pulse | Shake | Told already (`echo`) |
+|---|---|---|---|---|---|---|---|---|
+| Hand blaster fired | `blaster.shot`, `.ping` | `hand:muzzle` | 0.6, 60 m | | 0.6, 45 m | 0.6, 30 m | | pulse, sound |
+| Saddle gun fired | `blaster.shot`, `.saddle` | `saddle:muzzle` | 0.6, 60 m | | 0.6, 45 m | | | sound |
+| Armour gun fired | `armour.shot` | `armour:muzzle` | 0.8, 90 m | | 0.7, 90 m | | | sound |
+| Armour missiles leaving, all of one step | `armour.launched` | `armour:launch` | 0.6, 70 m | | 0.6, 60 m | | | sound |
+| A round of the first two on a wall or the ground | `shot.lands`, `.to`, `.travelMs` | `hand:strike`, `saddle:strike` | | 0.4, 35 m | 0.3, 20 m | | | |
+| A round of the armour's there | the same | `armour:strike` | | 0.5, 45 m | 0.4, 30 m | | | |
+| Windows going from whole to broken, by anything: one for each house a step | `glass.broke` | `pane:<id>`, the nearest to the hit | | 0.6, 50 m | 0.6, 40 m | | | |
+| A missile bursting, on an Invid or not | `armour.bursts` | `burst:<tick>:<n>` | 1, 150 m | 0.5, 90 m | 1, 150 m | | 1, 150 m | sound, shake |
+| A mine | `mines.blew` | `mine:<tick>:<n>` | the same | the same | the same | | the same | sound, shake |
+| A car, driven or the street's | `carBlasts`, `street.blasts` | `car:<id>` | 1, 150 m | 0.6, 110 m | 1, 150 m | | 1, 150 m | shake |
+| A house starting down | `ruins.events`, `fall` | `house:<building>` | | 0.8, 160 m | 1, 150 m | | 1, 150 m | |
+| A Cyclone's dust (`trails.ts`) | | `dust:<bike>:<tick>` | | 0.25 to 0.7 by speed, 120 m | | | | |
+| Birds going up, one of theirs going down (`life.ts`) | | `flock:<n>`, `fell:<id>` | | 0.5, 90 m; 0.8, 60 m | | | | |
+
+The game's own numbers are how far a gun and a blast are heard (`HEARS`), a blast is felt
+in the ground (`SHAKES.blast`) and the blaster is felt (`BLASTER.ping`). The others are
+starting guesses. Blasts and falls can hurt, so they are kept first.
+
+- **An origin and an impact are two.** The impact comes when the round gets there
+  (`delay`, from `travelMs`), and glass when the first pane goes (`Break.at`).
+- **Nothing for nothing.** An empty or overheated press has no shot. A round spent in the
+  air, or into an Invid, is the muzzle alone: that Invid knows by its own path (`shotFrom`).
+  Glass already broken is not in `glass.broke` again.
+- **A round that breaks the window it struck is the window**, and not a strike as well. A
+  blast beside a house and that house's windows are two things, in two places.
+- **A blast and its smoke are one.** `bangs.ts` says the flash, bang and shake, `aftermath.ts`
+  what stays to be seen, both under the key `blastsIn` gives it.
+- **Chains.** A mine set off by a car or a mine goes off on a later tick, as one of its own.
+- **Every gun, and a missile leaving, is `of: 'shot'`**, so that a Royal hears it as it does
+  by the older path.
+- **`echo` is of the thing and not of each kind of them.** A Royal has heard a launch already
+  and a Soldier has not, but both have it marked: better one told too little than two alarms.
+- **A blast spreads 3 m, and a falling house as far as it is tall or wide** (`radius`), so
+  the ground shakes with them though they are seen a little way up.
+- **A car is not marked as heard**: no older path tells a Soldier of one. Only a Shock
+  Trooper under the ground has felt it.
+- **An Invid is not told of a window its own shot broke** (`Fact.by`): a Soldier's laser,
+  an Enforcer's beam coming on, and discs, by who let them go.
+- **A house is placed 2 m over its roof**, since its own walls hide its middle. One stood
+  right under it does not see that.
+
+### Not reported
+
+| What | Why |
+|---|---|
+| Invid lasers, discs, beams and missiles: fired, landing on a wall, or bursting | Not among this ticket's sources. What they break or blow up is reported |
+| Windows broken by a Royal Command Battloid's missiles, as its own doing | The step does not say whose missile it was, so it is told of them as anyone is |
+| Who set off a car | The step has its kind (`who`) and not its id |
+| Windows with `?glass=off` | Nothing breaks: the round is a strike |
+| A house's rumble before it falls | An older path answers it already (`shakenBy`) |
+| A round or a blade on an Invid's body | It knows by its own path, and the others see it go down (`fell`) |
+| Things ridden or kicked over, the Cyclone hitting a wall | No ticket yet. A window it goes through is reported |
+| A thrown cell cracking | The older pulse tells it (`pulsesOf`) |
+| The Veritech's guns and missiles, the beacon, a Zentraedi's fire | None of it is in the Earth town |
 
 **To add a source**, write a `Producer` in a file of its own and put it in `PRODUCERS`
 (`src/core/earth/colony/index.ts`). It goes by the step's own facts and never by a camera,
@@ -177,9 +220,8 @@ their life, which counts from the last tick they were reported.
   setting changes how many puffs are drawn and nothing here.
 - **A bike with nobody on it** raises it as long as it rolls, its engine running or not.
   Stopped, it leaves only what still hangs. Its engine is felt by the old path.
-- **Smoke** (`aftermath.ts`) is a sight and no more. #4057 reports the flash, bang and
-  shake of the same blasts: take them from `blastsIn` (`blasts.ts`) and use its keys, and
-  each blast stays one occurrence.
+- **Smoke** (`aftermath.ts`) is a sight and no more. The flash, bang and shake of the same
+  blast are `bangs.ts`' (#4057), and the two are one occurrence, placed where it went off.
 - **A flock** (`life.ts`) sent up only by Invid coming near is not reported. They see each
   other move already, and this is to be told once. So their going about cannot keep the
   birds, and with them each other, going: one mine and a minute after it is a test. A
