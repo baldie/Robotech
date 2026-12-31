@@ -103,6 +103,7 @@ import { ECONOMY, pickStorePause } from '../economy/economy';
 import { dollOrder } from '../economy/dolls';
 import { HAND, handEnabled } from '../hand/hand';
 import { pickStrafe } from '../input/strafe';
+import { pickStepRound } from '../onfoot/footPoses';
 import type { Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
 import { lazyPaneIndex, paneIndex, type PaneIndex } from '../onfoot/openWindows';
@@ -738,7 +739,7 @@ function footRules(
 	return {
 		foot: {
 			// The feel (#1008, standard since #1082): Quake III's.
-			tuning: { ...pilot.PILOT, faceLook: pickStrafe(search) },
+			tuning: { ...pilot.PILOT, faceLook: pickStrafe(search), stepRound: pickStepRound(search) },
 			world,
 			code: pilot,
 			// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
