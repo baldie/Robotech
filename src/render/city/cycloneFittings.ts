@@ -210,7 +210,8 @@ export interface CycloneFittings {
 	/** Its stand down. */
 	stand(down: boolean): void;
 	/** A cell going in, `s` seconds since it was put to the tank; past the end, or NaN, nothing. */
-	fill(s: number): void;
+	/** ...`byHand` (#4083): the lid alone, the cell being in the hand over it. */
+	fill(s: number, byHand?: boolean): void;
 	dispose(): void;
 }
 
@@ -400,12 +401,12 @@ export function fitCyclone(scene: Scene, model: CycloneModel): CycloneFittings {
 			halo.setEnabled(lit && on);
 		},
 		stand: (down) => stand.setEnabled(down),
-		fill(s) {
+		fill(s, byHand = false) {
 			const now = fillAt(s);
 			if (!now && !filling) return;
 			filling = !!now;
 			seat.setEnabled(filling);
-			cell.setEnabled(filling);
+			cell.setEnabled(filling && !byHand);
 			if (canisterMats.length) cellBand.setEnabled(filling);
 			open(now?.lid ?? 0);
 			if (now) cell.position.set(0, SEAT.y + SEAT.over * (1 - now.down), SEAT.z);

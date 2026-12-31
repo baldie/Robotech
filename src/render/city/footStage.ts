@@ -30,8 +30,11 @@ import { approach, smoothstep, type Vec3 } from '../../core/math';
 import type { Waist } from './cellView';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import { createFootPoser, type FootPoses } from '../../core/onfoot/footPoses';
+import { createHandPoser, type Working } from '../../core/onfoot/handJobs';
 import { createReactionPoser, type Reacting } from '../../core/onfoot/reactions';
+import type { HandsAt } from './handItems';
 import type { Protoculture } from '../../core/onfoot/protoculture';
+import { climbed, createClimber, standing, type Climbed, type Way } from '../climb';
 import type { FootSurroundings } from '../../core/onfoot/exit';
 import { pickBuilding, type FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
@@ -79,7 +82,7 @@ import { cityLookOf } from './haze';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { dollScale } from '../../core/economy/dolls';
-import { createPilotView, type PilotView } from './pilotView';
+import { createPilotView, type PilotPose, type PilotView } from './pilotView';
 import { seatedPose, type CarSeatPose } from './seatedPose';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Livery } from '../../core/livery/livery';
@@ -109,6 +112,9 @@ const NEAR = FOOT_NEAR;
 const AIR_EASE = 0.08;
 /** The arm takes up the kit's weight, or lets it go, over about three of these (s, #862). */
 const CARRY_EASE = 0.06;
+/** They stand this far side-on to the tank (rad, #4083), so the canister is seen past the shoulder. A guess. */
+const POUR_SIDE = 0.95;
+
 /** The hand blaster (#2896) comes up over about three of these (s), and back down: a snap up, a slow lower. */
 const AIM_EASE = { up: 0.018, down: 0.09 } as const;
 /**
@@ -147,6 +153,8 @@ export interface FootStageOptions {
 	readonly gunStance?: boolean;
 	/** The body reacts to a claw, a window, a big drop and a blast (#4082): `?reactions=off` is false, to none. */
 	readonly reactions?: boolean;
+	/** The hands do the jobs on foot (#4083): `?handjobs=off` is false, to none. */
+	readonly handJobs?: boolean;
 	/** The pilot breathes standing still (#1001): `?breath=off` is false, none. */
 	readonly breath?: boolean;
 	/** The pilot casts a shadow (#935): `?pilotshadow=off` is false, none. */
@@ -240,6 +248,14 @@ export interface FootStage {
 	): void;
 	/** How hurt the pilot is (#4072, core pilotHarm), 0 .. 1: the smudges on the Earth rider's suit, from the next frame. */
 	hurt(harm: number): void;
+	/**
+	 * The Veritech they get out of and into (#4084, ../climb), as this frame draws
+	 * it, and whether they did either since the last: the next frame draws the
+	 * climb. Null (off, or none to climb): they stand on the ground at once.
+	 */
+	climb(machine: Climbed | null, way: Way | null): void;
+	/** Whether this frame drew them climbing in: the seat is empty until they are. */
+	readonly climbsIn: boolean;
 	/** The hand blaster's muzzle in the scene (m) as this frame drew it (#3245). Null with none drawn. */
 	readonly muzzle: Vec3 | null;
 	/**
@@ -279,6 +295,10 @@ export interface FootStage {
 	readonly shown: number;
 	/** The right fist's centre in the scene as drawn this frame (#862), or null with the pilot not drawn. */
 	readonly grip: Vec3 | null;
+	/** What the hands are at as this frame drew them, for what is in them (#4083, ./handItems). Null: nothing, or none drawn. */
+	readonly hands: HandsAt | null;
+	/** The jobs on foot are drawn done by hand (#4083), whether or not there is one now. */
+	readonly handy: boolean;
 	/** The pilot's hips in the scene as drawn this frame (#3436), or null as `grip` is. */
 	readonly hips: Waist | null;
 	/** The car's floor as it rides its shaft (#634), or null: for a headless check. */
@@ -307,6 +327,7 @@ export function createFootStage(
 		footPoses = true,
 		gunStance = true,
 		reactions = true,
+		handJobs = true,
 		breath: breathing = true,
 		pilotShadow = true,
 		lowPower = false,
@@ -349,6 +370,17 @@ export function createFootStage(
 	/** What the body does for a claw, a window, a big drop or a blast (#4082). */
 	let reactor = createReactionPoser();
 	let reacts: Reacting | undefined;
+	/** The climb out of the Veritech and in (#4084), and the pose it last drew, for the climb in to go on from. */
+	const climber = createClimber();
+	let machine: Climbed | null = null;
+	let onFeet: PilotPose | null = null;
+	let climbsIn = false;
+	/** What the hands are at (#4083): how each job shows, for how long this one has gone on (ms), and how far the body is drawn turned to it (rad). */
+	let hands = createHandPoser();
+	let work: readonly Working[] = [];
+	let sinceJob = 0;
+	let turned = 0;
+	let atJob: Omit<HandsAt, 'palm'> | null = null;
 	/** How hurt the pilot is (#4072). */
 	let harm = 0;
 	let carrying = false;
@@ -471,6 +503,11 @@ export function createFootStage(
 		poses = undefined;
 		reactor = createReactionPoser();
 		reacts = undefined;
+		hands = createHandPoser();
+		work = [];
+		sinceJob = 0;
+		turned = 0;
+		atJob = null;
 		slideK = 0;
 		ball = undefined;
 		braceK = 0;
@@ -590,11 +627,25 @@ export function createFootStage(
 			shown = eye && bounds ? easeFade(shown, want, dtMs, BODY_FADE.pilot) : null;
 			pilotView?.fade(shown ?? 1);
 		},
+		climb(now, way) {
+			machine = now;
+			if (way) climber.go(way);
+		},
+		get climbsIn() {
+			return climbsIn;
+		},
 		get muzzle() {
 			return pilotView?.muzzle() ?? null;
 		},
 		get grip() {
 			return pilotView?.grip() ?? null;
+		},
+		get hands() {
+			const palm = atJob && pilotView?.palm();
+			return atJob && palm ? { ...atJob, palm } : null;
+		},
+		get handy() {
+			return handJobs && !!pilotView?.grip();
 		},
 		get hips() {
 			return pilotView?.hips() ?? null;
@@ -604,6 +655,12 @@ export function createFootStage(
 				// In the machine a doll's burst is not drawn (#2425): the hand's take has its word.
 				bursts.length = 0;
 				if (near !== null || building >= 0) putAway();
+				// In it already, and drawn on the way up (#4084).
+				const up = climber.step(machine, null, dtMs);
+				const seen = up && onFeet && !(zoom?.firstPerson && ownEyes);
+				if (seen) pilotView?.show(climbed(onFeet!, up));
+				else if (climbsIn) pilotView?.show(null);
+				climbsIn = !!seen;
 				return null;
 			}
 			const cam = scene.activeCamera;
@@ -656,6 +713,35 @@ export function createFootStage(
 				const speed = Math.hypot(vx, vz);
 				reacts = reactor.step({ how: reaction?.how, shove: reaction?.shove, facing, speed }, dtMs);
 			}
+			// The hands at a job (#4083); a shot since it began has them, for as long as the gun is up.
+			const { job } = pilot;
+			sinceJob = job ? sinceJob + dtMs : 0;
+			const gunFirst = !!armed?.out && sinceShot <= sinceJob;
+			if (handJobs && !isDowned) {
+				const doing = gunFirst ? undefined : job;
+				const to = doing?.at;
+				// They turn to the tank or the part, stood where they are, whichever way they look.
+				const turns = to && (doing.how === 'pour' || doing.how === 'scrap');
+				const gap = turns
+					? turnBetween(
+							pilot.facing,
+							Math.atan2(to.x - x, to.z - z) - (doing.how === 'pour' ? POUR_SIDE : 0)
+						) *
+						(1 - moving)
+					: 0;
+				turned = approach(turned, gap, dtMs, 0.06);
+				if (!turns && Math.abs(turned) < 0.002) turned = 0;
+				const facing = pilot.facing + turned;
+				const [s, c] = [Math.sin(facing), Math.cos(facing)];
+				const at = to && {
+					x: (to.z - z) * s - (to.x - x) * c,
+					y: to.y - y,
+					z: (to.x - x) * s + (to.z - z) * c
+				};
+				work = hands.step({ job: doing?.how, ms: doing?.ms, at }, dtMs);
+				atJob = doing ? { how: doing.how, ms: doing.ms, facing } : null;
+			} else atJob = null;
+			const atWork = !gunFirst && work.some((w) => w.k > 0.2);
 			if (carSeat) poser = createFootPoser();
 			// Downed, they hold where they were, as the breath does.
 			else if (footPoses && !isDowned) {
@@ -810,7 +896,19 @@ export function createFootStage(
 				swing >= 0.5 || fp
 					? null
 					: pilotBounds(pilot.position, heightAt(pilot.crouch ?? 0, tuning));
-			pilotView.show(
+			// Sat, carried, thrown or down, they are where core has them (#4084).
+			const own =
+				carSeat || inCar || aboard || isDowned || pilot.slide || pilot.tossed || pilot.tumble;
+			if (own) climber.clear();
+			const facing = pilot.facing + turned;
+			const climbs = own ? null : climber.step(machine, { at: pilot.position, facing }, dtMs);
+			climbsIn = false;
+			const show = (drawn: PilotPose | null) => {
+				// Nobody to climb in who is not drawn on their own feet.
+				onFeet = drawn && !own ? standing(drawn) : null;
+				pilotView?.show(drawn && climbs ? climbed(drawn, climbs) : drawn);
+			};
+			show(
 				carSeat
 					? carSeat.hidden || fp
 						? null
@@ -821,7 +919,7 @@ export function createFootStage(
 								x,
 								y,
 								z,
-								facing: pilot.facing,
+								facing: pilot.facing + turned,
 								stride: pilot.stride,
 								gait: pilot.gait,
 								crouch: pilot.crouch ?? 0,
@@ -839,13 +937,16 @@ export function createFootStage(
 								...(press > 0 ? { press } : {}),
 								...(poses ? { poses } : {}),
 								...(reacts ? { reacts } : {}),
+								...(work.length ? { work } : {}),
 								...(slideK > 0.01 ? { slide: slideK } : {}),
 								...(ball ? { tumble: ball } : {}),
 								...(lieK > 0.01 ? { lying: { k: lieK, side: lieSide } } : {}),
-								// Its hand is on the suit's cuff while the radar's button is pressed.
-								...(armed && press < 0.2 ? { blaster: armed.side } : {}),
+								// Its hand is on the suit's cuff while the radar's button is pressed, or at a job (#4083).
+								...(armed && press < 0.2 && !atWork ? { blaster: armed.side } : {}),
 								...(armed && aimK > 0.01 ? { aim: aimK, aimPitch: pilot.pitch + kick } : {}),
-								...(braceK > 0.01 ? { brace: braceK, aimPitch: pilot.pitch + kick } : {}),
+								...(braceK > 0.01 && !atWork
+									? { brace: braceK, aimPitch: pilot.pitch + kick }
+									: {}),
 								floor
 							}
 			);

@@ -117,6 +117,7 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		// What the body reacts to (#4082): the newer pose's, eased on the page that draws it.
 		...(b.reacts && { reacts: b.reacts }),
 		...(b.shove !== undefined && { shove: b.shove }),
+		...(b.job && { job: b.job }),
 		// Its hull's smoke (#3038): the newer pose's.
 		...(b.smokes && { smokes: b.smokes }),
 		// Thrusters boosting (#2978, #3646) and Guardian/Battloid airborne (#3646): the newer pose's.
@@ -126,6 +127,8 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		...(crouch > 0 && { crouch }),
 		// The last blow on it (#4079): the newer pose's.
 		...(b.struck && { struck: b.struck }),
+		// Their pilot lost out of it (#4084): the newer pose's.
+		...(b.lost && { lost: b.lost }),
 		// What a Battloid's arms are doing (#3006), at this moment.
 		...(arms && { arms }),
 		// The car they sit in (#2489): its lean eased, its state the newer pose's.

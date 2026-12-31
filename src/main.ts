@@ -311,6 +311,8 @@ import type { Carrier, DepotView } from './render/city/depotView';
 import { pilotHarm } from './core/onfoot/pilotHealth';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
+import { pickClimb, type Way } from './render/climb';
+import { beaconFrom } from './render/city/setDown';
 import type { wireBlaster } from './render/blaster.wire';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
@@ -2874,6 +2876,9 @@ const padReplay = createPadReplay();
  * out in a city; put away with it.
  */
 let footStage: FootStage | null = null;
+/** Out of the Veritech or into it since the last frame (#4084), for the climb to be drawn. */
+const climbOn = pickClimb(search);
+let climbs: Way | null = null;
 /** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
 let ownLivery: Livery = 'red';
 /** The local Veritech's accent colour (#3649): the seat's colour in multiplayer, else null (original yellow). */
@@ -4244,6 +4249,9 @@ function mineFrame(eye: Vec3) {
 			lit: mineArmed(mine, run.clock, rules.mines?.tuning)
 		}))
 	];
+	// The one just set, on its way down in the hand (#4083).
+	if (handItems && footStage?.hands?.how === 'mine' && m.set.length)
+		mines.push(handItems.mineFrom(mines.pop()!, footStage.hands, mineView));
 	const carrier = inFist(m.held);
 	if (carrier) mines.push(mineView.carried(carrier));
 	mineView.frame(mines, eye);
@@ -4254,14 +4262,23 @@ function mineFrame(eye: Vec3) {
 /** The Earth town's cells of Protoculture (#2897): lying about, on the pilot's belt, and a pod in their fist; and the loose droplets (#3436). */
 let cellView: CellView | null = null;
 let dropletView: DropletView | null = null;
+/** What is in the hands while they do a job (#4083): where each thing is drawn. */
+let handItems: typeof import('./render/city/handItems') | null = null;
+let throwsFrom: ReturnType<typeof import('./render/city/handItems').createHandThrows> | null = null;
 let dropletsSaid: NonNullable<typeof run.cells>['droplets'];
 let beltCells: typeof import('./render/city/cellView').beltCells = () => [];
 let beadsShown: typeof import('./render/city/dropletView').beadsShown = () => [];
 let flownTo: typeof import('./render/city/dropletView').flownTo = (f) => f.at;
 if (onEarth)
-	void Promise.all([import('./render/city/cellView'), import('./render/city/dropletView')])
-		.then(([cell, droplet]) => {
+	void Promise.all([
+		import('./render/city/cellView'),
+		import('./render/city/dropletView'),
+		import('./render/city/handItems')
+	])
+		.then(([cell, droplet, items]) => {
 			({ beltCells } = cell);
+			handItems = items;
+			throwsFrom = items.createHandThrows();
 			({ beadsShown, flownTo } = droplet);
 			dropletView = droplet.createDropletView(game.scene);
 			cellView = cell.createCellView(game.scene);
@@ -4271,16 +4288,25 @@ function cellFrame(eye: Vec3, alpha: number) {
 	if (!cellView || !run.cells) return;
 	const { thrown } = cellView;
 	// Those thrown (#2900): flying, calling or spent.
-	const loose = (run.cells.thrown ?? []).map((c) => thrown(c, run.clock, alpha));
+	const hands = footStage?.hands ?? null;
+	const now = run.clock - STEP_MS + alpha * STEP_MS;
+	const loose = (run.cells.thrown ?? []).map((c) => {
+		const shown = thrown(c, run.clock, alpha);
+		return throwsFrom?.from(shown, c, now, hands) ?? shown;
+	});
 	const cells: CellShown[] = [...lyingOf('cell'), ...loose];
-	const carrier = inFist(!!run.cells.pod);
+	// In the hand (#4083): drawn back to be thrown, or held over the tank.
+	const inHand = handItems?.canisterIn(hands) ?? null;
+	const carrier = inHand ? null : inFist(!!run.cells.pod);
+	if (inHand) cells.push(run.cells.pod ? { ...inHand, pod: true } : inHand);
 	if (carrier) cells.push({ ...cellView.carried(carrier), pod: true });
 	// What is on their belt (#3436), on foot, in the saddle and in armour.
 	const { belt, droplets, flying = [] } = run.cells;
 	const worn = run.drive
 		? cityHere()?.drive?.hips(run.drive.id)
 		: (footStage?.hips ?? cityHere()?.drive?.leavingHips());
-	if (worn && belt > 0) cells.push(...beltCells(belt, worn));
+	const onBelt = inHand && handItems && !run.cells.pod ? handItems.beltLeft(belt) : belt;
+	if (worn && onBelt > 0) cells.push(...beltCells(onBelt, worn));
 	// ...and on its way to them.
 	for (const f of flying) {
 		if (f.downAt !== undefined) continue;
@@ -4362,7 +4388,15 @@ function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
 	const carrier = carried ? carrierNow(run.foot, true) : null;
 	if (carrier) beacons.push(carriedBeacon(carrier));
 	const planted = b.planted && (b.phase === 'planted' || b.phase === 'spent') ? b.planted : null;
-	if (planted) beacons.push({ ...planted.at, yaw: 0 });
+	if (planted) {
+		// On its way down in the hand of whoever plants it (#4083), this pilot or another player's.
+		const own = footStage?.hands;
+		const mine = planted.by === undefined || planted.by === run.you;
+		const by = mine
+			? own?.how === 'beacon' && { ...own, grip: own.palm.at }
+			: run.clock - planted.clock < 2000 && mpTabs?.planting();
+		if (!by || by.ms >= 0) beacons.push(beaconFrom(planted.at, by || null));
+	}
 	const s = b.phase === 'planted' ? b.strike : null;
 	const ct = br.cut?.tuning;
 	const pose = s && planted ? strikePose(s, planted.at, clock, ct, br.tuning) : null;
@@ -4786,6 +4820,8 @@ function reset(again = false, inWorld = false) {
 	mpTabs?.clearSmoke();
 	sparkMs = 0;
 	marks.reset();
+	climbs = null;
+	footStage?.climb(null, null);
 	footStage?.frame(null, 0);
 	// A shared world's city stays as everybody has left it (#2434).
 	if (!sharedWorld) wholeCity();
@@ -5459,7 +5495,7 @@ engine.runRenderLoop(() => {
 		if (cellsLeft.cans) shieldSound.gather(true);
 		if (cellsLeft.beads) shieldSound.gather(false);
 		// ...seen going in, under the lid (#2910).
-		if (step.cells?.poured) cityHere()?.drive?.filled();
+		if (step.cells?.poured) cityHere()?.drive?.filled(footStage?.handy);
 		// On it with nothing in the tank (#4095): the bar says so, and each try of the throttle clicks.
 		if (step.drive?.in?.dry) meterHud.refuse('empty');
 		if (step.drive?.clicked) shieldSound.earthOverheat();
@@ -5812,6 +5848,7 @@ engine.runRenderLoop(() => {
 		}
 		// The pilot climbs out of the Veritech (#728).
 		if (step.foot?.exited) engineSound.film.exit();
+		if (step.foot?.exited || step.foot?.boarded) climbs = step.foot.exited ? 'out' : 'in';
 		if (step.foot?.boarded && untouched(prev.hangar)) document.body.dataset['spare'] = 'boarded';
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
@@ -6443,6 +6480,12 @@ engine.runRenderLoop(() => {
 	const onFeet = playerMode === 'foot' && !ownEyes && down === null && !gunOut;
 	const getsOff = cityHere()?.drive?.leaving(onFeet ? pilotNow : null, run.cars, fxClock) ?? false;
 	footStage?.leaving(getsOff);
+	const boarded = climbOn && down === null ? run.mode : null;
+	footStage?.climb(
+		boarded && { at: pose.position, turn: pose.orientation, stand: boarded.stand },
+		climbs
+	);
+	climbs = null;
 	const footFrame =
 		footStage?.frame(pilotNow && lowered(pilotNow, fell?.eye ?? 0), dt, camZoom, ownEyes) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
@@ -8033,6 +8076,7 @@ engine.runRenderLoop(() => {
 						sweep,
 						canopy: run.mode.canopy,
 						out: pilotOut,
+						climbing: footStage?.climbsIn ?? false,
 						plume: guardianCode.core.footThrust(
 							run.mode,
 							run.boost,

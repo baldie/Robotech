@@ -155,8 +155,8 @@ export interface DriveView {
 	leaving(feet: Pilot | null, cars: readonly MovedCar[] | undefined, clock: number): boolean;
 	/** The hips of whoever is drawn getting off (#4086); null with nobody. */
 	leavingHips(): ReturnType<CycloneView['hips']>;
-	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910). */
-	filled(): void;
+	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910): `byHand`, their hand is drawn with it (#4083). */
+	filled(byHand?: boolean): void;
 	/** The tip of the gun of the Cyclone in armour, as last drawn (#2915); null with none. */
 	muzzle(): Vec3 | null;
 	/** The hips of whoever rides Cyclone `id`, as last drawn (#3436); null with nobody drawn on it. */
@@ -545,13 +545,13 @@ export function createDriveView(
 			return bikes.some((b) => b.off);
 		},
 		leavingHips: () => bikes.find((b) => b.off)?.view.hips() ?? null,
-		filled() {
+		filled(byHand = false) {
 			const by = playerFocus(scene);
 			if (!by) return;
 			const away = ({ at }: (typeof bikes)[number]) =>
 				at ? Math.hypot(at.x - by.x, at.z - by.z) : Infinity;
 			const near = [...bikes].sort((a, b) => away(a) - away(b))[0];
-			if (near?.at) near.view.fill(now);
+			if (near?.at) near.view.fill(now, byHand);
 		},
 		frame(
 			drive,

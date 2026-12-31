@@ -14,6 +14,7 @@ import type { ShieldState } from '../../collision/shield';
 import type { CameraZoom } from '../../camera/zoom';
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
+import type { Job } from '../../onfoot/handJobs';
 import type { Reacts } from '../../onfoot/reactions';
 import type { Press } from '../messages';
 import type { Snapshot } from '../snapshots';
@@ -55,8 +56,9 @@ import type { Snapshot } from '../snapshots';
  * `look`: a version 26 room refuses both.
  * 28 (#4093): a pilot's `stance` may be `thrown` or `roll`, off a Cyclone, which a version 27 room refuses.
  * 29 (#4082): a pilot may say what their body `reacts` to, and which way a claw's `shove` went: a version 28 room refuses both.
+ * 30 (#4083): a pilot may say what `job` their hands are at: a version 29 room refuses it.
  */
-export const MP_VERSION = 29;
+export const MP_VERSION = 30;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -189,6 +191,8 @@ export interface Pose {
 	readonly reacts?: Reacts;
 	/** With `reacts` a claw: the heading (radians) it shoved them along. */
 	readonly shove?: number;
+	/** On foot only (#4083): what the hands are at (core/onfoot/handJobs). Absent: nothing. */
+	readonly job?: Job;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
 	/** In the seat only (#2978, #3646): thrusters boosting (Fighter wing sweep; Guardian/Battloid dash skate). Absent: not. */
@@ -203,6 +207,11 @@ export interface Pose {
 	 * relay's poses never carry it, and its door refuses it.
 	 */
 	readonly struck?: PoseBlow;
+	/**
+	 * A Veritech its pilot was lost out of (#4084): it stands where they left it, and nobody
+	 * has got in. As `struck`, read off a shared world's view alone.
+	 */
+	readonly lost?: true;
 	/** Not a Fighter (#3006): what a stood Battloid's arms are doing; short of that, only the rounds fired (#3007). */
 	readonly arms?: PoseArms;
 }

@@ -30,6 +30,8 @@ export interface Scenario {
 	camera?: string;
 	/** The device it is shot as (#1430; sideways, #1768): the desktop window if unset. */
 	device?: 'phone' | 'phone-landscape';
+	/** Another page size than the device's (#4229: a phone upright with its browser's bars). */
+	viewport?: { width: number; height: number };
 	/** False shoots the canvas alone (default: no HUD, so the moment fills the frame). */
 	hud?: boolean;
 	/** Shoots the page as it loads, once this element holds words (#4202); `frame` counts for nothing. */

@@ -60,6 +60,7 @@ try {
 			strip,
 			hud: args.hud,
 			...(scenario.loading ? { loading: scenario.loading } : {}),
+			...(scenario.viewport ? { viewport: scenario.viewport } : {}),
 			...(args.motion || scenario.motion ? { motion: true } : {})
 		}
 	);

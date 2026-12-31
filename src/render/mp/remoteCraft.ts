@@ -33,21 +33,33 @@ import {
 import { BodyFadePlugin } from '../bodyFadePlugin';
 import { addRemoteCaster } from '../casters';
 import { accentCraft } from '../craftAccent';
+import type { Climbing } from '../climb';
 import { celCraft } from '../craftCel';
 import { tagWorld } from '../groups';
 import { HELD_ALPHA } from '../heldAlpha';
 import type { CarriedGait } from '../weight';
 import { stepWingSweep, sweepAngle, wingsBack } from '../wingSweep';
+import { createRemoteClimber, type RemoteClimber } from './remoteClimb';
 import { AT_EASE, createRemoteArms, type ArmPose, type RemoteArms } from './remoteArms';
 import { createRemoteCraftGait, type RemoteCraftGait } from './remoteCraftGait';
 import { createRemoteStrafe, type RemoteStrafe } from './remoteStrafe';
+
+/** Another player's hand on the targeting beacon (#4083). */
+export interface Planting {
+	readonly grip: Vec3;
+	readonly facing: number;
+	/** How long it has been set down for; under 0, it is still in their hand (./remoteHeld draws it). */
+	readonly ms: number;
+}
 
 /** One player's copy of a body: its pivot (posed in the flight frame) and the meshes to tint. */
 export interface CraftCopy {
 	readonly root: TransformNode;
 	readonly meshes: readonly AbstractMesh[];
-	/** Puts the copy at a pose, where posing its `root` is not enough (the pilot's own view). */
-	place?(pose: Pose): void;
+	/** Puts the copy at a pose, where posing its `root` is not enough (the pilot's own view), or part way through `climb` (#4084). */
+	place?(pose: Pose, climb?: Climbing | null): void;
+	/** Whether its model is in, for a copy that loads its own (#4084); absent, it is. */
+	ready?(): boolean;
 	/**
 	 * Scrubs the craft's transform to a form (#1644): `progress` 0 Fighter .. 1
 	 * Guardian, `stand` 0 Guardian .. 1 Battloid, `park` 0 .. 1 a stopped
@@ -75,6 +87,8 @@ export interface CraftCopy {
 	pod?(): Pod;
 	/** The right fist's centre as last posed (#3037), or null; absent on a copy with no hand. */
 	grip?(): Vec3 | null;
+	/** The beacon in their hand, or on its way to the roof (#4083): the fist, the way they face and how long it has been set down for (ms). Null: neither. */
+	planting?(): Planting | null;
 	/**
 	 * Draws this much of it (#3049), 1 all .. 0 none, by a screen door in its own
 	 * materials. Never its meshes' `visibility`: the glTF's paints are said to be
@@ -110,6 +124,8 @@ export interface RemoteCraft {
 	pod(id: number): Pod | null;
 	/** Seat `id`'s right fist as last drawn (#3037); null while no pilot of theirs is. */
 	grip(id: number): Vec3 | null;
+	/** Whoever of them has the targeting beacon in hand, or is setting it down (#4083), as last drawn. */
+	planting(): Planting | null;
 	readonly count: number;
 	dispose(): void;
 }
@@ -203,22 +219,23 @@ export function createRemoteSeats(
 	makers: SeatMakers,
 	takesAim = true,
 	weighs = true,
-	answers = true
+	answers = true,
+	/** Their pilots climb out of the Veritech and in (#4084): `?climbout=on`. */
+	climbs = false
 ): RemoteCraft {
-	const copies = new Map<
-		number,
-		{
-			copy: CraftCopy;
-			body: SeatBody;
-			colour: string;
-			gear: RemoteGear;
-			arms: RemoteArms;
-			gait: RemoteCraftGait;
-			strafe: RemoteStrafe;
-			sweep: number;
-			sweepTick: number | null;
-		}
-	>();
+	interface Held {
+		copy: CraftCopy;
+		body: SeatBody;
+		colour: string;
+		gear: RemoteGear;
+		arms: RemoteArms;
+		gait: RemoteCraftGait;
+		strafe: RemoteStrafe;
+		sweep: number;
+		sweepTick: number | null;
+	}
+	const copies = new Map<number, Held>();
+	const climbers = new Map<number, RemoteClimber<Held>>();
 	/** The Veritech each seat on foot left parked (#1737). */
 	const parkedCopies = new Map<number, { copy: CraftCopy; colour: string }>();
 	/** Per-seat cockpit canopy openness (0 shut .. 1 open) across exiting and reboarding (#398, #3646). */
@@ -230,6 +247,11 @@ export function createRemoteSeats(
 	const dropParked = (id: number) => {
 		parkedCopies.get(id)?.copy.dispose();
 		parkedCopies.delete(id);
+	};
+	const climberOf = (id: number) => {
+		const up = climbers.get(id) ?? createRemoteClimber<Held>();
+		climbers.set(id, up);
+		return up;
 	};
 	const stepCanopy = (id: number, tick: number, out: boolean): number => {
 		const prev = canopies.get(id);
@@ -254,9 +276,14 @@ export function createRemoteSeats(
 				let held = copies.get(id);
 				// Out of the craft or back in it: the other body's copy. A new colour: a new
 				// copy, since the pilot's colour is in its materials (#1737).
+				const up = climbs ? climberOf(id) : null;
 				if (held && (held.body !== pose.body || held.colour !== colour)) {
-					drop(id);
-					held = undefined;
+					// Getting in (#4084), the pilot's copy is kept until they are up; out again, it is theirs.
+					const kept = held.colour === colour ? up?.turn(held, pose) : undefined;
+					if (up?.ghost === held) copies.delete(id);
+					else drop(id);
+					held = kept ?? undefined;
+					if (held) copies.set(id, held);
 				}
 				const alpha = drawnFaded(remote) ? HELD_ALPHA : 1;
 				const canopyOpen = stepCanopy(id, pose.tick, pose.body === 'pilot');
@@ -281,7 +308,11 @@ export function createRemoteSeats(
 				}
 				if (!held) {
 					const make = makers[pose.body];
-					if (!make) continue;
+					if (!make) {
+						// Nothing to climb into (#4084): the pilot goes, as ever.
+						up?.dispose();
+						continue;
+					}
 					held = {
 						copy: dressedCopy(make, colour),
 						body: pose.body,
@@ -296,6 +327,7 @@ export function createRemoteSeats(
 					copies.set(id, held);
 				}
 				held.copy.fade?.(alpha);
+				const climb = up?.step(held, pose, alpha) ?? null;
 				if (held.body === 'craft') {
 					const gearState = height && held.gear.step(pose, height);
 					const back = wingsBack({
@@ -320,7 +352,7 @@ export function createRemoteSeats(
 						held.gait.step(pose),
 						pose.crouch ?? 0,
 						sweepAngle(held.sweep),
-						{ open: canopyOpen, seated: true },
+						{ open: canopyOpen, seated: !climb },
 						held.strafe.step(pose, height)
 					);
 				} else {
@@ -329,20 +361,34 @@ export function createRemoteSeats(
 					root.rotationQuaternion ??= new Quaternion();
 					root.rotationQuaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
 				}
-				held.copy.place?.(pose);
+				held.copy.place?.(pose, climb);
 			}
 			for (const id of [...copies.keys()]) if (!seen.has(id)) drop(id);
+			for (const [id, up] of climbers)
+				if (!seen.has(id)) {
+					up.dispose();
+					climbers.delete(id);
+				}
 			for (const id of [...parkedCopies.keys()]) if (!seen.has(id)) dropParked(id);
 			for (const id of [...canopies.keys()]) if (!seen.has(id)) canopies.delete(id);
 		},
 		pod: (id) => copies.get(id)?.copy.pod?.() ?? null,
 		grip: (id) => copies.get(id)?.copy.grip?.() ?? null,
+		planting() {
+			for (const { copy } of copies.values()) {
+				const by = copy.planting?.();
+				if (by) return by;
+			}
+			return null;
+		},
 		get count() {
 			return copies.size;
 		},
 		dispose() {
 			for (const held of copies.values()) held.copy.dispose();
 			for (const left of parkedCopies.values()) left.copy.dispose();
+			for (const up of climbers.values()) up.dispose();
+			climbers.clear();
 			copies.clear();
 			parkedCopies.clear();
 			canopies.clear();

@@ -66,12 +66,14 @@ import { watchLoad, type NoticeLine } from './loadNotice';
 import { createBubbles } from './bubbles';
 import { createNameTags } from './nameTags';
 import { pickPipe } from './pipe';
-import { createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
+import { createRemoteSeats, tagLift, type CraftCopy, type Planting } from './remoteCraft';
 import { fetchRemoteCraft, remoteCraftCopy, type RemoteCraftModel } from './remoteCraftModel';
 import { createRemoteHeld, heldShown } from './remoteHeld';
 import { createRemoteSmoke } from './remoteSmoke';
 import { pickFootPoses } from '../../core/onfoot/footPoses';
+import { pickHandJobs } from '../../core/onfoot/handJobs';
 import { pickReactions } from '../../core/onfoot/reactions';
+import { pickClimb } from '../climb';
 import { createRemotePilot, type SeatOf } from './remotePilot';
 
 /** Where the player's name is kept between visits. */
@@ -146,6 +148,8 @@ export interface MpTabs {
 	): void;
 	/** The other players as the last `draw` had them (#3034): whose engines are heard. */
 	readonly drawn: readonly RemotePlayer[];
+	/** Another player's hand on the targeting beacon, in it or setting it down (#4083); null for nobody drawn so. */
+	planting(): Planting | null;
 	/** A new run on this page: its clock may start again, so nobody's smoke is left hanging (#3038). */
 	clearSmoke(): void;
 	/**
@@ -431,10 +435,12 @@ export function startMpTabs(
 	};
 	const smallPoses = pickFootPoses(globalThis.location?.search ?? '');
 	const reactions = pickReactions(globalThis.location?.search ?? '');
+	const climbs = pickClimb(globalThis.location?.search ?? '');
+	const handJobs = pickHandJobs(globalThis.location?.search ?? '');
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;
 	function makePilot(colour: string): CraftCopy {
-		const pilot = createRemotePilot(scene, colour, seatOf, smallPoses, reactions);
+		const pilot = createRemotePilot(scene, colour, seatOf, smallPoses, reactions, handJobs);
 		const { view } = pilot;
 		let gone = false;
 		if (!pilotWatched) {
@@ -458,7 +464,7 @@ export function startMpTabs(
 			}
 		};
 	}
-	const view = createRemoteSeats(makers, takesAim, weighs, answers);
+	const view = createRemoteSeats(makers, takesAim, weighs, answers, climbs);
 	/** What their pilots hold (#3037). */
 	const inHands = createRemoteHeld(scene);
 	/** Their damaged Veritechs' smoke (#3038), as this page's own is. */
@@ -518,6 +524,7 @@ export function startMpTabs(
 		get drawn() {
 			return drawn;
 		},
+		planting: () => (handJobs ? view.planting() : null),
 		clearSmoke: () => smokes.clear(),
 		draw(nowMs, project, sight, eye, height, smoke) {
 			if (!client && !scripted) return;
