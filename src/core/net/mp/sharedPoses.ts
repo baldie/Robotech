@@ -29,6 +29,12 @@ function rideOf(view: View, car: PlayerView['car'], rules: RunRules): CarRide | 
 	return now && packRide(now, car.seat, stock);
 }
 
+/** The last blow on `m`'s shield (#4079), for its body to rock from; nothing before any. */
+const struckOf = ({ shield }: MachineView): Pick<Pose, 'struck'> => {
+	const { hitAt, strength, direction, down } = shield;
+	return hitAt === null ? {} : { struck: { atMs: hitAt, strength, direction, down } };
+};
+
 function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose | null {
 	const p = view.players?.[id];
 	if (!p) return null;
@@ -52,6 +58,7 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 			...(p.boost && { boost: true as const }),
 			...(m.air && { air: true as const }),
 			...(m.crouch && { crouch: m.crouch }),
+			...struckOf(m),
 			...(arms && { arms })
 		};
 	}

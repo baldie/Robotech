@@ -200,7 +200,10 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 		) as unknown as RidePose;
 		const beside = pose.beside;
 		const roll =
-			(1 - beside) * (-now.hang * RIDE_LOOK.over - now.foot * (1 - now.slide) * RIDE_LOOK.tilt) +
+			// Gone with the pose, by when the first of the armour locks on (#4158).
+			share *
+				(1 - beside) *
+				(-now.hang * RIDE_LOOK.over - now.foot * (1 - now.slide) * RIDE_LOOK.tilt) +
 			// Up off its stand as their weight comes over (#4086).
 			beside * STAND_LEAN;
 		const over = drive.roll + roll;

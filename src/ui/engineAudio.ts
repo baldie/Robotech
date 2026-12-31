@@ -35,6 +35,7 @@ import { pickFilmLevel, pickFilmSet, type FilmUseName } from '../core/audio/film
 import type { MateEngine } from '../core/audio/mates';
 import { AIRBORNE_FADE_MS, pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
+import { createDuck, type Duck } from './duck';
 import { preferPlaybackSession } from './audioSession';
 import { createFilmAudio, filmFiles, type FilmControls } from './filmAudio';
 import { createMuffleBus, type MuffleBus } from './muffleAudio';
@@ -100,7 +101,8 @@ export interface EngineAudio extends Sfx {
 	 * the MIA hush and under the mute and world cover. `outside` (#719,
 	 * core/audio/muffle) is where the world outside a building plays, muffled
 	 * with the pilot indoors; `thump` a hit on the pilot's own building. Both
-	 * absent with the muffle off: use `out`.
+	 * absent with the muffle off: use `out`. `voice` (#4164) is where the Regis speaks: under
+	 * the mute and the MIA hush, but past the walls and `duck`; `lastWord` is past the hush too.
 	 */
 	bus(): {
 		readonly ctx: AudioContext;
@@ -108,7 +110,11 @@ export interface EngineAudio extends Sfx {
 		readonly own?: AudioNode;
 		readonly outside?: AudioNode;
 		readonly thump?: AudioNode;
+		readonly voice?: AudioNode;
+		readonly lastWord?: AudioNode;
 	} | null;
+	/** Once a frame (#4164): all but the Regis's own voice down to `level` (0 to 1), and back up, smoothly. */
+	duck(level: number): void;
 	/**
 	 * MIA (#637, core/audio/miaHush): true fades every sound on the master out
 	 * in about 150 ms, the killing blow's explosion aside; false brings them back.
@@ -345,6 +351,7 @@ const silent: EngineAudio = {
 	bus: () => null,
 	hush() {},
 	cover() {},
+	duck() {},
 	muffle() {},
 	tunnel() {}
 };
@@ -534,7 +541,13 @@ export function createEngineAudio(
 		if (!ctx || !graph) return;
 		graph.master.gain.setTargetAtTime(masterLevel(muted, hushed || covered), ctx.currentTime, tau);
 		own?.gain.setTargetAtTime(masterLevel(muted, covered), ctx.currentTime, tau);
+		hers?.gain.setTargetAtTime(masterLevel(muted, hushed || covered), ctx.currentTime, tau);
+		lastWord?.gain.setTargetAtTime(masterLevel(muted, covered), ctx.currentTime, tau);
 	};
+	/** The Regis's voice (#4164): beside the master and the killing blow's fader, past `ducked`, which both go through. */
+	let hers: GainNode | null = null;
+	let lastWord: GainNode | null = null;
+	let ducked: Duck | null = null;
 	/** The killing blow's own fader (#637): past the hush, under the mute. */
 	let own: GainNode | null = null;
 	/** Muffled indoors (#719): the experiment, the outside bus once built, and whether the pilot is indoors. */
@@ -565,7 +578,6 @@ export function createEngineAudio(
 	function build(c: AudioContext) {
 		const master = c.createGain();
 		master.gain.value = masterLevel(muted, hushed || covered);
-		master.connect(c.destination);
 		// Boulevard tunnel acoustics (#2225): parallel slapback + low-mid shelf before master.
 		tunnelBus = createTunnelBus(c, master);
 		tunnelBus?.set(inTunnelState, false);
@@ -613,7 +625,16 @@ export function createEngineAudio(
 		// What the pilot sets off by hand (#993, core/audio/film HEARD_NEAR) straight onto the master, never behind the walls.
 		own = c.createGain();
 		own.gain.value = masterLevel(muted, covered);
-		own.connect(c.destination);
+		// Both dip under the Regis (#4164), whose own voice goes round it.
+		ducked = createDuck(c, c.destination);
+		master.connect(ducked.input);
+		own.connect(ducked.input);
+		hers = c.createGain();
+		hers.gain.value = masterLevel(muted, hushed || covered);
+		hers.connect(c.destination);
+		lastWord = c.createGain();
+		lastWord.gain.value = masterLevel(muted, covered);
+		lastWord.connect(c.destination);
 		film?.attach(c, world, ambienceIn, own, sfxOut);
 		const out = new Map<Layer, AudioNode>([
 			[JET, jet],
@@ -921,13 +942,13 @@ export function createEngineAudio(
 		hush(value) {
 			if (value === hushed) return;
 			hushed = value;
-			if (ctx && graph) {
-				graph.master.gain.setTargetAtTime(
-					masterLevel(muted, hushed || covered),
-					ctx.currentTime,
-					MIA_HUSH_TAU
-				);
-			}
+			for (const g of [graph?.master, hers])
+				if (ctx)
+					g?.gain.setTargetAtTime(
+						masterLevel(muted, hushed || covered),
+						ctx.currentTime,
+						MIA_HUSH_TAU
+					);
 		},
 		cover(value) {
 			if (value === covered) return;
@@ -1024,9 +1045,15 @@ export function createEngineAudio(
 		bus() {
 			if (!ctx || !graph) return null;
 			const out = tunnelBus?.input ?? graph.master;
-			const base = own ? { ctx, out, own } : { ctx, out };
+			const base = {
+				...{ ctx, out },
+				...(own ? { own } : {}),
+				...(hers ? { voice: hers } : {}),
+				...(lastWord ? { lastWord } : {})
+			};
 			return walls ? { ...base, outside: walls.input, thump: walls.thump } : base;
 		},
+		duck: (level) => ducked?.to(level),
 		muffle(value) {
 			if (!muffleOn || value === indoors) return;
 			indoors = value;

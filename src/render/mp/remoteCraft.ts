@@ -199,7 +199,12 @@ function poseCraft(
  * Each other seat drawn as the body it is in (#1607), and a pilot's parked
  * Veritech where they left it (#1737); a body whose maker is null draws nothing yet.
  */
-export function createRemoteSeats(makers: SeatMakers, takesAim = true, weighs = true): RemoteCraft {
+export function createRemoteSeats(
+	makers: SeatMakers,
+	takesAim = true,
+	weighs = true,
+	answers = true
+): RemoteCraft {
 	const copies = new Map<
 		number,
 		{
@@ -283,7 +288,7 @@ export function createRemoteSeats(makers: SeatMakers, takesAim = true, weighs = 
 						colour,
 						gear: createRemoteGear(),
 						arms: createRemoteArms(takesAim),
-						gait: createRemoteCraftGait(weighs),
+						gait: createRemoteCraftGait(weighs, answers),
 						strafe: createRemoteStrafe(),
 						sweep: 0,
 						sweepTick: null

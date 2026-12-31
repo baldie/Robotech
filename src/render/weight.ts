@@ -17,6 +17,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Gait } from '../core/guardian/guardian';
 import { defaultGuardianTuning, type GuardianTuning, type ModeState } from '../core/guardian/mode';
 import { approach, clamp } from '../core/math';
+import type { FootAt } from './battloidMoves';
 
 const DEG = Math.PI / 180;
 
@@ -158,7 +159,12 @@ export interface CarriedGait extends Gait {
 	readonly lift?: { readonly right: number; readonly left: number };
 	/** 0..1: a Guardian's legs trailing. */
 	readonly trail?: number;
-	readonly lean?: Pick<Weight, 'pitch' | 'roll' | 'about'>;
+	/** `sink`: metres the whole of it is down (#4079). */
+	readonly lean?: Pick<Weight, 'pitch' | 'roll' | 'about'> & { readonly sink?: number };
+	/** A Battloid's knees bent (#4079, ./battloidMoves): metres its hips are down over its feet, and each foot off its place. */
+	readonly bend?: { readonly sink: number; readonly right: FootAt; readonly left: FootAt };
+	/** Destroyed (#4079): 0..1 down on its knee, and radians its head hangs. */
+	readonly fall?: { readonly knee: number; readonly nod: number };
 }
 
 /**
@@ -244,7 +250,7 @@ export function leanOver(
 	rollQ.multiplyInPlace(tipQ);
 	rollQ.multiplyToRef(q, q);
 	at.copyFromFloats(0, -lean.about, 0).rotateByQuaternionToRef(rollQ, at);
-	node.position.copyFromFloats(-at.x, -lean.about - at.y, -at.z);
+	node.position.copyFromFloats(-at.x, -lean.about - at.y - (lean.sink ?? 0), -at.z);
 }
 
 /** `?weight=off` (#4078): `view`, the kill switch: upright, and walking ahead whichever way it goes, as before. */
