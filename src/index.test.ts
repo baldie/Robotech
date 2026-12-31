@@ -298,7 +298,13 @@ interface Line {
 	hidden?: boolean;
 }
 /** Runs the fallback against a fake page and returns its error listener. */
-function armFallback(nodes: { prompt?: Line; bar?: Line; loading?: Line; card?: Line }) {
+function armFallback(nodes: {
+	prompt?: Line;
+	bar?: Line;
+	loading?: Line;
+	card?: Line;
+	titleTip?: Line & { parentElement: unknown };
+}) {
 	let listener: ((event: FakeError) => void) | null = null;
 	let capture = false;
 	const window = {
@@ -313,7 +319,9 @@ function armFallback(nodes: { prompt?: Line; bar?: Line; loading?: Line; card?: 
 				? nodes.prompt
 				: sel === '#intro .intro-progress'
 					? nodes.bar
-					: null) ?? null,
+					: sel === '#intro .intro-tip'
+						? nodes.titleTip
+						: null) ?? null,
 		getElementById: (id: string) =>
 			(id === 'loading' ? nodes.loading : id === 'biome-card' ? nodes.card : null) ?? null
 	};
@@ -352,9 +360,17 @@ describe('a load that fails before the game can say so (#115)', () => {
 		for (const target of [OWN_SCRIPT, {}]) {
 			const prompt = { textContent: LOADING_PROMPT };
 			const bar = { textContent: '', hidden: false };
-			armFallback({ prompt, bar })(target);
+			const tipped: string[] = ['tipped'];
+			const titleTip = {
+				textContent: 'A tip.',
+				hidden: false,
+				parentElement: { classList: { remove: () => tipped.pop() } }
+			};
+			armFallback({ prompt, bar, titleTip })(target);
 			expect(prompt.textContent).toBe(LOAD_FAILED);
 			expect(bar.hidden).toBe(true);
+			// Nor is a tip left over the reason why (#4202).
+			expect([titleTip.hidden, tipped]).toEqual([true, []]);
 		}
 	});
 
