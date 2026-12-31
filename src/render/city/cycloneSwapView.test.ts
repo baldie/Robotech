@@ -1,5 +1,7 @@
 // The Cyclone in the town changing into the new armour (#3428): as its view draws it, going
 // along, off the ground, turned round half way and burnt out.
+import { rideIn } from './rideLook';
+import { SEATED } from './ridePose';
 import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math';
@@ -133,6 +135,35 @@ describe('the new armour in the town (#3428)', () => {
 		pose();
 		expect(mesh('Cyclone mesh').isEnabled()).toBe(true);
 		expect(mesh('shell').isEnabled()).toBe(false);
+	});
+
+	it('has a rider hung off its side back in the saddle before the first of the armour is on (#4085)', () => {
+		const ride = (k: number) => ({
+			pose: { ...SEATED, hang: rideIn(k), squash: 0.05 * rideIn(k) },
+			...{ roll: 0, lift: 0, road: { pitch: 0, roll: 0, lift: 0 } }
+		});
+		const NAMES = ['hips', 'lower_leg_R', 'foot_L', 'hand_R'];
+		const where = () => NAMES.map((n) => at(joint(n, 'rider')));
+		// As sat still, from the first lock on.
+		for (const k of [0.12, 0.4]) {
+			pose({ armour: { k, stance: null }, ride: null });
+			const still = where();
+			pose({ armour: { k, stance: null }, ride: ride(k) });
+			where().forEach((p, i) =>
+				expect(Vector3.Distance(p, still[i]!), NAMES[i]).toBeLessThan(1e-3)
+			);
+		}
+		// And on the way there, and back, never at once.
+		let last: Vector3[] | null = null;
+		for (const k of [...Array.from({ length: 13 }, (_, i) => i / 100), 0.09, 0.06, 0.03, 0]) {
+			pose({ armour: k ? { k, stance: null } : null, ride: ride(k) });
+			const now = where();
+			if (last) now.forEach((p, i) => expect(Vector3.Distance(p, last![i]!)).toBeLessThan(0.25));
+			last = now;
+		}
+		expect(view.knee()).not.toBeNull();
+		pose({ ride: null });
+		expect(view.knee()).toBeNull();
 	});
 
 	it('stands where its rider sat, and walks and rolls the difference off unseen', () => {
