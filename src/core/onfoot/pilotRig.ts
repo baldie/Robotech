@@ -175,6 +175,14 @@ export interface PilotBodyInput {
 	 */
 	readonly aim?: { readonly k: number; readonly pitch: number; readonly side: 'L' | 'R' };
 	/**
+	 * The shooting stance (#4081, `GUN_STANCE`): `k` 0 .. 1 into it, the look's
+	 * `pitch`, and the hand the gun is in. Its own, not `aim`'s, so the body
+	 * eases out of it when the gun changes hands or is put away at once; the
+	 * hands meet on the gun only while `aim` has it in that hand. Absent: the
+	 * gun arm alone, from the hip.
+	 */
+	readonly brace?: { readonly k: number; readonly pitch: number; readonly side: 'L' | 'R' };
+	/**
 	 * 0 .. 1 into the slide off the Cyclone (#4042, `SLIDE_POSE`), eased by the
 	 * stage: low on the ground, the hand without the gun (`aim.side`) down on
 	 * it. Under the guard and the radar button. Absent reads as none.
@@ -428,6 +436,16 @@ function buttonArms(): Partial<Record<PilotJoint, Quat>> {
  */
 export const BLASTER_POSE = { elbow: 0.75, curl: 1.25 } as const;
 
+/** The turn undone. */
+const back = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
+
+/** `side`'s arm or hand from the T-pose to straight ahead, thumb up, tipped up by `p`. */
+const pointing = (side: 'L' | 'R', p: number): Quat =>
+	multiply(
+		about('x', -p),
+		multiply(about('y', ((side === 'R' ? 1 : -1) * Math.PI) / 2), about('x', -Math.PI / 2))
+	);
+
 /** The blaster arm's joints (#2896), over a body whose chest is turned `chest` in the model's frame. */
 function blasterArm(
 	pitch: number,
@@ -437,10 +455,7 @@ function blasterArm(
 	elbow: number = BLASTER_POSE.elbow
 ): Partial<Record<PilotJoint, Quat>> {
 	const s = side === 'R' ? 1 : -1;
-	/** From the T-pose to straight ahead, thumb up, tipped up by `p`. */
-	const ahead = (p: number) =>
-		multiply(about('x', -p), multiply(about('y', (s * Math.PI) / 2), about('x', -Math.PI / 2)));
-	const back = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
+	const ahead = (p: number) => pointing(side, p);
 	const upper = ahead(pitch - elbow);
 	const { curl } = BLASTER_POSE;
 	const arm = {
@@ -452,6 +467,174 @@ function blasterArm(
 		[`thumb_${side}`]: about('y', s * curl * 0.5)
 	};
 	return arm as Partial<Record<PilotJoint, Quat>>;
+}
+
+/**
+ * The shooting stance (#4081), a silhouettes guess, not yet seen by David; that
+ * there is one is his ("Yes", 2026-12-30): firing "brings the other hand up to
+ * steady the blaster, turns the shoulders side-on and bends the knees". The
+ * chest turns `yaw` rad, the gun's shoulder back; the gun comes up from the hip
+ * to the shoulders' height, its wrist `grip` (m: over to its own side of the
+ * middle, over the chest's joint, and out from there), and the other fist closes
+ * on it at `cup` (m from the gun's fist: in from the free side, down, and on
+ * along the barrel), turned `inward` rad. The hands climb `climb` of the look's
+ * pitch and the gun points along all of it, so looking steeply up keeps them
+ * clear of the helmet; the helmet goes `nod` of it.
+ *
+ * Stood still, the feet part (`front`, `rear`: m out and ahead of each hip), the
+ * gun side's behind and toed out, and the hips come down to `down` m over the
+ * ankles. Moving, kneeling and in the air the legs do as they did.
+ */
+export const GUN_STANCE = {
+	yaw: 0.55,
+	lean: 0.05,
+	nod: 0.35,
+	climb: 0.4,
+	grip: { across: 0.1, up: 0.2, ahead: 0.3 },
+	cup: { across: 0.05, down: 0.04, ahead: 0.0 },
+	inward: 0.6,
+	/** The middle of the glove's fist past its wrist (m, the CVR-3's). */
+	fist: 0.07,
+	/** Which way each elbow hangs: out to its own side for each 1 down. */
+	hang: 0.45,
+	/** How much of a stride's twist the shoulders keep. */
+	twist: 0.3,
+	down: 0.76,
+	front: { out: 0.03, ahead: 0.17, toe: 0 },
+	rear: { out: 0.07, ahead: -0.16, toe: 0.45 },
+	/** The foot that goes ahead comes this far (m) off the ground on its way. */
+	lift: 0.04,
+	curl: 1.25
+} as const;
+
+/** Seconds the body goes into the shooting stance over, about a third of the way, and out of it (#4081). */
+export const GUN_STANCE_EASE = { in: 0.05, out: 0.09 } as const;
+
+/**
+ * The rider's shooting stance (#4081) is standard; `?gunstance=off` is the debug
+ * kill switch, the gun arm alone as #2896 had it. `view`.
+ */
+export function pickGunStance(search: string): boolean {
+	const raw = new URLSearchParams(search).get('gunstance')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/** The upper body's part of the stance (#4081), `k` of the way: the shoulders side-on, the helmet along the look. */
+function squaredOff(a: Angles, side: 'L' | 'R', pitch: number, k: number): Angles {
+	const S = GUN_STANCE;
+	const s = side === 'L' ? 1 : -1;
+	const to = {
+		...a,
+		twist: a.twist * S.twist,
+		lean: a.lean + S.lean,
+		nod: a.nod - pitch * S.nod,
+		chestYaw: s * S.yaw
+	};
+	return mixAngles(a, to, k);
+}
+
+/** The legs' part of it (#4081), stood still, `k` of the way there, over the feet the turn on the spot has. */
+function planted(stood: Angles, side: 'L' | 'R', feet: FootPoses['feet'], k: number): Angles {
+	const S = GUN_STANCE;
+	const leg = (of: 'L' | 'R') => {
+		const s = of === 'L' ? 1 : -1;
+		const spot = of === side ? S.rear : S.front;
+		const { yaw, up } = feet[of];
+		// Where it stands off the middle of the body, turned with the foot.
+		const x = s * (HIP + spot.out);
+		const dx = x * Math.cos(yaw) + spot.ahead * Math.sin(yaw) - s * HIP;
+		const dz = spot.ahead * Math.cos(yaw) - x * Math.sin(yaw);
+		// The whole leg about its own line, so the knee goes the way the toes do.
+		const toe = yaw + s * spot.toe;
+		const [c, n] = [Math.cos(toe), Math.sin(toe)];
+		const step = of === side ? 0 : S.lift * 4 * k * (1 - k);
+		return { ...reach(dx * c - dz * n, S.down - TURN_LIFT * up - step, dx * n + dz * c), toe };
+	};
+	const [L, R] = [leg('L'), leg('R')];
+	const to = {
+		...stood,
+		thighL: L.thigh,
+		thighR: R.thigh,
+		splayL: L.splay,
+		splayR: R.splay,
+		kneeL: L.knee,
+		kneeR: R.knee,
+		ankleL: L.ankle,
+		ankleR: R.ankle,
+		yawL: L.toe,
+		yawR: R.toe
+	};
+	return mixAngles(stood, to, k);
+}
+
+/**
+ * The arms' part of it (#4081), over the gun arm `hip` holds out from the hip:
+ * `k` of the way to both hands on the gun before the shoulders. The gun points
+ * along the look all the way there.
+ */
+function twoHanded(
+	hip: Partial<Record<PilotJoint, Quat>>,
+	joints: Partial<Record<PilotJoint, Quat>>,
+	{ pitch, side }: { readonly pitch: number; readonly side: 'L' | 'R' },
+	chest: Quat,
+	k: number
+): Partial<Record<PilotJoint, Quat>> {
+	const S = GUN_STANCE;
+	const free = side === 'L' ? 'R' : 'L';
+	const s = side === 'L' ? 1 : -1;
+	const climb = pitch * S.climb;
+	const { shoulder } = SLIDE_ARM;
+	/** From `of`'s shoulder to `v` (model frame, off the chest's `grip.up`), in the chest's frame. */
+	const from = (of: 'L' | 'R', v: Vec3) => {
+		const c = rotateVector(back(chest), v);
+		const x = of === 'L' ? shoulder.x : -shoulder.x;
+		return { x: c.x - x, y: c.y + S.grip.up - shoulder.y, z: c.z - shoulder.z };
+	};
+	const hang = (of: 'L' | 'R') =>
+		rotateVector(back(chest), { x: (of === 'L' ? 1 : -1) * S.hang, y: -1, z: 0 });
+	const wrist = {
+		x: s * S.grip.across,
+		y: S.grip.ahead * Math.sin(climb),
+		z: S.grip.ahead * Math.cos(climb)
+	};
+	const gun = reachArm(side, from(side, wrist), hang(side));
+	const upper = slerp(hip[`upper_arm_${side}`] ?? IDENTITY, gun.arm, k);
+	const fore = slerp(hip[`lower_arm_${side}`] ?? IDENTITY, gun.fore, k);
+	/** The other fist, on the gun's: its wrist back from it along the way that hand points. */
+	const inward = about('y', s * S.inward);
+	const cup = rotateVector(about('x', -pitch), {
+		x: -s * S.cup.across,
+		y: -S.cup.down,
+		z: S.fist + S.cup.ahead
+	});
+	const palm = multiply(about('x', -pitch), multiply(inward, pointing(free, 0)));
+	const reached = rotateVector(palm, { x: free === 'L' ? S.fist : -S.fist, y: 0, z: 0 });
+	const other = reachArm(
+		free,
+		from(free, {
+			x: wrist.x + cup.x - reached.x,
+			y: wrist.y + cup.y - reached.y,
+			z: wrist.z + cup.z - reached.z
+		}),
+		hang(free)
+	);
+	const f = free === 'R' ? 1 : -1;
+	const steady: readonly (readonly [PilotJoint, Quat])[] = [
+		[`upper_arm_${free}`, other.arm],
+		[`lower_arm_${free}`, other.fore],
+		[`hand_${free}`, multiply(back(multiply(chest, multiply(other.arm, other.fore))), palm)],
+		[`fingers_1_${free}`, about('z', f * S.curl)],
+		[`fingers_2_${free}`, about('z', f * S.curl * 1.2)],
+		[`thumb_${free}`, about('y', f * S.curl * 0.5)]
+	];
+	const out = {
+		...hip,
+		[`upper_arm_${side}`]: upper,
+		[`lower_arm_${side}`]: fore,
+		[`hand_${side}`]: multiply(back(multiply(chest, multiply(upper, fore))), pointing(side, pitch))
+	} as Partial<Record<PilotJoint, Quat>>;
+	for (const [name, q] of steady) out[name] = slerp(joints[name] ?? IDENTITY, q, k);
+	return out;
 }
 
 /**
@@ -497,6 +680,26 @@ function slideAngles(free: 'L' | 'R'): Angles {
 	};
 }
 
+/**
+ * The Earth pilot's arm (`SLIDE_ARM`) put with its wrist `to` from its shoulder,
+ * the elbow out the way of `hang`, both in the chest's frame: the shoulder's turn
+ * and the elbow's.
+ */
+function reachArm(side: 'L' | 'R', to: Vec3, hang: Vec3): { arm: Quat; fore: Quat } {
+	const s = side === 'L' ? 1 : -1;
+	const { upper, wrist } = SLIDE_ARM;
+	const d = clamp(length(to), Math.abs(upper - wrist) + 1e-3, upper + wrist - 1e-3);
+	const fold = Math.acos(
+		clamp((d * d - upper * upper - wrist * wrist) / (2 * upper * wrist), -1, 1)
+	);
+	// As `wheelArms`: the arm along its own side of x, folded, turned to the reach.
+	const swing = about('y', s * Math.atan2(wrist * Math.sin(fold), upper + wrist * Math.cos(fold)));
+	const u = scale(to, s / length(to));
+	const w0 = sub(scale(u, dot(hang, u)), hang);
+	const w = scale(w0, 1 / length(w0));
+	return { arm: multiply(fromAxes(u, cross(w, u), w), swing), fore: about('y', -s * fold) };
+}
+
 /** What the slide does over its angles, `k` of the way: the body over to `free`'s side, the head level, and that hand to the ground. */
 function slideLayer(
 	joints: Partial<Record<PilotJoint, Quat>>,
@@ -516,23 +719,12 @@ function slideLayer(
 	const chest = turn.chest;
 	const inChest = (v: Vec3) =>
 		rotateVector({ x: -chest.x, y: -chest.y, z: -chest.z, w: chest.w }, v);
-	const { shoulder, upper, wrist } = SLIDE_ARM;
+	const { shoulder } = SLIDE_ARM;
 	const to = sub(inChest(sub({ x: s * S.out, y: floor + S.wrist, z: -S.behind }, at.chest)), {
 		...shoulder,
 		x: s * shoulder.x
 	});
-	const d = clamp(length(to), Math.abs(upper - wrist) + 1e-3, upper + wrist - 1e-3);
-	const fold = Math.acos(
-		clamp((d * d - upper * upper - wrist * wrist) / (2 * upper * wrist), -1, 1)
-	);
-	// As `wheelArms`: the arm along its own side of x, folded, turned to the reach, the elbow out behind.
-	const swing = about('y', s * Math.atan2(wrist * Math.sin(fold), upper + wrist * Math.cos(fold)));
-	const u = scale(to, s / length(to));
-	const hang = inChest({ x: s * 0.4, y: 0, z: -1 });
-	const w0 = sub(scale(u, dot(hang, u)), hang);
-	const w = scale(w0, 1 / length(w0));
-	const arm = multiply(fromAxes(u, cross(w, u), w), swing);
-	const fore = about('y', -s * fold);
+	const { arm, fore } = reachArm(free, to, inChest({ x: s * 0.4, y: 0, z: -1 }));
 	// The palm flat, the fingers out to the side: the hand turned back to the ground's own frame.
 	const wristTurn = multiply(chest, multiply(arm, fore));
 	const hand = multiply(
@@ -596,7 +788,7 @@ function lowestOf(joints: Partial<Record<PilotJoint, Quat>>): number {
 	);
 }
 
-/** The Earth pilot's arm (m, assets/source/earth-pilot), whose slide it is: the left shoulder in the chest's frame, the upper arm, and the forearm to the wrist. */
+/** The Earth pilot's arm (m, assets/source/earth-pilot), whose slide and shooting stance they are: the left shoulder in the chest's frame, the upper arm, and the forearm to the wrist. */
 export const SLIDE_ARM = {
 	shoulder: { x: 0.185, y: 0.17, z: -0.045 },
 	upper: 0.227,
@@ -1593,8 +1785,25 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	const travel = input.travel ?? 0;
 	const pace = input.pace ?? clamp(input.gait, 0, 1) * PILOT_LEAN.jog.pace;
 	const poses = input.poses && yielded(input.poses, input);
+	const aim = input.aim;
+	const slide = clamp(input.slide ?? 0, 0, 1) * (1 - air);
+	const lies = clamp(input.lying?.k ?? 0, 0, 1) * (1 - clamp(input.guard ?? 0, 0, 1));
+	// The shooting stance (#4081): what has the other hand, or the whole body, wins over it.
+	const stance = input.brace;
+	const brace =
+		clamp(stance?.k ?? 0, 0, 1) *
+		(1 - clamp(input.press ?? 0, 0, 1)) *
+		(1 - clamp(input.carry ?? 0, 0, 1)) *
+		(1 - slide) *
+		(1 - lies);
+	const upright = standing(input.stride, input.gait, travel, input.moving, pace, poses);
+	const steps = clamp(input.moving ?? smoothstep(0, STAND_WALK.still, input.gait), 0, 1);
+	const plant = brace * (1 - steps) * (1 - (poses?.brake.k ?? 0));
 	const parts: [Angles, number][] = [
-		[standing(input.stride, input.gait, travel, input.moving, pace, poses), w.stand]
+		[
+			stance && plant > 0 ? planted(upright, stance.side, poses?.feet ?? PLANTED, plant) : upright,
+			w.stand
+		]
 	];
 	if (w.kneel > 0) parts.push([KNEEL, w.kneel]);
 	if (w.crouchWalk > 0) parts.push([crouchWalking(input.stride, travel), w.crouchWalk]);
@@ -1603,14 +1812,13 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		parts.push([mixAngles(LANDING, AIRBORNE, rising), w.air]);
 	}
 	// The slide off the Cyclone (#4042), whatever the legs did before it. The guard and the radar button take the arms.
-	const slide = clamp(input.slide ?? 0, 0, 1) * (1 - air);
 	const free = input.aim?.side === 'L' ? 'R' : 'L';
 	const stood = blend(parts);
 	const slid = slide > 0 ? mixAngles(stood, slideAngles(free), slide) : stood;
 	// Down where a throw left them (#4073), over all of that but the guard.
-	const lies = clamp(input.lying?.k ?? 0, 0, 1) * (1 - clamp(input.guard ?? 0, 0, 1));
 	const side = input.lying?.side ?? 'back';
-	const blended = lies > 0 ? mixAngles(slid, sprawlAngles(side), lies) : slid;
+	const lain = lies > 0 ? mixAngles(slid, sprawlAngles(side), lies) : slid;
+	const blended = stance && brace > 0 ? squaredOff(lain, stance.side, stance.pitch, brace) : lain;
 	if (input.breath)
 		blended.breath = clamp(input.breath.idle, 0, 1) * w.stand * breathAt(input.breath.phase);
 	// The MIA guard (#1102): whole at 1, so nothing else (a breath, a stride) shows through.
@@ -1648,15 +1856,14 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		on('head', multiply(about('y', b.look / 2), about('x', b.nod / 2)));
 	}
 	// The hand blaster (#2896), under the radar button and the guard, which want the arms.
-	const aim = input.aim;
 	const held = aim ? clamp(aim.k, 0, 1) * (1 - guard) * (1 - press) : 0;
 	if (aim && held > 0) {
 		const { turn } = solve({ joints, lift: { x: 0, y: 0, z: 0 } });
 		const elbow = BLASTER_POSE.elbow + (SLIDE_POSE.elbow - BLASTER_POSE.elbow) * slide;
-		for (const [name, q] of Object.entries(blasterArm(aim.pitch, aim.side, turn.chest, elbow)) as [
-			PilotJoint,
-			Quat
-		][])
+		const hip = blasterArm(aim.pitch, aim.side, turn.chest, elbow);
+		const both = brace > 0 && stance?.side === aim.side;
+		const arms = both ? twoHanded(hip, joints, aim, turn.chest, brace) : hip;
+		for (const [name, q] of Object.entries(arms) as [PilotJoint, Quat][])
 			joints[name] = held >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, held);
 	}
 	const lowest = Math.min(
