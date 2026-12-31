@@ -4,6 +4,7 @@
 // brake: "Yes".
 import { describe, expect, it } from 'vitest';
 import { box, type Box } from '../collision/proxy';
+import { ARMOUR } from '../drive/armour';
 import { STEP_MS } from '../loop';
 import { rotateVector } from '../math';
 import {
@@ -22,16 +23,24 @@ import {
 	stepPilot,
 	turnBetween,
 	type FootIntent,
-	type Pilot
+	type Pilot,
+	type PilotTuning
 } from './pilot';
 import { contactPoints, jointFrames, pilotBody, type PilotBodyInput } from './pilotRig';
 
 const floor: Box = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
+/** The pilot's own, as net/cityRules has it on foot. */
+const FOOT: PilotTuning = { ...PILOT, stepRound: true };
 const SPRINT: FootIntent = { ...STAND_STILL, forward: 1, sprint: true };
 const start = createPilot({ x: 0, y: 0, z: 0 }, 0);
 
 /** Every step's pilot over `seconds` of `intent`. */
-function steps(from: Pilot, intent: FootIntent, seconds: number, tuning = PILOT): Pilot[] {
+function steps(
+	from: Pilot,
+	intent: FootIntent,
+	seconds: number,
+	tuning: PilotTuning = FOOT
+): Pilot[] {
 	const out: Pilot[] = [];
 	for (let p = from, i = 0; i < Math.round((seconds * 1000) / STEP_MS); i++)
 		out.push((p = stepPilot(p, intent, STEP_MS, tuning, [floor]).pilot));
@@ -158,6 +167,8 @@ describe('they look before they turn (#4080, move 10)', () => {
 		const thrown = { ...away, tossed: { how: 'down', ms: 0, side: 'back' } as const };
 		expect(last(steps(thrown, STAND_STILL, 1.5)).facing).toBe(0);
 		const off = { ...PILOT, stepRound: false };
+		// Nor the Cyclone's armour, which squares up by itself (drive/armour).
+		expect(last(steps(away, STAND_STILL, 1, ARMOUR.legs)).facing).toBe(0);
 		expect(last(steps(away, STAND_STILL, 1, off)).facing).toBe(0);
 		const up = { ...away, grounded: false, position: { x: 0, y: 30, z: 0 } };
 		expect(last(steps(up, STAND_STILL, 0.3)).facing).toBe(0);

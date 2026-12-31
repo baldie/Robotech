@@ -71,7 +71,8 @@ export interface PilotTuning {
 	 * (`?strafe=off`): it turns to face the way it runs, as before.
 	 */
 	faceLook: boolean;
-	/** Standing, a look past the neck's reach turns the body round to it (#4080). Absent or false: it stays as it stood. */
+	/** Standing, a look past the neck's reach turns the body round to it (#4080). Absent or false: it stays as it
+	 * stood. On for a pilot on foot only (net/cityRules): the Cyclone's armour copies `PILOT` and turns its own way. */
 	stepRound?: boolean;
 	/** A ledge this high (m) is stepped onto rather than walked into. */
 	stepUp: number;
@@ -130,7 +131,6 @@ export const PILOT: PilotTuning = {
 	jumpBuffer: 0.1,
 	turnRate: 12,
 	faceLook: true,
-	stepRound: true,
 	stepUp: 0.45,
 	stepDown: 0.5,
 	ledge: 2,
