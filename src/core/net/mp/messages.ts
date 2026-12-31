@@ -203,6 +203,11 @@ export interface Pose {
 	 * relay's poses never carry it, and its door refuses it.
 	 */
 	readonly struck?: PoseBlow;
+	/**
+	 * A Veritech its pilot was lost out of (#4084): it stands where they left it, and nobody
+	 * has got in. As `struck`, read off a shared world's view alone.
+	 */
+	readonly lost?: true;
 	/** Not a Fighter (#3006): what a stood Battloid's arms are doing; short of that, only the rounds fired (#3007). */
 	readonly arms?: PoseArms;
 }

@@ -31,6 +31,7 @@ import type { Waist } from './cellView';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import { createFootPoser, type FootPoses } from '../../core/onfoot/footPoses';
 import { createReactionPoser, type Reacting } from '../../core/onfoot/reactions';
+import type { Climbed, Way } from '../climb';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootSurroundings } from '../../core/onfoot/exit';
 import { pickBuilding, type FootWorld } from '../../core/onfoot/world';
@@ -240,6 +241,9 @@ export interface FootStage {
 	): void;
 	/** How hurt the pilot is (#4072, core pilotHarm), 0 .. 1: the smudges on the Earth rider's suit, from the next frame. */
 	hurt(harm: number): void;
+	/** A stub (#4084). */
+	climb(machine: Climbed | null, way: Way | null): void;
+	readonly climbsIn: boolean;
 	/** The hand blaster's muzzle in the scene (m) as this frame drew it (#3245). Null with none drawn. */
 	readonly muzzle: Vec3 | null;
 	/**
@@ -590,6 +594,8 @@ export function createFootStage(
 			shown = eye && bounds ? easeFade(shown, want, dtMs, BODY_FADE.pilot) : null;
 			pilotView?.fade(shown ?? 1);
 		},
+		climb: () => undefined,
+		climbsIn: false,
 		get muzzle() {
 			return pilotView?.muzzle() ?? null;
 		},

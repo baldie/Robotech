@@ -33,6 +33,7 @@ import {
 import { BodyFadePlugin } from '../bodyFadePlugin';
 import { addRemoteCaster } from '../casters';
 import { accentCraft } from '../craftAccent';
+import type { Climbing } from '../climb';
 import { celCraft } from '../craftCel';
 import { tagWorld } from '../groups';
 import { HELD_ALPHA } from '../heldAlpha';
@@ -47,7 +48,9 @@ export interface CraftCopy {
 	readonly root: TransformNode;
 	readonly meshes: readonly AbstractMesh[];
 	/** Puts the copy at a pose, where posing its `root` is not enough (the pilot's own view). */
-	place?(pose: Pose): void;
+	place?(pose: Pose, climb?: Climbing | null): void;
+	/** Whether its model is in, for a copy that loads its own (#4084); absent, it is. */
+	ready?(): boolean;
 	/**
 	 * Scrubs the craft's transform to a form (#1644): `progress` 0 Fighter .. 1
 	 * Guardian, `stand` 0 Guardian .. 1 Battloid, `park` 0 .. 1 a stopped
@@ -203,7 +206,9 @@ export function createRemoteSeats(
 	makers: SeatMakers,
 	takesAim = true,
 	weighs = true,
-	answers = true
+	answers = true,
+	/** Their pilots climb out of the Veritech and in (#4084): a stub, not read yet. */
+	_climbs = false
 ): RemoteCraft {
 	const copies = new Map<
 		number,
