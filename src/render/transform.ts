@@ -18,7 +18,7 @@ import { HEAD_PART, legOf, WING_PART } from './craftPose';
 import { AIM_KICK, AIM_REACH, solveHold, WIDE_FEET, type GunHold, type Joints } from './gunHold';
 import { AHEAD, easeHead, headTurnTo, type HeadLook, type HeadTurn } from './headLook';
 
-import { BOOTS } from './newVeritech';
+import { BOOT_FLAT, BOOTS, NEW_KNEEL } from './newVeritech';
 import { createPartSwap } from './partSwap';
 import type { AimPose } from './takeAim';
 import { WEIGHT, type CarriedGait } from './weight';
@@ -1032,7 +1032,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				if (track.boot && level > 0) {
 					// Down as it will be once the leg is in its standing pose, below.
 					const under = (STANCE.hip + STANCE.knee) * eased;
-					down.copyFromFloats(0, -Math.cos(under), Math.sin(under));
+					down.copyFromFloats(0, -Math.cos(under), -Math.sin(under));
 					track.boot.rotateByQuaternionToRef(node.rotationQuaternion!, offset);
 					Quaternion.FromUnitVectorsToRef(offset, down, plantTurn);
 					Quaternion.SlerpToRef(LEVEL, plantTurn, level, plantTurn);
@@ -1051,7 +1051,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				if (eased > 0 && track.leg && hips[track.leg])
 					bend(track, track.leg, STANCE.hip * eased, STANCE.knee * eased);
 				if (kneel > 0 && track.leg && hips[track.leg]) {
-					const k = KNEEL[track.leg];
+					const k = (swap ? NEW_KNEEL : KNEEL)[track.leg];
 					bend(track, track.leg, k.hip * kneel, k.knee * kneel, k.ankle * kneel);
 				}
 				if (strafe !== 0 && track.leg && hips[track.leg]) {
@@ -1077,6 +1077,8 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				node.position.subtractToRef(c, offset);
 				offset.rotateByQuaternionToRef(swing, offset);
 				c.addToRef(offset, node.position);
+				if (track.boot)
+					Quaternion.RotationAxisToRef(Vector3.Right(), -angle * (1 - BOOT_FLAT), swing);
 				swing.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 			}
 			// Its soles come up as the legs go out: what the model comes down by.

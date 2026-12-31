@@ -484,9 +484,9 @@
 			"textures/housing2.004_7_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 4322855,
+		"bytes": 4322367,
 		"sourceTriangles": 231189,
-		"triangles": 119232,
+		"triangles": 119102,
 		"primitives": 77,
 		"images": 9,
 		"settings": {
@@ -622,9 +622,9 @@
 			"textures/housing2.004_7_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 2154253,
+		"bytes": 2153765,
 		"sourceTriangles": 231189,
-		"triangles": 119232,
+		"triangles": 119102,
 		"primitives": 77,
 		"images": 9,
 		"settings": {

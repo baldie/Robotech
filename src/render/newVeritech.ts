@@ -50,6 +50,15 @@ export function bootNozzle(pivot: string): Nozzle | null {
 	return { position: boot.centre, direction: boot.sole, radius: 0.75, group: 'foot' };
 }
 
+/** Down on one knee: today's (transformMarks KNEEL) but for the left boot, which the clip has flat already. */
+export const NEW_KNEEL = {
+	R: { hip: 0.1, knee: 1.5, ankle: 0 },
+	L: { hip: -1.78, knee: 2.48, ankle: -0.7 }
+} as const;
+
+/** How much of the leg's swing in a walk its boot is turned back by: a long sole swung whole digs into the street. */
+export const BOOT_FLAT = 0.8;
+
 /** Its back boosters' exits, in the frame of the torso's pivot, for a Guardian's upper flames. */
 export const BACK_NOZZLES: readonly Nozzle[] = [-1.7, 1.84].flatMap((x) =>
 	[

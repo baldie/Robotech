@@ -268,6 +268,9 @@ def fighter_parts(parts):
 			name[i] = part + (side[i] if both else '')
 	say('glass', ((0, .19, 2.15), (.44, .94, 4.13)))
 	say('head', ((0, -1.19, .0), (.73, .19, 2.3)))
+	# The intake's vanes and two lamps behind the cockpit ride with the body, not with the nose.
+	say('hump', ((0, .63, -1.3), (.51, .99, -.7)))
+	say('back', ((.27, .73, .09), (.38, .86, .48)))
 	say('nose', ((0, -.72, -1.27), (.61, .92, 7.12)))
 	say('footUp', ((.8, -1.23, -6.93), (1.6, -.5, -4.69)), True)
 	say('footLow', ((.8, -1.95, -7.13), (1.6, -1.15, -4.69)), True)
@@ -301,6 +304,13 @@ ELBOW, WRIST = (3.28, 9.3, -.36), (3.25, 6.95, -.36)
 ARM_TOP = (2.75, 11.2, -.3)
 
 
+def solid(t, m, least=40):
+	"""Without the crumbs a cut leaves: loose bits of fewer triangles than `least`."""
+	of = shells(t)
+	keep = np.bincount(of)[of] >= least
+	return t[keep], m[keep]
+
+
 def battloid_parts(parts, joint_uv):
 	t, m = whole(parts)
 	old = [r.mean(0) for r in rims(t)]
@@ -332,13 +342,13 @@ def battloid_parts(parts, joint_uv):
 	out['shin'] = joined(close(shin), ball(KNEE, (.42, .5, .5), joint_uv))
 	out['foot'] = joined(close(foot), ball(ANKLE, (.5, .45, .55), joint_uv))
 	head, body = take(*body, ((0, 11.86, 0), (0, 1, 0)), ((0, 0, -.3), (0, 0, 1)), ((1.03, 0, 0), (-1, 0, 0)), ((-1.03, 0, 0), (1, 0, 0)))
-	out['head'], out['torso'] = close(head), close(body)
+	out['head'], out['torso'] = close(solid(*head)), close(solid(*body))
 	return out
 
 
 # ---- the change from one to the other ----
-# When each part changes over, in the clip's seconds (src/render/swaps.ts reads the same times
-# off the file): each as it swings fastest. Up to it, or from it, the part is drawn out or in
+# When each part changes over, in the clip's seconds (src/render/partSwap.ts reads the same
+# times off the file): each as it swings fastest. Up to it, or from it, the part is drawn out or in
 # so that both are one size there.
 CHANGE = {'leg': 1.9, 'arm': 3.8, 'body': 8.1}
 GROUP = {
@@ -469,6 +479,8 @@ def fitted(rig, made):
 		return (abs(x) > .75) & (z < -1.0)
 	fit('F', 'nose', pick('B', 'torso', nose))
 	fit('F', 'booster', pick('B', 'torso', booster))
+	fit('F', 'back', pick('B', 'torso', lambda p: ~nose(p) & ~booster(p) & (print_of(p)[:, 1] > 8.6)))
+	small('F', 'fins', .5)
 	for side in 'RL':
 		fit('F', 'thigh' + side, pick('B', 'thigh' + side))
 		fit('F', 'shin' + side, pick('B', 'shin' + side))
