@@ -38,10 +38,10 @@
 			"scans": 2
 		},
 		"city-layout": {
-			"at": "2026-12-30T08:21:29.227Z",
-			"sha": "5475c3401d8cbee9f038ecff283dcd72a88b56de",
-			"result": "7 filed (#3963, #3964, #3965, #3966, #3967, #3968, #3969), 0 dropped by verifier, 0 by gate; 2 out-of-area held back by the cap: fallen footbridge stays solid (core/world/structure.ts bridgeBoxes), bus shelter/rotunda/bandstand solid across open sides (core/city/solids.ts KIT_SHAPES)",
-			"scans": 5
+			"at": "2026-12-31T08:27:31.659Z",
+			"sha": "783a2b7270468cd962b616fac47ce50347484411",
+			"result": "9 filed (#4214, #4215, #4216, #4217, #4218, #4219, #4220; out of area #4221, #4222), 1 dropped by verifier, 0 by gate",
+			"scans": 6
 		},
 		"hud": {
 			"at": "2026-12-27T10:13:54.684Z",
