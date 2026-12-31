@@ -588,6 +588,21 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		wristAt.rotateByQuaternionToRef(jointQ, wristAt).addInPlace(jointAt);
 		hinge(hand, Quaternion.SlerpToRef(LEVEL, turns.hand, k, jointQ), f, wristAt);
 	};
+	/** The torso's turn as it aims, and that turn undone for the head: only while it aims (`headHeld`). */
+	const torsoQ = new Quaternion();
+	const headBack = new Quaternion();
+	let headHeld = false;
+	/** The head and its lasers turned by `q` about the neck. */
+	const turnHead = (q: Quaternion) => {
+		if (!neck) return;
+		neckAt.copyFrom(neck.position);
+		for (const { node } of headParts) {
+			node.position.subtractToRef(neckAt, offset);
+			offset.rotateByQuaternionToRef(q, offset);
+			neckAt.addToRef(offset, node.position);
+			q.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		}
+	};
 	const spine = Vector3.FromArray(SPINE);
 	const turnQ = new Quaternion();
 	const leanQ = new Quaternion();
@@ -606,6 +621,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	/** Both hands on the gun, its barrel at `target` (#4077). */
 	const takeAim = (aim: AimPose | null, freeHand: number) => {
 		turned = 0;
+		headHeld = false;
 		if (!hung || !rigRoot) return;
 		const { body, arms, gun, free, hold, stood, shoulders } = hung;
 		const k = aim ? aim.amount * freeHand : 0;
@@ -673,6 +689,11 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		turned = (swung.turn + aim.kick * AIM_KICK.turn) * k;
 		poise(turned, (lean + aim.kick * AIM_KICK.lean) * k);
 		hinge(body, twistQ, spine, spine);
+		// The head is carried round, not turned: with nothing to look at (another player's) it faces on ahead.
+		torsoQ.copyFrom(twistQ);
+		Quaternion.InverseToRef(torsoQ, headBack);
+		turnHead(headBack);
+		headHeld = true;
 		Quaternion.RotationAxisToRef(Vector3.Right(), swung.tilt * k, tiltQ);
 		hold.along.rotateByQuaternionToRef(tiltQ, barrel).scaleInPlace(-AIM_KICK.back * aim.kick * k);
 		hinge(arms, tiltQ, shoulders, barrel.addInPlace(shoulders));
@@ -800,6 +821,9 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		look({ target, dtMs }, stand) {
 			const parent = neck?.parent as TransformNode | null | undefined;
 			if (!neck || !parent) return;
+			// From the torso's own facing, which the neck's limits are off (#4077).
+			if (headHeld) turnHead(torsoQ);
+			headHeld = false;
 			neckAt.copyFrom(neck.position);
 			// The torso turned under it (#4077): the head goes on facing where it did.
 			if (turned !== looked) headTurn = { ...headTurn, yaw: headTurn.yaw - (turned - looked) };
@@ -817,12 +841,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			Quaternion.RotationAxisToRef(Vector3.Up(), -headTurn.yaw, headQ);
 			Quaternion.RotationAxisToRef(Vector3.Right(), headTurn.pitch, headPitch);
 			headQ.multiplyInPlace(headPitch);
-			for (const { node } of headParts) {
-				node.position.subtractToRef(neckAt, offset);
-				offset.rotateByQuaternionToRef(headQ, offset);
-				neckAt.addToRef(offset, node.position);
-				headQ.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
-			}
+			turnHead(headQ);
 		},
 		sweep(angle) {
 			if (angle === 0 && swept === 0) return;

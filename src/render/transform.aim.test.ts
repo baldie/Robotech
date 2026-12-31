@@ -18,7 +18,7 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0';
 import type { Gait } from '../core/guardian/guardian';
-import { barrelOf, legOf, placeUnder } from './craftPose';
+import { barrelOf, HEAD_PART, legOf, placeUnder } from './craftPose';
 import type { AimPose } from './takeAim';
 import { createTransformView, type ArmReach, type TransformView } from './transform';
 
@@ -197,6 +197,38 @@ describe.each(['battloid', 'battloid-lite'])('the Battloid taking aim (#4077), %
 		expect(view.sink()).toBeGreaterThan(0);
 	});
 
+	it('keeps the head facing ahead with nothing to look at, as another player’s has (#2603)', () => {
+		const head = node(/Bone\.Head_\d+$/);
+		const turnOf = () => head.getWorldMatrix().getRotationMatrix();
+		pose(null);
+		const before = Matrix.Invert(turnOf());
+		for (const aim of [
+			aimed(point(0, 0)),
+			aimed(point(30, 40), { kick: 0.7 }),
+			aimed(point(-30, 0), { amount: 0.4 })
+		]) {
+			pose(aim);
+			const turned = Vector3.TransformNormal(new Vector3(0, 0, -1), before.multiply(turnOf()));
+			expect(Math.acos(Math.min(1, -turned.z)) / DEG).toBeLessThan(0.5);
+		}
+	});
+
+	it('turns the head to what it looks at all the same, however the torso stands', () => {
+		const head = node(/Bone\.Head_\d+$/);
+		pose(null);
+		const before = Matrix.Invert(head.getWorldMatrix().getRotationMatrix());
+		const at = point(20, 5);
+		pose(aimed(at));
+		view.look({ target: at, dtMs: 5000 }, 1);
+		fresh();
+		const faces = Vector3.TransformNormal(
+			new Vector3(0, 0, -1),
+			before.multiply(head.getWorldMatrix().getRotationMatrix())
+		);
+		const to = new Vector3(at.x, at.y, at.z).subtract(head.getAbsolutePosition()).normalize();
+		expect(Math.acos(Math.min(1, Vector3.Dot(faces, to))) / DEG).toBeLessThan(0.5);
+	});
+
 	it('gives the left hand to a reach', () => {
 		const target = { x: -1, y: 0, z: -4.5 };
 		const reach = { amount: 1, target, lean: 0 };
@@ -209,7 +241,10 @@ describe.each(['battloid', 'battloid-lite'])('the Battloid taking aim (#4077), %
 
 	it('moves only the pivots as the aim and the kick move: what the merges hang on holds still', () => {
 		const { torso, arms } = view.turning!;
-		const parts = rig.transformNodes.filter((n) => /^Object_/.test(n.name));
+		// But the head: it is never merged (`keepHeadLive`), and keeps its own facing.
+		const parts = rig.transformNodes.filter(
+			(n) => /^Object_/.test(n.name) && !HEAD_PART.test(n.parent!.name)
+		);
 		const m = new Matrix();
 		const under = () =>
 			parts.map((n) => {

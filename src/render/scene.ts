@@ -611,7 +611,8 @@ export async function createScene(
 		markCraft(meshes);
 		meshes[0]!.parent = aircraftHeading;
 		setCraftMeshes(scene, meshes, aircraftHeading);
-		if (headLook) keepHeadLive(meshes);
+		// It turns on its own on a torso that takes aim too (#4077), looking or not.
+		if (headLook || takesAim) keepHeadLive(meshes);
 		if (wingSweep) letWingsSweep(meshes);
 		if (catapultCrouch) keepNoseLegLive(meshes);
 		if (feetSteer) keepNozzlesLive(meshes);
