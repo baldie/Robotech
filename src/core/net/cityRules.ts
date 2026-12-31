@@ -248,6 +248,8 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 		fly: still ? (state) => state : base.fly,
 		hull: { sealed: sim.collider.graze, open: sim.collider.graze },
 		intro: null,
+		// Mission text (#4103) is the chase's in space, and Earth's opening's below.
+		nudge: false,
 		spawn: sim.spawn,
 		...missionRules('city', search),
 		...(still ? { gravity: null } : {}),
@@ -416,7 +418,7 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				},
 				opening,
 				// Mission text (#3830) is the opening's: none in town.
-				nudge: opening ? (rules.nudge ?? null) : null,
+				nudge: !!opening && !!base.nudge,
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
 					tuning: CELLS,

@@ -17,8 +17,7 @@ import { YARD_NUDGE } from './yard';
 
 // Mission text in the yard on Earth (#3830), on whole runs: the player walks, fills and gets on as they do in play.
 
-const every = rulesAt('opening', '&missiontext=every');
-const first: RunRules = { ...every, nudge: 'first' };
+const every = rulesAt('opening');
 const STILL = hands();
 const TAP = hands({ exitTap: () => true });
 const POUR = hands({ exitHeld: () => true });
@@ -42,10 +41,8 @@ function said(run: Run, ticks: number, rules = every, input: RunInput = STILL) {
 	return { run: steps.at(-1)!.run, out, steps };
 }
 
-const yardOf = (rules: RunRules, told?: readonly LineId[]): Run =>
-	until(begin(rules, told ? { told } : {}), (r) => openingOf(r).phase === 'yard', 500, rules).at(
-		-1
-	)!.run;
+const yardOf = (rules: RunRules): Run =>
+	until(begin(rules), (r) => openingOf(r).phase === 'yard', 500, rules).at(-1)!.run;
 const yard = yardOf(every);
 /** The canister on their belt; `up` the line that was up just before. */
 const fetched = after(walked(yard, [openingCell()], every, 2), 60, STILL, every);
@@ -53,10 +50,7 @@ const atBike = facing(walked(fetched, [openingBike()], every), openingBike(), ev
 const filled = after(after(atBike, 1, use, every), 45, POUR, every);
 
 /** `run` as it was, with nothing said of what it does next. */
-const fresh = (run: Run, told: readonly LineId[] = []): Run => ({
-	...run,
-	nudge: { ...yard.nudge!, told, line: null }
-});
+const fresh = (run: Run): Run => ({ ...run, nudge: { ...yard.nudge!, line: null } });
 /** A press of the Use, let go at once. */
 const press = (run: Run, rules = every) => stepRun(stepRun(run, use, rules).run, TAP, rules).run;
 
@@ -108,7 +102,6 @@ describe('mission text in the yard (#3830)', () => {
 		);
 		expect(seen.slice(0, -1).every((s) => lineOf(s.run) === 'fuel')).toBe(true);
 		expect(lineOf(seen.at(-1)!.run)).toBe('refuel');
-		expect(seen.at(-1)!.learned).toBe('fuel');
 		expect(seen.at(-1)!.run.nudge).toMatchObject({ bike: null });
 		const { out, run } = said(seen.at(-1)!.run, 36 * S);
 		expect(out.map((l) => l.id)).toEqual(['refuel']);
@@ -150,7 +143,6 @@ describe('mission text in the yard (#3830)', () => {
 		);
 		expect(lineOf(pour.at(-1)!.run)).toBeNull();
 		expect(pour.at(-1)!.run.nudge).toMatchObject({ bike: null });
-		expect(pour.at(-1)!.learned).toBe('refuel');
 		const { out, run } = said(filled, 17 * S);
 		expect(out.map((l) => l.id)).toEqual(['board']);
 		expect(out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.boardMs), 0);
@@ -167,15 +159,10 @@ describe('mission text in the yard (#3830)', () => {
 		expect(lineOf(after(asked, 1, use, every))).toBeNull();
 	});
 
-	it('first time only: no greeting for what this device has done, but help for the stuck', () => {
-		expect(said(yardOf(first), 8 * S, first).out).toHaveLength(1);
-		const known = yardOf(first, ['fuel', 'refuel']);
-		const { out } = said(known, 32 * S, first);
-		expect(out.map((l) => l.id)).toEqual(['fuel']);
-		expect(out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.againMs), 1);
-		// Only what they have done: the pour is still new to one who has just fetched.
-		const pours = (told: LineId[]) => said(fresh(fetched, told), 8 * S, first).out.map((l) => l.id);
-		expect([pours(['fuel']), pours(['fuel', 'refuel'])]).toEqual([['refuel'], []]);
+	it('greets the next run as it did the first, with nothing chosen', () => {
+		const one = after(filled, 12 * S, use, every);
+		expect(openingOf(one).phase).not.toBe('yard');
+		expect(said(yardOf(every), 8 * S).out.map((l) => l.id)).toEqual(['fuel']);
 	});
 
 	it('says only what is next, and gives nothing away', () => {
