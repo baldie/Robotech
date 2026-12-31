@@ -619,7 +619,7 @@ import { carriedGait, pickWeight, stepWeight, UPRIGHT, weightCue } from './rende
 import {
 	answeredGait,
 	blowFrom,
-	handsOn,
+	movesCue,
 	pickBattloidMoves,
 	pickShotBlow,
 	stepMoves,
@@ -7881,18 +7881,8 @@ engine.runRenderLoop(() => {
 			);
 			const staged = shotBlow !== 'down' && standsIdle(run.mode) ? shotBlow : null;
 			if (staged) shotBlow = null;
-			moves = stepMoves(moves, {
-				ahead: cue.ahead,
-				side: cue.side,
-				stand: cue.stand,
-				battloid: run.mode.form === 'battloid',
-				grounded: cue.grounded,
-				landed: landedAt,
-				blow: staged ?? (struckBy && blowFrom(struckBy, craftHeading(pose) + bodyYaw)),
-				walk: walks,
-				busy: handsOn(run.mode),
-				dtMs: cue.dtMs
-			});
+			const blow = staged ?? (struckBy && blowFrom(struckBy, craftHeading(pose) + bodyYaw));
+			moves = stepMoves(moves, movesCue(run.mode, cue, landedAt, blow));
 			// Held by a hit's own freeze, they are still to be felt once it moves.
 			if (cue.dtMs > 0) {
 				landedAt = 0;

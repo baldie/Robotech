@@ -12,7 +12,7 @@
 import { defaultCoverTuning } from '../core/guardian/cover';
 import { defaultGuardianTuning, type GuardianTuning, type ModeState } from '../core/guardian/mode';
 import { approach, clamp, smoothstep, type Vec3 } from '../core/math';
-import type { CarriedGait } from './weight';
+import type { CarriedGait, WeightCue } from './weight';
 
 const DEG = Math.PI / 180;
 
@@ -374,9 +374,27 @@ export function blowFrom(
 	};
 }
 
-/** Whether its hands are on something a blow must not shake it off. */
-export const handsOn = (mode: ModeState): boolean =>
-	!!(mode.reach || mode.grip || mode.carry || mode.threw);
+/** What the player's own machine does this frame: how it moves (`cue`, ./weight), and what core's steps said happened to it. */
+export function movesCue(
+	mode: ModeState,
+	cue: WeightCue,
+	landed: number,
+	blow: Blow | null
+): MovesCue {
+	const { ahead, side, stand, grounded, dtMs } = cue;
+	return {
+		ahead,
+		side,
+		stand,
+		battloid: mode.form === 'battloid',
+		grounded,
+		landed,
+		blow,
+		walk: mode.gait * (1 - mode.park),
+		busy: !!(mode.reach || mode.grip || mode.carry || mode.threw),
+		dtMs
+	};
+}
 
 /** `?battloidmoves=off` (#4079): `view`, the kill switch: it stands straight through all four, as before. */
 export function pickBattloidMoves(search: string): boolean {
