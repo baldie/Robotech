@@ -36,11 +36,11 @@ const both = (
 		])
 	);
 const change = (name: string, about: string, at: number) =>
-	both(name, about, RIDDEN, 11 + Math.ceil(at * 45), 'pilot,3.6,~-115,-6', FOLD);
+	both(name, about, RIDDEN, 11 + Math.ceil(at * 45), 'pilot,3.6,~-115,-6,0.7', FOLD);
 
 export default {
 	...both('ride', 'riding, as the player sees it', RIDDEN, 45, null, [go]),
-	...both('side', 'riding, from the side', RIDDEN, 45, 'pilot,3.6,~90,-6', [go]),
+	...both('side', 'riding, from the side', RIDDEN, 45, 'pilot,4,~90,-6,0.7', [go]),
 	...both(
 		'lean',
 		'full lean, from ahead and low',
@@ -49,7 +49,7 @@ export default {
 		'pilot,4,~-110,-14',
 		[go, { frame: 75, down: ['KeyD'] }]
 	),
-	...both('stop', 'stopped, a boot down', RIDDEN, 24, 'pilot,3.4,~125,-8'),
+	...both('stop', 'stopped, a boot down', RIDDEN, 24, 'pilot,4,~125,-8,0.7'),
 	...both('on', 'getting on', BESIDE, 33, `${BIKE.x}:0.9:${BIKE.z},3.4,40,-8`, [
 		{ frame: 20, down: ['KeyF'] },
 		{ frame: 21, up: ['KeyF'] }
@@ -57,7 +57,7 @@ export default {
 	...change('change-1', 'the right shin locks on, 12% of the way', 0.12),
 	...change('change-2', 'the left shin locks on, 22% of the way', 0.22),
 	...change('armour', 'in the armour', 1.2),
-	...both('foot', 'on foot beside the bike', BESIDE, 16, 'pilot,3.4,~140,-10'),
+	...both('foot', 'on foot beside the bike', BESIDE, 16, 'pilot,3.6,~75,-8,0.8'),
 	...both('run', 'running', `${EARTH}&scout=off`, 45, 'pilot,3.6,~60,-6,0.8', [
 		{ frame: 10, down: ['KeyW'] }
 	]),

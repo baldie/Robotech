@@ -242,6 +242,11 @@ describe('one pair of boots', () => {
 		'down on one knee': [{ ...walk, crouch: 1 }],
 		'crouched, walking': steps.map((stride) => ({ ...walk, stride, crouch: 1, moving: 1 })),
 		'sliding off the bike': [{ ...walk, slide: 1 }],
+		'lying where they were thrown': (['back', 'front'] as const).map((side) => ({
+			...walk,
+			lying: { k: 1, side }
+		})),
+		'in the air': [-4, 0, 4].map((vy) => ({ ...walk, air: 1, vy })),
 		'rolling off it': [0, 1.5, 3, 4.5, 6].map((turn) => ({ ...walk, tumble: { k: 1, turn } }))
 	};
 	it.each(Object.entries(feet))('on foot, the same boots: %s', (name, inputs) => {
