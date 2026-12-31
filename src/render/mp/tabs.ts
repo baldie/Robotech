@@ -371,7 +371,9 @@ export function startMpTabs(
 	/** The Veritech a join has already fetched and drawn once (#3010); null fetches it here. */
 	model: RemoteCraftModel | null = null,
 	/** The first scripted seat is drawn as one whose page has stalled (#3049, `?mpghoststall=on`, debug only). */
-	ghostStall = false
+	ghostStall = false,
+	/** Their Battloids take aim as they fire (#4077); false with this page's `?takeaim=off`. */
+	takesAim = true
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -448,7 +450,7 @@ export function startMpTabs(
 			}
 		};
 	}
-	const view = createRemoteSeats(makers);
+	const view = createRemoteSeats(makers, takesAim);
 	/** What their pilots hold (#3037). */
 	const inHands = createRemoteHeld(scene);
 	/** Their damaged Veritechs' smoke (#3038), as this page's own is. */

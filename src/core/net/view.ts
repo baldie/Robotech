@@ -228,7 +228,7 @@ function othersSeen(
 		if (aboard || below) continue;
 		const foeAt = m.mode?.grip ? (foeById(world, m.mode.grip.foe)?.position ?? null) : null;
 		const reach = p.foot ? undefined : reachSeen(m.mode, m.craft, foeAt);
-		const arms = p.foot ? undefined : armsSeen(m.mode, p.gun?.fired ?? 0, reach);
+		const arms = p.foot ? undefined : armsSeen(m.mode, p.gun?.fired ?? 0, reach, p.gun?.last);
 		machines[m.id] = { ...machineSeen(m), ...(arms ? { arms } : {}) };
 	}
 	return { players, machines };
