@@ -78,9 +78,18 @@ export function controlsHint(
 	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
 	fighterKeys = true,
 	/** Steering by tilt, a finger's slide rolls (#2845). */
-	slideRoll = false
+	slideRoll = false,
+	/** The Veritech's form: on legs (Guardian, Battloid) A/D strafe, ←/→ turn and W/S walk (#4002). */
+	form?: string
 ): string {
+	const legs = form === 'guardian' || form === 'battloid';
 	const stand = (key: string) => (guardian ? ` · hold ${key} Battloid` : '');
+	if (legs && device === 'gamepad')
+		return `Left stick strafe, walk · Right stick or ${padOf('rollLeft')}/${padOf('rollRight')} turn · ${padOf('boost')} boost · ${padOf('transform')} transform${form === 'guardian' ? ` · hold ${padOf('transform')} Battloid` : ''}`;
+	if (legs && device === 'touch' && scheme !== 'tilt')
+		return 'Left thumb strafes, walks · right thumb turns';
+	if (legs && device === 'mouse')
+		return `${keyOf('rollLeft')}/${keyOf('rollRight')} strafe · ${keyOf('yawLeft')}/${keyOf('yawRight')} turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} walk · ${keyOf('boost')} boost · ${keyOf('transform')} transform${form === 'guardian' ? ` · hold ${keyOf('transform')} Battloid` : ''}`;
 	if (device === 'gamepad')
 		return `Left stick steer · ${padOf('rollLeft')}/${padOf('rollRight')} roll · ${padOf('throttleDown')}/${padOf('throttleUp')} throttle · ${padOf('boost')} boost${guardian ? ` · ${padOf('transform')} transform` : ''}${stand(padOf('transform'))}`;
 	if (device === 'touch')

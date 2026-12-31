@@ -176,3 +176,18 @@ describe('at the wheel (#3294)', () => {
 		expect(row(false)?.touch).toMatch(/up throttle/);
 	});
 });
+
+describe('controlsHint on legs (#4002)', () => {
+	it('names strafe, turn and walk in Guardian and Battloid, not roll or throttle', () => {
+		for (const form of ['guardian', 'battloid']) {
+			for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+				const line = controlsHint(device, 'drag', false, true, true, false, form);
+				expect(line).toMatch(/strafe/);
+				expect(line).not.toMatch(/roll|throttle/);
+			}
+		}
+	});
+	it('keeps the fighter line for the fighter', () => {
+		expect(controlsHint('mouse', 'drag', false, true, true, false, 'fighter')).toMatch(/roll/);
+	});
+});
