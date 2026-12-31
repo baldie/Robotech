@@ -11,7 +11,8 @@ import { startRun } from '../net/start';
 import { SHOULDER } from '../onfoot/camera';
 import { PILOT } from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/hands.checks';
+import { code, go, hands, two } from '../players/stepWorld.checks';
+import { seatOf } from '../players/world';
 import { stepRun, type Run, type RunStep } from '../run';
 import { barricadesOf } from './debris.checks';
 import { openingStores } from './opening';
@@ -34,8 +35,8 @@ const goneOf = (run: Run) => run.street!.breaks.gone;
 const stackOf = (all: readonly Placement[], p: Placement) =>
 	all.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.02 && q.y >= p.y);
 
-/** One shot on foot at the middle of `p`, from 4 m before its row, and time for all it does. */
-function shoot(run: Run, p: Placement): RunStep[] {
+/** `run` on foot 4 m before the middle of `p`, aimed at it. */
+function aimed(run: Run, p: Placement): Run {
 	const [sin, cos] = [Math.sin(p.yaw), Math.cos(p.yaw)];
 	const off = 4;
 	// The reticle is over the right shoulder.
@@ -47,7 +48,11 @@ function shoot(run: Run, p: Placement): RunStep[] {
 	const placed = placePilot(run, rules, at, p.yaw);
 	const up = p.y + (itemSize(p.item)[1] * p.scale) / 2;
 	const pitch = Math.atan2(up - (PILOT.height - 0.12 + SHOULDER.up), off);
-	let next: Run = { ...placed, foot: { ...placed.foot!, pitch }, scouts: [] };
+	return { ...placed, foot: { ...placed.foot!, pitch }, scouts: [] };
+}
+/** One shot from there, and time for all it does. */
+function shoot(run: Run, p: Placement): RunStep[] {
+	let next = aimed(run, p);
 	const steps: RunStep[] = [];
 	for (let t = 0; t < 40; t++) {
 		const step = stepRun(next, t ? STILL : SHOOT, rules);
@@ -102,6 +107,31 @@ describe('a shot at a row of crates (#4291)', () => {
 				run = steps.at(-1)!.run;
 			}
 		}
+	});
+});
+
+describe('a lump of concrete in a row (#4291)', () => {
+	const lump = barricadesOf(sim)
+		.flat()
+		.find((p) => p.item === 'breakprops/barrier')!;
+
+	it('takes two shots', () => {
+		const first = shoot(start, lump);
+		expect(goneOf(first.at(-1)!.run)[idOf(lump)]).toBeUndefined();
+		expect(first.at(-1)!.run.street!.breaks.wounds[idOf(lump)]).toBe(1);
+		const second = shoot(first.at(-1)!.run, lump);
+		expect(goneOf(second.at(-1)!.run)[idOf(lump)]).toBe('heap');
+	});
+
+	it('counts two players’ shots together, and is gone for both', () => {
+		const each = aimed(start, lump);
+		let { world } = go(two(each, each), 1, { ada: SHOOT, ben: STILL }, rules);
+		world = go(world, 30, { ada: STILL, ben: STILL }, rules).world;
+		expect(goneOf(seatOf(world, 'ben'))[idOf(lump)]).toBeUndefined();
+		world = go(world, 1, { ada: STILL, ben: SHOOT }, rules).world;
+		world = go(world, 30, { ada: STILL, ben: STILL }, rules).world;
+		for (const who of ['ada', 'ben'])
+			expect(goneOf(seatOf(world, who))[idOf(lump)], who).toBe('heap');
 	});
 });
 

@@ -7,7 +7,8 @@
  * that's about it".
  *
  * Each is a row of the city's own breaking props (#1210), every piece on its own
- * (#4291) after a shot or two (city/breakables `Placement.barricade`): one
+ * (#4291) after a shot or two (city/breakables `Placement.barricade`), or one
+ * bolt of the saddle gun: one
  * shot out leaves a gap the Cyclone threads. Too tall to
  * ride over and too heavy to ride through; low enough that an Invid climbs over
  * it (./openGround `climb`). There is always a way round, so clearing one is
@@ -65,7 +66,7 @@ const SCALE: Partial<Record<ItemRef, number>> = { [WALL]: 1.35, [BIG]: 1.05 };
 const scaleOf = (item: ItemRef) => SCALE[item] ?? 1;
 const longOf = (item: ItemRef) => itemSize(item)[0] * scaleOf(item);
 
-/** Shots a piece stands, on its own (#4291): wood goes at one, concrete at two, so a gap can be shot out riding at it. */
+/** Shots a piece stands, on its own (#4291): wood goes at one, concrete at two, or at one bolt of the saddle gun (city/street). */
 const shotsOf = (item: ItemRef) => (item === WALL ? 2 : 1);
 
 /** What one is made of, along its row. */

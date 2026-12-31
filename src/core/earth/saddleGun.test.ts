@@ -28,17 +28,15 @@ function lying() {
 	expect(all.length).toBeGreaterThan(3);
 	return all;
 }
-const shotsOf = (b: readonly Placement[]) => b[0]!.barricade!.shots;
 const gone = (run: Run, b: readonly Placement[]) =>
 	b.every((p) => run.street?.breaks.gone[sim.dressing.indexOf(p)] === 'heap');
 
 /** Whether any piece of it is. */
 const some = (run: Run, b: readonly Placement[]) => b.some((p) => gone(run, [p]));
-/** The first pieces its gun breaks from square before its middle, `off` m back: one, and what is piled on it (#4291), foot first. */
+/** The pieces its first bolt breaks from square before its middle, `off` m back: one, and what is piled on it (#4291). */
 function aimedAt(b: readonly Placement[], off: number): Placement[] {
-	let run = before(b, off);
-	for (let n = 0; n < 2 && !some(run, b); n++) run = last(press(run));
-	return b.filter((p) => gone(run, [p])).sort((p, q) => p.y - q.y);
+	const run = last(press(before(b, off)));
+	return b.filter((p) => gone(run, [p]));
 }
 
 const stick = (forward: number, more: Partial<RunInput> = {}) =>
@@ -105,7 +103,7 @@ function past(run: Run, b: readonly Placement[]): number {
 
 describe('the saddle gun (#3270)', () => {
 	it('has barricades of more than one kind to shoot', () => {
-		expect(new Set(all.map(shotsOf)).size).toBeGreaterThan(1);
+		expect(new Set(all.map((b) => b[0]!.item)).size).toBeGreaterThan(1);
 	});
 
 	it.each([20, 34, 50])('clears one ridden at, and goes through without a bump, at %i m/s', (v) => {
@@ -114,7 +112,7 @@ describe('the saddle gun (#3270)', () => {
 		for (const [b, side] of lying().flatMap((b) =>
 			[-0.5, 0, 0.5].map((side) => [b, side] as const)
 		)) {
-			const off = 9 + v * 0.8;
+			const off = 9 + v * 0.55;
 			// Where the town itself is open that far back: a ride with no barricade meets nothing.
 			const open = play(aside(before(b, off, v, 0, bare.rules), side), 60, RIDDEN, bare.rules);
 			if (open.some((s) => s.drive?.step?.bump)) continue;
@@ -140,13 +138,9 @@ describe('the saddle gun (#3270)', () => {
 		}
 	});
 
-	it('takes each piece its own shot or two, and it stays cleared', () => {
+	it('takes one piece a bolt, wood or concrete, and it stays cleared', () => {
 		for (const b of lying()) {
-			let run = before(b, 25);
-			for (let n = 1; n <= shotsOf(aimedAt(b, 25)); n++) {
-				expect(some(run, b)).toBe(false);
-				run = last(press(run));
-			}
+			const run = last(press(before(b, 25)));
 			const went = b.filter((p) => gone(run, [p]));
 			// One, and what was piled on it: the rest of the row stands (#4291).
 			expect(went.length).toBeGreaterThan(0);
@@ -291,41 +285,16 @@ describe('the saddle gun (#3270)', () => {
 
 describe('with a friend in the world (#3270)', () => {
 	it('what one clears is cleared for both, and each gun has its own heat', () => {
-		const row = lying().find((p) => shotsOf(aimedAt(p, 25)) === 1)!;
+		const row = lying()[0]!;
 		const b = aimedAt(row, 25);
+		expect(b.length).toBeGreaterThan(0);
 		const ada = before(row, 25);
 		const parked = startRun(rules, { from: 'deck', speed: 0, stages: [] });
-		let world = two(ada, parked);
-		for (let n = 0; n < shotsOf(b); n++) {
-			world = go(world, 1, { ada: SHOOT, ben: STILL }, rules).world;
-			world = go(world, 30, { ada: STILL, ben: STILL }, rules).world;
-		}
+		let world = go(two(ada, parked), 1, { ada: SHOOT, ben: STILL }, rules).world;
+		world = go(world, 30, { ada: STILL, ben: STILL }, rules).world;
 		const [hers, his] = [seatOf(world, 'ada'), seatOf(world, 'ben')];
 		expect([gone(hers, b), gone(his, b)]).toEqual([true, true]);
-		expect(hers.drive?.saddle?.fired).toBe(shotsOf(b));
+		expect(hers.drive?.saddle?.fired).toBe(1);
 		expect(his.drive).toBeFalsy();
-	});
-
-	it('two riders’ shots at one barricade add up', () => {
-		const row = lying().find((p) => shotsOf(aimedAt(p, 25)) > 1)!;
-		const b = aimedAt(row, 25);
-		const ada = before(row, 25);
-		// Ben on another Cyclone, beside her.
-		const spare = rules.drive!.cars.filter((c) => c.cls === 'cyclone')[1]!;
-		const ben = {
-			...ada,
-			drive: { ...ada.drive!, id: spare.id, x: ada.drive!.x + 1, z: ada.drive!.z + 1 }
-		};
-		const { world } = go(
-			two(ada, ben),
-			40,
-			(t) => ({
-				ada: t === 0 ? SHOOT : STILL,
-				ben: t === 0 ? SHOOT : STILL
-			}),
-			rules
-		);
-		expect(gone(seatOf(world, 'ada'), b)).toBe(true);
-		expect(gone(seatOf(world, 'ben'), b)).toBe(true);
 	});
 });

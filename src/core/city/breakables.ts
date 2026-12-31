@@ -995,8 +995,9 @@ export class Breakables {
 	/**
 	 * A hit at `at`: breaks the props in reach, nearest first (at most `perHit`),
 	 * rippling outward from `now + delayMs`. Returns how many it set going.
+	 * `counts`: how many shots an aimed one is to a barricade's piece (#4291).
 	 */
-	hit(cause: BreakCause, at: Vec3, now: number, strength = 1, delayMs = 0): number {
+	hit(cause: BreakCause, at: Vec3, now: number, strength = 1, delayMs = 0, counts = 1): number {
 		const broke: [Placement, BrokenState][] = [];
 		let last = -Infinity;
 		const most = cause === 'dumbfire' ? this.blastPerHit : this.perHit;
@@ -1008,7 +1009,8 @@ export class Breakables {
 				// The nearest is the one it struck: its neighbours are untouched (#4291).
 				if (struck) continue;
 				struck = true;
-				if (placement.barricade && !this.givesWay(placement, placement.barricade.shots)) continue;
+				if (placement.barricade && !this.givesWay(placement, placement.barricade.shots, counts))
+					continue;
 			}
 			const jitter = this.random() * BREAKABLES.jitterMs;
 			// Never sooner than the one before it: nearest first, always.
@@ -1029,8 +1031,8 @@ export class Breakables {
 	}
 
 	/** A shot on a piece of a barricade (#3270): counted on that piece alone (#4291), and whether it is the one that breaks it. */
-	private givesWay(p: Placement, shots: number): boolean {
-		const taken = this.woundsOf(p) + 1;
+	private givesWay(p: Placement, shots: number, counts: number): boolean {
+		const taken = this.woundsOf(p) + counts;
 		if (taken >= shots) return true;
 		this.state = {
 			...this.state,
