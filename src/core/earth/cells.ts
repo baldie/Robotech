@@ -123,7 +123,7 @@ const SPOTS = {
 } as const;
 
 /** Whether nothing of `solid` stands within `r` of a cell at the spot asked. How far each reaches is worked out once: a town has thousands. */
-function clearOf(solid: readonly Box[], r: number): (at: Vec3) => boolean {
+export function clearOf(solid: readonly Box[], r: number): (at: Vec3) => boolean {
 	const kept = solid.map((b) => {
 		const e = reachOf(b);
 		const { x, y, z } = b.center;

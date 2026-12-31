@@ -5,6 +5,7 @@
  *
  * The Invid neither feel nor hear any of it: the price is time, standing still.
  */
+import type { Box } from '../collision/proxy';
 import { fromPress, stepHold, type Hold } from '../hold/hold';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
@@ -18,7 +19,7 @@ import {
 	type RunStep
 } from '../run';
 import { withCells } from './cells';
-import { lastWreck, layWreck, type WreckRules } from './lastWreck';
+import { LAST_WRECK, lastWreck, layWreck, type WreckRules } from './lastWreck';
 import {
 	landed,
 	layScrap,
@@ -81,6 +82,16 @@ export function partNow(run: Run, rules: RunRules, place: number, sure = false):
 	if (!p.car) return p.part;
 	const { id } = p.car;
 	const moved = run.cars?.find((c) => c.id === id);
+	// Your last wreck (./lastWreck): had from either side, or its ends, as long as it lies.
+	if (p.wreck)
+		return moved
+			? {
+					...p.part,
+					...{ x: moved.x, y: moved.y + LAST_WRECK.up, z: moved.z },
+					yaw: moved.heading + Math.PI / 2,
+					floor: moved.y
+				}
+			: null;
 	// Blown up, it is had from the heap it left.
 	const heap = moved ? !!moved.blown : rules.drive?.condition(id) === 'gone';
 	const part: ScrapPart = heap ? { ...p.part, kind: 'rubble', y: p.part.floor + 0.35 } : p.part;
@@ -102,6 +113,10 @@ function offHouse(p: ScrapPlace, at: Vec3): number | null {
 	const { x0, x1, z0, z1 } = p.lot;
 	return Math.hypot(Math.max(x0 - at.x, 0, at.x - x1), Math.max(z0 - at.z, 0, at.z - z1));
 }
+
+/** Whether `p` is in the middle of `b`, on plan. */
+const holds = ({ center }: Box, p: Vec3): boolean =>
+	Math.hypot(center.x - p.x, center.z - p.z) < 0.05;
 
 /** The shining place in the pilot's reach that they face, or are at already, on their feet. */
 export function salvageNow(run: Run, rules: RunRules): number | null {
@@ -126,7 +141,9 @@ export function salvageNow(run: Run, rules: RunRules): number | null {
 		const eye = { ...at, y: at.y + 1.5 };
 		const near = windowed(lyingWorld(run, rules, false), run, rules);
 		const solids = near.near((p.x + at.x) / 2, (p.z + at.z) / 2, d / 2 + 0.5, at.y, eye.y + 1);
-		if (clearTo(solids, eye, p)) best = { place: s.place, d };
+		// The wreck (./lastWreck) does not hide what is in the middle of it.
+		const others = p.kind === 'cyclone' ? solids.filter((b) => !holds(b, p)) : solids;
+		if (clearTo(others, eye, p)) best = { place: s.place, d };
 	}
 	return best?.place ?? null;
 }
@@ -194,7 +211,10 @@ function holdSalvage(run: Run, rules: RunRules, holding: boolean, tapped: boolea
 			working: true,
 			told: { working: { x, y, z } }
 		};
-	const worth = Math.max(worthOf(rules.scrap!.places[place]!), SCRAP_WORTH[part.kind]);
+	const worth =
+		part.kind === 'cyclone'
+			? (scrap.wreck ?? 0)
+			: Math.max(worthOf(rules.scrap!.places[place]!), SCRAP_WORTH[part.kind]);
 	const pieces = piecesOf(part, worth, run.clock);
 	return {
 		...idle,

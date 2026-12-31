@@ -47,6 +47,7 @@ import { boxOf, furnitureBoxes, planFurniture } from '../onfoot/furniture';
 import { pickShelves, shelvesOf } from '../onfoot/shelfGoods';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { SCRAP } from '../earth/scrap';
+import { clearGround, pickLastWreck, wreckPlace } from '../earth/lastWreck';
 import { houseParts, scrapPlaces } from '../earth/scrapPlaces';
 import { SCRAP_CODE } from '../earth/scrapStep';
 import { STANDS } from '../earth/openGround';
@@ -386,6 +387,9 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 		pickMesaStart(search) === 'opening' && pickDrive(search) && invid.invid
 			? { code: OPENING_CODE }
 			: null;
+	/** The Cyclone of the run before this one, which stands nowhere of its own. */
+	const lost =
+		insides && pickDrive(search) && pickLastWreck(search) ? cyclonesOf(sim, search).at(-1) : null;
 	return insides
 		? {
 				...rules,
@@ -409,8 +413,20 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				scrap: {
 					tuning: SCRAP,
 					code: SCRAP_CODE,
-					places: scrapPlaces(sim.layout, sim.dressing, rules.drive?.cars ?? []),
-					houses: houseParts(sim.layout, insides.indoors, (id) => standingBut(sim, id))
+					places: [
+						...scrapPlaces(sim.layout, sim.dressing, rules.drive?.cars ?? []),
+						...(lost ? [wreckPlace(lost)] : [])
+					],
+					houses: houseParts(sim.layout, insides.indoors, (id) => standingBut(sim, id)),
+					// Your last wreck (#4018, Experimental).
+					...(lost
+						? {
+								wreck: {
+									id: lost.id,
+									clear: clearGround(sim.layout, () => solidOf(sim))
+								}
+							}
+						: {})
 				},
 				// The way in (#2905): open for a run that starts beyond it, else shut long ago.
 				mesa: {
@@ -426,8 +442,7 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 					tuning: CELLS,
 					spots: cellSpots(
 						sim.layout,
-						// The crates by the houses too (#3317), which `standBoxes` leaves out.
-						[...standBoxes(sim.world), ...view(sim.world, LAYER.DRESSING)],
+						solidOf(sim),
 						(x, z) =>
 							atGarage(sim.layout.garages, x, z) ||
 							atTruck(sim.layout.trucks, x, z) ||
@@ -628,6 +643,9 @@ function invidRules(
 	};
 }
 
+/** Everything that stands in the town, the crates by the houses too (#3317), which `standBoxes` leaves out. */
+const solidOf = (sim: CitySim) => [...standBoxes(sim.world), ...view(sim.world, LAYER.DRESSING)];
+
 /** The town's birds (#3239): where they may sit, and where a house that comes down stood. */
 const birdRules = (sim: CitySim): BirdRules => ({
 	tuning: BIRDS,
@@ -642,7 +660,7 @@ const birdRules = (sim: CitySim): BirdRules => ({
 /** The town's garages (#2902), the spares the drive's rules count among their cars; null with no Cyclone to lose. */
 function garageRules(sim: CitySim, search: string): GarageRules | null {
 	const { layout, world } = sim;
-	const spares = pickDrive(search) ? cyclonesOf(sim, search).slice(1) : [];
+	const spares = pickDrive(search) ? cyclonesOf(sim, search).slice(1, 1 + GARAGE.spares) : [];
 	if (!spares.length) return null;
 	return {
 		tuning: GARAGE,
@@ -840,14 +858,15 @@ export function drivingStock(sim: CitySim) {
 /**
  * The Earth town's Cyclones, their ids after every street car's: the one that
  * stands where a run starts (#2894), then its spares (#2902), which are nowhere
- * until a garage opens on them. None elsewhere.
+ * until a garage opens on them, and, with `?lastwreck=on`, the one the last run
+ * left (#4018), nowhere until a run starts with it. None elsewhere.
  */
 export function cyclonesOf(sim: CitySim, search: string): ParkedCar[] {
 	if (pickBiome(search) !== 'earth') return [];
 	const { heading, ...at } =
 		pickMesaStart(search) === 'opening' ? openingBike() : cycloneSpot(sim.spawn);
 	const first = driveCode.drivableCars(drivingStock(sim)).length;
-	return Array.from({ length: 1 + GARAGE.spares }, (_, k) =>
+	return Array.from({ length: 1 + GARAGE.spares + (pickLastWreck(search) ? 1 : 0) }, (_, k) =>
 		driveCode.cycloneAt(first + k, at, heading)
 	);
 }

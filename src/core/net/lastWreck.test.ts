@@ -170,6 +170,11 @@ describe('your last wreck (#4018)', () => {
 		const next = open(r, { opened: true, wreck });
 		expect(isOpening(next)).toBe(false);
 		expect(wreckIn(next, r)).toMatchObject({ blown: true });
+		// Lost right where the next run begins, it is off to one side of that.
+		const begun = next.drive ?? next.foot!.position;
+		const under = open(r, { opened: true, wreck: { ...wreck, x: begun.x, z: begun.z } });
+		const by = wreckIn(under, r)!;
+		expect(Math.hypot(by.x - begun.x, by.z - begun.z)).toBeGreaterThanOrEqual(5);
 	});
 
 	it('finds clear ground near where you fell, in a house or a ruin or out on the sand', () => {

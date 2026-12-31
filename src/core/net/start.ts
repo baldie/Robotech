@@ -32,7 +32,7 @@ import { bunchPose, isAfoot, isBunch, isBunchLevel, type BunchStage } from '../e
 import { isRegisStage, regisPose, type RegisStage } from '../earth/regisPose';
 import { isSwarmStage, swarmPose, type SwarmStage } from '../earth/swarmPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
-import type { LastWreck } from '../earth/lastWreck';
+import { isLastWreck, type LastWreck } from '../earth/lastWreck';
 import { isScrapStage, scrapPose, type ScrapStage } from '../earth/scrapPose';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
@@ -325,6 +325,7 @@ export function startRun(rules: RunRules, start: RunStart): Run {
 	// The opening (#2913) keeps it for the waves in town.
 	if (carried && run.opening) run = { ...run, opening: { ...run.opening, carried } };
 	if (start.opened) run = rules.opening?.code.skipped(run, rules) ?? run;
+	if (start.wreck) run = rules.scrap?.code.layWreck(run, rules, start.wreck) ?? run;
 	for (const stage of start.stages) run = staged(run, rules, stage);
 	return run;
 }
@@ -782,6 +783,7 @@ export function isRunStart(x: unknown): x is RunStart {
 		(x['meters'] === undefined || isMeters(x['meters'])) &&
 		(x['carried'] === undefined || isCarried(x['carried'])) &&
 		(x['opened'] === undefined || x['opened'] === true) &&
+		(x['wreck'] === undefined || isLastWreck(x['wreck'])) &&
 		Array.isArray(x['stages']) &&
 		x['stages'].every(isStage)
 	);

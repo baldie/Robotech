@@ -42,6 +42,8 @@ type Shape = 'engine' | 'pipes' | 'panel';
 interface LookSpec {
 	/** Procedural stand-in used for legacy kinds (and while the `salvage` kit loads). */
 	readonly as: Shape;
+	/** Only the shine is drawn, on something with a view of its own. */
+	readonly bare?: true;
 	readonly w: number;
 	readonly h: number;
 	/** Optional `salvage` kit shell drawn both full and emptied (open hood, torn wall/floor hole). */
@@ -167,8 +169,8 @@ const LOOK: Readonly<Record<ScrapKind, LookSpec>> = {
 	fridge: { as: 'panel', w: 0.5, h: 0.5 },
 	stove: { as: 'panel', w: 0.55, h: 0.35 },
 	transformer: { as: 'panel', w: 0.7, h: 0.75 },
-	// The last run's Cyclone (#4018).
-	cyclone: { as: 'engine', w: 1.7, h: 0.8 }
+	// The last run's Cyclone (#4018), which ./cycloneView draws, lying on its side.
+	cyclone: { as: 'engine', bare: true, w: 1.7, h: 0.8 }
 };
 
 /** Every `salvage/*` item `ScrapView` can draw when the kit arrives. */
@@ -417,11 +419,13 @@ export function createScrapView(scene: Scene, kit?: KitItems): ScrapView {
 			for (const { s, d } of near) {
 				const { part, place, shines } = s;
 				const look = LOOK[part.kind];
-				const { as, w, h, shell, good, partZ = 0, shineZ = 0.21 } = look;
+				const { as, bare, w, h, shell, good, partZ = 0, shineZ = 0.21 } = look;
 				const kitShell = shell ? kitSlots.get(shell) : undefined;
 				const kitGood = good ? kitSlots.get(good) : undefined;
 				const usesKit = !!kitGood || !!kitShell;
-				if (usesKit) {
+				if (bare) {
+					// Nothing of its own.
+				} else if (usesKit) {
 					size.setAll(1);
 					if (kitShell) put(kitShell, part, [0, 0, 0]);
 					if (shines && kitGood) put(kitGood, part, [0, 0, partZ]);

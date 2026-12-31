@@ -8,7 +8,8 @@
  * dropped, it's found in wreckage and buildings."
  *
  * New spots come from beating a wave, never from waiting. What is carried is the
- * pilot's, not the Cyclone's, has no limit, and goes when the run ends.
+ * pilot's, not the Cyclone's, has no limit, and goes when the run ends (but for
+ * what ./lastWreck, an Experimental switch, leaves of it).
  *
  * What is here is what there is, how much and which shine; ./scrapPlaces is where
  * they can be, ./scrapStep what a run does with them. Engine-free. Every number is
@@ -167,12 +168,14 @@ export function layScrap(
 	const spots = [...scrap.spots];
 	let { laid } = scrap;
 	const inside = (n: number) => 'house' in places[n]!;
+	/** The last run's Cyclone (./lastWreck) is none of these: never laid in, nor counted among them. */
+	const wreck = places.findIndex((p) => 'part' in p && p.wreck);
 	const stands = (p: ScrapPlace) => {
 		const building = 'house' in p ? p.house : p.building;
 		return building === undefined || !fallen(building);
 	};
 	for (let added = 0; added < want;) {
-		const lit = spots.filter(shining).map((s) => s.place);
+		const lit = spots.flatMap((s) => (shining(s) && s.place !== wreck ? [s.place] : []));
 		if (lit.length >= t.most) break;
 		const wants = lit.filter(inside).length * 2 <= lit.length;
 		/** The places of `from` one may go in now, by how well they do: kept off the pilot, and off their like. */
@@ -188,9 +191,9 @@ export function layScrap(
 				});
 			});
 		const shone = new Set(spots.map((s) => s.place));
-		const fresh = places.flatMap((_, n) => (shone.has(n) ? [] : [n]));
+		const fresh = places.flatMap((_, n) => (shone.has(n) || n === wreck ? [] : [n]));
 		const old = [...spots]
-			.filter((s) => !shining(s))
+			.filter((s) => !shining(s) && s.place !== wreck)
 			.sort((a, b) => a.emptiedAt! - b.emptiedAt!)
 			.map((s) => s.place);
 		const never = [open(fresh, wants), open(fresh, !wants)].find((l) => l.length);

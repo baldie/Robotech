@@ -4732,10 +4732,14 @@ function replayStart(back: boolean): RunStart {
 	const draw = run.draw ?? 0;
 	// Earth's opening (#2913) once a visit: past it, a new run starts where it left off.
 	const opened = rules.opening && !run.opening ? { opened: true as const } : {};
+	// Your last wreck (#4018, earth/lastWreck, Experimental): what this run leaves the next.
+	const wreck = rules.scrap?.code.lastWreck(run, rules);
+	const left = wreck ? { wreck } : {};
 	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage(), draw };
 	if (startArriving)
 		return { ...arrivalStart([...chaseStages(), ...spareStage(), ...grabStage()]), draw };
-	return { from: 'deck', speed: 0, stages: [...spareStage(), ...grabStage()], draw, ...opened };
+	const stages = [...spareStage(), ...grabStage()];
+	return { from: 'deck', speed: 0, stages, draw, ...opened, ...left };
 }
 /**
  * A new pass. `again`, the retry after MIA (#441): straight back down through
