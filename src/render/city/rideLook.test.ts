@@ -13,7 +13,8 @@ import {
 import { box } from '../../core/collision/proxy';
 import { STEP_MS } from '../../core/loop';
 import { GAS } from '../../core/drive/gasButton.checks';
-import { createRideLook, pickRidePose, RIDE_LOOK, springAt } from './rideLook';
+import { createRideLook, pickPushOff, pickRidePose, RIDE_LOOK, springAt } from './rideLook';
+import { RIDE } from './ridePose';
 
 const street = box({ x: 0, y: -1, z: 0 }, { x: 4000, y: 1, z: 4000 });
 const world = { near: () => [street] };
@@ -152,6 +153,89 @@ describe('the rider, as core has the ride (#4085)', () => {
 		expect(last(r.wait(1500)).pose.tuck).toBeGreaterThan(0.9);
 		r.set({ armour: { k: 0.12 } as Drive['armour'] & object });
 		expect(r.frame().pose.tuck).toBe(0);
+	});
+
+	it('pushes off with both feet from a full stop, and has them up again within the first second (#4086)', () => {
+		const r = rider();
+		r.wait(500);
+		const off = r.go(GAS, 1).map((l) => l.pose);
+		expect(Math.max(...off.map((p) => p.push))).toBeGreaterThan(0.9);
+		expect(off.findIndex((p) => p.push > 0.5)).toBeLessThan(6);
+		expect(last(off).push).toBeLessThan(0.01);
+		expect(Math.abs(last(off).foot)).toBeLessThan(0.02);
+	});
+
+	it('has the feet up sooner the faster it picks up', () => {
+		const frames = (gas: number) => {
+			const r = rider();
+			const all = [];
+			for (let t = 0, v = 0; t < 240; t++) {
+				r.set({ vz: (v += gas / 60), gas: 1 });
+				all.push(last(r.wait(STEP_MS)).pose.push);
+			}
+			return all.filter((p) => p > 0.3).length;
+		};
+		expect(frames(13)).toBeGreaterThan(8);
+		expect(frames(13)).toBeLessThan(frames(4));
+	});
+
+	it('never pushes when it slowed down and speeds up again, rolls back, or is switched off', () => {
+		const pushed = (all: readonly { pose: { push: number } }[]) =>
+			Math.max(...all.map((l) => l.pose.push));
+		const r = rider();
+		r.go(GAS, 2);
+		while (Math.hypot(r.drive.vx, r.drive.vz) > 1.5) r.go({ forward: -1 }, 1 / 60);
+		expect(pushed(r.go(GAS, 1.5))).toBe(0);
+		const back = rider();
+		expect(pushed(back.go({ forward: -1 }, 1))).toBe(0);
+		expect(pushed(rider().wait(1000))).toBe(0);
+		const look = createRideLook({ pushes: false });
+		const from = rider();
+		let most = 0;
+		for (let t = 0; t < 60; t++) {
+			from.go(GAS, 1 / 60);
+			most = Math.max(most, look(from.drive, t * STEP_MS)!.pose.push);
+		}
+		expect(most).toBe(0);
+		expect([pickPushOff(''), pickPushOff('?pushoff=off')]).toEqual([true, false]);
+	});
+
+	it.each([-1, 1] as const)('swings on from side %i, sooner riding off', (side) => {
+		const frames = (hands: Partial<Hands>) => {
+			const r = rider();
+			r.look.gotOn(side);
+			const all = r.go(hands, 1).map((l) => l.pose);
+			expect(all[0]!.beside).toBeGreaterThan(0.9);
+			expect(all[0]!.side).toBe(side);
+			expect(last(all).beside).toBe(0);
+			return all.filter((p) => p.beside > 0).length;
+		};
+		const still = frames({});
+		expect(still).toBeLessThan(32);
+		expect(frames(GAS)).toBeLessThan(still - 4);
+	});
+
+	it('swings off to where they stand, and lets them go at once when they are gone', () => {
+		const off = (feet: (i: number) => { x: number; y: number; z: number }) => {
+			const r = rider();
+			r.wait(500);
+			r.look.gotOff();
+			const all = [];
+			for (let i = 1; i < 60; i++) {
+				const l = r.look.leaving(500 + i * STEP_MS, bike, feet(i));
+				if (!l) break;
+				all.push(l.pose);
+			}
+			return all;
+		};
+		const stands = off(() => ({ x: -0.75, y: 0, z: 0.12 }));
+		expect(stands.length).toBeGreaterThan(15);
+		expect(last(stands).beside).toBeGreaterThan(0.9);
+		expect(RIDE.mount.out + last(stands).out).toBeCloseTo(0.75, 1);
+		expect(last(stands).side).toBe(-1);
+		expect(off((i) => ({ x: -0.75 - i * 0.1, y: 0, z: 0.12 })).length).toBeLessThan(11);
+		// Set down past an end of it, there is no leg to swing.
+		expect(off(() => ({ x: 0, y: 0, z: -1.7 }))).toEqual([]);
 	});
 
 	it('starts afresh with a new run, and is nothing with nobody on it', () => {

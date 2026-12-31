@@ -3418,6 +3418,16 @@ const armourWire: ArmourWireDeps = {
 /** Whether the saddle gun (#3270) has heat to show. */
 const saddleHot = (gun: NonNullable<Run['drive']>['saddle']): boolean =>
 	!!gun && (!!gun.gunLocked || gun.gun.level < gun.gun.max);
+/** Core's word that the pilot got on or off the Cyclone, for the leg they swing over it (#4086). */
+const cycloneSwung = (did: NonNullable<ReturnType<typeof stepRun>['drive']>, was: Run) => {
+	const view = cityHere()?.drive;
+	const [kit, foot] = [rules.drive, rules.foot];
+	if (!view || !kit || !foot) return;
+	if (did.in?.bike && run.drive && was.foot) {
+		const world = kit.code.carsWorld(foot.world, kit.cars, run.cars, run.drive.id);
+		view.gotOn(run.drive, was.foot.position, world, foot.tuning);
+	} else if (did.out && !did.thrown && was.drive && !run.foot?.slide) view.gotOff(was.drive.id);
+};
 /** The Cyclone being ridden, where its class folds into armour (#2915); and its armour's numbers. */
 const ridesArmour = () => {
 	const t = run.drive && rules.drive?.tuning.classes[run.drive.cls];
@@ -4233,7 +4243,9 @@ function cellFrame(eye: Vec3, alpha: number) {
 	if (carrier) cells.push({ ...cellView.carried(carrier), pod: true });
 	// What is on their belt (#3436), on foot, in the saddle and in armour.
 	const { belt, droplets, flying = [] } = run.cells;
-	const worn = run.drive ? cityHere()?.drive?.hips(run.drive.id) : footStage?.hips;
+	const worn = run.drive
+		? cityHere()?.drive?.hips(run.drive.id)
+		: (footStage?.hips ?? cityHere()?.drive?.leavingHips());
 	if (worn && belt > 0) cells.push(...beltCells(belt, worn));
 	// ...and on its way to them.
 	for (const f of flying) {
@@ -5444,6 +5456,7 @@ engine.runRenderLoop(() => {
 			const pick = Math.round(step.run.clock / STEP_MS);
 			driveAudio?.step(step.drive, pick, rules.drive.tuning.crash);
 			carRams(step.drive.step);
+			cycloneSwung(step.drive, prev);
 			// The rider folds as the Cyclone's wheels come down (#4085).
 			const down = step.drive.step?.landed;
 			if (down && run.drive && !run.drive.armour?.k) cityHere()?.drive?.landed(run.drive.id, down);
@@ -6371,6 +6384,12 @@ engine.runRenderLoop(() => {
 			city?.interior ??
 			city?.kitViewer
 		);
+	// Stood where they got off the Cyclone, they are drawn getting off it (#4086): armed, down or in
+	// first person, on their own feet.
+	const gunOut = !!rules.blaster && !!rules.foot?.code.blasterOut(run.blaster, rules.blaster);
+	const onFeet = playerMode === 'foot' && !ownEyes && down === null && !gunOut;
+	const getsOff = cityHere()?.drive?.leaving(onFeet ? pilotNow : null, run.cars, fxClock) ?? false;
+	footStage?.leaving(getsOff);
 	const footFrame = footStage?.frame(pilotNow, dt, camZoom, ownEyes) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =

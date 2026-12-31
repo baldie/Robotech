@@ -250,6 +250,8 @@ export interface FootStage {
 	 * the car's frame from where the pilot stands (the car's middle). Null: on foot.
 	 */
 	drive(seat: CarSeatPose | null): void;
+	/** Whether the pilot on foot is drawn by the Cyclone they are getting off (#4086), and not here. */
+	leaving(on: boolean): void;
 	/**
 	 * The moving solids near the pilot this frame (#1016, core/world/movers):
 	 * the trams' cars, which the camera keeps inside as it does the walls.
@@ -343,6 +345,7 @@ export function createFootStage(
 	let sinceShot = Infinity;
 	let inTram = false;
 	let inCar = false;
+	let getsOff = false;
 	let carSeat: CarSeatPose | null = null;
 	/** How far the camera is out of its place on the ground, for a jump in armour (#3299): 0 to 1. */
 	let aloft = 0;
@@ -522,6 +525,9 @@ export function createFootStage(
 		drive(seat) {
 			inCar = !!seat;
 			carSeat = seat;
+		},
+		leaving(on) {
+			getsOff = on;
 		},
 		movers(boxes) {
 			moverBoxes = boxes;
@@ -755,7 +761,7 @@ export function createFootStage(
 					? carSeat.hidden || fp
 						? null
 						: seatedPose(x, y, z, pilot.facing, carSeat)
-					: swing >= 0.5 || inCar || fp
+					: swing >= 0.5 || inCar || fp || getsOff
 						? null
 						: {
 								x,
