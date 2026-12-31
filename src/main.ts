@@ -617,6 +617,7 @@ import { ARMS_OUT, easedRest, standsIdle, stepArmRest } from './render/armRest';
 import { battloidAirStrafeTarget, stepAirStrafe } from './render/airStrafe';
 import { lookPoint, pickHeadLook } from './render/headLook';
 import { aimPose, handsFree, NO_AIM, pickTakeAim, stepTakeAim } from './render/takeAim';
+import { carriedGait, pickWeight, stepWeight, UPRIGHT, weightCue } from './render/weight';
 import type { CarHopView } from './render/city/carHopView';
 import { CAR_HOP, craftHopWeight } from './core/city/carHop';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
@@ -1157,7 +1158,8 @@ if (pickMpGhosts(search) > 0)
 				pickGhostPark(search),
 				null,
 				pickGhostStall(search),
-				pickTakeAim(search)
+				pickTakeAim(search),
+				pickWeight(search)
 			);
 		})
 		.then((mp) => (mpTabs = mp))
@@ -1477,7 +1479,8 @@ if (overlay) {
 									false,
 									craft,
 									false,
-									pickTakeAim(search)
+									pickTakeAim(search),
+									pickWeight(search)
 								);
 								// Chat (#2239): Enter or the button, in this world only.
 								if (chatOn)
@@ -5047,6 +5050,9 @@ const takesAim = pickTakeAim(search);
 let takenAim = NO_AIM;
 let aimRounds = 0;
 let aimedAt: Vec3 | null = null;
+/** How its body carries the way it moves (#4078; `?weight=off`): `view`. The lean, the way the legs step, a Guardian's hover. */
+const weighs = pickWeight(search);
+let weight = UPRIGHT;
 /** The Battloid's airborne sideways leg pose (#3657), eased frame by frame (-1 left .. +1 right). */
 let airStrafe = 0;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
@@ -7810,6 +7816,21 @@ engine.runRenderLoop(() => {
 			frozen || paused ? 0 : fxDt,
 			!!run.mode?.grounded
 		);
+		// Its lean and which way its legs step (#4078), from how it moves.
+		weight =
+			weighs && run.mode
+				? stepWeight(
+						weight,
+						weightCue(
+							run.mode,
+							run.craft.speed,
+							run.boost && inCity,
+							bodyYaw,
+							frozen || paused ? 0 : fxDt
+						),
+						rules.guardian?.tuning
+					)
+				: UPRIGHT;
 		// The pilot out on foot (#398): the seat empty, every thruster dark.
 		const pilotOut = !!run.foot;
 		// The crouch before the catapult (#2980), timed between steps as the craft's pose is.
@@ -7903,7 +7924,13 @@ engine.runRenderLoop(() => {
 							netClient.record?.stick?.intent ?? null,
 							pilotOut
 						),
-						gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
+						gait: carriedGait(
+							guardianCode.core.gait(run.mode, rules.guardian.tuning),
+							run.mode.stride,
+							run.mode.gait * (1 - run.mode.park),
+							run.mode.stand,
+							weight
+						),
 						turn: bodyYaw
 					},
 				enginesLit,
