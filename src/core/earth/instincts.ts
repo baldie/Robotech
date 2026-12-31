@@ -113,7 +113,7 @@ function amongst(
 }
 
 /** What `term` comes to for `c` before any weight: 0 to 1, but `crowd` -1 to 0 and `alignment` -1 to 1. */
-function cueOf(term: Term, c: Choice, others: Others): number {
+export function cueOf(term: Term, c: Pick<Choice, 'cues' | 'toward'>, others: Others): number {
 	if (term === 'crowd')
 		return -amongst(others, 0, ({ bearing }) => {
 			const a = bearing * Math.PI;
@@ -234,7 +234,7 @@ export type InstinctRead =
 const refused = (why: string): InstinctRead => ({ ok: false, why });
 
 /** `raw`'s own fields if it has exactly `keys`, no more and no fewer; else what is wrong. */
-function fieldsOf(
+export function fieldsOf(
 	raw: unknown,
 	keys: readonly string[],
 	what: string

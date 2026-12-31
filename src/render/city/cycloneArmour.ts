@@ -5,6 +5,7 @@ import { ARMOUR, inArmour, standsArmoured } from '../../core/drive/armour';
 import type { Drive } from '../../core/drive/drive';
 import { approach, clamp, smoothstep } from '../../core/math';
 import { strideLengthAt, type Pilot } from '../../core/onfoot/pilot';
+import { createArmourMoves, shareOf } from './armourMoves';
 import { leanOf, type StancePose } from './cycloneStance';
 
 /** Seconds: how fast the arms come up and go down, how fast it settles onto its feet, into its lean, off the ground and onto its knees, and its thrusters light and go out (#3299). */
@@ -61,9 +62,10 @@ const RISING = 6;
 /**
  * The armour of one Cyclone, eased frame to frame; null for a motorcycle.
  * `landed` is core's word that it came down (`RunStep.armour.landed`, m/s): the
- * next frame's knees bend for it.
+ * next frame's knees bend for it. `moves`: with #4087's four (./armourMoves).
  */
-export function createArmourLook() {
+export function createArmourLook({ moves = true }: { readonly moves?: boolean } = {}) {
+	const four = moves ? createArmourMoves() : null;
 	let aim = 0;
 	let brace = 0;
 	let launch = 0;
@@ -95,6 +97,7 @@ export function createArmourLook() {
 		landDur = 1;
 		steps = 1;
 		lean = { ahead: 0, right: 0 };
+		four?.clear();
 	};
 	const at = (drive: Drive | null, pilot: Walker | null, clock: number): ArmourLook | null => {
 		if (clock < last) clear();
@@ -110,6 +113,7 @@ export function createArmourLook() {
 		if (!stands) settle = Math.min(settle, stanceIn(a.k));
 		if (!pilot || (!stands && settle < 1e-3)) {
 			clear();
+			four?.changes(a.up && !stands);
 			return { k: a.k, stance: null };
 		}
 		const { gun, missiles: m } = a;
@@ -167,6 +171,7 @@ export function createArmourLook() {
 		const pace = Math.hypot(ahead, right) / jog;
 		// Slower than a jog, less of it: it sinks and its jets fade as it glides out.
 		hover = approach(hover, a.hover ? Math.min(1, pace) : 0, dt, a.hover ? EASE.rise : EASE.set);
+		const doing = four?.(drive, a, dt, { stands, hover, ran });
 		ran = smoothstep(0.2, 1.4, Math.hypot(ahead, right)) * (1 - air) * (1 - skid) * steps;
 		burn = approach(burn, a.burnMs ? 1 : 0, dt, a.burnMs ? EASE.light : EASE.out);
 		return {
@@ -195,6 +200,7 @@ export function createArmourLook() {
 				hover: settle * hover,
 				steps: 1 - settle * (1 - steps),
 				...(a.slash ? { slash: a.slash.ms } : {}),
+				...(doing ? { moves: shareOf(doing, settle) } : {}),
 				hurt: (settle * a.graceMs) / ARMOUR.grace,
 				time: clock / 1000,
 				settle

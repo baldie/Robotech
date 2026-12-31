@@ -34,6 +34,7 @@ import {
 	type PilotJoint,
 	type WheelSpot
 } from '../../core/onfoot/pilotRig';
+import type { FootPoses } from '../../core/onfoot/footPoses';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Quat, Vec3 } from '../../core/math';
 import type { Waist } from './cellView';
@@ -103,6 +104,8 @@ export interface PilotPose {
 	readonly slide?: number;
 	/** 0 .. 1 into lying where a throw left them (#4073, pilotRig SPRAWL), and on which side. Absent: not. */
 	readonly lying?: { readonly k: number; readonly side: 'back' | 'front' };
+	/** The lean the way it goes, the look round and the brake (#4080, core/onfoot/footPoses). Absent: none. */
+	readonly poses?: FootPoses;
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */
@@ -733,6 +736,7 @@ export function createPilotView(
 			...(pose.press ? { press: pose.press } : {}),
 			...(pose.slide ? { slide: pose.slide } : {}),
 			...(pose.lying ? { lying: pose.lying } : {}),
+			...(pose.poses ? { poses: pose.poses } : {}),
 			...(pose.blaster && pose.aim
 				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }
 				: {}),

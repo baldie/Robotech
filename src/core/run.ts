@@ -390,6 +390,7 @@ import {
 import type { Disc } from './earth/invidDiscs';
 import type { SoldierStep } from './earth/soldier';
 import type { Colony } from './earth/colony';
+import type { CuriousTold } from './earth/colony/attend';
 import type { ColonyRun } from './earth/colony/evidence';
 import type { Regis, REGIS_CODE, RegisSaid } from './earth/regis';
 import type { SOLDIER_CODE } from './earth/soldierStep';
@@ -2153,6 +2154,8 @@ export interface RunStep {
 	};
 	/** What each Scout went by this step (#3507, earth/swarm), where a tool asks for it: never in play. */
 	readonly minds?: readonly ScoutTold[];
+	/** What each Invid had its mind on this step (#4059, earth/colony/attend), where a tool asks for it: never in play. */
+	readonly curious?: readonly CuriousTold[];
 	/** Leader command events issued and received this step (#3509, earth/swarm), where a tool asks for it: never in play. */
 	readonly orders?: readonly OrderEvent[];
 	/** A line of the Regis's starting through one of the Invid (#3916, earth/regis), ending, or cut short. Absent: none did. */
@@ -6713,7 +6716,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const shakes =
 		troopers && run.scouts.some((s) => s.trooper) ? troopers.shakesOf(step, rules) : [];
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
-	const now = [...(soldiers?.heeding(run.scouts) ?? run.scouts)];
+	// What each has its mind on, off what it sensed of the last step (#4059, tools only).
+	const minded = rules.scouts.colony?.curious?.code.attending(run, rules, rumbles, fallen);
+	const invid = minded?.scouts ?? run.scouts;
+	const now = [...(soldiers?.heeding(invid) ?? invid)];
 	// The experiment (#3507) sees them all as the step began, and never `now`, which changes as each one goes.
 	const picks = trial?.code.picksOf(trial, run.scouts, world, rules.storm?.stormHides);
 	const went = now.map((s, k): SoldierStep & TrooperStep & EnforcerStep & RoyalStep => {
@@ -6762,9 +6768,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 									rumbles,
 									picks?.[k],
 									shelter,
-									!!troopers
+									!!troopers,
+									minded?.heeds[k]
 								));
-		now[k] = out.scout;
+		now[k] = minded?.turned(k, out.scout) ?? out.scout;
 		return out;
 	});
 	const relayed = trial
@@ -6776,6 +6783,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
 	});
 	const orders = relayed.orders;
+	const curious = minded?.told(next.scouts!);
 	const beforeHarm = next.pilotHurt?.damage ?? 0;
 	for (const w of went) {
 		if (!w.struck || next.death.mia) continue;
@@ -6864,6 +6872,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		...step,
 		run: next,
 		...(minds ? { minds } : {}),
+		...(curious ? { curious } : {}),
 		...(orders ? { orders } : {}),
 		...(said.regis ? { regis: said.regis } : {}),
 		...(invidShots.length ? { invidWeapons: invidShots } : {}),

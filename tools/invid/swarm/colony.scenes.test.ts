@@ -32,8 +32,11 @@ const sensesOf = (run: Run, id = 1) => run.scouts!.find((s) => s.id === id)?.sen
 /** One more step from `run`, with `scouts` there instead. */
 const seenBy = (scene: Scene, run: Run, scouts: readonly Scout[], ticks = 1) =>
 	last(playScene({ ...scene, run: { ...run, scouts }, script: [], before: undefined }, ticks));
+/** Dust, and the smoke of a blast, which is told with its bang (#4057). */
 const spots = (run: Run) =>
-	run.colony!.patches.filter((p) => p.source === 'trail').map((p) => p.cue.at);
+	run
+		.colony!.patches.filter((p) => p.source === 'trail' || p.source === 'blast')
+		.map((p) => p.cue.at);
 
 describe('with it on, the game goes just as without (#4056)', () => {
 	it.each(SCENES)('to the last field: %s', (name: SceneName) => {

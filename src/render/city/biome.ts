@@ -32,6 +32,7 @@ import { createSearchLight, type SearchLight } from './searchLight';
 import { createThrustView, type ThrustView } from './thrustView';
 import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
 import { createMesaView, type MesaView } from './mesaView';
+import { pickArmourMoves } from './armourMoves';
 import { pickNewArmour } from './cycloneSwapModel';
 import { pickRidePose } from './rideLook';
 import { createDriveView, type DriveView } from './driveView';
@@ -151,6 +152,7 @@ import {
 	type LootPoint,
 	type RadarKind
 } from '../../core/onfoot/loot';
+import { pickFootPoses } from '../../core/onfoot/footPoses';
 import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
 import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
@@ -782,6 +784,7 @@ export function loadCityBiome(
 					tunnel: layout.tunnel ?? null,
 					cyclones,
 					newArmour: pickNewArmour(search),
+					armourMoves: pickArmourMoves(search),
 					ridePose: pickRidePose(search),
 					ground: layout.land ? (x, z) => landTop(layout, x, z) : null
 				})
@@ -1239,6 +1242,7 @@ function footKit(
 				shutters: !!localeOf(layout).shell && pickShutters(search),
 				lifts: pickLifts(search),
 				pilotLean: pickPilotLean(search),
+				footPoses: pickFootPoses(search),
 				breath: pickBreath(search),
 				pilotShadow: pickPilotShadow(search),
 				lowPower,

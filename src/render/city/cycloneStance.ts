@@ -15,6 +15,15 @@ import { clamp, smoothstep } from '../../core/math';
 import { add, cross, dot, length, multiply, rotateVector, scale, sub } from '../../core/math';
 import type { Quat, Vec3 } from '../../core/math';
 import { swingAt, swingWay } from './armBladeSwing';
+import {
+	ARMOUR_MOVES,
+	bootOff,
+	kneeling,
+	NO_MOVES,
+	spreadLeg,
+	tippedBy,
+	type ArmourMoves
+} from './armourMoves';
 import { back, carry, turnAbout, unit, within, type JointAt } from './cycloneRider';
 
 export const STANCE = {
@@ -138,6 +147,8 @@ export interface StancePose {
 	readonly steps?: number;
 	/** Ms since its right arm began to swing the blade (#3817). Absent: it does not. */
 	readonly slash?: number;
+	/** A boot drop, a bank, a knock or the change's end (#4087, ./armourMoves). Absent: as it was before them. */
+	readonly moves?: ArmourMoves;
 	/** Seconds, for its breathing. */
 	readonly time: number;
 	/** Out of the change's last moment and into its own stance: 0 .. 1. */
@@ -214,12 +225,17 @@ const ELBOW = unit({ x: -0.42, y: -0.72, z: 0.55 });
 const AIM_ELBOW = unit({ x: -0.26, y: -0.18, z: 0.95 });
 const FREE_UPPER = unit({ x: -0.74, y: -0.64, z: -0.2 });
 const FREE_FORE = unit({ x: -0.76, y: -0.64, z: -0.1 });
+/** On one knee (#4087), the free arm is swept out behind it, right side: what it holds would go into the ground. */
+const SWEPT_UPPER = unit({ x: -0.72, y: -0.45, z: -0.5 });
+const SWEPT_FORE = unit({ x: -0.72, y: -0.22, z: -0.66 });
 
 const X = { x: 1, y: 0, z: 0 };
 const Y = { x: 0, y: 1, z: 0 };
 const Z = { x: 0, y: 0, z: 1 };
 const NONE: Quat = { x: 0, y: 0, z: 0, w: 1 };
 const flip = ({ x, y, z }: Vec3): Vec3 => ({ x: -x, y, z });
+/** `k` of the way from `a` to `b`. */
+const mix = (a: Vec3, b: Vec3, k: number): Vec3 => (k ? add(a, scale(sub(b, a), k)) : a);
 
 /** The way from one place to another: turned, then moved. */
 interface Move {
@@ -304,10 +320,14 @@ export function cycloneStance(
 		const speed = Math.hypot(p.ahead, p.right);
 		const air = p.air ?? 0;
 		const skid = p.skid ?? 0;
+		const m = p.moves ?? NO_MOVES;
+		const { kneel, shove } = m;
+		const M = ARMOUR_MOVES;
 		// Off the ground in a jump, that is all it is.
 		const hover = (p.hover ?? 0) * (1 - air);
-		const going = smoothstep(0.2, 1.4, speed) * (1 - air) * (1 - skid) * (p.steps ?? 1 - hover);
-		const run = clamp(speed / p.jog, 0, 1) * (1 - air) * (1 - skid);
+		const feet = (1 - air) * (1 - skid) * (1 - kneel) * (1 - m.caught);
+		const going = smoothstep(0.2, 1.4, speed) * feet * (p.steps ?? 1 - hover);
+		const run = clamp(speed / p.jog, 0, 1) * feet;
 		const way = speed > 1e-3 ? { x: -p.right / speed, z: p.ahead / speed } : { x: 0, z: 1 };
 		// A foot is down while the ground goes by from as far ahead as it reaches to as far behind.
 		const over = p.sprint && speed > p.jog ? clamp((speed - p.jog) / (p.sprint - p.jog), 0, 1) : 0;
@@ -320,22 +340,34 @@ export function cycloneStance(
 		const hips = place('hips');
 		// Back against a skid, whichever way it faces: never into it.
 		const lean = {
-			ahead: p.lean.ahead * (1 - skid) - way.z * STANCE.skid.lean * skid,
-			right: p.lean.right * (1 - skid) + way.x * STANCE.skid.lean * skid
+			ahead:
+				p.lean.ahead * (1 - skid) * (1 - m.brake) * (1 - m.caught) -
+				way.z * STANCE.skid.lean * skid +
+				shove.ahead * M.shove.lean +
+				kneel * M.kneel.lean,
+			right:
+				p.lean.right * (1 - skid) * (1 - m.brake) * (1 - m.caught) +
+				way.x * STANCE.skid.lean * skid +
+				shove.right * M.shove.lean
 		};
-		const jolt = STANCE.jolt * p.hurt * p.hurt;
+		const hurt = p.moves ? 0 : p.hurt;
+		const jolt = STANCE.jolt * hurt * hurt;
 		const sway = STANCE.sway * going * Math.sin(Math.PI * p.stride);
 		// Braced firing stance (#3695): full wide stance when grounded & still; upper body still aims on the move or in the air.
 		const brace = clamp(p.brace ?? p.aim, 0, 1) * (1 - skid) * p.settle;
-		const planted = brace * (1 - air) * (1 - hover) * (1 - going);
+		// Its change ends in the same stance (#4087), a skid's legs as wide as they can be.
+		const ready = m.ready * p.settle;
+		const stood = (1 - air) * (1 - hover) * (1 - going) * (1 - kneel);
+		const planted = Math.max(brace, ready * (1 - skid)) * stood * (1 - m.caught * m.boot.out);
+		const wide = Math.max(planted, ready * skid * M.ready.skid * (1 - air));
 		const gunSign = arms.gun === 'L' ? 1 : -1;
 		const squat = clamp(p.squat ?? 0, 0, 1);
-		const squatDrop = STANCE.squat * squat * (1 - hover);
+		const squatDrop = STANCE.squat * squat * (1 - hover) * (1 - kneel);
 		const braceDrop = STANCE.brace.sink * planted * (1 - 0.6 * squat);
 		const sink: Move = {
 			turn: NONE,
 			by: {
-				x: 0,
+				x: -shove.right * M.shove.by,
 				y:
 					bob +
 					breath +
@@ -347,18 +379,35 @@ export function cycloneStance(
 					STANCE.skid.sink * skid -
 					squatDrop -
 					braceDrop -
-					0.06 * p.hurt,
-				z: -jolt * 0.2
+					0.06 * hurt -
+					M.kneel.sink * kneel -
+					M.shove.give * m.boot.out -
+					M.ready.dip * m.dip * ready * (1 - air) * (1 - going) * (1 - hover) +
+					M.pivot.rise * Math.abs(m.tip.right),
+				z: -jolt * 0.2 + shove.ahead * M.shove.by
 			}
 		};
 		const hipYaw = sway - gunSign * STANCE.brace.yaw.hips * planted;
-		const tilt = multiply(turnAbout(X, lean.ahead * 0.4), turnAbout(Y, hipYaw));
-		const hip = about(sink, hips, tilt);
+		const tilt = multiply(
+			tippedBy({ ahead: lean.ahead * 0.4, right: shove.right * M.shove.lean * 0.4 }),
+			turnAbout(Y, hipYaw)
+		);
+		// Banking in a glide, all of it goes over at once, legs and back (#4087).
+		const banked = tippedBy(m.tip);
+		const pivot = { x: 0, y: M.pivot.up, z: 0 };
+		const tip: Move = { turn: banked, by: sub(pivot, rotateVector(banked, pivot)) };
+		const upright = about(sink, hips, tilt);
+		const hip: Move = { turn: multiply(banked, upright.turn), by: moved(tip, upright.by) };
 		out.set('hips', hip);
-		const bend = lean.ahead * 0.6 + STANCE.brace.lean * brace - p.pitch * STANCE.bend - jolt;
+		const bend =
+			lean.ahead * 0.6 +
+			STANCE.brace.lean * brace +
+			M.ready.lean * ready * (1 - brace) * (1 - skid) -
+			p.pitch * STANCE.bend -
+			jolt;
 		const chestYaw =
 			-2 * sway -
-			gunSign * STANCE.brace.yaw.chest * brace * (1 - 0.45 * going) +
+			gunSign * STANCE.brace.yaw.chest * Math.max(brace, planted) * (1 - 0.45 * going) +
 			// Its shoulders go round with the blade (#3817).
 			slash.held * slash.yaw * 0.3;
 		const twist = multiply(
@@ -386,39 +435,49 @@ export function cycloneStance(
 			const high = Math.sin(Math.PI * swing) * (STANCE.lift.walk + STANCE.lift.run * run);
 			// Flat on the road; toes down as it is picked up, up as it comes down.
 			const tips = Math.min(1, swing / 0.12, (1 - swing) / 0.12);
-			const strafe = clamp(p.airStrafe ?? 0, -1, 1) * air;
+			const strafe = clamp(p.airStrafe ?? 0, -1, 1) * air * (1 - m.drop) * (1 - ready);
 			const strafeAmt = Math.abs(strafe);
 			const airToe =
 				side === 'R'
 					? STANCE.air.raised.toes * (1 - strafeAmt) + STANCE.air.toes * strafeAmt
 					: STANCE.air.toes;
+			// Both boots flat for a boot drop, its legs spread out of the change (#4087).
+			const airToes = airToe * (1 - m.drop) * (1 - ready) + M.spread.toes * ready * (1 - m.drop);
 			const toe =
 				going * tips * 0.5 * Math.cos(Math.PI * swing) * (0.4 + run * 0.6) * Math.sign(way.z || 1) +
-				airToe * air +
+				airToes * air * (1 - kneel) +
+				(side === 'R' ? M.kneel.toes * kneel : 0) +
 				STANCE.hover.toes * hover -
 				STANCE.skid.toes * skid * way.z;
 			const k = side === 'L' ? 0 : 1;
 			// Ahead of it skidding, behind it gliding, whichever way it goes.
-			const dug = STANCE.skid.reach[k]! * skid - STANCE.hover.trail[k]! * hover;
+			const dug =
+				STANCE.skid.reach[k]! * skid - STANCE.hover.trail[k]! * hover + M.trail.dig * m.brake;
+			const off = bootOff(m, side);
 			const clears = Math.sin(Math.abs(toe)) * (toe > 0 ? arms.sole.toe : arms.sole.heel);
 			const from = moved(hip, thigh);
 			const [la, lb] = [length(sub(knee, thigh)), length(sub(ankle, knee))];
 			const legLen = la + lb;
 			const outSign = side === 'L' ? 1 : -1;
 			const isGun = side === arms.gun;
-			const wideOff = outSign * (isGun ? STANCE.brace.wide.gun : STANCE.brace.wide.free) * planted;
+			const wideOff = outSign * (isGun ? STANCE.brace.wide.gun : STANCE.brace.wide.free) * wide;
 			const stagOff = (isGun ? STANCE.brace.stagger.gun : STANCE.brace.stagger.free) * planted;
 			const groundTo = {
-				x: ankle.x + way.x * (along * reach * going + dug) + wideOff,
-				y: ankle.y + high * going + STANCE.hover.lift * hover + clears * (1 - air),
-				z: ankle.z + way.z * (along * reach * going + dug) + stagOff
+				x: ankle.x + way.x * (along * reach * going + dug) + wideOff + off.x,
+				y:
+					ankle.y +
+					high * going +
+					STANCE.hover.lift * hover +
+					clears * (1 - air) * (1 - kneel) +
+					off.y,
+				z: ankle.z + way.z * (along * reach * going + dug) + stagOff + off.z
 			};
 			let baseTo = groundTo;
 			if (air > 0) {
 				const { raised, extended: ext, fall } = STANCE.air;
 				const tuck = fall + (1 - fall) * (p.rise ?? 0);
 				// One-knee-up jump pose (#3694): right knee lifted forward with shin tucked back, left leg extended downward.
-				const jumpTo =
+				const oneKnee =
 					side === 'R'
 						? {
 								x: from.x + outSign * raised.out * legLen,
@@ -430,6 +489,14 @@ export function cycloneStance(
 								y: from.y - ext.drop * legLen,
 								z: from.z - ext.behind * legLen
 							};
+				const spread = mix(oneKnee, add(from, spreadLeg(side, legLen)), ready);
+				// A boot drop comes down on both together (#4087).
+				const both = {
+					x: from.x + outSign * ext.out * legLen,
+					y: from.y - 0.93 * legLen,
+					z: from.z
+				};
+				const jumpTo = mix(spread, both, m.drop);
 				baseTo = {
 					x: groundTo.x + (jumpTo.x - groundTo.x) * air,
 					y: groundTo.y + (jumpTo.y - groundTo.y) * air,
@@ -460,11 +527,22 @@ export function cycloneStance(
 				};
 				if (extended) footRoll = outSign * cfg.extended.angle * strafeAmt;
 			}
+			// Tipped with the rest of it; and on one knee, where that puts it, never under the ground.
+			to = moved(tip, { ...to, y: to.y + M.pivot.rise * Math.abs(m.tip.right) });
+			const knees = kneeling(side, ankle, from);
+			if (kneel) {
+				// Up as its toes go under: a boot's tip never goes into the road on the way.
+				const under = side === 'R' ? M.kneel.toes * kneel : 0;
+				const clear = ankle.y * Math.cos(under) + arms.sole.toe * Math.sin(under);
+				to = mix(to, knees.to, kneel);
+				to = { ...to, y: Math.max(to.y, clear) };
+			}
 			const span = sub(to, from);
 			const far = clamp(length(span), Math.abs(la - lb) + 1e-3, la + lb - 1e-3);
 			const u = unit(span);
 			// The knee goes the way the body faces, and a little out (wider over splayed feet when braced).
-			const pole = { x: outSign * (0.25 + 0.35 * planted), y: 0, z: 1 };
+			const stands = { x: outSign * (0.25 + 0.35 * planted), y: 0, z: 1 };
+			const pole = mix(stands, knees.pole, kneel);
 			const out0 = unit(sub(pole, scale(u, dot(pole, u))));
 			const near = (la * la - lb * lb + far * far) / (2 * far);
 			const bent = add(scale(u, near), scale(out0, Math.sqrt(Math.max(0, la * la - near * near))));
@@ -486,6 +564,7 @@ export function cycloneStance(
 			let footTilt =
 				footRoll !== 0 ? multiply(turnAbout(Z, footRoll), turnAbout(X, toe)) : turnAbout(X, toe);
 			if (footYaw !== 0) footTilt = multiply(turnAbout(Y, footYaw), footTilt);
+			footTilt = multiply(banked, footTilt);
 			const flat = multiply(footTilt, back(lower.turn));
 			const foot = about(lower, ankle, flat);
 			out.set(`foot_${side}`, foot);
@@ -499,7 +578,11 @@ export function cycloneStance(
 			const guns = side === arms.gun;
 			const launch = arms.launchers ? p.launch : 0;
 			const mine = guns ? Math.max(p.aim, launch) : launch;
-			const freeBrace = guns ? 0 : brace * (1 - mine);
+			// Thrown off its balance, or ready for a fight, that arm is out too (#4087).
+			const rocked = Math.hypot(shove.ahead, shove.right);
+			const free = Math.max(brace, 0.8 * planted, 0.7 * rocked) * (1 - kneel);
+			const freeBrace = guns ? 0 : free * (1 - mine);
+			const swept = guns ? 0 : kneel * (1 - mine);
 			const held = STANCE.ready * (guns ? 1 : 0.7) * p.settle;
 			const up = held + (1 - held) * mine;
 			const idle =
@@ -528,18 +611,25 @@ export function cycloneStance(
 				const wantDir = unit(add(scale(baseDir, 1 - freeBrace), scale(freeUpper, freeBrace)));
 				upArm = about(baseUpArm, shoulder, least(baseDir, wantDir));
 			}
+			if (swept > 0) {
+				const now = unit(rotateVector(upArm.turn, bone));
+				const down = side === 'R' ? SWEPT_UPPER : flip(SWEPT_UPPER);
+				upArm = about(upArm, shoulder, least(now, unit(mix(now, down, swept))));
+			}
 			const look = { x: 0, y: Math.sin(p.pitch), z: Math.cos(p.pitch) };
 			// Not quite up, it points at the ground ahead; in a braced stance, the free arm stays low and out.
 			const low = unit({ x: 0, y: -0.75, z: 0.66 });
 			const freeFore = side === 'R' ? FREE_FORE : flip(FREE_FORE);
-			const restPoint =
+			const rested =
 				freeBrace > 0 ? unit(add(scale(low, 1 - freeBrace), scale(freeFore, freeBrace))) : low;
+			const sweptFore = side === 'R' ? SWEPT_FORE : flip(SWEPT_FORE);
+			const restPoint = swept > 0 ? unit(mix(rested, sweptFore, swept)) : rested;
 			const point = unit(add(scale(look, mine), scale(restPoint, 1 - mine)));
 			const turn = least(barrel, point);
 			const fore = about(
 				upArm,
 				elbow,
-				multiply(part(turn, Math.max(0.75 * p.settle, mine, freeBrace)), back(upArm.turn))
+				multiply(part(turn, Math.max(0.75 * p.settle, mine, freeBrace, swept)), back(upArm.turn))
 			);
 			const kick = guns ? p.kick * STANCE.kick : 0;
 			let lowerArm: Move = { turn: fore.turn, by: add(fore.by, scale(point, -kick)) };
