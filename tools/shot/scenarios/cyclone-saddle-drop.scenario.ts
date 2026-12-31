@@ -20,9 +20,9 @@ const falls = (
 const at = `${BIKE.x}:1.1:${BIKE.z},4,20,-6`;
 
 export default {
-	'cyclone-saddle-drop': falls('Falling onto the parked Cyclone: down into the saddle', 60, at),
-	'cyclone-saddle-drop-sat': falls('...in it, the bike down on its springs', 66, at),
-	'cyclone-saddle-drop-chase': falls('...as the player sees it', 60, null),
+	'cyclone-saddle-drop': falls('Falling onto the parked Cyclone: down into the saddle', 46, at),
+	'cyclone-saddle-drop-sat': falls('...in it, the bike down on its springs', 50, at),
+	'cyclone-saddle-drop-chase': falls('...as the player sees it', 46, null),
 	'cyclone-saddle-drop-beside': falls(
 		'Coming down beside it: on their feet, Get on offered',
 		75,
