@@ -7488,7 +7488,7 @@ engine.runRenderLoop(() => {
 	{
 		const heard = hallucinationAudio.frame({
 			state: run.hallucination,
-			dt,
+			frameMs: dt,
 			paused: paused || document.hidden,
 			ended: audioEnded || down !== null,
 			muted: soundtrack.isMuted()

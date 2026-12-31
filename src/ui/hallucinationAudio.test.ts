@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HallucinationState } from '../core/earth/hallucination';
+import { createHitStop, screenFrame } from '../core/feel/hitstop';
 import { createHallucinationAudio, type HallucinationAudioElement } from './hallucinationAudio';
 
 class FakeAudio implements HallucinationAudioElement {
@@ -69,7 +70,7 @@ describe('createHallucinationAudio (#3713)', () => {
 		const audio = createHallucinationAudio({ element: factory });
 		const heard = audio.frame({
 			state: trapped(5000),
-			dt: 1 / 60,
+			frameMs: 1000 / 60,
 			paused: false,
 			ended: false,
 			muted: false
@@ -95,7 +96,7 @@ describe('createHallucinationAudio (#3713)', () => {
 		// Grace phase does not start playback.
 		audio.frame({
 			state: { phase: 'grace', elapsedMs: 1500, depth: 0, recoveryMs: 0, visual: 0, impairment: 0 },
-			dt: 0.1,
+			frameMs: 100,
 			paused: false,
 			ended: false,
 			muted: false
@@ -106,7 +107,7 @@ describe('createHallucinationAudio (#3713)', () => {
 		for (let i = 0; i < 10; i++) {
 			audio.frame({
 				state: trapped(i * 100),
-				dt: 0.1,
+				frameMs: 100,
 				paused: false,
 				ended: false,
 				muted: false
@@ -121,7 +122,7 @@ describe('createHallucinationAudio (#3713)', () => {
 		// Escape into recovery: volume fades smoothly down over ~2 s, then pauses & rewinds.
 		const midFade = audio.frame({
 			state: recovering(0.5),
-			dt: 0.5,
+			frameMs: 500,
 			paused: false,
 			ended: false,
 			muted: false
@@ -133,7 +134,7 @@ describe('createHallucinationAudio (#3713)', () => {
 		for (let i = 0; i < 10; i++) {
 			audio.frame({
 				state: recovering(0.5),
-				dt: 0.25,
+				frameMs: 250,
 				paused: false,
 				ended: false,
 				muted: false
@@ -152,7 +153,7 @@ describe('createHallucinationAudio (#3713)', () => {
 		// Muted: element stays muted and returns 0 ducking level.
 		const mutedLevel = audio.frame({
 			state: trapped(2000),
-			dt: 0.2,
+			frameMs: 200,
 			paused: false,
 			ended: false,
 			muted: true
@@ -165,7 +166,7 @@ describe('createHallucinationAudio (#3713)', () => {
 		// Paused: pauses playback.
 		audio.frame({
 			state: trapped(2200),
-			dt: 0.1,
+			frameMs: 100,
 			paused: true,
 			ended: false,
 			muted: false
@@ -175,7 +176,7 @@ describe('createHallucinationAudio (#3713)', () => {
 		// Reset stops and rewinds immediately.
 		audio.frame({
 			state: trapped(2300),
-			dt: 0.2,
+			frameMs: 200,
 			paused: false,
 			ended: false,
 			muted: false
@@ -195,5 +196,36 @@ describe('createHallucinationAudio (#3713)', () => {
 		el.emit('error');
 		expect(broken).toHaveBeenCalledTimes(1);
 		expect(el.src).toBe('');
+	});
+
+	it('fades over seconds when fed the sim frame time main.ts hands it (#4188)', () => {
+		const el = new FakeAudio();
+		const audio = createHallucinationAudio({ element: () => el });
+		audio.setOverride('blob:earth-hallucination');
+		const stop = createHitStop();
+		const ms = () =>
+			screenFrame(stop, 1000 / 60, { paused: false, held: false, discard: false }).simMs;
+		const run = (state: HallucinationState, frames: number, ended = false) => {
+			for (let i = 0; i < frames; i++) {
+				audio.frame({ state, frameMs: ms(), paused: false, ended, muted: false });
+			}
+		};
+		// In: 0.6 s is 36 frames at 60 fps; after 10 frames it is still well below full.
+		run(trapped(5000), 10);
+		expect(el.volume).toBeLessThan(0.5);
+		run(trapped(5000), 40);
+		expect(el.volume).toBe(1);
+		// Escape: 2 s is 120 frames; 60 frames in it is about half, not gone.
+		run(recovering(0.5), 60);
+		expect(el.volume).toBeGreaterThan(0.4);
+		expect(el.volume).toBeLessThan(0.6);
+		run(recovering(0.5), 62);
+		expect(el.volume).toBe(0);
+		// Cut on death: 0.35 s is about 21 frames.
+		run(trapped(5000), 50);
+		run(trapped(5000), 1, true);
+		expect(el.volume).toBeGreaterThan(0.9);
+		run(trapped(5000), 25, true);
+		expect(el.volume).toBe(0);
 	});
 });

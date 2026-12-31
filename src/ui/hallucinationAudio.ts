@@ -47,8 +47,8 @@ export interface HallucinationAudioDeps {
 
 export interface HallucinationAudioFrame {
 	readonly state: HallucinationState | undefined;
-	/** Frame delta in seconds (for smooth volume fading only; never affects sim timing). */
-	readonly dt: number;
+	/** Frame time in milliseconds, as the sim gets it (`screenFrame().simMs`); for smooth volume fading only, never sim timing. */
+	readonly frameMs: number;
 	/** True when paused, hidden, or menus freeze the run. */
 	readonly paused: boolean;
 	/** True when MIA, Victory stamp down, or End run. */
@@ -160,9 +160,9 @@ export function createHallucinationAudio({
 	}
 
 	return {
-		frame({ state, dt, paused, ended, muted }) {
+		frame({ state, frameMs, paused, ended, muted }) {
 			if (!overrideUrl) return 0;
-			const step = Math.max(0, Math.min(0.25, dt));
+			const step = Math.max(0, Math.min(0.25, frameMs / 1000));
 			const target = ensureElement();
 			target.muted = muted;
 
