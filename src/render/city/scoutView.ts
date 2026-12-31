@@ -28,6 +28,9 @@ export interface ScoutView {
 	dispose(): void;
 }
 
+/** Bodies made at the load: as many as a wave ever has (core/earth/waveCounts `invidCount`). */
+const WAITING = 16;
+
 interface Drawn {
 	readonly model: ScoutModel;
 	readonly legs: ScoutLegs;
@@ -51,26 +54,30 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 	let balls: Ball[] = [];
 	const ready = file.then(
 		(loaded) => {
-			if (disposed) loaded.dispose();
-			else from = loaded;
+			if (disposed) return loaded.dispose();
+			from = loaded;
+			// Copied now, and not in the frame each first lands (#4134).
+			for (let k = 0; k < WAITING; k++) {
+				const body = make(loaded);
+				body.model.root.setEnabled(false);
+				spare.push({ ...body, motion: null!, up: false });
+			}
 		},
 		(error: unknown) => {
 			console.error('The Invid Scout could not load: blocks stand in', error);
 			if (!disposed) blocks = createScoutBlocks(scene);
 		}
 	);
-	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
-		const old = spare.pop();
-		if (old) return Object.assign(old, { motion: settledOn(s), up: scoutUp(s) });
+	const make = (container: AssetContainer): Omit<Drawn, 'motion' | 'up'> => {
 		const model = createScoutModel(scene, container);
 		return {
 			model,
 			legs: createScoutLegs(model),
-			reach: reachOf(model.meshes),
-			motion: settledOn(s),
-			up: scoutUp(s)
+			reach: reachOf(model.meshes)
 		};
 	};
+	const bodyFor = (s: Scout, container: AssetContainer): Drawn =>
+		Object.assign(spare.pop() ?? make(container), { motion: settledOn(s), up: scoutUp(s) });
 	return {
 		ready,
 		balls: () => balls,
