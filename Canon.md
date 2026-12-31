@@ -713,6 +713,8 @@ For the Earth biome (#2734, #2746), researched for #2888 on 2026-12-24.
   2026-12-27; no official page checked says it.
 - **Invented for this game:** scrap as money, and Lunk's trucks taking it. On
   screen the word is **Scrap**.
+- **Invented too:** finding your own burnt-out Cyclone from an earlier run, with
+  some of your scrap in it (#4018, Experimental).
 
 ### The Invid Scout (Iigaa)
 

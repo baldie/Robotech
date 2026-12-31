@@ -138,6 +138,7 @@ import type { MineShown, MineView } from './render/city/mineView';
 import { floorUnder, ROYAL_SIZE } from './core/earth/scout';
 import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
+import { keepWreck, waitingWreck } from './core/earth/lastWreck';
 import { pickShotScrap } from './core/earth/scrapPose';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
@@ -1315,13 +1316,17 @@ let skyTilt: number | null = null;
 /** The tilt the battle holds (#1234, #1511, core/city/skyBattle cityTilt); null on a cut, which takes it afresh. */
 let skyHeld: SkyHold | null = null;
 let skyInCity = false;
+/** Your last wreck (#4018, Experimental), and the town it waits in. */
+const waiting = waitingWreck(sessionStore(), search);
 // A `let`: a multiplayer join (#2213) builds its city after boot and hands it here, so
 // the frame (`cityNow`) draws the pilot on foot in it (#2238).
 let city: CityBiome | null =
 	arrivalCity?.city ??
 	(onGround(biome)
 		? await import('./render/city/biome')
-				.then(({ loadCityBiome }) => loadCityBiome(game.scene, search, cityOptions))
+				.then(({ loadCityBiome }) =>
+					loadCityBiome(game.scene, search, { ...cityOptions, seed: waiting?.seed })
+				)
 				.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 		: null);
 /** The city a multiplayer world's join built (#2213); null until one is joined. */
@@ -2771,8 +2776,15 @@ const opening: RunStart = {
 		? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
 		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }),
 	// From space, the city's run has it as the page gets there.
-	...(supplyDraw && onGround(biome) ? { draw: supplyDraw } : {})
+	...(supplyDraw && onGround(biome) ? { draw: supplyDraw } : {}),
+	// The last run's wreck (#4018), in the town it was lost in.
+	...(waiting && waiting.seed === cityHere()?.seed ? { wreck: waiting.wreck } : {})
 };
+// ...and this one's, kept for the next page: every way out of a run on Earth is a reload.
+window.addEventListener('pagehide', () => {
+	const seed = cityHere()?.seed;
+	if (seed !== undefined) keepWreck(sessionStore(), run, rules, seed);
+});
 // With the score of the level before, when this one was continued to (#2907).
 let run = begin(continued ? { ...opening, carried: continued } : opening);
 // With no title the boot itself raises the card (#1756), on the run (#2426).
@@ -4732,10 +4744,14 @@ function replayStart(back: boolean): RunStart {
 	const draw = run.draw ?? 0;
 	// Earth's opening (#2913) once a visit: past it, a new run starts where it left off.
 	const opened = rules.opening && !run.opening ? { opened: true as const } : {};
+	// Your last wreck (#4018, earth/lastWreck, Experimental): what this run leaves the next.
+	const wreck = rules.scrap?.code.lastWreck(run, rules);
+	const left = wreck ? { wreck } : {};
 	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage(), draw };
 	if (startArriving)
 		return { ...arrivalStart([...chaseStages(), ...spareStage(), ...grabStage()]), draw };
-	return { from: 'deck', speed: 0, stages: [...spareStage(), ...grabStage()], draw, ...opened };
+	const stages = [...spareStage(), ...grabStage()];
+	return { from: 'deck', speed: 0, stages, draw, ...opened, ...left };
 }
 /**
  * A new pass. `again`, the retry after MIA (#441): straight back down through
