@@ -207,6 +207,8 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	});
 	let casters = [...model.meshes, ...fittings.meshes.filter((m) => m.name === 'Cyclone stand')];
 	let burnt = false;
+	/** How burnt its paint is, 0 to 1. */
+	let soot = 0;
 	let turned = 0;
 	let seated = false;
 	/** Off its seat to one side, and how its rider was last posed (#4085). */
@@ -234,7 +236,6 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	};
 	const wreck = (on: boolean) => {
 		burnt = on;
-		model.burn(on ? 1 : 0);
 		for (const { name, node, size, turn } of parts) {
 			const bent = (WRECK.bent as Record<string, number>)[name];
 			if (bent === undefined) node.scaling.copyFrom(on ? size.scale(0) : size);
@@ -297,6 +298,9 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 				wreck(blown);
 				pose++;
 			}
+			// Lost in the armour, it burns as it goes down (#4089).
+			const sooty = blown ? 1 : (armour?.fell ?? 0);
+			if (sooty !== soot) model.burn((soot = sooty));
 			if (waiting && k === 0 && !blown) {
 				suitUp(waiting);
 				waiting = null;
@@ -424,7 +428,7 @@ export function createCycloneView(
 				leaving = false,
 				loose = false,
 				running = false,
-				wreck = false,
+				wreck: lost = false,
 				harm = 0,
 				armour = null,
 				ride = null
@@ -432,6 +436,8 @@ export function createCycloneView(
 			eye,
 			clock
 		) {
+			// Lost in the armour, it is that which goes down, on its knees (#4089).
+			const wreck = lost && !(body?.rides && armour?.fell !== undefined);
 			// Burnt out, it lies over on the ground it stood on.
 			const down = wreck ? (body?.fallen ?? WRECK.fallen) : { roll: 0, lift: 0 };
 			const pitch = stance.pitch;

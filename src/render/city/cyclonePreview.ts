@@ -2,6 +2,7 @@
 // (./modelPreviews): the change, and what is made here for it to do once it stands.
 import type { PreviewLoad } from './modelPreviews';
 import { ARMOUR } from '../../core/drive/armour';
+import { fallingPose } from './armourFall';
 import { ARMOUR_MOVES, bootAt, catches, NO_MOVES, shoveAt } from './armourMoves';
 import { createCycloneModel, loadCyclone } from './cycloneModel';
 import { LOCKS } from './cycloneSwap';
@@ -83,6 +84,8 @@ const MOVES: Readonly<
 	// #4088: braced with its panels open, then rocked back as they leave.
 	braces: { seconds: 0.3, at: (k) => ({ salvo: { square: k, rock: 0, open: k, left: 4 } }) },
 	rocks: { seconds: 0.3, at: (k) => ({ salvo: { square: 1, rock: k, open: 1, left: 0 } }) },
+	// #4089: destroyed, going down on its knees.
+	falls: { seconds: 1, at: (k) => fallingPose(STANDING, { ahead: -1, right: 0 }, k * 1000, 0) },
 	burnt: { seconds: 1, at: () => ({}) }
 };
 const POSES: readonly (readonly [string, string, number])[] = [
@@ -127,7 +130,11 @@ const POSES: readonly (readonly [string, string, number])[] = [
 	['Braced for its missiles', 'braces', 1],
 	['Panels half open', 'braces', 0.5],
 	['Rocked back by them', 'rocks', 1],
-	['Burnt out', 'burnt', 0]
+	['Burnt out', 'burnt', 0],
+	['Thrown by the last blow', 'falls', 0.3],
+	['Going down', 'falls', 0.52],
+	['On its knees', 'falls', 0.66],
+	['Down for good', 'falls', 1]
 ];
 
 const load: PreviewLoad = async (scene) => {
@@ -145,7 +152,7 @@ const load: PreviewLoad = async (scene) => {
 				meshes: model.meshes,
 				pose(act, k) {
 					const move = MOVES[act];
-					model.burn(act === 'burnt' ? 1 : 0);
+					model.burn(act === 'burnt' ? 1 : act === 'falls' ? Math.min(1, k * 3) : 0);
 					if (!move) model.change(k);
 					else model.stand({ ...STANDING, ...move.at(k) });
 					return { ahead: 0, turned: 0 };
