@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Ear } from '../core/audio/intruder';
 import { INVID_MOMENTS } from '../core/audio/invidMoments';
+import { begin, patches, patchOf, rulesFor, world } from '../core/earth/flowers.checks';
+import { royalAt } from '../core/earth/royal';
 import type { Scout } from '../core/earth/scout';
+import { at } from '../core/earth/scout.checks';
+import { hands } from '../core/players/hands.checks';
+import { placePilot } from '../core/onfoot/placePilot';
+import { stepRun, type Run } from '../core/run';
 import { createInvidMomentAudio, INVID_MOMENT_URLS } from './invidMomentAudio';
 import { wireInvidMomentAudio } from './invidMomentAudio.wire';
 import type { SoundFrameCtx, SoundStepCtx, SoundWireDeps } from './soundWire';
@@ -202,6 +208,62 @@ describe('createInvidMomentAudio (#3956)', () => {
 		audio.frame([next, battloid(4, -30, 'pods')], ear());
 		expect(pods.side.pan.to!).toBeLessThan(0);
 		audio.frame([next, dead(battloid(4, -30, 'pods'))], ear());
+		expect(pods.stoppedAt).not.toBeNull();
+	});
+
+	it("follows its Battloid from a warning core's own step raised (#4115)", async () => {
+		const audio = await loaded();
+		const rules = rulesFor('&bigger=waves&flowershelter=off');
+		const { x, z } = patchOf('street');
+		const [pilot, spot0] = [at(x, z, 0), at(x, z - 28, 0)];
+		const make = (id: number, off: number): Scout => {
+			const r = royalAt(world, { x: spot0.x + off, z: spot0.z }, 0, id, 2.2, 'green');
+			return {
+				...r,
+				royal: {
+					...r.royal!,
+					roused: { ms: 5000, quietMs: 0 },
+					rest: { point: 0, gun: 60_000, pods: 0 }
+				},
+				alert: { ...r.alert, state: 'spotted', sees: true, at: pilot, seeMs: 900 }
+			};
+		};
+		let run: Run = {
+			...placePilot({ ...begin(rules), clock: 400_000 }, rules, pilot, 0),
+			scouts: [make(50, 0), make(51, 3)],
+			flowers: { torn: patches.map(() => null) }
+		};
+		const list = () => run.scouts ?? [];
+		let warned: { x: number; y: number; z: number } | undefined;
+		for (let t = 0; t < 600 && !warned; t++) {
+			const step = stepRun(run, hands(), rules);
+			run = step.run;
+			warned = step.scouts?.warns?.[0];
+			if (warned) audio.step({ warns: [warned] }, list(), ear());
+		}
+		expect(warned).toBeDefined();
+		const pods = ctx.sources.filter((src) => !src.loop).at(-1)!;
+		const mine = list()
+			.filter((sc) => sc.royal?.act?.kind === 'pods')
+			.sort(
+				(a, b) =>
+					Math.hypot(a.position.x - warned!.x, a.position.z - warned!.z) -
+					Math.hypot(b.position.x - warned!.x, b.position.z - warned!.z)
+			)[0]!;
+		const gone = (s: Scout): Scout => ({
+			...s,
+			position: { ...s.position, x: s.position.x - 500 }
+		});
+		audio.frame(
+			list().map((sc) => (sc.id === mine.id ? gone(sc) : sc)),
+			ear()
+		);
+		expect(pods.side.pan.to!).toBeLessThan(0);
+		expect(pods.stoppedAt).toBeNull();
+		audio.frame(
+			list().map((sc) => (sc.id === mine.id ? { ...sc, health: { max: 1, left: 0 } } : sc)),
+			ear()
+		);
 		expect(pods.stoppedAt).not.toBeNull();
 	});
 
