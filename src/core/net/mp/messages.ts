@@ -10,6 +10,7 @@
  * sends the room its input records (so the seat's queue, latch and checks run
  * for real) and its craft's pose.
  */
+import type { ShieldState } from '../../collision/shield';
 import type { CameraZoom } from '../../camera/zoom';
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
@@ -189,9 +190,20 @@ export interface Pose {
 	readonly air?: true;
 	/** In the seat only (#689, #3646): Battloid kneeling on one knee (0..1). Absent: 0. */
 	readonly crouch?: number;
+	/**
+	 * In the seat only (#4079): the last blow on its shield, by the world's clock (ms),
+	 * for the body to rock from. Read off a shared world's view (./sharedPoses): the
+	 * relay's poses never carry it, and its door refuses it.
+	 */
+	readonly struck?: PoseBlow;
 	/** Not a Fighter (#3006): what a stood Battloid's arms are doing; short of that, only the rounds fired (#3007). */
 	readonly arms?: PoseArms;
 }
+
+/** The last blow on a Veritech's shield (#4079), as core/collision/shield has it. */
+export type PoseBlow = Pick<ShieldState, 'strength' | 'direction' | 'down'> & {
+	readonly atMs: number;
+};
 
 /**
  * A Battloid's arms (#3006), what the pose alone cannot say: the other page

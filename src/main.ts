@@ -195,7 +195,8 @@ import {
 	pickShieldRegen,
 	pickShieldTint,
 	shieldCapacity,
-	shieldFraction
+	shieldFraction,
+	type ShieldHit
 } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
@@ -615,6 +616,15 @@ import { battloidAirStrafeTarget, stepAirStrafe } from './render/airStrafe';
 import { lookPoint, pickHeadLook } from './render/headLook';
 import { aimPose, handsFree, NO_AIM, pickTakeAim, stepTakeAim } from './render/takeAim';
 import { carriedGait, pickWeight, stepWeight, UPRIGHT, weightCue } from './render/weight';
+import {
+	answeredGait,
+	blowFrom,
+	movesCue,
+	pickBattloidMoves,
+	pickShotBlow,
+	stepMoves,
+	UNMOVED
+} from './render/battloidMoves';
 import type { CarHopView } from './render/city/carHopView';
 import { CAR_HOP, craftHopWeight } from './core/city/carHop';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
@@ -1156,7 +1166,8 @@ if (pickMpGhosts(search) > 0)
 				null,
 				pickGhostStall(search),
 				pickTakeAim(search),
-				pickWeight(search)
+				pickWeight(search),
+				pickBattloidMoves(search)
 			);
 		})
 		.then((mp) => (mpTabs = mp))
@@ -1478,7 +1489,8 @@ if (overlay) {
 									craft,
 									false,
 									pickTakeAim(search),
-									pickWeight(search)
+									pickWeight(search),
+									pickBattloidMoves(search)
 								);
 								// Chat (#2239): Enter or the button, in this world only.
 								if (chatOn)
@@ -5065,6 +5077,12 @@ let aimedAt: Vec3 | null = null;
 /** How its body carries the way it moves (#4078; `?weight=off`): `view`. The lean, the way the legs step, a Guardian's hover. */
 const weighs = pickWeight(search);
 let weight = UPRIGHT;
+/** What its body does as it lands, slides in, is hit and goes down (#4079; `?battloidmoves=off`): `view`. What the steps since the last frame say of the first and the third. */
+const movesOn = pickBattloidMoves(search);
+let moves = UNMOVED;
+let landedAt = 0;
+let struckBy: ShieldHit | null = null;
+let shotBlow = pickShotBlow(search);
 /** The Battloid's airborne sideways leg pose (#3657), eased frame by frame (-1 left .. +1 right). */
 let airStrafe = 0;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
@@ -6093,6 +6111,8 @@ engine.runRenderLoop(() => {
 			pilotDown.killed(step);
 			if (step.pilotDown.blast && !collapseShotPlays()) engineSound.film.kill();
 		}
+		landedAt = Math.max(landedAt, step.guardian?.landed ?? 0);
+		if (step.hit && !(struckBy && struckBy.strength > step.hit.strength)) struckBy = step.hit;
 		if (step.hit) {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
 			if (shieldSfxOn && shieldAbsorbed(step.hit)) shieldSound.hit(step.hit.strength);
@@ -6119,6 +6139,11 @@ engine.runRenderLoop(() => {
 	if (import.meta.env.MODE !== 'production' && rules.death && !run.death.mia) {
 		const kill = (globalThis as { __robotechKill?: Vec3 }).__robotechKill;
 		if (kill) actOn({ kind: 'kill', from: { x: kill.x, y: kill.y, z: kill.z } });
+	}
+	// `?shotblow=down` (#4079, capture only): the killing blow, once a Battloid stands.
+	if (shotBlow === 'down' && run.mode && standsIdle(run.mode)) {
+		shotBlow = null;
+		actOn({ kind: 'kill', from: { x: 0, y: 5, z: 60 } });
 	}
 	// Down in a shared world (#3032): a teammate's fight, from behind them, until the wave is over.
 	const watchEye =
@@ -7847,6 +7872,30 @@ engine.runRenderLoop(() => {
 						rules.guardian?.tuning
 					)
 				: UPRIGHT;
+		// A Battloid's landing, slide and blows (#4079), off the same motion and what the steps said.
+		const walks = run.mode ? run.mode.gait * (1 - run.mode.park) : 0;
+		if (movesOn && run.mode) {
+			const cue = weightCue(
+				run.mode,
+				run.craft.speed,
+				run.boost,
+				bodyYaw,
+				frozen || paused ? 0 : fxDt
+			);
+			const staged = shotBlow !== 'down' && standsIdle(run.mode) ? shotBlow : null;
+			if (staged) shotBlow = null;
+			const blow = staged ?? (struckBy && blowFrom(struckBy, craftHeading(pose) + bodyYaw));
+			moves = stepMoves(moves, movesCue(run.mode, cue, landedAt, blow));
+			// Held by a hit's own freeze, they are still to be felt once it moves.
+			if (cue.dtMs > 0) {
+				landedAt = 0;
+				struckBy = null;
+			}
+		} else {
+			moves = UNMOVED;
+			landedAt = 0;
+			struckBy = null;
+		}
 		// The pilot out on foot (#398): the seat empty, every thruster dark.
 		const pilotOut = !!run.foot;
 		// The crouch before the catapult (#2980), timed between steps as the craft's pose is.
@@ -7940,12 +7989,24 @@ engine.runRenderLoop(() => {
 							netClient.record?.stick?.intent ?? null,
 							pilotOut
 						),
-						gait: carriedGait(
-							guardianCode.core.gait(run.mode, rules.guardian.tuning),
-							run.mode.stride,
-							run.mode.gait * (1 - run.mode.park),
-							run.mode.stand,
-							weight
+						gait: answeredGait(
+							carriedGait(
+								guardianCode.core.gait(run.mode, rules.guardian.tuning),
+								run.mode.stride,
+								walks,
+								run.mode.stand,
+								weight
+							),
+							moves,
+							{
+								stand: run.mode.stand,
+								crouch: run.mode.crouch ?? 0,
+								walk: walks,
+								grounded: run.mode.grounded,
+								// Destroyed with its pilot in it: down by the time the MIA picture holds still.
+								downMs: movesOn && !run.death.mia?.afoot ? miaScreenMs() : null
+							},
+							rules.guardian.tuning
 						),
 						turn: bodyYaw
 					},

@@ -121,6 +121,8 @@ function blend(a: Pose, b: Pose, t: number, tick: number): Pose {
 		...(b.air && { air: b.air }),
 		// Battloid kneeling on one knee (#689, #3646): blended smoothly between poses.
 		...(crouch > 0 && { crouch }),
+		// The last blow on it (#4079): the newer pose's.
+		...(b.struck && { struck: b.struck }),
 		// What a Battloid's arms are doing (#3006), at this moment.
 		...(arms && { arms }),
 		// The car they sit in (#2489): its lean eased, its state the newer pose's.
