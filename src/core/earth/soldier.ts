@@ -52,6 +52,7 @@ import { outwards, RINGS } from './land';
 import { onGround, stepOn, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
+	SCOUT,
 	scoutAt,
 	scoutUp,
 	SOLDIER_SIZE,
@@ -251,7 +252,19 @@ function roundsOf({ places }: ScoutWorld): readonly number[] {
 	return mine;
 }
 
-/** The place on its rounds most worth the walk: left long, not far, and not far from the rest of them. */
+/** Whether two making for `a` and for `b` would keep each other off them (`scoutsApart`): some rounds are the one spot twice. */
+const oneStop = (a: Spot, b: Spot) => apart(a, b) < SCOUT.apart.least;
+
+/** Whether another Soldier has `place`, where this one (`id`) is going: whoever is nearer keeps it (#4119). */
+const beaten = (w: ScoutWorld, place: Spot, here: Spot, id: number, others: readonly Scout[]) =>
+	others.some((s) => {
+		const theirs = s.kind === 'soldier' && scoutUp(s) && w.places.rounds[s.mind.next];
+		if (!theirs || !oneStop(theirs, place)) return false;
+		const nearer = apart(here, place) - apart(s.position, place);
+		return nearer > 0 || (nearer === 0 && s.id < id);
+	});
+
+/** The place on its rounds most worth the walk: left long, not far, not far from the rest of them, and no other Soldier's (#4119). */
 function nextRound(
 	w: ScoutWorld,
 	been: ScoutMind['been'],
@@ -266,10 +279,14 @@ function nextRound(
 				z: near.reduce((sum, s) => sum + s.position.z, 0) / near.length
 			}
 		: here;
+	const taken = others.flatMap((s) =>
+		s.kind === 'soldier' && scoutUp(s) ? (w.places.rounds[s.mind.next] ?? []) : []
+	);
 	let best = 0;
 	let most = -Infinity;
 	for (const k of roundsOf(w)) {
 		const p = w.places.rounds[k]!;
+		if (taken.some((q) => oneStop(p, q))) continue;
 		const left = Math.min((ms - been[k]!) / 1000, 600);
 		const worth = left - apart(p, here) / SOLDIER.walk - apart(p, middle) / 2;
 		if (worth <= most) continue;
@@ -737,11 +754,17 @@ export function stepSoldier(
 		goal = apart(look, here) > t.look ? look : null;
 	} else {
 		let place = w.places.rounds[mind.next];
-		const arrived = !!place && apart(ground.free(place), here) < t.there;
+		// Nudged off it by one going by as it stands there, it has still got to it (#4119).
+		const arrived =
+			!!place && apart(ground.free(place), here) < (mind.dwellMs > 0 ? SCOUT.apart.least : t.there);
 		if (arrived && mind.dwellMs >= t.dwellMs) {
 			const been = mind.been.map((ms, k) => (k === mind.next ? mind.ms : ms));
 			const next = nextRound(w, been, mind.ms, here, others);
 			mind = { ...mind, been, next, dwellMs: 0, thinkMs: 0 };
+			place = w.places.rounds[next];
+		} else if (place && beaten(w, place, here, was.id, others)) {
+			const next = nextRound(w, mind.been, mind.ms, here, others);
+			mind = { ...mind, next, dwellMs: 0, thinkMs: 0 };
 			place = w.places.rounds[next];
 		} else mind = { ...mind, dwellMs: arrived ? mind.dwellMs + dtMs : 0 };
 		look = place?.look ?? null;

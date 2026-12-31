@@ -204,7 +204,8 @@ describe('the Invid Soldier walks (#3424)', () => {
 
 describe('two on their rounds (#4119)', () => {
 	const { rounds } = world.places;
-	const mine = [5, 25, 45, 65, 85, 105];
+	// At 97 one going by nudges the other as it stands there.
+	const mine = [5, 25, 45, 65, 85, 97, 105];
 	/** Two, `off` m either side of round `k`, making for it and for round `other`, for `seconds`. */
 	function patrol(k: number, off: number, other = k, seconds = 120) {
 		const p = rounds[k]!;
