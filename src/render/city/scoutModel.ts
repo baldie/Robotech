@@ -21,6 +21,7 @@ import { INVID_SCOUT_MODEL, modelRoot } from '../gameAssets';
 import { tagWorld } from '../groups';
 import { casting, castShadow } from '../shadowPolicy';
 import { cityHaze } from './hazePlugin';
+import { harmable, wearHarm, type Harm } from './scoutHarm';
 
 const PAIRED = ['Arm', 'Claw', 'Thumb', 'Thigh', 'Knee', 'Shin', 'Foot'] as const;
 /**
@@ -61,10 +62,15 @@ export interface ScoutModel {
 	rest(joint: ScoutJoint): { readonly at: Vector3; readonly turned: Quaternion };
 	/** The tip of its left foot, as its `Foot.L` carries it (m): what it stands on. */
 	readonly toe: Vector3;
-	/** Moves the body, and all of it with it, from where it stands (m). */
-	shift(x: number, y: number, z: number): void;
+	/**
+	 * Moves the body, and all of it with it, from where it stands (m), then presses all of it
+	 * down towards the ground to `tall` of its height: 1 unless told.
+	 */
+	shift(x: number, y: number, z: number, tall?: number): void;
 	/** The eye's light: 0 out .. 1 lit. Each Scout has its own. */
 	glow(k: number): void;
+	/** The damage its shell wears (#4097). Each Scout has its own. */
+	wear(harm: Harm): void;
 	dispose(): void;
 }
 
@@ -100,7 +106,7 @@ export function createScoutModel(scene: Scene, from: AssetContainer): ScoutModel
 	}
 	tagWorld(meshes);
 	const shell = meshes.filter((m) => m !== eye);
-	for (const mesh of shell) if (mesh.material) cityHaze(mesh.material);
+	for (const mesh of shell) if (mesh.material) harmable(cityHaze(mesh.material));
 	celCraft(shell);
 	castShadow(scene, shell);
 	// Sunk in its ring, the eye's shadow lies inside the shell's.
@@ -144,8 +150,13 @@ export function createScoutModel(scene: Scene, from: AssetContainer): ScoutModel
 		},
 		rest: (name) => ({ at: places.get(name)!, turned: joints.get(name)!.rest }),
 		toe,
-		shift: (x, y, z) => void body.position.copyFromFloats(stands.x + x, stands.y + y, stands.z + z),
+		shift(x, y, z, tall = 1) {
+			body.position.copyFromFloats(stands.x + x, (stands.y + y) * tall, stands.z + z);
+			// Its own y is straight up as it stands. A joint's scale, not the root's: that would compile its paint again.
+			body.scaling.y = tall;
+		},
 		glow,
+		wear: (harm) => shell.forEach((mesh) => wearHarm(mesh, harm)),
 		dispose() {
 			made.dispose();
 			lens.dispose(false, false);
