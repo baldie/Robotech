@@ -217,7 +217,8 @@ const KIT_SHAPES: Partial<Record<ItemRef, (w: number, h: number, d: number) => B
 		box({ x: 0, y: 0.55, z: -0.35 }, { x: 2.35, y: 0.55, z: 2.05 }),
 		box({ x: 0, y: 2.75, z: 0.4 }, { x: 2.55, y: 2.05, z: 1.72 })
 	],
-	'salvage/dumpster-rusty': () => [box({ x: 0, y: 0.6, z: -0.45 }, { x: 1.02, y: 0.6, z: 0.65 })],
+	// Its shell, from its back at z -0.45 to its open mouth; the bags spilled before it are soft.
+	'salvage/dumpster-rusty': () => [box({ x: 0, y: 0.6, z: 0.185 }, { x: 1.02, y: 0.6, z: 0.635 })],
 	'salvage/ac-group': () => [box({ x: 0, y: 0.52, z: -0.18 }, { x: 2.05, y: 0.52, z: 0.54 })],
 	'salvage/fuel-pump-open': () => [box({ x: 0, y: 1.01, z: -0.04 }, { x: 0.44, y: 1.01, z: 0.25 })],
 	'salvage/air-station': () => [box({ x: 0, y: 0.86, z: -0.04 }, { x: 0.3, y: 0.86, z: 0.19 })],

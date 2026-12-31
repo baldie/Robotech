@@ -4,12 +4,14 @@
  *
  * It hurts whoever is in it, its quarry and its own side alike, and every house it goes
  * through, which it can bring down (./houseHarm `FELLS`). It shakes the ground where it
- * goes in and where it ends, and with every step it takes (./tremors).
+ * goes in and where it ends, and with every step it takes (./tremors). Killed, its body hits
+ * the ground once (#4167), which is told as its `crash` and felt.
  */
 import type { Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import { applyHit, type Run, type RunRules } from '../run';
-import { ENFORCER, muzzleOf, stepEnforcer, type EnforcerStep } from './enforcer';
+import { ENFORCER, muzzleOf, stepEnforcer, type EnforcerMind, type EnforcerStep } from './enforcer';
+import { ENFORCER_FALL, outOf } from './enforcerBody';
 import { inBeam, spared, type BeamLine } from './enforcerBeam';
 import type { Pulse } from './feel';
 import type { Shelter } from './flowers';
@@ -26,6 +28,20 @@ export interface HeavyStep {
 	/** Its beam, this step; and whether it has just come on. */
 	readonly beam?: BeamLine;
 	readonly begins?: true;
+	/** The body of one that was killed hit the ground, its middle here (#4167): once a fall. */
+	readonly crash?: readonly Vec3[];
+}
+
+/** Whether `s` is an Enforcer killed and not yet down: its `crash` is still to come, and stands for any landing. */
+export const goingDown = (s: Scout): boolean =>
+	!!s.enforcer && !scoutUp(s) && !s.enforcer.fall?.hit;
+
+/** `s`'s own, going down, a step further over; `hit` once its body is on the ground. In the air it goes over sooner, and waits. */
+function over(s: Scout): EnforcerMind {
+	const { hitMs, air } = ENFORCER_FALL;
+	const was = s.enforcer!.fall?.ms ?? 0;
+	const ms = Math.min(hitMs, was + STEP_MS * (s.drop ? air : 1));
+	return { ...s.enforcer!, fall: { ms, hit: ms >= hitMs && !s.drop } };
 }
 
 /** One Enforcer a step on. */
@@ -63,9 +79,22 @@ export function heaving(
 	const harm: InvidHit[] = [];
 	const tremors: Tremor[] = [];
 	const steps: Vec3[] = [];
+	const crash: Vec3[] = [];
 	let heavy: HeavyStep = {};
 	for (const { scout, step, landed, lit, sweeps, begins } of went) {
 		if (!scout.enforcer) continue;
+		if (goingDown(scout)) {
+			const enforcer = over(scout);
+			run = {
+				...run,
+				scouts: run.scouts!.map((s) => (s.id === scout.id ? { ...s, enforcer } : s))
+			};
+			if (!enforcer.fall?.hit) continue;
+			const at = outOf(scout, { x: 0, y: 0, z: ENFORCER_FALL.ahead });
+			crash.push(at);
+			tremors.push({ kind: 'crash', who: 'enforcer', at });
+			continue;
+		}
 		// Down out of the sky it lands instead (./skyfall).
 		if (step && !scout.flight && !landed) {
 			steps.push(step);
@@ -88,6 +117,7 @@ export function heaving(
 		tremors.push({ kind: 'beam', who: 'enforcer', at: sweeps.to });
 	}
 	if (steps.length) heavy = { ...heavy, steps };
+	if (crash.length) heavy = { ...heavy, crash };
 	return { run, harm, tremors, ...(Object.keys(heavy).length ? { heavy } : {}) };
 }
 
@@ -115,4 +145,4 @@ function burnt(run: Run, by: Scout, line: BeamLine, quarry: ScoutQuarry, rules: 
 }
 
 /** What `RunRules.scouts.enforcers` brings with it, where one may come. */
-export const ENFORCER_CODE = { stepOne, heaving } as const;
+export const ENFORCER_CODE = { stepOne, heaving, goingDown } as const;

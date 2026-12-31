@@ -256,7 +256,7 @@ export function roleOf(s: Pick<Scout, 'kind' | 'id'>): Role {
 	return s.kind ?? 'scout';
 }
 
-function factOf(was: Scout, s: Scout, player: Vec3, rules: RunRules): Fact {
+export function factOf(was: Scout, s: Scout, player: Vec3, rules: RunRules): Fact {
 	const { x, y, z } = s.position;
 	const { way } = s.mind;
 	const to = way.at(-1);
@@ -280,7 +280,7 @@ function factOf(was: Scout, s: Scout, player: Vec3, rules: RunRules): Fact {
 }
 
 /** Claws that came down this step and met the player: all that did, less those that met a wall or nothing. */
-function landedIn(was: Run, step: RunStep): number {
+export function landedIn(was: Run, step: RunStep): number {
 	const came = step.run.scouts!.filter(
 		(s, k) => s.claw?.phase === 'rest' && was.scouts![k]!.claw?.phase === 'swipe'
 	).length;

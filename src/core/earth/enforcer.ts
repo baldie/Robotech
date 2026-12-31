@@ -140,6 +140,8 @@ export interface EnforcerMind {
 	/** Footfalls so far, and a step ago. */
 	readonly tread: number;
 	readonly treadBefore: number;
+	/** Killed (#4167, ./enforcerStep): ms it has been going over, and whether its body has hit the ground. */
+	readonly fall?: { readonly ms: number; readonly hit: boolean };
 }
 export const FRESH: EnforcerMind = {
 	phase: 'walk',
@@ -346,7 +348,8 @@ export function stepEnforcer(
 		const falls = was.flight?.phase === 'air' || !!was.drop || gone;
 		if (was.fell && !falls) return { scout: was };
 		// Whatever it was about to do, or was doing, is over.
-		const enforcer = { ...FRESH, tread: own.tread, treadBefore: own.tread };
+		const { tread, fall } = own;
+		const enforcer = { ...FRESH, tread, treadBefore: tread, ...(fall ? { fall } : {}) };
 		const scout: Scout = { ...unflown(was), before, speed: 0, enforcer, fell: true };
 		const first = was.fell ? {} : { down: here };
 		if (!falls) return { ...bleeding(was, scout, w, dtMs), ...first };
