@@ -45,6 +45,8 @@ export const REGIS_SHOT = {
 	/** How far back the wide eye may stand (m), the least and the most, and by what steps; and how high for how far back. */
 	back: { least: 9, most: 70, step: 4 },
 	rise: [0.35, 0.6, 0.9],
+	/** ...and how much higher it may go to keep them in the picture as they run (m). */
+	up: 60,
 	/** The eye keeps this clear of walls, and of the ground (m). */
 	clear: 0.8,
 	ground: 1.2
@@ -268,6 +270,30 @@ export function shown<R extends Shown>(
 	return { ...run, regis: { ...regis, shot: made }, pilotHurt };
 }
 
+/**
+ * `eye`, up and back from where it stood by as much as keeps `heads` in the picture: told, they
+ * run for the player, and spread. More up than back, so it goes over the roofs, not into a wall.
+ */
+function holding(eye: Vec3, heads: readonly Vec3[]): Vec3 {
+	const mid = mean(heads);
+	const flat = Math.hypot(eye.x - mid.x, eye.z - mid.z) || 1;
+	const by = (m: number): Vec3 => ({
+		x: eye.x + ((eye.x - mid.x) / flat) * m * 0.4,
+		y: eye.y + m,
+		z: eye.z + ((eye.z - mid.z) / flat) * m * 0.4
+	});
+	const holds = (m: number) =>
+		heads.every((p) => offCentre(by(m), mid, p) <= REGIS_SHOT.fill + 0.05);
+	if (holds(0)) return eye;
+	let [lo, hi]: [number, number] = [0, REGIS_SHOT.up];
+	for (let k = 0; k < 14; k++) {
+		const m = (lo + hi) / 2;
+		if (holds(m)) hi = m;
+		else lo = m;
+	}
+	return by(hi);
+}
+
 /** The way `eye` looks at `to`: round and up (radians). */
 const wayOf = (eye: Vec3, to: Vec3) => ({
 	yaw: Math.atan2(to.x - eye.x, to.z - eye.z),
@@ -325,7 +351,7 @@ export function shotView(
 	const there = (t: number): ChaseView => {
 		if (!shot.wide) return near;
 		const heads = [by, ...shot.to.flatMap((id) => at(id) ?? [])];
-		const far = seenFrom(shot.wide, mean(heads));
+		const far = seenFrom(holding(shot.wide, heads), mean(heads));
 		return glide(near, far, smoothstep(shot.pulls, shot.pulls + REGIS_SHOT.pullMs, t));
 	};
 	if (now <= shot.leaves) return there(now);

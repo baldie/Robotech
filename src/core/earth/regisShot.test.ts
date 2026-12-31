@@ -118,6 +118,29 @@ describe('the Regis’s first line, shown (#4164)', () => {
 	});
 });
 
+it('keeps them in the picture as they run for the player (#4164)', () => {
+	for (const stage of [stageOf('first'), soldiers]) {
+		let run = speaking(ON, talks(start(ON, [stage])));
+		const { shot } = run.regis!;
+		expect(shot!.to.length).toBeGreaterThan(2);
+		let [last, frames] = [viewOf(run)!, 0];
+		for (;;) {
+			run = stepRun(run, STILL, ON).run;
+			if (run.clock > shot!.leaves) break;
+			const v = viewOf(run)!;
+			expect(gap(v.eye, last.eye), 'the eye').toBeLessThan(2.5);
+			last = v;
+			if (run.clock < shot!.pulls + REGIS_SHOT.pullMs) continue;
+			frames++;
+			for (const id of [shot!.who, ...shot!.to]) {
+				const { position: p } = run.scouts!.find((s) => s.id === id)!;
+				expect(offCentre(v.eye, v.target, { ...p, y: p.y + 1.4 }), `Invid ${id}`).toBeLessThan(1);
+			}
+		}
+		expect(frames).toBeGreaterThan(30);
+	}
+});
+
 it('`?shotregis=first:<m>` stages it, a tick off (#4164)', () => {
 	const run = start(ON, [stageOf('first')]);
 	expect(run.regis).not.toHaveProperty('shot');
