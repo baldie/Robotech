@@ -8,6 +8,7 @@ import { discsFrom } from '../../core/earth/invidDiscs';
 import { scoutAt, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import { barrelsAt, TROOPER, trooperAt, type TrooperMind } from '../../core/earth/trooper';
+import { holdAt } from '../../core/earth/trooperGrab';
 import { trooperCount } from '../../core/earth/waveCounts';
 import { auditShadows } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
@@ -70,6 +71,29 @@ describe('the Shock Trooper’s body in a fight (#3425)', () => {
 			];
 			expect(wrong, `${n}/12`).toEqual([]);
 		}
+	});
+
+	it('holds somebody in its left claw where core has them, no piece through another (#4073)', () => {
+		const meetings = trooperMeetings(true);
+		for (let n = 0; n <= 12; n++) {
+			hold({ grip: n / 12, aim: 1 - n / 12 });
+			expect(clashes(t.model.meshes, meetings, trooperPiece)).toEqual([]);
+			expect(gaps(t.model.meshes, meetings, trooperPiece)).toEqual([]);
+		}
+		// Between its three claws, their chest, whichever way it faces: as drawn, not as the file has it.
+		for (const heading of [0, 0.7, Math.PI]) {
+			t.model.root.rotation.y = heading;
+			hold({ grip: 1 });
+			const claws = scene.transformNodes.filter((n) => /^Claw\d\.L$/.test(n.name) && n.isEnabled());
+			const at = claws.map((n) => n.getAbsolutePosition());
+			expect(at.length).toBeGreaterThan(2);
+			const mid = (k: 'x' | 'y' | 'z') => at.reduce((sum, v) => sum + v[k], 0) / at.length;
+			const soles = holdAt({ position: { x: 0, y: 0, z: 0 }, heading });
+			expect(Math.hypot(mid('x') - soles.x, mid('z') - soles.z), `${heading}`).toBeLessThan(0.35);
+			expect(mid('y') - soles.y).toBeGreaterThan(1.1);
+			expect(mid('y') - soles.y).toBeLessThan(1.6);
+		}
+		t.model.root.rotation.y = 0;
 	});
 
 	it('has its barrels where core lets its discs go from', () => {

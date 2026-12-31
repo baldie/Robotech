@@ -2804,6 +2804,8 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (rules.places) ({ run, input } = placed(run, input, rules));
 	// The Earth rider mends (#4072), on foot, riding or in armour, before anything can hurt them again.
 	run = healed(run, STEP_MS);
+	// In a Shock Trooper's claw, or thrown (#4073): every press is the struggle's.
+	({ run, input } = rules.scouts?.troopers?.gripped(run, input) ?? { run, input });
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	const moveWorld = !worldDone(run);
@@ -4126,6 +4128,8 @@ export type UseOffer =
 	// A shining part (#3438): a hold salvages it, with something at the pilot's feet for a tap or not.
 	| 'salvage'
 	| 'pickSalvage'
+	// In a Shock Trooper's claw (#4073): pressed again and again, it breaks free.
+	| 'struggle'
 	| null;
 
 /**
@@ -4521,6 +4525,9 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !run.mode) return null;
+	// Held or thrown by a Shock Trooper (#4073), the Use is the way out, or nothing.
+	const caught = rules.scouts?.troopers?.caughtOffer(run);
+	if (caught !== undefined) return caught;
 	// In a car (#810) the Use gets out (#1383): the car's own prompt says so (`driveOffer`).
 	if (run.drive) return null;
 	// The tram (#932), first as its press is: beside the waiting train, Board;
@@ -6730,7 +6737,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 								fallen,
 								rumbles,
 								shelter,
-								pulses
+								pulses,
+								troopers.graspOf(run)
 							)
 						: s.kind && soldiers
 							? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
@@ -10003,7 +10011,7 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 		return kit.code.slowEnoughToLeave(run.drive) || jumpsOffNow(run, run.drive, kit)
 			? 'out'
 			: 'slow';
-	if (!pilot.grounded) return null;
+	if (!pilot.grounded || pilot.tossed) return null;
 	// The beacon's hint (`roof`) takes no press, and a pull (#3227), a throw (#2900), a fill (#3436)
 	// or a salvage (#3438, #3942) alone takes only the hold, its tap left over (#3343; `useAtOnce`
 	// has no taps, and a Veritech in reach comes first): the car may have it. A repair's tap is the
@@ -10240,6 +10248,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZ
 		!run.drive &&
 		!run.tramRide &&
 		!run.lift &&
+		!pilot.tossed &&
 		!run.death.mia &&
 		!pilot.radar?.on &&
 		!hallucinationDisarms(run.hallucination) &&
