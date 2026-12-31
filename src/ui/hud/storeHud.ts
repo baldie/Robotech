@@ -78,7 +78,12 @@ export interface StoreHudView {
 	readonly readyKey: string | null;
 	/** The store's chips at a depot in the countdown, else null. */
 	readonly store: readonly StoreChip[] | null;
+	/** Near a truck while a wave is on (#4165): the shop is shut, say so. */
+	readonly shut?: boolean;
 }
+
+/** The hint beside a shut truck (#4165). */
+export const SHUT_HINT = 'Come back between waves.';
 
 /**
  * The store keys' glyphs (core/input/bindings): 1 to 7 (KEYS.buy); on a pad
@@ -235,7 +240,12 @@ export function createStoreHud(
 		return { ...chip, item, price, level, note };
 	});
 	store.append(title, ...chips.map((c) => c.button));
-	root.append(wallet, countdown, store);
+	const shut = document.createElement('p');
+	shut.className = 'shut';
+	shut.setAttribute('role', 'status');
+	shut.textContent = SHUT_HINT;
+	shut.hidden = true;
+	root.append(wallet, countdown, store, shut);
 	root.hidden = true;
 	parent.append(root);
 	let said = '';
@@ -259,6 +269,7 @@ export function createStoreHud(
 			if (view.left !== null) clock.textContent = countdownText(view.left);
 			setKey(ready.cap, view.readyKey);
 			store.hidden = !view.store;
+			shut.hidden = !view.shut || !!view.store;
 			root.dataset['store'] = view.store ? 'open' : 'shut';
 			held.textContent = ` · ${view.scrap ?? view.dolls} ${money}`;
 			for (const chip of chips) {
