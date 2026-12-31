@@ -233,7 +233,9 @@ export function notice(
 			if (c.onset > focus.onset + episode) {
 				// Again, and nothing came of the last: it thinks afresh, but for what it is in the middle of.
 				known = met(known, focus, 'harmless', from, tick);
-				const now = known.find((o) => same(o, c, from))!;
+				// With no room among those it is more used to, it goes by this once and remembers none of it (#4066).
+				const now =
+					known.find((o) => same(o, c, from)) ?? met([], focus, 'harmless', from, tick)[0]!;
 				const novel = salience >= now.peak + louder ? 1 : 1 - usedTo(now, tick) / tired;
 				focus = { ...focus, ...c, novel, ...(doing ? {} : { asked: 0, tried: [] }) };
 			} else
