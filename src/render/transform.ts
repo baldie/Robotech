@@ -13,13 +13,13 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Node } from '@babylonjs/core/node';
-import type { Gait } from '../core/guardian/guardian';
 import { ARMS_AT_EASE } from './armRest';
 import { HEAD_PART, legOf, WING_PART } from './craftPose';
 import { AIM_KICK, AIM_REACH, solveHold, WIDE_FEET, type GunHold, type Joints } from './gunHold';
 import { AHEAD, easeHead, headTurnTo, type HeadLook, type HeadTurn } from './headLook';
 
 import type { AimPose } from './takeAim';
+import { WEIGHT, type CarriedGait } from './weight';
 import {
 	AIR_STRAFE,
 	BATTLOID_CLIP,
@@ -62,11 +62,13 @@ export interface TransformView {
 	 * standing at ease. `airStrafe`, -1..1 (#3657, + right, - left), poses a
 	 * Battloid's legs asymmetrically while strafing in the air. `aim` (#4077)
 	 * puts both a Battloid's hands on the gun, the barrel at a point in the
-	 * world: call it once the craft is placed.
+	 * world: call it once the craft is placed. A `gait` turned the way the
+	 * machine goes (#4078, ./weight) also steps the legs out, lifts the foot that
+	 * travels and trails a Guardian's.
 	 */
 	pose(
 		progress: number,
-		gait: Gait,
+		gait: CarriedGait,
 		stand?: number,
 		park?: number,
 		crouch?: number,
@@ -905,7 +907,15 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 					plantTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 					node.position.y -= track.plant.drop * planted;
 				}
-				if (wide > 0 && track.leg && hips[track.leg]) spread(track, track.leg, wide);
+				const apart = wide + (gait.out ?? 0);
+				if (apart !== 0 && track.leg && hips[track.leg]) spread(track, track.leg, apart);
+				if (gait.trail && track.leg && hips[track.leg]) {
+					const { hip, knee } = WEIGHT.guardian;
+					bend(track, track.leg, hip * gait.trail, knee * gait.trail);
+				}
+				const lift = (track.leg && gait.lift?.[track.leg === 'R' ? 'right' : 'left']) || 0;
+				if (lift > 0 && hips[track.leg!])
+					bend(track, track.leg!, -WEIGHT.lift.hip * lift, WEIGHT.lift.knee * lift);
 				if (eased > 0 && track.leg && hips[track.leg])
 					bend(track, track.leg, STANCE.hip * eased, STANCE.knee * eased);
 				if (kneel > 0 && track.leg && hips[track.leg]) {
