@@ -6,6 +6,7 @@ import { isSmoking } from '../../core/combat/damage';
 import type { RegisLine } from '../../core/earth/regis';
 import { clawLift, limps, SCOUT, scoutEdgeClaw, scoutUp, type Scout } from '../../core/earth/scout';
 import { armsOf, followSays, saysNothing, type Says } from './regisGesture';
+import { harmOf } from './scoutHarm';
 import { between, type BodyMove, type LegTurns, type ScoutLegs } from './scoutLegs';
 import type { ScoutModel } from './scoutModel';
 
@@ -201,8 +202,8 @@ export function settledOn(s: Scout): Motion {
 
 /** How soon it takes on a mood, bows over a plant, gets over a hit, and gets into its stride, ms. */
 const EASE = { mood: 110, tend: 340, hit: 160, stride: 90, legs: 150 } as const;
-/** Down: how long it takes to fall, then lies, then sinks into the ground, ms. */
-export const FALL = { dropMs: 650, lieMs: 6000, goneMs: 8000 } as const;
+/** Down: how long it takes to fall, and then to settle flat (#4097); until when it lies, and when it has sunk into the ground, ms. */
+export const FALL = { dropMs: 650, flatMs: 420, lieMs: 6000, goneMs: 8000 } as const;
 
 /** Which way it turned in its last step, radians. */
 const turned = (s: Scout) => {
@@ -355,6 +356,9 @@ export function moveScout(
 	const dropped = Math.min(1, m.fallen / FALL.dropMs);
 	const by = (late: number) => dropped ** late;
 	const fall = by(WHEN.body);
+	// It gives under its own weight as it lands: quickly, then slower.
+	const settled = Math.min(1, Math.max(0, m.fallen - FALL.dropMs) / FALL.flatMs);
+	const flat = 1 - (1 - settled) ** 2;
 	const sunk = Math.max(0, (m.fallen - FALL.lieMs) / (FALL.goneMs - FALL.lieMs));
 	const up = 1 - fall;
 	const side = strikesWith(s) === 'L' ? 1 : -1;
@@ -373,11 +377,14 @@ export function moveScout(
 		yaw: (0.25 * eye + side * (0.2 * lift - 0.08 * out)) * up,
 		roll: (0.05 * sway + 0.14 * hurt * side + LIMP.roll * sag * side) * up
 	};
-	model.shift(0, move.up, move.ahead);
+	const tall = mix(1, FLAT, flat);
+	model.shift(0, move.up, move.ahead, tall);
 	model.root.position.y -= 1.5 * sunk;
-	model.turn('Body', move.pitch, move.yaw, move.roll);
+	// Pressed flatter, it is tipped less.
+	model.turn('Body', move.pitch * tall, move.yaw, move.roll);
 	model.turn('Eye', 0, eye * up);
 	model.glow(mix(light, 0, flicker) * (1 - fall));
+	model.wear(harmOf(s.health, s.id, fall));
 
 	const said = armsOf(m.says);
 	for (const [leg, late] of [
@@ -429,3 +436,5 @@ const SPRAWL = { ahead: -0.71, up: 0.05, out: 0.94, turn: 1.52, topple: 1.39 } a
  * first, so its knees are from under its shell before that comes down on them (#3226).
  */
 const WHEN = { out: 0.27, turn: 0.51, ahead: 1.44, topple: 1.18, body: 2.92 } as const;
+/** Fallen, how tall what lies there ends up, of what it was (#4097): crushed down onto its folded legs. */
+const FLAT = 0.64;
