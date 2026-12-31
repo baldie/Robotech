@@ -3,6 +3,8 @@
 import { ROYAL, type RoyalHue, type RoyalMind } from '../../../core/earth/royal';
 import { SWARM } from '../../../core/earth/royalSwarm';
 import type { Scout } from '../../../core/earth/scout';
+import type { Vec3 } from '../../../core/math';
+import { noticeClips } from './minded';
 import { before, aware, left, part, type PoseCaste } from '../poseTape';
 
 const LEAD = 700;
@@ -39,6 +41,7 @@ const mind = (s: Scout, more: Partial<RoyalMind>): Scout => ({
 /** In the air, somebody in its sight. */
 const sees = (s: Scout) => aware(flying(s), 'spotted', before(s, OFF), true);
 const hangs = () => ROYAL.high.watches;
+const onGround = (at: Vec3): Vec3 => ({ ...at, y: at.y - ROYAL.high.watches });
 
 const { raiseMs } = ROYAL.point;
 const { warnMs, afterMs } = ROYAL.gun;
@@ -168,7 +171,28 @@ const casteOf = (hue: RoyalHue, word: string, label: string): PoseCaste => ({
 			label: 'is brought down',
 			ms: 3600,
 			put: (s, ms) => mind(ms < LEAD ? s : left(s, 0), { phase: 'ground', ms: 1000 + ms })
-		}
+		},
+		{
+			word: 'orders',
+			label: 'calls, arm up, then points at them',
+			ms: LEAD + raiseMs + 2200,
+			high: hangs,
+			minds: true,
+			put(s, ms) {
+				const now = part(ms, [
+					['lead', LEAD],
+					['raise', raiseMs],
+					['hold', 1400],
+					['done', 800]
+				]);
+				if (now.name === 'lead' || now.name === 'done') return flying(s);
+				return mind(sees(s), {
+					point: { phase: now.name, ms: now.ms, at: onGround(before(s, OFF)) }
+				});
+			},
+			quarry: (s) => onGround(before(s, OFF))
+		},
+		...noticeClips(flying).map((clip) => ({ ...clip, high: hangs }))
 	]
 });
 

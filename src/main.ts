@@ -7466,18 +7466,21 @@ engine.runRenderLoop(() => {
 			said
 		);
 		regisView?.frame(shapes, said, alpha, fxClock);
-		soldierView?.frame(shapes, alpha, fxClock, said);
-		royalView?.frame(shapes, run.swarm, alpha, fxClock);
+		// The colony's tick, where it keeps a mind (#4060): then they show what they notice and are told. No game does yet (#4065).
+		const mind = rules.scouts?.colony?.curious ? run.colony?.tick : undefined;
+		soldierView?.frame(shapes, alpha, fxClock, said, mind);
+		royalView?.frame(shapes, run.swarm, alpha, fxClock, mind);
 		trooperView?.frame(
 			shapes,
 			run.discs,
 			alpha,
 			fxClock,
 			[...(royalView?.balls() ?? []), ...(scoutView?.balls() ?? [])],
-			said
+			said,
+			mind
 		);
 		ridgeView?.frame(run.scouts ?? [], alpha, fxClock);
-		enforcerView?.frame(shapes, alpha, fxClock, said);
+		enforcerView?.frame(shapes, alpha, fxClock, said, mind);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.
 		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
 			const world = rules.scouts?.world;

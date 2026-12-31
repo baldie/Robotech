@@ -180,6 +180,8 @@ export const QUICK_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/earth/flowerTear.test.ts': 15,
 	'src/core/net/mp/damageSmoke.test.ts': 15,
 	'src/render/scene.test.ts': 15,
+	// One cloud-session run (#4060).
+	'src/render/city/regard.body.test.ts': 10,
 	'src/core/net/regultWave.test.ts': 15,
 	'src/core/earth/scout.test.ts': 15,
 	'src/core/earth/soldierIndoors.test.ts': 15,
