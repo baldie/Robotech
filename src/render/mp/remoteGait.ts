@@ -25,6 +25,7 @@ import {
 	type BreathState
 } from '../../core/onfoot/pilotRig';
 import { createFootPoser, type FootPoses } from '../../core/onfoot/footPoses';
+import { createHandPoser, type Working } from '../../core/onfoot/handJobs';
 import { createReactionPoser, type Reacting } from '../../core/onfoot/reactions';
 import { SUIT_PRESS } from '../../core/onfoot/suitRadar';
 import type { Landed } from '../../core/onfoot/tossed';
@@ -68,11 +69,14 @@ const posed = (pose: Pose, facing: number, vx: number, vz: number, stride: numbe
 	stride
 });
 
-/** `poses`: the small poses of #4080; `?footpose=off` is false. `reactions`: #4082's; `?reactions=off` is false. */
-export function createRemoteGait(poses = true, reactions = true): RemoteGait {
+/** `poses`: the small poses of #4080; `?footpose=off` is false. `reactions`: #4082's; `?reactions=off` is false. `jobs`: #4083's; `?handjobs=off` is false. */
+export function createRemoteGait(poses = true, reactions = true, jobs = true): RemoteGait {
 	const reactor = reactions ? createReactionPoser() : null;
 	/** What the body does for a claw, a window, a big drop or a blast (#4082), as the pose says it. */
 	let reacts: Reacting | undefined;
+	const hands = jobs ? createHandPoser() : null;
+	/** What their hands are at (#4083), as the pose says it. */
+	let work: readonly Working[] = [];
 	const poser = poses ? createFootPoser() : null;
 	/** The lean the way they go, the look round and the brake (#4080), as the local pilot's stage has them. */
 	let small: FootPoses | undefined;
@@ -173,6 +177,8 @@ export function createRemoteGait(poses = true, reactions = true): RemoteGait {
 				const drawn = Math.hypot(vx, vz);
 				reacts = reactor?.step({ how: pose.reacts, shove: pose.shove, facing, speed: drawn }, dtMs);
 			}
+			// First seen at a job (#3646's rule), it begins there.
+			work = hands?.step({ job: pose.job }, dtMs) ?? [];
 			if (!last) small = poser?.step(posed(pose, facing, 0, 0, stride), 0);
 			last = pose;
 			return {
@@ -193,6 +199,7 @@ export function createRemoteGait(poses = true, reactions = true): RemoteGait {
 				...(press > 0 ? { press } : {}),
 				...(small ? { poses: small } : {}),
 				...(reacts ? { reacts } : {}),
+				...(work.length ? { work } : {}),
 				// The gun up in the hand that has nothing in it, level: where they look does not cross the wire.
 				...(slide > 0.01
 					? {

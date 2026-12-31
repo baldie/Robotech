@@ -520,6 +520,22 @@ describe('joining mid-animation & on-foot pilot animation fixes (#3646)', () => 
 		for (const pose of seen(undefined)) expect(pose).not.toHaveProperty('reacts');
 	});
 
+	it('what a pilot’s hands are at crosses both relay seatPose and shared world viewOf/othersIn (#4083)', () => {
+		const pilot = onFootCode.createPilot({ x: 0, y: 0, z: 0 }, 0);
+		for (const job of [{ how: 'beacon' as const, ms: 50, at: pilot.position }, undefined]) {
+			const foot = { ...pilot, ...(job ? { job } : {}) };
+			const run: Run = { ...stoodBattloid, foot, footBefore: foot };
+			const [p1, p2] = [playerIdOf('p1'), playerIdOf('p2')];
+			const world = joinWorld(createWorld(run, p1), p2, stoodBattloid);
+			const roster = [{ id: 1, player: p1 }];
+			const other = othersIn(viewOf(world, p2, rules), roster, 15, rules)[0]!.pose;
+			for (const pose of [seatPose(run, 15), other]) {
+				expect(pose.job).toBe(job?.how);
+				expect(isPose(pose)).toBe(true);
+			}
+		}
+	});
+
 	it('observer joining mid-walk in relay sees Battloid stepping right away and settling to idle on stop', () => {
 		const speed = defaultBattloidTuning.walkSpeed;
 		const h = createHarness({

@@ -28,6 +28,7 @@ import { chamferCut, localTop, nearestOnPlan, type Box } from '../collision/prox
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { stepBrake, stepRound } from './footPoses';
+import { jobOn, type HandJob } from './handJobs';
 import { landingOf, reactionOn, reactTo, type Reaction } from './reactions';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 import { drawnTo, tossedIntent, tossedOn, type Tossed } from './tossed';
@@ -238,6 +239,8 @@ export interface Pilot {
 	readonly turning?: number;
 	/** What their body does for a claw, a window, a big drop or a blast (#4082, ./reactions): for the pose alone. Absent: nothing. */
 	readonly reaction?: Reaction;
+	/** What their hands are at, and how far into it (#4083, ./handJobs): for the pose alone. Absent: nothing. */
+	readonly job?: HandJob;
 	/** Seconds left on a jump pressed in the air (#1008); absent reads as none. */
 	readonly jumpBuffer?: number;
 	/**
@@ -498,6 +501,8 @@ export function stepPilot(
 	const aged = reactionOn(pilot.reaction, grounded, pushes, dtMs);
 	const lands = slides || tossed || tumble ? undefined : landingOf(fell, pushes);
 	const reaction = lands ? reactTo(aged, lands) : aged;
+	// ...and what the hands are at (#4083).
+	const job = jobOn(pilot.job, grounded, pushes, dtMs);
 	const footfall = grounded && pace > 0.5 && Math.floor(stride) > Math.floor(pilot.stride);
 	return {
 		pilot: {
@@ -517,6 +522,7 @@ export function stepPilot(
 			...(rolls ? { tumble: rolls } : {}),
 			...(brake === undefined ? {} : { brake }),
 			...(reaction ? { reaction } : {}),
+			...(job ? { job } : {}),
 			...(round.turning === undefined ? {} : { turning: round.turning }),
 			...(jumpBuffer > 0 ? { jumpBuffer } : {}),
 			...(grounded ? {} : { fallFrom: peak }),

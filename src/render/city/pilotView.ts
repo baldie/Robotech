@@ -35,10 +35,11 @@ import {
 	type WheelSpot
 } from '../../core/onfoot/pilotRig';
 import type { FootPoses } from '../../core/onfoot/footPoses';
+import type { Working } from '../../core/onfoot/handJobs';
 import type { Reacting } from '../../core/onfoot/reactions';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { TumbleSeen } from '../../core/onfoot/tumble';
-import type { Quat, Vec3 } from '../../core/math';
+import { length, scale, sub, type Quat, type Vec3 } from '../../core/math';
 import type { Waist } from './cellView';
 import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
 import { addRemoteCaster, pilotCaster, setPilotCaster, type PilotCaster } from '../casters';
@@ -112,6 +113,8 @@ export interface PilotPose {
 	readonly poses?: FootPoses;
 	/** What the body does for a claw, a window, a big drop or a blast (#4082, core/onfoot/reactions). Absent: nothing. */
 	readonly reacts?: Reacting;
+	/** What the hands are at (#4083, core/onfoot/handJobs). Absent: nothing. */
+	readonly work?: readonly Working[];
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */
@@ -153,6 +156,12 @@ export interface PilotViewOptions {
 	readonly livery?: Livery;
 }
 
+/** A fist in the scene: its middle (m), and the way its thumb's side points (a unit vector). */
+export interface Palm {
+	readonly at: Vec3;
+	readonly up: Vec3;
+}
+
 export interface PilotView {
 	show(pose: PilotPose | null): void;
 	/**
@@ -160,6 +169,8 @@ export interface PilotView {
 	 * carried kit hangs. Null with the pilot hidden or not yet loaded.
 	 */
 	grip(): Vec3 | null;
+	/** ...and the way the thumb's side of it points (#4083): what is gripped stands along that. Null as `grip` is. */
+	palm(): Palm | null;
 	/** The hips' joint in the scene (m) as last shown (#3436): the belt is there. Null as `grip` is. */
 	hips(): Waist | null;
 	/** The hand blaster's muzzle in the scene (m) as last shown (#3245). Null with none drawn. */
@@ -490,6 +501,7 @@ export function createPilotView(
 	};
 	const gripAt = new Vector3();
 	const gripLocal = new Vector3(GRIP.x, GRIP.y, GRIP.z);
+	const thumbward = new Vector3(GRIP.x, GRIP.y, GRIP.z + 0.1);
 	const contact = shadow ? contactDisc(scene) : null;
 	/** Another player's pilot casts as a remote caster (#1645), its meshes added once built. */
 	const remoteCaster = shadow && remote ? addRemoteCaster(scene) : null;
@@ -747,6 +759,7 @@ export function createPilotView(
 			...(pose.lying ? { lying: pose.lying } : {}),
 			...(pose.poses ? { poses: pose.poses } : {}),
 			...(pose.reacts ? { reacts: pose.reacts } : {}),
+			...(pose.work ? { work: pose.work } : {}),
 			...(pose.blaster && pose.aim
 				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }
 				: {}),
@@ -789,6 +802,12 @@ export function createPilotView(
 			apply(pose);
 		},
 		grip: () => fist,
+		palm() {
+			const over = fist && inScene(joints.hand_R, thumbward);
+			if (!fist || !over) return null;
+			const d = sub(over, fist);
+			return { at: fist, up: scale(d, 1 / Math.max(length(d), 1e-6)) };
+		},
 		hips: () => waist,
 		muzzle: () => muzzle,
 		fade(k) {
