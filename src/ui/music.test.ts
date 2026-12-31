@@ -404,7 +404,7 @@ describe('startMusic', () => {
 										impairment: 0
 									}
 								: undefined,
-							dt: 1 / 60,
+							frameMs: 1000 / 60,
 							paused: false,
 							ended: false,
 							muted: music.isMuted()
