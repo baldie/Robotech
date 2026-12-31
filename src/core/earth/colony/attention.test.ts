@@ -195,6 +195,21 @@ describe('getting used to a thing', () => {
 		expect(a.known).toHaveLength(ATTENTION.most);
 		expect(a.known.some((n) => n.where.kind === 'patch' && n.where.x === 0)).toBe(true);
 	});
+
+	it('has a fifth thing happen again, with four it is more used to, and goes on (#4066)', () => {
+		// Used to four places, each met twice...
+		let a: Attention | undefined;
+		for (let k = 0; k < 8; k++) a = done(at(1 + k * 70, a, spot((k % 4) * 60, 20)), 2 + k * 70);
+		expect(a?.known).toHaveLength(ATTENTION.most);
+		// ...it has its mind on a fifth, and before it is through with that, there it is again.
+		const first = at(600, a, spot(0, -90));
+		expect(first?.focus).toMatchObject({ onset: 600, novel: 1 });
+		const again = at(600 + ATTENTION.episode + 1, first, spot(0, -90));
+		// Met once, to no harm: as new to it as it would be with room to remember that.
+		const roomy = at(600 + ATTENTION.episode + 1, at(600, undefined, spot(0, -90)), spot(0, -90));
+		expect(again?.focus).toEqual(roomy?.focus);
+		expect(again?.known).toHaveLength(ATTENTION.most);
+	});
 });
 
 describe('no event counts twice (#4157)', () => {
