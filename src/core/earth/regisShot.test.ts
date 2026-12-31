@@ -5,7 +5,7 @@ import type { Vec3 } from '../math';
 import { applyHit, pilotInvincible, stepRun, type Run } from '../run';
 import { clear, inside } from '../world/occlusion';
 import { REGIS, type RegisLine } from './regis';
-import { handRules, play, regisRules, start, STILL, talks, world } from './regis.checks';
+import { handRules, play, regisRules, stageOf, start, STILL, talks, world } from './regis.checks';
 import {
 	hearers,
 	offCentre,
@@ -116,6 +116,14 @@ describe('the Regis’s first line, shown (#4164)', () => {
 		// No jump in the picture for it.
 		expect(gap(viewOf(run)!.eye, eye)).toBeLessThan(1);
 	});
+});
+
+it('`?shotregis=first:<m>` stages it, a tick off (#4164)', () => {
+	const run = start(ON, [stageOf('first')]);
+	expect(run.regis).not.toHaveProperty('shot');
+	const { regis } = stepRun(run, STILL, ON).run;
+	expect(regis!.shot).toMatchObject({ who: regis!.speaks!.who });
+	expect(regis!.shot!.to).toHaveLength(3);
 });
 
 describe('whom it shows (#4164)', () => {
