@@ -12,13 +12,14 @@ import {
 	wall
 } from '../earth/thrown.checks';
 import * as drive from '../drive';
+import { pickShotBunch } from '../earth/bunchPose';
 import { EXPERIMENTS } from '../experiments';
 import { use } from '../players/hands.checks';
 import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { createLatch, latch, replayInput, sampleInput } from './input';
 import { othersIn } from './mp/sharedPoses';
-import { startRun } from './start';
+import { isRunStart, startRun, type RunStart } from './start';
 import { viewOf } from './view';
 
 const ON = thrownRules();
@@ -95,6 +96,23 @@ describe('thrown off the Cyclone in a run (#4093)', () => {
 		const id = WALLED.drive!.standing![0]!.id;
 		const lying = viewOf(world, SOLO, WALLED).cars!.find((c) => c.id === id)!;
 		expect(drive.lies(lying.tilt)).toBe(true);
+	});
+
+	it('is staged for a capture by ?shotbunch=claw: riding along, and clawed off it at once', () => {
+		const stage = pickShotBunch('?shotbunch=claw');
+		expect(stage).toEqual({ kind: 'bunch', count: 1, claw: true });
+		const from = { from: 'deck', speed: 0, stages: [stage] } as RunStart;
+		expect(isRunStart(from)).toBe(true);
+		expect(isRunStart({ ...from, stages: [{ ...stage!, claw: 'x' }] } as never)).toBe(false);
+		let run = startRun(ON, from);
+		let thrown = -1;
+		for (let t = 0; t < 30; t++) {
+			const step = stepRun(run, STILL, ON);
+			if (step.drive?.thrown) thrown = t;
+			run = step.run;
+		}
+		expect(thrown).toBeGreaterThan(2);
+		expect(run.foot!.tumble).toBeDefined();
 	});
 
 	it('takes every press off the input record while they roll, and keeps none of them for after', () => {

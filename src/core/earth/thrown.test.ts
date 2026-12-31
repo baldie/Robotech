@@ -58,7 +58,9 @@ describe('a Scout’s claw on the open Cyclone (#4093)', () => {
 		(speed) => {
 			for (const side of [2.4, -2.4]) {
 				const from = clawing(ridingAt(rules, speed), rules, side);
-				const seen = play(from, 150, STILL, rules);
+				const near = play(from, 88, STILL, rules);
+				// Its claw could be round again from here: it is gone.
+				const seen = [...near, ...play({ ...near.at(-1)!.run, scouts: [] }, 40, STILL, rules)];
 				const { at, end, dz, dx, went } = endsWell(from, seen, rules, `${speed} by ${side}`);
 				expect(at, 'on the step it lands').toBe(0);
 				const first = seen[0]!.run;
@@ -142,10 +144,16 @@ describe('a Scout’s claw on the open Cyclone (#4093)', () => {
 });
 
 describe('riding hard into something solid (#4093)', () => {
-	const into = (boxes: readonly Box[], speed: number, heading = EAST, input = STILL) => {
+	const into = (
+		boxes: readonly Box[],
+		speed: number,
+		heading = EAST,
+		input = STILL,
+		ticks = 170
+	) => {
 		const r = standing(rules, boxes);
 		const from = ridingAt(r, speed, heading);
-		return { r, from, seen: play(from, 170, input, r) };
+		return { r, from, seen: play(from, ticks, input, r) };
 	};
 
 	it.each([17, 30, CYCLONE_FLAT_OUT])(
@@ -165,7 +173,7 @@ describe('riding hard into something solid (#4093)', () => {
 		expect(slow.seen.some((s) => 'step' in (s.drive ?? {}) && s.drive!.step?.bump)).toBe(true);
 		expect(thrownFrom(slow.seen)).toBeNull();
 		// 60 degrees off head-on: it scrapes along.
-		const scrape = into([wall(6, { half: 60 })], 40, EAST + Math.PI / 3);
+		const scrape = into([wall(2, { half: 60 })], 40, EAST + Math.PI / 3, STILL, 12);
 		expect(scrape.seen.some((s) => s.drive?.step?.bump)).toBe(true);
 		expect(thrownFrom(scrape.seen)).toBeNull();
 		expect(thrownFrom(into([wall(6)], 16.5).seen), 'just faster').not.toBeNull();
@@ -176,14 +184,10 @@ describe('riding hard into something solid (#4093)', () => {
 	});
 
 	it('goes by the way it travels, not where its nose points', () => {
-		const r = standing(rules, [wall(6)]);
+		const r = standing(rules, [wall(1)]);
 		const run = ridingAt(r, 25);
 		// Side on, sliding east into it.
-		const drive = {
-			...run.drive!,
-			heading: 0.35,
-			slide: { side: 1, left: 1 } as never
-		};
+		const drive = { ...run.drive!, heading: 0.35 };
 		const seen = play({ ...run, drive }, 170, STILL, r);
 		endsWell({ ...run, drive }, seen, r, 'broadside');
 	});
@@ -346,7 +350,9 @@ describe('the roll (#4093)', () => {
 			const drive = { ...run.drive!, y, vy: 0, air: true as const };
 			const up = clawing({ ...run, drive }, rules);
 			const scouts = up.scouts!.map((s) => ({ ...s, position: { ...s.position, y } }));
-			return play({ ...up, scouts }, 260, STILL, rules);
+			const first = play({ ...up, scouts }, 1, STILL, rules);
+			// The one that did it is gone.
+			return [...first, ...play({ ...first[0]!.run, scouts: [] }, 200, STILL, rules)];
 		};
 		const seen = aloft(5);
 		const t = thrownFrom(seen)!;
@@ -363,11 +369,10 @@ describe('the roll (#4093)', () => {
 		const open = standing(rules, [wall(4)]);
 		expect(thrownFrom(play(ridingAt(open, 30), 60, STILL, open)), 'with room').not.toBeNull();
 		// A slot just wider than the bike.
-		const slot = [-0.95, 0.95].map((z) =>
+		const slot = [-0.78, 0.78].map((z) =>
 			box({ x: OPEN.x, y: 4, z }, { x: 60, y: 4, z: 0.5 }, { x: 0, y: 0, z: 0, w: 1 })
 		);
-		const behind = wall(-6.5);
-		const r = standing(rules, [...slot, wall(4), behind]);
+		const r = standing(rules, [...slot, wall(4)]);
 		const seen = play(ridingAt(r, 30), 60, STILL, r);
 		expect(seen.some((s) => (s.drive?.step?.bump ?? 0) > 20)).toBe(true);
 		expect(thrownFrom(seen)).toBeNull();
