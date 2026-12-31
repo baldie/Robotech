@@ -3,7 +3,9 @@
  * amber, its line under it. Only reads the card: how black, and whether the
  * wait has run long enough to say it is still working.
  */
-import type { CardName } from '../core/biomeCard/card';
+import { biomeName, type CardName } from '../core/biomeCard/card';
+import { BIOMES, type Biome } from '../core/city/pick';
+import type { TipLine } from './tips/tipLine';
 
 /** After this long in the black, a quiet "Loading" shows under the name. */
 export const SLOW_MS = 3000;
@@ -15,8 +17,15 @@ export interface BiomeCardView {
 	name(name: CardName): void;
 }
 
-export function createBiomeCardView(root: HTMLElement, name: CardName): BiomeCardView {
+/** `tips`: the line under it (#4108), told how black it is over the place it names. */
+export function createBiomeCardView(
+	root: HTMLElement,
+	name: CardName,
+	tips?: TipLine
+): BiomeCardView {
+	let place: Biome = 'space';
 	const setName = (said: CardName) => {
+		place = BIOMES.find((b) => biomeName(b).name === said.name) ?? place;
 		root.querySelector('.biome-card-name')!.textContent = said.name;
 		root.querySelector('.biome-card-line')!.textContent = said.line;
 	};
@@ -37,6 +46,8 @@ export function createBiomeCardView(root: HTMLElement, name: CardName): BiomeCar
 				lastSlow = isSlow;
 				slow.hidden = !isSlow;
 			}
+			// Space's card is mostly short: a tip only once it says it is still loading.
+			if (cover < 1 || isSlow || place !== 'space') tips?.cover(place, cover);
 		}
 	};
 }
