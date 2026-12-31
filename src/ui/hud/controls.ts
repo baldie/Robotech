@@ -79,7 +79,7 @@ export function controlsHint(
 	fighterKeys = true,
 	/** Steering by tilt, a finger's slide rolls (#2845). */
 	slideRoll = false,
-	/** The Veritech's form: on legs (Guardian, Battloid) A/D strafe, the arrows turn and the arrows walk (#4002). */
+	/** The Veritech's form: on legs (Guardian, Battloid) A/D strafe, ←/→ turn and W/S walk (#4002). */
 	form?: string
 ): string {
 	const legs = form === 'guardian' || form === 'battloid';
