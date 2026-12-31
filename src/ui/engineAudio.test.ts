@@ -688,7 +688,8 @@ describe('the audio probe (#109)', () => {
 		// The Cyclone armour's glide (#3449) is loaded by ui/armourJetsAudio,
 		// Earth's pour loop (#3457) by ui/earthCellAudio, and Earth's salvage
 		// loops (#3465) by ui/scrapAudio. The Battloid's engine and the Shock
-		// Trooper's digging (#3956) are loaded by ui/invidMomentAudio.
+		// Trooper's digging (#3956) are loaded by ui/invidMomentAudio, and the
+		// Cyclone's own engine (#4284) by ui/cycloneEngineAudio.
 		const engine = Object.keys(loops).filter(
 			(n) =>
 				n !== 'city_ambiance_loop' &&
@@ -700,6 +701,7 @@ describe('the audio probe (#109)', () => {
 				n !== 'earth_storm_loop' &&
 				n !== 'earth_battloid_engine_loop' &&
 				n !== 'earth_trooper_dig_loop' &&
+				!n.startsWith('cyclone_') &&
 				!n.startsWith('earth_salvage_loop_') &&
 				!n.startsWith('car_alarm_') &&
 				!n.endsWith('_idling_loop')

@@ -1,19 +1,14 @@
-// The Cyclone's hum (#2904) and the low noticed hum on foot (#3468):
-// core/audio/cycloneHum's, played with oscillators on the engine's bus, so the
-// Sound mute, the MIA hush, the tunnel and the hidden-tab suspend cover them.
-// No file is fetched. One voice while the Cyclone is ridden (Glass), another,
-// lower kin of Glass while somebody on foot is being noticed (`RunStep.noticed`);
-// each is made when it is first heard and taken down once silent.
+// The low noticed hum on foot (#3468), core/audio/cycloneHum's, played with
+// oscillators on the engine's bus, so the Sound mute, the MIA hush, the tunnel
+// and the hidden-tab suspend cover it. No file is fetched. One voice while
+// somebody on foot is being noticed (`RunStep.noticed`), made when it is first
+// heard and taken down once silent. `voice` plays any hum: a cracked cell's
+// Glass too (./decoyHumAudio).
 import {
 	GLASS,
 	HUM,
 	NOTICED_HUM,
-	STOPPED,
-	failStart,
-	humMix,
 	noticedMix,
-	stepSpool,
-	type EngineHeard,
 	type Hum,
 	type HumMix
 } from '../core/audio/cycloneHum';
@@ -21,23 +16,21 @@ import type { EngineAudio } from './engineAudio';
 
 /** Seconds a setting glides over, as a time constant: a frame or two. */
 const TAU = 0.03;
-/** A frame longer than this (s) is a stall, not time the engine spent. */
+/** A frame longer than this (s) is a stall, not time that passed. */
 const MOST_S = 0.1;
 
 export interface CycloneHumAudio {
-	/** The starter pressed with nothing in the tank. */
-	fail(): void;
 	/** This sim step's noticed level on foot (`RunStep.noticed ?? 0`, #3468). */
 	step(noticed: number): void;
 	/**
-	 * Every frame: the engine as heard, and optionally a noticed override (0..1;
-	 * omitted to follow the last `step()`). Null holds both, silent, where they are: paused.
+	 * Every frame, optionally with a noticed override (0..1; omitted to follow
+	 * the last `step()`). Null holds it, silent, where it is: paused.
 	 */
-	frame(heard: { readonly engine: EngineHeard; readonly noticed?: number } | null): void;
-	/** Cuts and releases both voices, the spool and the last `step()`: run ended or reset (#3791). */
+	frame(heard: { readonly noticed?: number } | null): void;
+	/** Cuts and releases the voice and the last `step()`: run ended or reset (#3791). */
 	stop(): void;
-	/** Which voices sound now, for the checks. */
-	readonly sounding: { readonly engine: boolean; readonly noticed: boolean };
+	/** Whether it sounds now, for the checks. */
+	readonly sounding: boolean;
 }
 
 export interface Voice {
@@ -124,18 +117,11 @@ export function createCycloneHumAudio(engine: {
 }): CycloneHumAudio {
 	let made: BaseAudioContext | null = null;
 	let last = 0;
-	let spool = STOPPED;
-	/** The engine's speed as last heard: it dies from there. */
-	let ridden: EngineHeard | null = null;
 	let noticed = 0;
 	let noticedTarget = 0;
-	let riding: Voice | null = null;
 	let watched: Voice | null = null;
 
 	return {
-		fail() {
-			spool = failStart(spool);
-		},
 		step(level) {
 			noticedTarget = level > 0 ? Math.min(1, level) : 0;
 		},
@@ -146,13 +132,11 @@ export function createCycloneHumAudio(engine: {
 			if (made !== ctx) {
 				made = ctx;
 				last = ctx.currentTime;
-				riding = watched = null;
+				watched = null;
 			}
 			const dt = Math.min(MOST_S, Math.max(0, ctx.currentTime - last));
 			last = ctx.currentTime;
 			if (heard) {
-				spool = stepSpool(spool, heard.engine.engine, dt);
-				if (heard.engine.engine !== 'off') ridden = heard.engine;
 				const { in: inS, out: outS } = HUM.noticeS;
 				const target = heard.noticed ?? noticedTarget;
 				noticed =
@@ -161,17 +145,6 @@ export function createCycloneHumAudio(engine: {
 						: Math.max(target, noticed - dt / outS);
 			}
 			const hush = heard ? 1 : 0;
-			if (spool.up > 0) {
-				const mix = humMix(
-					spool.failing ? { speed: 0, boost: 0 } : (ridden ?? { speed: 0, boost: 0 }),
-					spool.up
-				);
-				riding ??= voice(ctx, out, mix, GLASS);
-				riding.set(mix, hush);
-			} else if (riding) {
-				riding.stop();
-				riding = null;
-			}
 			if (noticed > 0) {
 				const mix = noticedMix(noticed);
 				watched ??= voice(ctx, out, mix, NOTICED_HUM);
@@ -182,16 +155,12 @@ export function createCycloneHumAudio(engine: {
 			}
 		},
 		stop() {
-			spool = STOPPED;
-			ridden = null;
 			noticed = noticedTarget = 0;
-			riding?.stop();
-			riding = null;
 			watched?.stop();
 			watched = null;
 		},
 		get sounding() {
-			return { engine: !!riding, noticed: !!watched };
+			return !!watched;
 		}
 	};
 }
