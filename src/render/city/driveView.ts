@@ -194,7 +194,6 @@ export function createDriveView(
 		armourFall = true,
 		ridePose = true,
 		pushOff = true,
-		legSwing = false,
 		ground = null
 	}: {
 		lowPower?: boolean;
@@ -218,8 +217,6 @@ export function createDriveView(
 		ridePose?: boolean;
 		/** Whether they push off from a stop with their feet (#4086, ./rideLook `pickPushOff`). */
 		pushOff?: boolean;
-		/** Whether they are seen to swing a leg over it (#4086, ./legSwing `pickLegSwing`). */
-		legSwing?: boolean;
 		/** The open land's height at (x, z), for how it lies across a rider's knee. Null: flat. */
 		ground?: ((x: number, z: number) => number) | null;
 	} = {}
@@ -526,12 +523,12 @@ export function createDriveView(
 		},
 		gotOn(drive, from, world, pilot) {
 			const bike = bikes.find((b) => b.cyclone.id === drive.id);
-			if (!legSwing || !ridePose || !bike) return;
+			if (!ridePose || !bike) return;
 			const side = mountSide(from, drive, bike.cyclone, world, pilot);
 			if (side) bike.ride.gotOn(side);
 		},
 		gotOff(id) {
-			if (legSwing && ridePose) bikes.find((b) => b.cyclone.id === id)?.ride.gotOff();
+			if (ridePose) bikes.find((b) => b.cyclone.id === id)?.ride.gotOff();
 		},
 		leaving(feet, cars, clock) {
 			for (const bike of bikes) {

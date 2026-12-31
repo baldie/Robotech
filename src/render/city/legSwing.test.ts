@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { box, type Box } from '../../core/collision/proxy';
 import { boardCar, CYCLONE_SIZE, cycloneAt } from '../../core/drive';
 import { createPilot, PILOT } from '../../core/onfoot/pilot';
-import { fromBike, mountSide, pickLegSwing, standsStill } from './legSwing';
+import { fromBike, mountSide, standsStill } from './legSwing';
 
 const street = box({ x: 0, y: -1, z: 0 }, { x: 50, y: 1, z: 50 });
 /** Walls close along its left (-1) or right (1), for a bike heading +z. */
@@ -31,9 +31,5 @@ describe('getting on the Cyclone (#4086)', () => {
 	it('is not for a rider sliding off it at speed (#4042)', () => {
 		const stood = createPilot({ x: 0, y: 0, z: 0 }, 0);
 		expect([standsStill(stood), standsStill({ ...stood, slide: true })]).toEqual([true, false]);
-	});
-
-	it('is off unless switched on', () => {
-		expect([pickLegSwing(''), pickLegSwing('?legswing=on')]).toEqual([false, true]);
 	});
 });

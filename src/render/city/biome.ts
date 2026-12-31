@@ -36,7 +36,6 @@ import { pickArmourFall } from './armourFall';
 import { pickArmourMoves } from './armourMoves';
 import { pickArmourSalvo } from './armourSalvo';
 import { pickNewArmour } from './cycloneSwapModel';
-import { pickLegSwing } from './legSwing';
 import { pickPushOff, pickRidePose } from './rideLook';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
@@ -792,7 +791,6 @@ export function loadCityBiome(
 					armourFall: pickArmourFall(search),
 					ridePose: pickRidePose(search),
 					pushOff: pickPushOff(search),
-					legSwing: pickLegSwing(search),
 					ground: layout.land ? (x, z) => landTop(layout, x, z) : null
 				})
 			: null;
