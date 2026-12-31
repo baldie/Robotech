@@ -1,6 +1,6 @@
 {
-  "source": "tower-local status line on David's PC",
-  "updated_at": "2026-12-31T22:17:13.708Z",
+  "source": "tower-local: status line, or a headless sweep's rate_limit_event",
+  "updated_at": "2026-12-31T22:21:41.405Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 53,
@@ -9,10 +9,10 @@
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2026-12-31T22:07:13.038Z",
+    "updated_at": "2026-12-31T22:21:41.424Z",
     "five_hour": {
       "remaining_percentage": 100,
-      "resets_at": "2027-01-01T03:07:15Z"
+      "resets_at": "2027-01-01T03:21:44Z"
     },
     "seven_day": {
       "remaining_percentage": 14,
@@ -24,14 +24,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-30T22:17:15.914Z",
+      "since": "2026-12-30T22:21:44.922Z",
       "by_agent": {
         "tower": {
-          "input": 2330,
-          "output": 717568,
-          "cache_write": 7641110,
-          "cache_read": 142420717,
-          "messages": 1006
+          "input": 2352,
+          "output": 721740,
+          "cache_write": 7720247,
+          "cache_read": 143225592,
+          "messages": 1016
         }
       }
     },
@@ -40,11 +40,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 7976,
-          "output": 3049474,
-          "cache_write": 29146171,
-          "cache_read": 519902806,
-          "messages": 3543
+          "input": 7998,
+          "output": 3053646,
+          "cache_write": 29225308,
+          "cache_read": 520707681,
+          "messages": 3553
         }
       }
     }
