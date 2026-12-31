@@ -33,7 +33,7 @@
 import { drawFrom, seeded } from '../breach/random';
 import { box, type Box, type BoxSlope } from '../collision/proxy';
 import type { Vec3 } from '../math';
-import type { Building, CityLayout, Rect } from './layout';
+import type { Bridge, Building, CityLayout, Rect } from './layout';
 import type { FootWorld } from '../onfoot/world';
 import type { PlayerId } from '../players/id';
 import { fittingBoxes, GONE_Y } from './fittings';
@@ -657,6 +657,10 @@ export function ownersOf(layout: CityLayout) {
 				const p = plans[id]!;
 				return gap(p.f, r) <= margin && y <= p.top + 1 && y >= p.ground - 1;
 			});
+		},
+		/** The buildings footbridge `b` joins: it goes with either, drawn and solid alike (#4221). */
+		bridge(b: Bridge): number[] {
+			return this.against(b, b.y, 1.5);
 		}
 	};
 }
