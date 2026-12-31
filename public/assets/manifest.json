@@ -120,7 +120,7 @@
 			"cyclone.glb",
 			"license.txt"
 		],
-		"bytes": 455043,
+		"bytes": 455367,
 		"sourceTriangles": 29959,
 		"triangles": 29959,
 		"primitives": 1,
@@ -136,7 +136,12 @@
 			"join": false,
 			"bakePose": false,
 			"compress": "draco",
-			"textureCompress": "webp"
+			"textureCompress": "webp",
+			"under": {
+				"from": "Part.Turbina002",
+				"to": "Part.Pipes",
+				"height": 0.9
+			}
 		}
 	},
 	{
@@ -592,14 +597,14 @@
 			"license.txt",
 			"rand.glb"
 		],
-		"bytes": 1027478,
+		"bytes": 1030292,
 		"sourceTriangles": 32062,
-		"triangles": 32062,
+		"triangles": 32602,
 		"primitives": 2,
 		"images": 1,
 		"settings": {
 			"targetTriangles": null,
-			"maxTriangles": 32500,
+			"maxTriangles": 32700,
 			"pivot": "source",
 			"maxTextureSize": 2048,
 			"keepMaps": [
@@ -690,6 +695,48 @@
 					"reach": 0.3,
 					"half": 0.12
 				}
+			},
+			"pipes": {
+				"from": "pack",
+				"paint": [
+					[
+						187,
+						195,
+						228
+					],
+					[
+						234,
+						238,
+						252
+					],
+					[
+						217,
+						232,
+						239
+					]
+				],
+				"others": [
+					[
+						28,
+						31,
+						52
+					],
+					[
+						74,
+						78,
+						94
+					],
+					[
+						40,
+						42,
+						60
+					],
+					[
+						22,
+						22,
+						28
+					]
+				]
 			},
 			"repaint": {
 				"joint": "head",
