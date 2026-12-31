@@ -62,6 +62,8 @@ export type CityEvent =
 	| 'treeLarge'
 	| 'treeSmall'
 	| 'prop'
+	/** A wooden crate breaking apart (#4291). */
+	| 'crate'
 	| 'wall'
 	| 'heavy'
 	| 'roof'
@@ -124,6 +126,15 @@ export const CITY_USES = {
 	treeLarge: { clips: ['large_tree_damage'], lufs: -23 },
 	treeSmall: { clips: ['small_tree_damage'], lufs: -25 },
 	prop: { clips: ['small_generic_damage', 'generic_damage_2'], lufs: -26 },
+	/**
+	 * A crate breaking (#4291), over the splinter of the shot that broke it: the
+	 * prop's own crunches, raised to be heard past the gun. A guess (audio).
+	 */
+	crate: {
+		clips: ['small_generic_damage', 'generic_damage_2'],
+		lufs: -22,
+		turnsWith: 'prop'
+	},
 	wall: { clips: ['concrete_damage'], lufs: -27 },
 	heavy: { clips: ['heavy_concrete_damage'], lufs: -21 },
 	roof: { clips: ['roof_damage'], lufs: -25 },
@@ -239,6 +250,7 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	treeLarge: 'tree',
 	treeSmall: 'tree',
 	prop: 'prop',
+	crate: 'prop',
 	wall: 'wall',
 	heavy: 'heavy',
 	roof: 'roof',
@@ -345,6 +357,9 @@ export function cityGain(clip: CityClip, lufs: number): number {
 
 /** A tree this tall (m, scale included) is a large one: pine, fir and spruce are, a sapling is not. */
 export const LARGE_TREE_M = 7;
+
+/** Whether `item` is one of the wooden crates that break (#1210): they splinter where they are hit, and crunch as they go (#4291). */
+export const isCrate = (item: string): boolean => /^breakprops\/crate(-large|-long)?$/.test(item);
 
 /** The event a toppling tree of this height makes. */
 export function treeEvent(heightM: number): 'treeLarge' | 'treeSmall' {

@@ -331,3 +331,13 @@ describe('a wooden house hit (#3454)', () => {
 		for (let i = 1; i < clips.length; i++) expect(clips[i]).not.toBe(clips[i - 1]);
 	});
 });
+
+describe('a crate shot to pieces (#4291)', () => {
+	it('is heard twice: the splinter where the shot lands, and its breaking right after, louder', () => {
+		const hit = stepCity(CITY_IDLE, 0, [{ event: 'timber', distance: 5 }], flat);
+		const broke = stepCity(hit.state, 20, [{ event: 'crate', distance: 5 }], flat);
+		expect(hit.plays).toHaveLength(1);
+		expect(broke.plays).toHaveLength(1);
+		expect(CITY_USES.crate.lufs).toBeGreaterThan(CITY_USES.timber.lufs);
+	});
+});
