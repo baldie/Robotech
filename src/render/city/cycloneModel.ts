@@ -32,6 +32,7 @@ import { CycloneBurnPlugin } from './cycloneBurn';
 import { dressCyclonePaint } from './cyclonePaint';
 import { dressEarthHelmet } from './earthHelmet';
 import { flashOf } from './cycloneFlash';
+import { smudgeable, smudgesAt, wearSmudges } from './riderSmudges';
 import { riderHold, type JointAt } from './cycloneRider';
 import { cycloneStance, type StanceJoint, type StancePose } from './cycloneStance';
 
@@ -95,6 +96,8 @@ export interface CycloneModel {
 	seat(on: boolean): void;
 	/** 0 its own paint .. 1 burnt out: only of a model made `ofItsOwn`. */
 	burn(k: number): void;
+	/** Its rider's smudges for `harm` (#4072), gone as the armour closes round them (`armoured`): only of a model made `ofItsOwn`. */
+	smudge(harm: number, armoured?: number): void;
 	/** One of the machine's joints by its name in the file; null (and said so) where it has none. */
 	joint(name: string): TransformNode | null;
 	/** How far through the change: 0 the motorcycle .. 1 the Battloid. */
@@ -221,7 +224,12 @@ export function createCycloneModel(
 	dressCyclonePaint(bike.meshes, 'cyclone');
 	const seat = new TransformNode('Cyclone rider', scene);
 	seat.parent = root;
-	const rider = figure(scene, from.rider, seat, ofItsOwn ? () => {} : undefined);
+	const rider = figure(
+		scene,
+		from.rider,
+		seat,
+		ofItsOwn ? (paint) => smudgeable(paint) : undefined
+	);
 	dressEarthHelmet(rider.meshes, 'cvr3');
 	const clips = [bike.clip, rider.clip].filter((c) => c !== undefined);
 	/** A joint the clip leaves alone, turned about one of its own axes from where it rests. */
@@ -330,6 +338,10 @@ export function createCycloneModel(
 			)
 		},
 		seat: (on) => seat.setEnabled(on),
+		smudge(harm, armoured) {
+			const worn = smudgesAt(harm, armoured);
+			for (const { material } of rider.meshes) if (material) wearSmudges(material, worn);
+		},
 		burn: (k) => burns.forEach((b) => (b.burnt = k)),
 		joint,
 		change(k) {

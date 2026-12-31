@@ -308,6 +308,7 @@ import { carriedHere, shownAt, type HeldKind } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
 import { pickBreakBeacon } from './render/city/beacons';
 import type { Carrier, DepotView } from './render/city/depotView';
+import { pilotHarm } from './core/onfoot/pilotHealth';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
 import type { wireBlaster } from './render/blaster.wire';
@@ -650,6 +651,7 @@ import {
 	createNetClient,
 	shotCarSide,
 	shotHull,
+	shotHurt,
 	shotKills,
 	shotStore,
 	shotWrecks,
@@ -2330,11 +2332,14 @@ function chaseStages(): StartStage[] {
 		// `?shotkills=N` (#1589, #3411, capture only; `sim`): N kills already down, for Earth score shots.
 		const kills = shotKills(search);
 		if (kills) lost.push({ kind: 'tally', kills });
-		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }];
-		if (lost.length) return lost;
+		// `?shothurt=<0..1>` (#4072, capture only; `sim`): the rider that much hurt, on foot or in the saddle.
+		const harm = shotHurt(search);
+		const hurt: StartStage[] = harm ? [{ kind: 'hurt', harm }] : [];
+		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }, ...hurt];
+		if (lost.length) return [...lost, ...hurt];
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
 		const riding = new URLSearchParams(search).get('shotdrive') === 'whole';
-		return riding ? [{ kind: 'drive', dying: false }] : [];
+		return riding ? [{ kind: 'drive', dying: false }, ...hurt] : hurt;
 	}
 	if (!startChase) return carSideStage();
 	const stages: StartStage[] = [];
@@ -6261,6 +6266,9 @@ engine.runRenderLoop(() => {
 				}
 			: null
 	);
+	// How hurt they are (#4072): the Earth rider's suit wears it, here and in the saddle.
+	const riderHarm = pilotHarm(run);
+	footStage?.hurt(riderHarm);
 	// The train drawn on the run's clock (#932), between steps as the pilot is,
 	// so the car a rider stands in is the car drawn; under MIA its own clock slows it (#460).
 	if (cityNow && fxDown === null)
@@ -6385,7 +6393,8 @@ engine.runRenderLoop(() => {
 		// Whose driver has stalled or dropped (#3049), as `drawnCars` above has just found.
 		mpTabs?.fadedCars,
 		pilotNow,
-		ownEyes && caps.observer === 'shoulder'
+		ownEyes && caps.observer === 'shoulder',
+		riderHarm
 	);
 	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
 	// it (#1393, the car record's boost); quiet paused, over or dead.
