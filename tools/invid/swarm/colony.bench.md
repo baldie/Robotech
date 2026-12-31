@@ -42,8 +42,8 @@ npx vitest run tools/invid/swarm/colony.bench src/core/earth/colony        # wha
 | A thing that cannot reach one made as much garbage as one that does | A flood, 16: 3.4 MB a tick | 1.5 MB |
 | The ledger worked out how strong a thing was each time it set two side by side | Its own work 2.1 ms p50, 4.4 p95 | 1.0 and 2.7 |
 
-The last two change no run: each ends the same to the last bit, and tests hold both to the long way
-round, thing by thing (`project.test.ts`, `ledger.test.ts`).
+The last two change no run: the floods of 10 and 16 and the blasts of 16, played both ways, end the
+same to the last bit, and tests hold both to the long way round, thing by thing (`project.test.ts`, `ledger.test.ts`).
 
 ## What is not measured, or not to be trusted
 
