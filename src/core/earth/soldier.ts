@@ -68,7 +68,7 @@ import {
 	type ScoutStep,
 	type ScoutWorld
 } from './scout';
-import { FLY, skyOf, skyOpen, type Landing, type Sky } from './scoutFly';
+import { FLY, placed, skyOf, skyOpen, type Landing, type Sky } from './scoutFly';
 import { soldierGround } from './soldierGround';
 
 export { soldierGround } from './soldierGround';
@@ -600,7 +600,7 @@ export function stepSoldier(
 			? () => (quarry && seesIn(ways!, w, eye, was.heading, quarry) ? 'open' : null)
 			: undefined
 	);
-	let { alert } = looked;
+	let alert = placed(looked.alert, quarry, { ground });
 	const sees = alert.state === 'spotted' && alert.sees;
 	const known = alert.state === 'unaware' ? null : alert.at;
 	const off = known ? apart(known, here) : Infinity;
@@ -649,7 +649,9 @@ export function stepSoldier(
 
 	// Its quarry in a house, as far as it knows, or gone in at the door of one: it goes in after it.
 	const lead = known ?? sent?.at ?? null;
-	const found = lead && rooms ? (sees ? rooms.at(lead) : rooms.near(lead)) : undefined;
+	// Seen going over it in the air (#4260), they are not in it.
+	const inIt = (p: Vec3) => rooms!.at(quarry?.aloft ? quarry.position : p);
+	const found = lead && rooms ? (sees ? inIt(lead) : rooms.near(lead)) : undefined;
 	const taken = (id: number) => others.some((s) => s.soldier?.search?.house === id);
 	const wanted = found === undefined || fallen?.(found) || taken(found) ? undefined : found;
 	// It thinks about one house at a time, that one it is in first: what it has made of it counts from the next step.

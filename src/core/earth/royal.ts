@@ -62,7 +62,7 @@ import {
 	type ScoutStep,
 	type ScoutWorld
 } from './scout';
-import { skyOf, type Sky } from './scoutFly';
+import { placed as onGround, skyOf, type Sky } from './scoutFly';
 
 export const ROYAL = {
 	size: ROYAL_SIZE,
@@ -639,7 +639,7 @@ export function stepRoyal(
 		dtMs,
 		eyesFor(hue)
 	);
-	let { alert } = looked;
+	let alert = onGround(looked.alert, quarry, sky);
 	const sees = alert.state === 'spotted' && alert.sees && !!quarry;
 	const saw = sees ? quarry.position : own.saw;
 	let { wise } = own;
