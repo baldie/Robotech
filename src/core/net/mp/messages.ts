@@ -14,6 +14,7 @@ import type { ShieldState } from '../../collision/shield';
 import type { CameraZoom } from '../../camera/zoom';
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
+import type { Reacts } from '../../onfoot/reactions';
 import type { Press } from '../messages';
 import type { Snapshot } from '../snapshots';
 
@@ -53,8 +54,9 @@ import type { Snapshot } from '../snapshots';
  * 27 (#4080): a pilot's `stance` may be `brake`, and a pilot may say where they
  * `look`: a version 26 room refuses both.
  * 28 (#4093): a pilot's `stance` may be `thrown` or `roll`, off a Cyclone, which a version 27 room refuses.
+ * 29 (#4082): a pilot may say what their body `reacts` to, and which way a claw's `shove` went: a version 28 room refuses both.
  */
-export const MP_VERSION = 28;
+export const MP_VERSION = 29;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -183,6 +185,10 @@ export interface Pose {
 	 * right positive, core/onfoot/footPoses `lookSeen`), for the head. Absent: straight ahead.
 	 */
 	readonly look?: number;
+	/** On foot only (#4082): what the body does for a claw, a window, a big drop or a blast (core/onfoot/reactions). Absent: nothing. */
+	readonly reacts?: Reacts;
+	/** With `reacts` a claw: the heading (radians) it shoved them along. */
+	readonly shove?: number;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
 	/** In the seat only (#2978, #3646): thrusters boosting (Fighter wing sweep; Guardian/Battloid dash skate). Absent: not. */

@@ -31,6 +31,7 @@ import type { ItemKind } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { MissileState } from '../missile/missile';
 import { lookSeen } from '../onfoot/footPoses';
+import { reactionSeen, type Reacts } from '../onfoot/reactions';
 import { suitPressOf } from '../onfoot/suitRadar';
 import { lyingOn } from '../onfoot/tossed';
 import { placeAt } from '../place/place';
@@ -68,6 +69,9 @@ export interface PlayerView {
 		readonly radar?: true;
 		/** How far the look is turned from the body (#4080): `Pose.look`. Absent: straight ahead. */
 		readonly look?: number;
+		/** What their body reacts to, and a claw's shove (#4082): `Pose.reacts`. Absent: nothing. */
+		readonly reacts?: Reacts;
+		readonly shove?: number;
 	} | null;
 	/** The car they are in, by its id in the world's `cars`; null for none. */
 	readonly car: { readonly id: number; readonly seat: CarSeat } | null;
@@ -180,7 +184,8 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 						: (lyingOn(foot.tossed) ??
 							((foot.crouch ?? 0) > 0.5 ? 'crouch' : foot.brake !== undefined ? 'brake' : 'stand')),
 			...(suitPressOf(foot.radar) > 0.01 ? { radar: true as const } : {}),
-			...(look && !drive && { look })
+			...(look && !drive && { look }),
+			...(drive ? {} : reactionSeen(foot.reaction))
 		},
 		car: drive ? { id: drive.id, seat: drive.seat } : null,
 		...(foot && held ? { held } : {}),

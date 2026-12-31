@@ -68,7 +68,7 @@ export const LINK_SWITCHES = list(`
 	miaturn missiles mission motes mouseaim mousefire mouseturn mpchat mpchatdemo mpghosts mphost muffle
 	newsfx occlusion office overheat panes perf pickupword pilot pilotlean pilotshadow pitch pods
 	podstep podwalk poseat posecount posespeed poseview posewalk precompile prefabdoors protoculture radarfoes radarloot radarmap radarzoom
-	radioshow raidflight raids rau raurig reach regultai regultlab repair repairhud repairkit repairpose retell
+	radioshow raidflight raids rau raurig reach reactions regultai regultlab repair repairhud repairkit repairpose retell
 	reticle reticledepth roads roam rolloff ruinfloor ruinstages scorch scores search seat seatdist
 	shared shelves shield shieldprobe shieldregen shieldsfx shieldtint shimmer shiphits shopboards
 	shopmark shotbleed shotblow shotbunch shotcam shotcarside shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotinvid shotkills

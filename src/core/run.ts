@@ -2663,9 +2663,36 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and whether any is noticing the pilot on foot (#3468).
 	const told = missionTold(noticedStep(downed(run, withWeapons, rules)), rules);
 	// ...and the tank the Dev section keeps full (#4044, debug).
-	const done = told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
+	const kept = told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
+	// ...and what the pilot on foot's body does for the glass and the blasts of it (#4082).
+	const done = reacts(kept, rules);
 	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052).
 	return rules.scouts?.colony?.code.sealed(run, done, rules) ?? done;
+}
+
+/** Whether the hand blaster is up: a shot not long ago. */
+const blasterUp = (blaster: Blaster | undefined, rules: RunRules): boolean =>
+	!!rules.blaster && !!rules.foot?.code.blasterOut(blaster, rules.blaster);
+
+/** `step` with what its pilot on foot reacts to in it (#4082, onfoot/reactionCauses). */
+function reacts(step: RunStep, rules: RunRules): RunStep {
+	const { broken, blaster } = step.run;
+	const open = broken?.length ? brokenSet(broken) : null;
+	return rules.foot?.code.reacted(step, rules, blasterUp(blaster, rules), open) ?? step;
+}
+
+/**
+ * The others of a tick hear what went off in each other's `steps` (#4082): `foot`,
+ * flinching at it if it was close by and they had nothing else to do.
+ */
+export function flinchedAt(
+	foot: Pilot,
+	blaster: Blaster | undefined,
+	steps: readonly RunStep[],
+	rules: RunRules
+): Pilot {
+	const code = rules.foot?.code;
+	return code?.flinched(foot, code.bangsOfAll(steps), blasterUp(blaster, rules)) ?? foot;
 }
 
 /** Mission text (#3829, core/nudge): the line due now, everything having moved. A player alone in space only. */
@@ -6338,7 +6365,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 							foot.facing,
 							SCOUT.claw.knock.foot
 						);
-						foot = { ...foot, ...v };
+						// They stagger the way it shoves them (#4082, onfoot/reactions).
+						const shove = Math.atan2(v.vx - foot.vx, v.vz - foot.vz);
+						foot = { ...foot, ...v, reaction: { how: 'claw', ms: 0, shove } };
 					}
 				}
 				return {

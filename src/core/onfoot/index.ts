@@ -48,3 +48,4 @@ export { lazyPaneIndex, openWindows, paneIndex } from './openWindows';
 export { fatalFall, FALL_DEATH } from './fall';
 export { holdTrams, NO_HOLDS, tramFrame, tramState } from '../city/trams';
 export { aboard, boxesOfMovers, carried, carry, NO_MOVERS } from '../world/movers';
+export { bangsOfAll, flinched, reacted } from './reactionCauses';
