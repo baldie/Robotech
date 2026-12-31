@@ -60,6 +60,23 @@ describe('what a tick writes down (#4052)', () => {
 		});
 	});
 
+	it('keeps what a sound or a pulse is of, whoever reported that (#4058)', () => {
+		const gun = fact('gun', {
+			source: 'weapon',
+			channels: { sound: { strength: 0.5, reach: 40, of: 'shot' } }
+		});
+		for (const both of [
+			[gun, fact('gun')],
+			[fact('gun'), gun]
+		])
+			expect(sealTick(NO_COLONY, both).sealed[0]!.cue.channels.sound).toEqual({
+				...{ strength: 0.5, reach: 40, of: 'shot' }
+			});
+		expect(sealTick(NO_COLONY, [fact('a'), fact('a')]).sealed[0]!.cue.channels.sound).toEqual({
+			...{ strength: 0.5, reach: 40 }
+		});
+	});
+
 	it('has no room for a 65th: what can hurt stays, then the stronger, then the newer, then the lower id', () => {
 		const full = sealTick(NO_COLONY, many(LIMITS.pending + 1));
 		expect(full.sealed).toHaveLength(LIMITS.pending);
