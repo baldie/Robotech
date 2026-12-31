@@ -30,6 +30,7 @@ import {
 
 const rules = rulesAt('opening');
 const STILL = hands();
+const GAS = hands({ foot: () => ({ ...onFoot.STAND_STILL, gas: true }) });
 const ticks = (ms: number) => Math.ceil(ms / STEP_MS);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const phase = (run: Run) => (isOpening(run) ? openingOf(run).phase : null);
@@ -54,8 +55,8 @@ function filled(): Run {
 	const bike = openingBike();
 	const there = facing(walked(fetched(), [bike], rules), bike, rules);
 	expect(tankNow(there, rules)).toBe('fill');
-	// A press alone does not fill it, nor get on it.
-	const pressed = after(after(there, 1, use, rules), 1, hands({ exitTap: () => true }), rules);
+	// The press going down does not fill it, nor get on it: held on, it pours.
+	const pressed = after(there, 1, use, rules);
 	expect([pressed.tank!.level, pressed.drive ?? null]).toEqual([0, null]);
 	const run = after(pressed, 45, hands({ exitHeld: () => true }), rules);
 	expect(run.tank!.level).toBeCloseTo(3);
@@ -151,13 +152,16 @@ describe('the opening on Earth (#2913)', () => {
 		}
 	});
 
-	it('does not start empty: the press is refused and nothing turns', () => {
+	it('does not start empty: they get on (#4095), try it, and nothing turns', () => {
 		const bike = openingBike();
 		const there = facing(walked(inYard(), [bike], rules), bike, rules);
 		const step = stepRun(there, use, rules);
-		expect(step.cells?.refused).toBe('empty');
-		expect(step.run.drive ?? null).toBeNull();
-		expect(phase(after(step.run, 60, STILL, rules))).toBe('yard');
+		expect(step.drive?.in?.dry).toBe(true);
+		const tried = after(after(step.run, 1, STILL, rules), 60, GAS, rules);
+		expect([phase(tried), tried.drive?.id]).toEqual(['yard', step.run.drive!.id]);
+		// Off again, for the canister.
+		const off = after(tried, 1, use, rules);
+		expect([phase(off), off.drive ?? null]).toEqual(['yard', null]);
 	});
 
 	it('filled and started by the player, it hums, they all turn at the same moment, and the chase is on', () => {

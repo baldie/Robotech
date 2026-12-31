@@ -50,7 +50,7 @@ const yard = yardOf(every);
 /** The canister on their belt; `up` the line that was up just before. */
 const fetched = after(walked(yard, [openingCell()], every, 2), 60, STILL, every);
 const atBike = facing(walked(fetched, [openingBike()], every), openingBike(), every);
-const filled = after(after(after(atBike, 1, use, every), 1, TAP, every), 45, POUR, every);
+const filled = after(after(atBike, 1, use, every), 45, POUR, every);
 
 /** `run` as it was, with nothing said of what it does next. */
 const fresh = (run: Run, told: readonly LineId[] = []): Run => ({
@@ -123,19 +123,23 @@ describe('mission text in the yard (#3830)', () => {
 		const quiet = after(bare, 8 * S, STILL, every);
 		expect([tankNow(quiet, every), lineOf(quiet)]).toEqual(['empty', null]);
 		const dry = press(quiet);
+		// On it as it is (#4095), what there is to do is the same.
+		expect(dry.drive?.dry).toBeTruthy();
 		expect(lineOf(dry)).toBe('fuel');
 		expect(dry.nudge).toMatchObject({ bike: null });
 		// The canister on them.
 		const carrying = after(fresh(atBike), 8 * S, STILL, every);
 		expect([tankNow(carrying, every), lineOf(carrying)]).toEqual(['fill', null]);
 		const tapped = press(carrying);
-		expect(tapped.drive ?? null).toBeNull();
+		expect(tapped.drive?.dry).toBeTruthy();
 		expect(lineOf(tapped)).toBe('refuel');
 		expect(tapped.nudge).toMatchObject({ bike: { x: openingBike().x } });
 	});
 
 	it('goes as the tank takes fuel, and says to get on only to whoever has not', () => {
-		const up = press(fresh(atBike));
+		// On it and off it again, still to be filled.
+		const up = press(press(fresh(atBike)));
+		expect(up.drive ?? null).toBeNull();
 		expect(lineOf(up)).toBe('refuel');
 		const pour = until(
 			up,

@@ -213,7 +213,11 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 		expect(drawn(pump)).toEqual(['F Salvage (hold)']);
 		expect(drawn(byBike)).toEqual(['F Get on', 'F Salvage (hold)']);
 		expect(drawn(byBike, 'touch')).toEqual(['_ Get on', '_ Salvage (hold)']);
-		expect(drawn({ ...byBike, tank: { ...byBike.tank!, level: 0 } })).toEqual(['F Salvage (hold)']);
+		// Empty too (#4095).
+		expect(drawn({ ...byBike, tank: { ...byBike.tank!, level: 0 } })).toEqual([
+			'F Get on',
+			'F Salvage (hold)'
+		]);
 		const wreck = atScrap(scrapPlaceOf('car'));
 		expect(drawn(wreck)).toEqual(['F Get in', 'F Salvage (hold)']);
 		expect(drawn(wreck, 'touch')).toEqual(['_ Get in', '_ Salvage (hold)']);
