@@ -1,15 +1,14 @@
 // Dust, smoke, flocks and losses as evidence (#4056): what each producer says of one step,
 // and what it does not. Played through the whole town in tools/invid/swarm/colony.scenes.test.ts.
 import { describe, expect, it } from 'vitest';
-import type { Drive, MovedCar } from '../../drive';
+import type { Armour, Drive, MovedCar } from '../../drive';
 import { DUST_TRAILS, dustSpec } from '../../smoke/dustTrails';
 import type { Run, RunRules, RunStep } from '../../run';
 import { begin, rulesFor } from '../flowers.checks';
 import { RINGS } from '../land';
 import { scoutAt, type Scout } from '../scout';
 import { aftermath, SMOKE } from './aftermath';
-import type { ColonyRun, Fact } from './evidence';
-import { LIMITS } from './evidence';
+import { LIMITS, type ColonyRun, type Fact } from './evidence';
 import { NO_COLONY, sealTick } from './ledger';
 import { flocksUp, LIFE, losses } from './life';
 import type { Producer } from './producers';
@@ -75,7 +74,7 @@ describe('the dust a Cyclone leaves (#4056)', () => {
 			{ air: true },
 			{ dead: true },
 			{ y: 3 },
-			{ armour: { k: 1, up: true } as Drive['armour'] },
+			{ armour: { k: 1, up: true } as unknown as Armour },
 			{ x: 60, z: 60 },
 			{ x: 0, z: 0 },
 			{ cls: 'car' }
@@ -96,7 +95,7 @@ describe('the dust a Cyclone leaves (#4056)', () => {
 		expect(said(cycloneDust, ridden({ vz: 15, slide: { ...slide, grips: true } }))).toEqual(
 			said(cycloneDust, ridden({ vz: 15 }))
 		);
-		const armour = { k: 1, up: true, skid: {} } as unknown as Drive['armour'];
+		const armour = { k: 1, up: true, skid: {} } as unknown as Armour;
 		expect(said(cycloneDust, ridden({ armour }))[0]!.at).toMatchObject({ x: SAND, z: 0 });
 	});
 

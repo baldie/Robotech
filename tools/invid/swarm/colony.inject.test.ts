@@ -253,7 +253,8 @@ describe('a shooter it cannot see (#4052)', () => {
 		const { world } = rules.scouts!;
 		const watcher = scoutAt(world, WATCHER, WATCHER.heading);
 		const pane = target(rules, run);
-		const placed = { ...aimedAt(run, rules, pane, from), scouts: [watcher] };
+		// No birds: a shot sends up those near it, and that is ./colony.scenes.test's (#4056).
+		const placed = { ...aimedAt(run, rules, pane, from), scouts: [watcher], birds: [] };
 		const [step] = playOn(placed, rules, FIRE, 1);
 		const { shot } = step!.blaster!;
 		expect(shot!.pane).toBe(PANE);

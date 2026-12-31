@@ -4,6 +4,7 @@
  * ledger, the caps and the Invid's senses just as the game's own evidence does.
  *
  *   npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180
+ *   npx tsx tools/invid/swarm/colony.inject.ts --scene dust
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ import { CHANNELS, type Fact } from '../../../src/core/earth/colony/evidence';
 import { NO_FACTS, type Producer } from '../../../src/core/earth/colony/producers';
 import { stepRun, type Run, type RunRules, type RunStep } from '../../../src/core/run';
 import type { Beat, SwarmCase } from './cases';
+import { evident, playScene, sceneOf, SCENES } from './colony.scenes';
 import { beginRun, handsAt, make, revision, rulesFor } from './runner';
 
 /** One thing that happens on ledger tick `tick`, the first being 1. */
@@ -90,8 +92,30 @@ export function playOn(
 export const shots = (times: number, every = 20): Beat[] =>
 	Array.from({ length: times }, (_, k) => ({ from: k * every + 5, ticks: 1, press: ['shoot'] }));
 
+const COMMAND = 'npx tsx tools/invid/swarm/colony.inject.ts';
+
+/** One line of what came of `steps`, and `command`, which plays them again. */
+function report(command: string, steps: readonly RunStep[]) {
+	const end = steps.at(-1)!.run;
+	const seen = steps.flatMap(({ run }) => run.colony?.sealed ?? []);
+	console.log(
+		JSON.stringify({
+			...revision(),
+			command: `${COMMAND} ${command}`,
+			ticks: end.colony?.tick,
+			sealed: seen.map(({ id, key }) => `${id.join('.')} ${key}`),
+			sensed: steps.reduce(
+				(n, { run }) => n + run.scouts!.reduce((m, s) => m + (s.senses?.length ?? 0), 0),
+				0
+			),
+			dropped: end.colony?.dropped,
+			digest: createHash('sha256').update(JSON.stringify(end)).digest('hex')
+		})
+	);
+}
+
 function main(args: readonly string[]) {
-	const known = ['town', 'rng', 'scouts', 'ticks', 'script'];
+	const known = ['town', 'rng', 'scouts', 'ticks', 'script', 'scene'];
 	const said = new Map<string, string>();
 	for (let k = 0; k < args.length; k += 2) {
 		const name = args[k]!.replace(/^--/, '');
@@ -104,6 +128,17 @@ function main(args: readonly string[]) {
 		if (!Number.isSafeInteger(n) || n < 1) throw new Error(`--${name} wants a whole number from 1`);
 		return n;
 	};
+	const asked = said.get('scene');
+	if (asked !== undefined) {
+		const name = SCENES.find((n) => n === asked);
+		if (!name) throw new Error(`--scene is one of ${SCENES.join(', ')}`);
+		if ([...said.keys()].some((k) => k !== 'scene' && k !== 'ticks'))
+			throw new Error('A scene has its own town, Scouts and script: only --ticks goes with it');
+		const scene = evident(sceneOf(name));
+		const ticks = whole('ticks', scene.ticks);
+		report(`--scene ${name} --ticks ${ticks}`, playScene(scene, ticks));
+		return;
+	}
 	const [town, rng, scouts] = [whole('town', 5), whole('rng', 1), whole('scouts', 5)];
 	const ticks = whole('ticks', 180);
 	const file = said.get('script');
@@ -111,22 +146,8 @@ function main(args: readonly string[]) {
 	const c: SwarmCase = make({ scenario: 'stand', town, rng, scouts });
 	const rules = injected(rulesFor(c), script);
 	const steps = playOn(beginRun(c, rules), rules, shots(3), ticks);
-	const end = steps.at(-1)!.run;
-	const seen = steps.flatMap(({ run }) => run.colony?.sealed ?? []);
-	console.log(
-		JSON.stringify({
-			...revision(),
-			command: `npx tsx tools/invid/swarm/colony.inject.ts --town ${town} --rng ${rng} --scouts ${scouts} --ticks ${ticks}${file ? ` --script ${file}` : ''}`,
-			ticks: end.colony?.tick,
-			sealed: seen.map(({ id, key }) => `${id.join('.')} ${key}`),
-			sensed: steps.reduce(
-				(n, { run }) => n + run.scouts!.reduce((m, s) => m + (s.senses?.length ?? 0), 0),
-				0
-			),
-			dropped: end.colony?.dropped,
-			digest: createHash('sha256').update(JSON.stringify(end)).digest('hex')
-		})
-	);
+	const words = `--town ${town} --rng ${rng} --scouts ${scouts} --ticks ${ticks}`;
+	report(`${words}${file ? ` --script ${file}` : ''}`, steps);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)

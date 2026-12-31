@@ -3,7 +3,8 @@
  * ./birds): what this step was loud enough, or near enough, to send a flock up.
  *
  * It only ever reads the step and writes the flocks. Nothing here makes a noise
- * or a pulse, so no Invid can learn anything from a bird.
+ * or a pulse, so no Invid can learn anything from a bird, but in a tool's run with
+ * the colony's evidence on (./colony/life, #4056).
  */
 import type { Vec3 } from '../math';
 import type { Run, RunRules, RunStep } from '../run';
@@ -28,8 +29,8 @@ function gone(p: Perch, run: Run, rules: RunRules): boolean {
 	return !!breaks && (p.of in breaks.down || p.of in breaks.gone);
 }
 
-/** All that scares them this step. A pilot on foot is not in it, however near. */
-function scaresOf(step: RunStep, rules: RunRules, kit: BirdRules): Scare[] {
+/** All that scares them this step but the Invid. A pilot on foot is not in it, however near. */
+function othersOf(step: RunStep, rules: RunRules, kit: BirdRules): Scare[] {
 	const { run } = step;
 	const t = kit.tuning;
 	const out: Scare[] = [];
@@ -41,10 +42,6 @@ function scaresOf(step: RunStep, rules: RunRules, kit: BirdRules): Scare[] {
 	add(
 		t.engine,
 		run.cars?.filter((c) => rules.drive?.code.runsLoose(c))
-	);
-	add(
-		t.invid,
-		(run.scouts ?? []).filter(scoutUp).map((s) => s.position)
 	);
 	for (const shot of [step.blaster?.shot, step.armour?.shot]) {
 		if (!shot) continue;
@@ -63,6 +60,22 @@ function scaresOf(step: RunStep, rules: RunRules, kit: BirdRules): Scare[] {
 		step.ruins?.events?.filter((e) => e.kind === 'fall').map((e) => kit.house(e.building))
 	);
 	return out;
+}
+
+/** ...and with them. */
+function scaresOf(step: RunStep, rules: RunRules, kit: BirdRules): Scare[] {
+	const invid = (step.run.scouts ?? []).filter(scoutUp);
+	const reach = kit.tuning.invid;
+	const by = invid.map(({ position: { x, z } }): Scare => ({ x, z, reach }));
+	return [...othersOf(step, rules, kit), ...by];
+}
+
+/** Whether `step` had something but an Invid in it to send up a flock on `p` (#4056, ./colony/life). */
+export function scaredByOthers(step: RunStep, rules: RunRules, p: Perch): boolean {
+	const kit = rules.birds;
+	if (!kit) return false;
+	const near = (s: Scare) => Math.hypot(s.x - p.x, s.z - p.z) <= s.reach;
+	return gone(p, step.run, rules) || othersOf(step, rules, kit).some(near);
 }
 
 /** `step` with every flock it scared gone up, and where each burst from (#3467). */

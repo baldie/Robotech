@@ -22,6 +22,7 @@ import {
 	type Scene,
 	type SceneName
 } from './colony.scenes';
+import { disturb } from './v2/disturb';
 
 const plain = (v: unknown) => JSON.parse(JSON.stringify(v)) as unknown;
 const last = (steps: readonly RunStep[]): Run => steps.at(-1)!.run;
@@ -50,6 +51,28 @@ describe('with it on, the game goes just as without (#4056)', () => {
 		const on = { ...scene, run: plain(half) as Run, script: [], before: undefined };
 		const straight = { ...on, run: half };
 		expect(plain(last(playScene(on, 60)))).toEqual(plain(last(playScene(straight, 60))));
+	});
+});
+
+describe('what they feel already (#4056)', () => {
+	it('a cell cracked open and a torn Flower call them as they did, and are not told here as well', () => {
+		const calls = () => {
+			const scene = sceneOf('mine');
+			const run = { ...scene.run, mines: { ...scene.run.mines!, set: [] } };
+			const before = (now: Run, t: number) =>
+				t === 5 || t === 200
+					? disturb(now, scene.rules, { kind: t === 5 ? 'flower' : 'cell', at: 0 }).run
+					: now;
+			return { ...scene, run, before };
+		};
+		const without = playScene(calls(), 400);
+		const withIt = playScene(evident(calls()), 400);
+		expect(plain(withoutColony(last(withIt)))).toEqual(plain(last(without)));
+		const after = (steps: readonly RunStep[], t: number) => steps[t]!.run.scouts![0]!.alert.state;
+		expect(after(without, 4)).toBe('unaware');
+		expect(after(without, 60)).not.toBe('unaware');
+		expect(withIt.some((s) => s.cells?.cracked)).toBe(true);
+		expect(kinds(withIt)).toEqual([]);
 	});
 });
 
@@ -112,7 +135,12 @@ describe('dust on the sand (#4056)', () => {
 			const out = playScene({ rules, run, script, ticks: 150 });
 			out.forEach(({ run: now }, t) => {
 				const { x, y, z, vx, vz } = now.drive!;
-				const source = { id: 'c', at: { x, y, z }, speed: Math.hypot(vx, vz), cyclone: true as const };
+				const source = {
+					id: 'c',
+					at: { x, y, z },
+					speed: Math.hypot(vx, vz),
+					cyclone: true as const
+				};
 				trails.step(t / 60, 1 / 60, [source], { x, y: 3, z });
 			});
 			return { puffs: trails.system.liveCount, run: last(out) };

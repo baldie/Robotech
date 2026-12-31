@@ -10,10 +10,11 @@ import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';
 import { claimFx } from '../../core/city/fxBudget';
 import type { CityLayout } from '../../core/city/layout';
-import { CYCLONE_SIZE, inArmour, standsArmoured, type Drive } from '../../core/drive';
+import type { Drive } from '../../core/drive';
 import { atYard } from '../../core/earth/passage';
 import { SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
 import type { Vec3 } from '../../core/math';
+import { raisedBy } from '../../core/smoke/dustRaised';
 import {
 	createDustTrails,
 	dustClear,
@@ -69,16 +70,6 @@ export interface DustView {
 	dispose(): void;
 }
 
-/** A slide's dust against its speed's own (#3587). */
-const FAN = 2;
-
-/** Where a Cyclone's back wheel meets the ground. */
-export const backWheel = ({ position: p, facing }: { position: Vec3; facing: number }): Vec3 => ({
-	x: p.x - Math.sin(facing) * CYCLONE_SIZE.hd * 0.8,
-	y: p.y,
-	z: p.z - Math.cos(facing) * CYCLONE_SIZE.hd * 0.8
-});
-
 export function createDustView(
 	scene: Scene,
 	layout: CityLayout,
@@ -119,34 +110,15 @@ export function createDustView(
 			const dt = now >= last ? Math.min(now - last, 0.25) : 0;
 			last = now;
 			const sources: DustSource[] = [];
-			// On its wheels only: folded into armour (#2915) it runs on its feet.
-			const rides = drive?.cls === 'cyclone' && rider && !drive.dead && !drive.air;
-			// Skidding into its armour (#3372), it is raised at its boots.
-			if (rides && drive.armour?.skid && standsArmoured(drive))
+			const raised = drive && rider && raisedBy(drive, rider.position, rider.facing);
+			// The trails off, only an armour's skid (#3372) raises any, at its boots.
+			if (raised && (tails || raised.from === 'boots'))
 				sources.push({
-					id: 'boots',
-					at: rider.position,
-					speed: Math.hypot(drive.vx, drive.vz),
-					cyclone: true
-				});
-			// Sliding round (#3587), its whole side throws it up, as if it went faster: a fan.
-			else if (tails && rides && drive.slide && !drive.slide.grips)
-				sources.push({
-					id: 'cyclone',
-					at: rider.position,
-					speed: Math.hypot(drive.vx, drive.vz) * FAN,
+					id: raised.from === 'boots' ? 'boots' : 'cyclone',
+					at: raised.at,
+					speed: raised.speed,
 					cyclone: true,
-					side: {
-						x: Math.sin(rider.facing) * CYCLONE_SIZE.hd * 0.8,
-						z: Math.cos(rider.facing) * CYCLONE_SIZE.hd * 0.8
-					}
-				});
-			else if (tails && rides && !inArmour(drive))
-				sources.push({
-					id: 'cyclone',
-					at: backWheel(rider),
-					speed: Math.hypot(drive.vx, drive.vz),
-					cyclone: true
+					...(raised.side ? { side: raised.side } : {})
 				});
 			const foes: Vec3[] = [];
 			for (const s of scouts) {

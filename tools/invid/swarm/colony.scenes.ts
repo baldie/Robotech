@@ -23,6 +23,9 @@ const FAR: Spot = { x: 0, z: -400 };
 export const SCENES = ['dust', 'bail', 'mine', 'flock', 'loss'] as const;
 export type SceneName = (typeof SCENES)[number];
 
+/** Where the hit in `loss` comes from: right on it. */
+const HIT = { ...STREET, y: 1 };
+
 export interface Scene {
 	readonly rules: RunRules;
 	readonly run: Run;
@@ -106,12 +109,10 @@ export function sceneOf(name: SceneName): Scene {
 		...{ rules, script: [], ticks: 240, run: { ...run, scouts } },
 		before: (now, t, r) =>
 			t === 10
-				? applyHit(now, { victim: { kind: 'scout', id: 2 }, damage: 99, source: STREET3 }, r).run
+				? applyHit(now, { victim: { kind: 'scout', id: 2 }, damage: 99, source: HIT }, r).run
 				: now
 	};
 }
-const STREET3 = { ...STREET, y: 1 };
-
 /** `scene` with the evidence kept, by all the game's producers unless told which. */
 export const evident = (scene: Scene, producers?: readonly Producer[]): Scene => ({
 	...scene,
