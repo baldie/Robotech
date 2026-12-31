@@ -82,6 +82,28 @@ describe('Boot drop (#3585)', () => {
 		expect(onSteps.some((s) => (s.scouts?.down?.length ?? 0) === 1)).toBe(true);
 	});
 
+	it('says it is coming down on somebody, and landed on them, only when it is (#4087)', () => {
+		const told = (rules: RunRules, y: number, off: number) => {
+			const scout = scoutAt(world, { x: OPEN.x + off, z: OPEN.z }, -Math.PI / 2, 1);
+			const steps = dropAt(rules, OPEN.x, y, OPEN.z, [scout], 0, 40);
+			const landed = steps.findIndex((s) => s.armour?.landed);
+			const armours = steps.map((s) => s.run.drive!.armour!);
+			return {
+				falls: armours.slice(0, landed).some((a) => a.drops),
+				lands: !!armours[landed]!.bent?.drop,
+				// Kept as its knees come up, and gone with them.
+				holds: !!armours[landed + 20]!.bent?.drop,
+				after: armours.slice(landed).some((a) => a.drops) || !!armours.at(-1)!.bent
+			};
+		};
+		const none = { falls: false, lands: false, holds: false, after: false };
+		expect(told(onRules, 10, 0)).toEqual({ falls: true, lands: true, holds: true, after: false });
+		// Nobody near enough, too soft a landing, and switched off: a landing like any other.
+		expect(told(onRules, 10, 14)).toEqual(none);
+		expect(told(onRules, 2, 0)).toEqual(none);
+		expect(told(offRules, 10, 0)).toEqual(none);
+	});
+
 	it('kills only one Scout per landing even when two are close, and throws the other back', () => {
 		// Two Scouts 3.6 m apart; land closer to Scout 1 (0.9 m from 1, 2.7 m from 2).
 		const s1 = scoutAt(world, { x: OPEN.x, z: OPEN.z - 0.9 }, 0, 1);

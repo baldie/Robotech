@@ -55,6 +55,7 @@ import {
 	armourBusy,
 	burning,
 	changingIntent,
+	dropping,
 	hovering,
 	hovers,
 	inArmour,
@@ -85,7 +86,7 @@ import {
 	type StreetProp
 } from './drive';
 import { missileWay } from './armourWay';
-import { bootDropTargets, crushableInFall } from './bootDrop';
+import { bootDropTargets, crushableInFall, dropsOnto } from './bootDrop';
 import { skidOver, skidStep } from './skid';
 import { launched, launches } from './wheelie';
 
@@ -400,7 +401,9 @@ export function moveArmour(
 	}
 	const stands = changed.up && changed.k >= 1;
 	// Folding, its thrusters go out, and it forgets a jump kept for its knees (#3387).
-	const kept = stands ? changed : hovering(unbending(burning(changed, 0), STEP_MS), false);
+	const kept = stands
+		? changed
+		: dropping(hovering(unbending(burning(changed, 0), STEP_MS), false), false);
 	const fast = change === 'up' && skid && Math.abs(speed) > t.standUnder;
 	const armour = fast ? { ...kept, skid: {} } : kept.up ? kept : unskidded(kept);
 	const drive = armour === d.armour ? d : { ...(flung ?? d), armour };
@@ -499,7 +502,13 @@ export function moveArmour(
 	const knees = lands
 		? { bent: { ms: t.jump.bentMs } }
 		: waits
-			? { bent: { ms: bent.ms - STEP_MS, ...(asked ? { jump: true as const } : {}) } }
+			? {
+					bent: {
+						ms: bent.ms - STEP_MS,
+						...(asked ? { jump: true as const } : {}),
+						...(bent.drop ? { drop: true as const } : {})
+					}
+				}
 			: {};
 	const skids =
 		skidded && (slide || d.air)
@@ -512,7 +521,10 @@ export function moveArmour(
 		!slide &&
 		!way &&
 		hovers(!!armour.hover, { forward, right, sprint }, Math.hypot(vx, vz), t);
-	const burnt = hovering({ ...burning(ready, rises ? left : 0), ...knees, ...skids }, glides);
+	const burnt = dropping(
+		hovering({ ...burning(ready, rises ? left : 0), ...knees, ...skids }, glides),
+		!!drop && !grounded && !bent && dropsOnto(step.pilot, t.legs.gravity, run.scouts ?? [], drop)
+	);
 	// Skidding or gliding, its feet take no steps.
 	const steps = !slide && !glides;
 	const walked = !steps ? { ...step.pilot, stride: pilot.stride } : step.pilot;
@@ -622,6 +634,12 @@ function bootDropped(was: Run, run: Run, landed: number | undefined, rules: RunR
 	if (crush) {
 		const victim = { kind: 'scout' as const, id: crush.id };
 		run = applyHit(run, { victim, damage: crush.health.max, shooter: at }, rules).run;
+	}
+	// Its landing is told apart from any other (#4087).
+	const down = run.drive;
+	if ((crush || knock.length) && down?.armour?.bent) {
+		const bent = { ...down.armour.bent, drop: true as const };
+		run = { ...run, drive: { ...down, armour: { ...down.armour, bent } } };
 	}
 	if (!knock.length || !run.scouts) return run;
 	const byId = new Map(knock.map((k) => [k.scout.id, k]));
