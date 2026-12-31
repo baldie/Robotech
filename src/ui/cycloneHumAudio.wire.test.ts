@@ -55,6 +55,15 @@ describe('the noticed hum, wired (#3468, #3721)', () => {
 		expect(heard()).not.toHaveProperty('noticed');
 	});
 
+	it('fails to start under whoever gets on it empty (#4095), and only then', async () => {
+		const wire = await loaded();
+		wire.step!(step({ drive: { in: { runs: true, bike: true } } }));
+		wire.step!(step({ drive: { clicked: true, bike: true } }));
+		expect(hum.fail).not.toHaveBeenCalled();
+		wire.step!(step({ drive: { in: { runs: true, bike: true, dry: true } } }));
+		expect(hum.fail).toHaveBeenCalledOnce();
+	});
+
 	it('is held at nothing with `?noticedhum=off`, and cut once the run has ended (#3791)', async () => {
 		const wire = await loaded();
 		wire.frame!(frame({ ended: 0 }));

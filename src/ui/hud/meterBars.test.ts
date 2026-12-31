@@ -306,7 +306,7 @@ describe("the Cyclone's tank on Earth (#2897)", () => {
 		expect(row.children).toHaveLength(3);
 	});
 
-	it('shows for a moment, without words, that it took no rider', () => {
+	it('shows for a moment that whoever got on found it empty', () => {
 		const { doc, el } = fakeDoc();
 		const root = el();
 		let t = 0;
