@@ -388,6 +388,8 @@ import {
 } from './earth/scout';
 import type { Disc } from './earth/invidDiscs';
 import type { SoldierStep } from './earth/soldier';
+import type { Colony } from './earth/colony';
+import type { ColonyRun } from './earth/colony/evidence';
 import type { Regis, REGIS_CODE, RegisSaid } from './earth/regis';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
@@ -713,6 +715,8 @@ export interface RunRules {
 		readonly regis?: typeof REGIS_CODE;
 		/** The swarm mind (#3507, earth/swarm), Directed by default on Earth (#3734), or set by `?swarm=` / tools. Absent: the pre-swarm Scouts (`?swarm=current`). */
 		readonly swarm?: Swarm;
+		/** What happens in the town, written down for them to sense (#4052, earth/colony). Tools only: absent in every game. */
+		readonly colony?: Colony;
 	} | null;
 	/**
 	 * The Earth town's mines (#2901, earth/mines): where those a run starts with
@@ -1561,6 +1565,8 @@ export interface Run {
 	readonly mines?: Mines;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
+	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules, which no game has. */
+	readonly colony?: ColonyRun;
 	/** The Regis (#3916, earth/regis): the one of them she is in, and what she says through it. Absent without her rules. */
 	readonly regis?: Regis;
 	/** The discs the armed Invid have in the air (#3425, earth/invidDiscs). Absent: none. */
@@ -2647,8 +2653,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	}
 	// ...and whether any is noticing the pilot on foot (#3468).
 	const told = missionTold(run, noticedStep(downed(run, withWeapons, rules)), rules);
-	// ...and last, the tank the Dev section keeps full (#4044, debug).
-	return told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
+	// ...and the tank the Dev section keeps full (#4044, debug).
+	const done = told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
+	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052, tools only).
+	return rules.scouts?.colony?.code.sealed(run, done, rules) ?? done;
 }
 
 /** Mission text (#3829, core/nudge): the line due now, everything having moved. A player alone in space only. */

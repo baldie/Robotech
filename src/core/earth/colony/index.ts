@@ -1,0 +1,87 @@
+/**
+ * World evidence for the Invid colony (#4052), put on a run's rules by a tool and by
+ * nothing else yet: no link and no menu row turns it on. core/run knows it by one call,
+ * `sealed`, the last thing a step does. A new source is a producer in `PRODUCERS`, and a
+ * new sense is ./project's: neither needs a line of core/run.
+ *
+ * With it on, the Invid still do just as they did: `Scout.senses` is there for the
+ * attention to come (#4059), and nothing reads it.
+ */
+import { clearLine } from '../../guide/alert';
+import type { Vec3 } from '../../math';
+import { worldHeld, type Run, type RunRules, type RunStep } from '../../run';
+import type { Scout } from '../scout';
+import type { ColonyRun, Fact, Occurrence, Sensed } from './evidence';
+import { leftOf, NO_COLONY, sealTick } from './ledger';
+import type { Producer } from './producers';
+import { acuityOf, project } from './project';
+import { handBlaster } from './weapons';
+
+/** Every source the game has so far. The order is no matter: ids go by `SOURCES`. */
+export const PRODUCERS: readonly Producer[] = [handBlaster];
+
+export interface Colony {
+	readonly producers: readonly Producer[];
+	readonly code: typeof COLONY_CODE;
+}
+
+/** What `s` makes of the tick just sealed, and of what still lies about. */
+function sensesOf(s: Scout, { tick, sealed, patches }: ColonyRun, rules: RunRules): Sensed[] {
+	const acuity = acuityOf(s);
+	if (!acuity) return [];
+	const { sight } = rules.scouts!.world;
+	const hides = rules.storm?.stormHides;
+	const clear = (eye: Vec3, to: Vec3) => !hides?.(eye, to) && clearLine(sight, eye, to);
+	const out: Sensed[] = [];
+	const take = (o: Occurrence, left = 1) => {
+		if (o.by === s.id) return;
+		const sensed = project(o.cue, s.position, s.heading, acuity, clear, tick - o.onset, left);
+		if (sensed) out.push(sensed);
+	};
+	for (const o of sealed) take(o);
+	// One that began this tick is among `sealed`.
+	for (const p of patches) if (p.onset < tick) take(p, leftOf(p, tick));
+	return out;
+}
+
+/** `s` with `senses` in place of what it had. */
+function sensing(s: Scout, senses: readonly Sensed[]): Scout {
+	if (senses.length) return { ...s, senses };
+	if (!s.senses) return s;
+	const out: { -readonly [K in keyof Scout]: Scout[K] } = { ...s };
+	delete out.senses;
+	return out;
+}
+
+/**
+ * `step` with what happened in it written down, and each Invid told what it could sense
+ * of it from where the step leaves it, for the next step to go by. `was` is the run as
+ * the step began. The same `step` where time stood still, in the opening, and in a
+ * shared world, which this is not for.
+ */
+function sealed(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const colony = rules.scouts?.colony;
+	if (!colony || run.others || run.opening || worldHeld(was, rules)) return step;
+	const before = run.colony ?? NO_COLONY;
+	const tick = before.tick + 1;
+	// Another wave: whoever is here now was not here for any of it, whatever their ids.
+	const anew = was.waves?.index !== run.waves?.index;
+	const facts: Fact[] = [];
+	if (!anew) for (const p of colony.producers) facts.push(...p({ was, step, rules, tick }));
+	const after = sealTick(anew ? { ...before, waiting: [], patches: [] } : before, facts);
+	const quiet = !after.sealed.length && !after.patches.length;
+	const scouts = run.scouts?.map((s) => sensing(s, quiet ? [] : sensesOf(s, after, rules)));
+	return { ...step, run: { ...run, colony: after, ...(scouts ? { scouts } : {}) } };
+}
+
+export const COLONY_CODE = { sealed } as const;
+
+/** `rules` with the evidence kept, by `producers`; the same `rules` where there are no Scouts. */
+export function withColony(rules: RunRules, producers: readonly Producer[] = PRODUCERS): RunRules {
+	if (!rules.scouts) return rules;
+	return {
+		...rules,
+		scouts: { ...rules.scouts, colony: { producers, code: COLONY_CODE } }
+	};
+}
