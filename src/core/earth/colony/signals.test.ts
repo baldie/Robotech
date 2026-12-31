@@ -150,7 +150,11 @@ it('is read by nothing in core that decides anything: a gesture is no order', ()
 			.map((f) => f.replaceAll('\\', '/').replace('src/core/', ''))
 			.sort();
 	// The one that does only says that it changed, for the ear (#4064)...
-	expect(readers(/from '[^']*\/(signals|expression)'/)).toEqual(['earth/colony/cues.ts']);
+	expect(readers(/from '[^']*\/(signals|expression)'/)).toEqual([
+		'earth/colony/cues.ts',
+		// ...and one that hands a page what shows, in place of the mind (#4065).
+		'earth/colony/shown.ts'
+	]);
 	// ...and what it says is put in the step, passed on and heard. Nobody in core goes by it.
 	expect(readers(/\b(invidCues|cuesOf|InvidCue)\b/)).toEqual([
 		...['audio/invidReactions.ts', 'earth/colony/attend.ts', 'earth/colony/cues.ts'],

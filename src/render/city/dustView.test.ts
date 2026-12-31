@@ -3,10 +3,11 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { createArmour, type Drive } from '../../core/drive';
+import { createArmour, type Drive, type MovedCar } from '../../core/drive';
 import type { Scout } from '../../core/earth/scout';
 import { RINGS } from '../../core/earth/land';
 import { townLayout } from '../../core/earth/town';
+import { looseBikes } from '../../core/smoke/dustRaised';
 import { createDustView } from './dustView';
 import { CITY_LOOK } from './looks';
 
@@ -114,4 +115,23 @@ it('kicks up a small puff of dust at the feet on a jump landing, even on a paved
 	// Fades out cleanly.
 	view.frame(null, null, [], 1, 2500, eye);
 	expect(view.meshes[0]!.isVisible).toBe(false);
+});
+
+it('is raised by a Cyclone that rolls on with nobody on it, where it is handed one (#4065)', () => {
+	const cls = () => 'cyclone' as const;
+	const drawn = (over: Partial<MovedCar>, clsOf: (id: number) => 'cyclone' | 'car' = cls) => {
+		const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: true });
+		for (let ms = 0; ms <= 2000; ms += 20) {
+			const at = { x: SAND_X, y: 0, z: (40 * ms) / 1000, heading: 0 };
+			const car = { id: 3, ...at, health: 3, dead: false, vx: 0, vz: 40, ...over } as MovedCar;
+			view.frame(null, null, [], 1, ms, EYE, looseBikes([car], clsOf));
+		}
+		return view.meshes[0]!.isVisible;
+	};
+	expect(drawn({ loose: 'running' })).toBe(true);
+	expect(drawn({ loose: 'off' })).toBe(true);
+	expect(drawn({})).toBe(false);
+	expect(drawn({ loose: 'running', dead: true })).toBe(false);
+	expect(drawn({ loose: 'running', vy: -1 })).toBe(false);
+	expect(drawn({ loose: 'running' }, () => 'car')).toBe(false);
 });

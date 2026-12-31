@@ -6,6 +6,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadInBabylon } from '../../../tools/assets/babylon';
 import type { Expression } from '../../core/earth/colony/expression';
+import type { Told } from '../../core/earth/invidOrders';
 import { scoutBody, scoutShapes, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import { STEP_MS } from '../../core/loop';
@@ -25,7 +26,8 @@ import {
 	ROOM,
 	roomIn,
 	TURN_MOST,
-	type Mien
+	type Mien,
+	type Minds
 } from './scoutMien';
 import {
 	createScoutModel,
@@ -339,6 +341,37 @@ describe('a Scout with something on its mind (#4061)', () => {
 			for (const [part, v] of Object.entries(rest))
 				expect(Math.abs(v), `${word} ${part}`).toBeLessThan(0.03);
 		}
+	});
+
+	it('looks to whoever calls it, then to the place, and about it with nobody to lead it (#4065)', () => {
+		const s = tapeOf('patrol').at(0).invid[0]!;
+		const minds: Minds = { expression: () => null, tick: () => 0 };
+		const far = (x: number) => ({ x: s.position.x + x, y: 0, z: s.position.z + 10 });
+		/** Its eye each tick of `phase`, told of `at`. */
+		const eyes = (m: Motion, phase: Told['phase'], at: Told['at'], ticks: number, more = {}) =>
+			Array.from({ length: ticks }, (_, t) => {
+				const told: Told = { by: 9, rank: 1, phase, ms: t * STEP_MS, at, leave: [] };
+				followScout(m, { ...s, told, ...more }, STEP_MS, null, minds);
+				return { ...m.mien! };
+			});
+		const m = settledOn(s);
+		const called = eyes(m, 'call', far(8), 60);
+		expect(called.at(-1)!.eye).toBeCloseTo(EYE_MOST, 1);
+		expect(called.at(-1)!.lit).toBeGreaterThan(0.9);
+		const sent = eyes(m, 'go', far(-8), 120);
+		expect(sent[45]!.eye).toBeCloseTo(-EYE_MOST, 1);
+		// ...and it is on its way: its eye is the search's own again.
+		expect(sent.at(-1)!.fix).toBeLessThan(0.05);
+		const lost = eyes(m, 'lost', s.position, 78);
+		const swept = lost.map((v) => v.eye);
+		expect(Math.min(...swept)).toBeLessThan(-0.2);
+		expect(Math.max(...swept)).toBeGreaterThan(0.2);
+		expect(lost.at(-1)!.lit).toBeLessThan(0.4);
+
+		// Its claw up, or somebody in sight, an order shows on it no more than it did.
+		const sees = { alert: { ...s.alert, state: 'spotted', sees: true, at: far(0) } };
+		for (const more of [sees, { claw: { phase: 'raise', ms: 10 } }])
+			expect(eyes(settledOn(s), 'call', far(8), 60, more).at(-1)!.fix).toBeLessThan(0.05);
 	});
 
 	it('has sixteen each look about and wipe an eye in its own time', () => {

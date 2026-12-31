@@ -3,7 +3,7 @@
 What whoever gives an order shows, and whoever gets it (#4060; the design is
 [`colony-v2.md`](colony-v2.md), sections 5 and 9). It is only drawn: orders go by
 `invidOrders.ts` as they did, on the same ticks. It shows where the colony keeps a mind
-([`colony.curiosity.md`](colony.curiosity.md)), which no game does yet (#4065). Everywhere
+([`colony.curiosity.md`](colony.curiosity.md)), in a game by `?colony=reference` ([`colony.mode.md`](colony.mode.md)). Everywhere
 else each body is held just as before.
 
 ```
@@ -57,6 +57,8 @@ rest; nothing else is needed. Keep what it returns for the body and hand it back
 - `since` is how long it has been at it. `ms` starts again each time a Royal repeats itself, twice
   a second: do not time a pose by that.
 - `expressionOf` is null all the while: an order comes first.
+- A Scout's eye goes to its caller, then to the place for 0.9 s, then looks each way once if its leader
+  falls (`src/render/city/scoutMien.ts` `ordered`, #4065). Not with its claw up, in the air or with you in sight.
 - `shownOf(steps)` gives the same as a list, with the tick its body came round (`faced`).
 
 ## A gesture is no order

@@ -8,9 +8,9 @@
  * only the dust. The Invid's own is not reported. They see each other move already
  * (../neighbors), and that is to be told once.
  */
-import type { Drive, MovedCar } from '../../drive';
 import type { Vec3 } from '../../math';
-import { dustGround, raisedAt, raisedBy, type Raised } from '../../smoke/dustRaised';
+import type { Run, RunRules } from '../../run';
+import { dustGround, looseBikes, raisedAt, raisedBy } from '../../smoke/dustRaised';
 import type { Fact } from './evidence';
 import { leftOf } from './ledger';
 import { NO_FACTS, type Producer } from './producers';
@@ -35,21 +35,13 @@ export const DUST = {
 
 const KEY = 'dust:';
 
-/** A Cyclone on its way, and who it is: the one ridden, and any that rolls on with nobody on it (#3816). */
-function* bikes(
-	drive: Drive | null | undefined,
-	cars: readonly MovedCar[] | undefined,
-	clsOf: (id: number) => Drive['cls'] | undefined
-): Generator<{ readonly id: number; readonly raised: Raised | null }> {
-	if (drive) yield { id: drive.id, raised: raisedBy(drive, drive, drive.heading) };
-	for (const m of cars ?? []) {
-		const cls = clsOf(m.id);
-		if (!m.loose || !cls || m.id === drive?.id) continue;
-		const { dead, vx = 0, vz = 0 } = m;
-		const rolling = { cls, dead: dead || !!m.blown, vx, vz };
-		const air = m.vy === undefined ? {} : { air: true as const };
-		yield { id: m.id, raised: raisedBy({ ...rolling, ...air }, m, m.heading) };
-	}
+/** The Cyclones on their way, and who each is: the one ridden, and any that rolls on with nobody on it (#3816). */
+function bikes({ drive, cars }: Pick<Run, 'drive' | 'cars'>, rules: RunRules) {
+	const raised = drive && raisedBy(drive, drive, drive.heading);
+	return [
+		...(drive && raised ? [{ id: drive.id, raised }] : []),
+		...looseBikes(cars, (id) => rules.drive?.cars[id]?.cls, drive?.id)
+	];
 }
 
 const gap = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -62,8 +54,7 @@ export const cycloneDust: Producer = ({ was, step: { run }, rules, tick }) => {
 	);
 	let room = DUST.most - lies.length;
 	const facts: Fact[] = [];
-	for (const { id, raised } of bikes(run.drive, run.cars, (k) => rules.drive?.cars[k]?.cls)) {
-		if (!raised) continue;
+	for (const { id, raised } of bikes(run, rules)) {
 		const { from, at, speed } = raised;
 		const k = raisedAt('cyclone', speed) * dustGround(layout, at);
 		if (k <= 0) continue;

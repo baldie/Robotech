@@ -16,6 +16,7 @@ import { clearLine } from '../../../src/core/guide/alert';
 import { STEP_MS } from '../../../src/core/loop';
 import type { FootIntent } from '../../../src/core/onfoot';
 import { isGone } from '../../../src/core/world/world';
+import { ARM_NAMES, isArm, type ColonyArm } from './colony.arms';
 
 export type Role = 'scout' | 'soldier' | 'royalCommand';
 
@@ -61,6 +62,8 @@ export interface SwarmCase {
 	readonly table?: InstinctTable;
 	/** The Soldiers' words reach nobody, whatever the mind. */
 	readonly orders?: 'muted';
+	/** The colony (#4065, ./colony.arms): the whole of whose mind they have, so `mind` is `B` and there is no table or `orders`. Absent: none of it. */
+	readonly colony?: ColonyArm;
 	/** Whether a claw kills the player and so ends the run (`?death=`). */
 	readonly death: boolean;
 	/** How many of each, checked against `invid`: a list cut short is no case. */
@@ -114,6 +117,11 @@ export function faultsOf(c: SwarmCase): string[] {
 	if (!MINDS.includes(c.mind)) out.push(`no mind called ${String(c.mind)}`);
 	if (c.orders !== undefined && c.orders !== 'muted')
 		out.push(`orders are muted or left out, not ${String(c.orders)}`);
+	if (c.colony !== undefined && !isArm(c.colony))
+		out.push(`no colony called ${String(c.colony)}: ${ARM_NAMES.join(', ')}`);
+	// An arm is the whole of whose mind they have: beside another, the record would name neither.
+	else if (c.colony && (c.mind !== 'B' || c.orders || c.table !== undefined))
+		out.push(`colony ${c.colony} has its own mind, table and orders`);
 	// A bad table is the shipped Scout in the game. Here it is no case: it would be put down as what it is not.
 	if (c.table !== undefined) {
 		const read = readInstincts(c.table);
@@ -209,6 +217,7 @@ export interface Wanted {
 	readonly mind?: Mind;
 	readonly table?: InstinctTable;
 	readonly orders?: 'muted';
+	readonly colony?: ColonyArm;
 }
 
 /** Between starts (m): more than what keeps two of them apart, so none is shoved on the first tick. */
@@ -249,10 +258,10 @@ function shuffled<T>(list: readonly T[], rnd: () => number): T[] {
  */
 export function caseOf(wanted: Wanted, world: ScoutWorld): SwarmCase {
 	const { scenario, town, rng, scouts, soldiers = 0, seconds = 90 } = wanted;
-	const { death = false, words = '', mind = 'shipped', table, orders } = wanted;
+	const { death = false, words = '', mind = 'shipped', table, orders, colony } = wanted;
 	const s: Scenario = SCENARIOS[scenario];
 	const total = scouts + soldiers;
-	const arm = `${mind === 'shipped' ? '' : `/${mind}`}${table ? `:${table.id}` : ''}${orders ? '/muted' : ''}`;
+	const arm = `${mind === 'shipped' ? '' : `/${mind}`}${table ? `:${table.id}` : ''}${orders ? '/muted' : ''}${colony ? `/${colony}` : ''}`;
 	const id = `${scenario}/t${town}${words}/r${rng}/n${scouts}l${soldiers}${death ? '/death' : ''}/${seconds}s${arm}`;
 	const [street] = world.layout.streets
 		.filter((o) => o.axis === 'x')
@@ -276,6 +285,7 @@ export function caseOf(wanted: Wanted, world: ScoutWorld): SwarmCase {
 			...{ id, scenario, town, words, rng, mind, death, scouts, soldiers },
 			...(table ? { table } : {}),
 			...(orders ? { orders } : {}),
+			...(colony ? { colony } : {}),
 			horizon: Math.round((seconds * 1000) / STEP_MS),
 			player: {
 				...{ x: p.x, z: p.z, yaw: cm((p.way * Math.PI) / 2) },

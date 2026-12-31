@@ -17,6 +17,7 @@ apart from the game.
 | **World evidence** | [`colony.md`](colony.md), [`colony.inject.ts`](colony.inject.ts), [`colony.scenes.ts`](colony.scenes.ts) | What happens in the town, written down each tick for the Invid to sense: the tick contract, the cue registry and scripted events (#4052); dust, smoke, birds and losses (#4056) |
 | **Reactions heard** | [`colony.sounds.md`](colony.sounds.md), [`colony.sounds.ts`](colony.sounds.ts) | What they show of what they noticed, which of it sounds, and the sounds still missing (#4064) |
 | **Cue trace** | [`colony.trace.md`](colony.trace.md), `colony.trace.{ts,cases.ts,cli.ts}` | A cue followed from what happened to who sensed it, who did not and why, and what they did; seven cases to replay by name (#4062) |
+| **Colony setting** | [`colony.mode.md`](colony.mode.md), [`colonyOption.ts`](../../../src/core/earth/colonyOption.ts), `colony.{arms,play,seen}.ts` | `?colony=reference`, what comes before what, the tools' ablations (`--colony`), blind pairs and the five-minute observer link (#4065) |
 | **Benchmark** | [`bench.md`](bench.md), [`bench.ts`](bench.ts), [`bench.test.ts`](bench.test.ts) | `npm run swarm:bench`: local-awareness tick budget at 1–50 Scouts and PC/phone baseline (#3508) |
 | **v2 runner** | [`v2/README.md`](v2/README.md), `v2/{batch,scene,encounter,budget,bench}.ts` | Up to four bounded workers over kept towns, the same runs as `runner.ts` to the last bit, checkpoints, and what a search would take (#4051) |
 | **Artifact** | [`frozen.ts`](frozen.ts), [`frozen/first.table.json`](frozen/first.table.json), [`frozen/first.manifest.json`](frozen/first.manifest.json), [`swarmOption.ts`](../../../src/core/earth/swarmOption.ts) | Frozen hand-made `reference` table (`learned: false`, SHA-256 `29544dc3…`), shipped as Earth's Directed default (#3512, #3734) |
@@ -43,6 +44,7 @@ npx tsx tools/invid/swarm/runner.ts --check
 | `--death` | A claw kills, as in the game, and ends the run. Without it the player cannot die (`?death=off`) |
 | `--mind` | `shipped` (unless said), `A` or `B`: see "Arms" |
 | `--weights` | A table of weights for `A` or `B`, as `optimize.cli.ts export` writes it. The hand-made reference unless said |
+| `--colony` | The colony ([`colony.mode.md`](colony.mode.md)): `reference`, `directed` or one with something taken away. In place of `--mind`, `--weights` and `--orders` |
 | `--orders muted` | A Soldier's words reach nobody, whatever the mind |
 | `--orders-log` | Write every issued and received leader command event there, a JSON line each (#3509) |
 | `--directed` | Play named Experiment C command fixtures on a dev town (`list`, `all`, or comma-separated names: `call`, `flank`, `lure-dismiss`, `out-of-range`, `conflict`, `loss-call`, `loss-approach`, `rank-priority`, `replacement`; #3509) |

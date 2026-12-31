@@ -23,6 +23,7 @@ import { CASTES, clipOf } from './clips';
 import { pickInvidPose, POSE_VIEWS, poseLink } from './poseLink';
 import { createPoseStage, type PoseViews } from './poseStage';
 import type { PoseMoment, PoseTape } from './poseTape';
+import { colonyShow } from './colonyReplay';
 import { beginCurious, curiousScene, stepCurious } from './curiousReplay';
 import { REPLAYS, stageOf } from './replay';
 
@@ -336,7 +337,8 @@ describe('it keeps off the game being played (#4054)', () => {
 	});
 
 	it('knows every replay it offers', () => {
-		for (const what of REPLAYS) expect(stageOf(what) ?? curiousScene(what), what).not.toBeNull();
+		for (const what of REPLAYS)
+			expect(stageOf(what) ?? curiousScene(what) ?? colonyShow(what), what).not.toBeNull();
 		for (const what of ['replay:swarm:moon:5', 'replay:nothing', 'scout:notice', 'replay:toString'])
 			expect(stageOf(what), what).toBeNull();
 	});

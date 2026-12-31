@@ -1,8 +1,8 @@
 # What the Invid do about what they notice
 
 Attention, and one new choice for a Scout (#4059; the design is [`colony-v2.md`](colony-v2.md),
-sections 3, 4 and 9), on top of the evidence of [`colony.md`](colony.md). Tools only:
-`withCuriosity(withColony(rules), { table?, tells? })`. Earth's Directed C plays as it did.
+sections 3, 4 and 9), on top of the evidence of [`colony.md`](colony.md). Tools put it on with
+`withCuriosity(withColony(rules), { table?, tells? })`, a game with `?colony=reference` ([`colony.mode.md`](colony.mode.md)). Earth's Directed C plays as it did.
 
 ```
 npx tsx tools/invid/swarm/colony.curious.ts --scene smoke
@@ -124,7 +124,4 @@ moved. `tallyOf` adds them up. The trace never goes back into a choice.
 
 - A Soldier that hears something does not go and search there: it only turns.
 - A walking Soldier or Shock Trooper does not stop to look.
-- A Scout's is drawn (#4061, `src/render/city/scoutMien.ts`), but no game keeps a mind yet (#4065):
-  see it with `?invidpose=`, `src/render/invidPoses/README.md`.
-- Before a game turns it on (#4065), `attention` comes off the Scouts a page is sent, as `senses` do
-  ([`colony.md`](colony.md)).
+- In a game it is off but by `?colony=reference` ([`colony.mode.md`](colony.mode.md), #4065).
