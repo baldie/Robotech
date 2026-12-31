@@ -248,6 +248,9 @@ describe('the rider, as core has the ride (#4085)', () => {
 		expect(last(stands).beside).toBeGreaterThan(0.9);
 		expect(RIDE.mount.out + last(stands).out).toBeCloseTo(0.75, 1);
 		expect(last(stands).side).toBe(-1);
+		// Its other side, where a wall keeps them off their own.
+		const far = last(off(() => ({ x: 0.75, y: 0, z: 0.12 })));
+		expect([far.side, far.beside > 0.9]).toEqual([1, true]);
 		expect(off((i) => ({ x: -0.75 - i * 0.1, y: 0, z: 0.12 })).length).toBeLessThan(11);
 		// Set down past an end of it, there is no leg to swing.
 		expect(off(() => ({ x: 0, y: 0, z: -1.7 }))).toEqual([]);
