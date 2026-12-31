@@ -328,26 +328,44 @@ function arrivals(
 	return [...about, ...(plant ? came.map((s) => (s.kind ? s : drawnTo(s, plant))) : came)];
 }
 
+/**
+ * `waves` with `fell` more Invid counted: `others` of them no Scouts (a Soldier,
+ * #3424, counts as any foe does), `over` what they were worth over a Scout each.
+ */
+const counted = (waves: Waves, fell: number, others: number, over: number): Waves =>
+	fell
+		? {
+				...waves,
+				kills: (waves.kills ?? 0) + fell,
+				scouts: (waves.scouts ?? 0) + fell - others,
+				worth: (waves.worth ?? 0) + fell * TIERS.grunt + over
+			}
+		: waves;
+
+/**
+ * A run that is over, with its last kills in (#4219): an Invid is said to be down in
+ * the step after what killed it, and what killed the pilot too leaves no such step.
+ */
+function lastCounted(run: Run): Run {
+	const late = (run.scouts ?? []).filter((s) => !s.guest && !s.fell && !scoutUp(s));
+	if (!run.waves || !late.length) return run;
+	const others = late.filter((s) => s.kind).length;
+	const over = late.reduce((sum, s) => sum + Math.max(0, s.health.max - TIERS.grunt), 0);
+	return { ...run, waves: counted(run.waves, late.length, others, over) };
+}
+
 /** The waves a step on, once the Scouts have moved and all that could hurt them has: the fallen counted, a wave ended, the next set out. */
 function wavesStep(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const was = run.waves;
 	const kit = rules.invid;
-	if (!was || !kit || !rules.scouts || was.over || was.quit || run.death.mia) return step;
+	if (!was || !kit || !rules.scouts || was.over || was.quit) return step;
 	const scouts = run.scouts ?? [];
 	const fell = (step.scouts?.down?.length ?? 0) - (step.scouts?.guests ?? 0);
-	const waves: Waves = {
-		...was,
-		phaseMs: was.phaseMs + STEP_MS,
-		...(fell
-			? {
-					kills: (was.kills ?? 0) + fell,
-					// A Soldier (#3424) is no Scout: it counts as any foe does.
-					scouts: (was.scouts ?? 0) + fell - (step.scouts?.soldiers ?? 0),
-					worth: (was.worth ?? 0) + fell * TIERS.grunt + (step.scouts?.worth ?? 0)
-				}
-			: {})
-	};
+	const tallied = counted(was, fell, step.scouts?.soldiers ?? 0, step.scouts?.worth ?? 0);
+	// The pilot died in this step (#4219): what fell in it counts, and nothing else moves on.
+	if (run.death.mia) return tallied === was ? step : { ...step, run: { ...run, waves: tallied } };
+	const waves: Waves = { ...tallied, phaseMs: was.phaseMs + STEP_MS };
 	const is = (next: Partial<Waves>): Run => ({ ...run, waves: { ...waves, ...next } });
 	if (waves.phase === 'won') return { ...step, run: is({}) };
 	if (waves.phase === 'fighting') {
@@ -404,4 +422,12 @@ export function strays(run: Run, rules: RunRules): readonly Vec3[] {
 }
 
 /** What `RunRules.invid` brings with it, for `stepRun` and the page. */
-export const INVID_WAVE_CODE = { begun, wavesStep, lullLeft, called, strays, comesDown } as const;
+export const INVID_WAVE_CODE = {
+	begun,
+	wavesStep,
+	lastCounted,
+	lullLeft,
+	called,
+	strays,
+	comesDown
+} as const;

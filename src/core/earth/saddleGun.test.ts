@@ -14,6 +14,7 @@ import type { Placement } from '../city/dressing';
 import { barricadesOf, middle, town } from './debris.checks';
 import { scoutAt } from './scout';
 import { dataOf, townOf } from './scout.checks';
+import { staysOn } from './thrown.checks';
 
 const rulesFor = (more = '') => {
 	const sim = town(5, more);
@@ -111,7 +112,7 @@ describe('the saddle gun (#3270)', () => {
 
 	it('is in the way until then: ridden into, it stops the Cyclone and stands', () => {
 		for (const b of lying()) {
-			const steps = play(before(b, 15, 34), 60, stick(1));
+			const steps = play(before(b, 15, 34), 60, stick(1), staysOn(rules));
 			expect(Math.max(...steps.map((s) => s.drive?.step?.bump ?? 0))).toBeGreaterThan(10);
 			expect(Math.max(...steps.map((s) => past(s.run, b)))).toBeLessThan(0.5);
 			expect(gone(last(steps), b)).toBe(false);

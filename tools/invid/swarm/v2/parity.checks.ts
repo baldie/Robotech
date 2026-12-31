@@ -13,7 +13,7 @@ const job = (id: string, c: SwarmCase, more: Partial<Job> = {}): Job => ({
 /** The Cyclone ridden at an angle off the main street of town 7: it knocks something down for good. */
 export function wrecker(seconds = 10): Job {
 	const c = make({ scenario: 'ride', town: 7, rng: 1, scouts: 1, seconds });
-	const player = { ...c.player, yaw: c.player.yaw + 1 };
+	const player = { ...c.player, yaw: c.player.yaw - 0.5 };
 	return job('wrecker', { ...c, player, script: [{ from: 0, ticks: 600, foot: { gas: true } }] });
 }
 

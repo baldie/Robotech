@@ -168,12 +168,17 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 		foot: foot && {
 			position: foot.position,
 			facing: foot.facing,
-			stance: !foot.grounded
-				? 'air'
-				: foot.slide
-					? 'slide'
-					: (lyingOn(foot.tossed) ??
-						((foot.crouch ?? 0) > 0.5 ? 'crouch' : foot.brake !== undefined ? 'brake' : 'stand')),
+			// Off the Cyclone in a tuck and roll (#4093), in the air or along the ground.
+			stance: foot.tumble
+				? foot.grounded
+					? 'roll'
+					: 'thrown'
+				: !foot.grounded
+					? 'air'
+					: foot.slide
+						? 'slide'
+						: (lyingOn(foot.tossed) ??
+							((foot.crouch ?? 0) > 0.5 ? 'crouch' : foot.brake !== undefined ? 'brake' : 'stand')),
 			...(suitPressOf(foot.radar) > 0.01 ? { radar: true as const } : {}),
 			...(look && !drive && { look })
 		},

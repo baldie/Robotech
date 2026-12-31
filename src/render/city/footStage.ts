@@ -98,6 +98,7 @@ import {
 import { floorUnder } from '../../core/onfoot/shadow';
 import { suitPressOf } from '../../core/onfoot/suitRadar';
 import { lyingOn, type Landed } from '../../core/onfoot/tossed';
+import { tumbleSeen, type TumbleSeen } from '../../core/onfoot/tumble';
 import { warmAround } from '../../core/onfoot/warm';
 
 /** Within this (m, on plan) of a street door, its building's inside is drawn and the door cut open. */
@@ -351,6 +352,8 @@ export function createFootStage(
 	let braceK = 0;
 	/** 0 .. 1 into the slide off the Cyclone (#4042), eased. */
 	let slideK = 0;
+	/** The tuck and roll off it (#4093), as drawn. */
+	let ball: TumbleSeen | undefined;
 	/** 0 .. 1 into lying where a throw left them (#4073), eased, and on which side. */
 	let lieK = 0;
 	let lieSide: Landed = 'back';
@@ -460,6 +463,7 @@ export function createFootStage(
 		poser = createFootPoser();
 		poses = undefined;
 		slideK = 0;
+		ball = undefined;
 		braceK = 0;
 		lieK = 0;
 		guardT = 0;
@@ -611,6 +615,8 @@ export function createFootStage(
 			floor = floorUnder(floor, y, pilot.grounded || rideY !== null);
 			carryK = approach(carryK, carrying ? 1 : 0, dtMs, CARRY_EASE);
 			slideK = approach(slideK, pilot.slide ? 1 : 0, dtMs, SLIDE_EASE);
+			// Downed (#1102) mid-roll, it holds where it was under the guard, as the breath does.
+			if (!isDowned) ball = tumbleSeen(ball, pilot.tumble, dtMs);
 			const lies = lyingOn(pilot.tossed);
 			lieSide = lies ?? lieSide;
 			lieK = approach(lieK, lies ? 1 : 0, dtMs, SPRAWL_EASE);
@@ -818,6 +824,7 @@ export function createFootStage(
 								...(press > 0 ? { press } : {}),
 								...(poses ? { poses } : {}),
 								...(slideK > 0.01 ? { slide: slideK } : {}),
+								...(ball ? { tumble: ball } : {}),
 								...(lieK > 0.01 ? { lying: { k: lieK, side: lieSide } } : {}),
 								// Its hand is on the suit's cuff while the radar's button is pressed.
 								...(armed && press < 0.2 ? { blaster: armed.side } : {}),

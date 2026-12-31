@@ -31,6 +31,7 @@ import { apart, at, hunt } from './scout.checks';
 import { stormHides } from './storm';
 import { truckNow } from './truckStep';
 import { truckTail } from './trucks';
+import { staysOn } from './thrown.checks';
 
 describe('the way in (#2906)', () => {
 	it('opens riding for the town from outside the ruins, one Invid behind with its eyes on you', () => {
@@ -67,7 +68,8 @@ describe('one wave after another (#2906)', () => {
 		const cleared: (number | null)[] = [];
 		// Ride into town, roll to a stop, and evade past a full lull duration without defeating the opening Scout.
 		// Still in the saddle: got off at speed (#4042), they would be stood nearer, and found.
-		let run = play(begin(), 10, RIDE);
+		// (Nor thrown off by what is at the end of the street, #4093.)
+		let run = play(begin(), 10, RIDE, undefined, staysOn(rules));
 		run = play(run, 80, STILL, ({ waves }) => {
 			if (waves?.cleared != null) cleared.push(waves.cleared);
 		});

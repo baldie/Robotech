@@ -10,6 +10,7 @@ import { doorwayAt } from '../city/doorways';
 import type { Placement } from '../city/dressing';
 import { itemSize, type ItemRef } from '../city/kits';
 import { SIDEWALK, type CityLayout } from '../city/layout';
+import { atOfficeStair } from './officeStair';
 
 export const CRATES = {
 	/** About this share of the houses have a pile. */
@@ -17,7 +18,9 @@ export const CRATES = {
 	/** A pile's middle stands this far (m) off the wall. */
 	off: 0.8,
 	/** ...and this far (m) clear of everything else that stands in the town. */
-	clear: 1.2
+	clear: 1.2,
+	/** ...and this far (m) off the office's outside stair, so the pilot can walk round to it (#4216). */
+	stair: 0.8
 } as const;
 
 const KINDS: readonly ItemRef[] = [
@@ -28,7 +31,7 @@ const KINDS: readonly ItemRef[] = [
 /** Half a footprint's diagonal (m): how far from its middle an item reaches, however it is turned. */
 const reachOf = (item: ItemRef) => Math.hypot(itemSize(item)[0], itemSize(item)[2]) / 2;
 
-/** The piles in `layout`, clear of its roads, doorways and `standing` things. */
+/** The piles in `layout`, clear of its roads, doorways, office stair and `standing` things. */
 export function leftCrates(layout: CityLayout, standing: readonly Placement[]): Placement[] {
 	const rnd = seeded((layout.seed ^ 0x2896_c8) >>> 0);
 	const out: Placement[] = [];
@@ -40,6 +43,7 @@ export function leftCrates(layout: CityLayout, standing: readonly Placement[]): 
 			return off > r || along < s.from - r || along > s.to + r;
 		}) &&
 		!doorwayAt(layout, x, z, r) &&
+		!atOfficeStair(layout.officeStair, x, z, r + CRATES.stair) &&
 		[...standing, ...out].every((p) => Math.hypot(p.x - x, p.z - z) > r + CRATES.clear);
 	for (const { lot } of layout.buildings) {
 		// Every draw is made whatever comes of it, so one house's pile never moves another's.

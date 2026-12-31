@@ -140,6 +140,15 @@ describe('the pose a page sends for its own seat (#1607)', () => {
 		expect(stance({ how: 'held', ms: 100 }, { grounded: false })).toBe('air');
 	});
 
+	it('says a thrown rider is in the air tucked, and then rolling, and nothing once they are up (#4093)', () => {
+		const pilot = { ...createPilot({ x: 2, y: 0, z: 3 }, 0), crouch: 0.2 };
+		const stance = (more: Partial<Pilot>) =>
+			seatPose({ craft: parked, foot: { ...pilot, ...more }, mode: null }, 12).stance;
+		expect(stance({ tumble: {}, grounded: false })).toBe('thrown');
+		expect(stance({ tumble: { down: 100, back: true } })).toBe('roll');
+		expect(stance({})).toBeUndefined();
+	});
+
 	it('says when the pilot brakes, and where the head looks off the body (#4080)', () => {
 		const pilot = { ...createPilot({ x: 2, y: 0, z: 3 }, 0.5), brake: 100, yaw: 1.234 };
 		const pose = (foot: Pilot) => seatPose({ craft: parked, foot, mode: null }, 12);

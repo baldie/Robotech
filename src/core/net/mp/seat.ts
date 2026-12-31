@@ -49,9 +49,10 @@ export interface SeatSource {
 
 /**
  * What the pilot's motion cannot tell the other pages (#2348): in the air, or
- * sliding off a Cyclone (#4042), lying where a throw left them (#4073), crouched past halfway, or braking (#4080). Nothing on its feet, so a walking pose costs no byte.
+ * thrown off a Cyclone and rolling (#4093), sliding off one (#4042), lying where a throw left them (#4073), crouched past halfway, or braking (#4080). Nothing on its feet, so a walking pose costs no byte.
  */
 function stanceOf(foot: Pilot): { stance?: PilotStance } {
+	if (foot.tumble) return { stance: foot.grounded ? 'roll' : 'thrown' };
 	if (!foot.grounded) return { stance: 'air' };
 	if (foot.slide) return { stance: 'slide' };
 	const lies = lyingOn(foot.tossed);
