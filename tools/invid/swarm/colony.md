@@ -171,4 +171,4 @@ in place and is the same episode; reported after it has gone, it is a new one.
 ## Before a game can turn it on (#4065)
 
 `run.colony` holds the exact causes. A page is sent its run through `core/net/view.ts`,
-so add `colony` to `KEPT` there first, and take `senses` and `attention` off the Scouts sent.
+so add `colony` to `KEPT` there first, and take `senses` off the Scouts sent.

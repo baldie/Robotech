@@ -9,11 +9,11 @@
  */
 import { worldHeld, type Run, type RunRules, type RunStep } from '../../run';
 import type { Scout } from '../scout';
-import { calm, type Curiosity } from './attend';
 import type { ColonyRun, Fact, Occurrence, Sensed } from './evidence';
 import { leftOf, NO_COLONY, sealTick } from './ledger';
 import type { Producer } from './producers';
 import { project } from './project';
+import { calm, type Curiosity } from './attend';
 import { acuityOf, mediumOf, type Trials } from './senses';
 import { handBlaster } from './weapons';
 

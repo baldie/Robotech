@@ -226,6 +226,19 @@ describe('no event counts twice (#4157)', () => {
 		expect(at(200, a, spot(0, 20, 0.6, 0))?.focus).toBeDefined();
 	});
 
+	it('one told of under two names, its flash and its smoke, is one', () => {
+		// Side by side on the grid, begun on one tick: one mind on it, one time it came to nothing.
+		const both = (t: number) => [
+			...(t === 1 ? [spot(0, 20, 0.8, 0, ['flash'])] : []),
+			spot(4, 20, 0.5, t - 1)
+		];
+		const a = over(1, 30, undefined, both);
+		expect(a?.focus).toMatchObject({ since: 1, onset: 1 });
+		const b = over(31, 300, done(a, 30), both);
+		expect(b?.focus).toBeUndefined();
+		expect(b?.known).toMatchObject([{ count: 1 }]);
+	});
+
 	it('an alert takes its mind off everything, and it was not harmless', () => {
 		const a = notice(met(1), { tick: 6, from: FROM, senses: [], alerted: true });
 		expect(a?.focus).toBeUndefined();
