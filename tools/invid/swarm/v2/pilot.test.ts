@@ -159,11 +159,13 @@ it('a run gone on with has to be the run', () => {
 
 it('guardrails need towns enough for how far apart the towns are', () => {
 	const calm = spreadOf(card('sound'), card('sound'));
-	expect(guardGate(calm).ok).toBe(true);
+	expect(guardGate(calm, 1).ok).toBe(true);
 	const wide = {
 		damaged: { sd: 0.1, band: 0.05, half: { validation: 0.084, final: 0.064 }, towns: 18 }
 	};
-	expect(guardGate(wide).why).toHaveLength(2);
+	expect(guardGate(wide, 1).why).toHaveLength(2);
+	// ...and are none where no weight had a say.
+	expect(guardGate(calm, 0).ok).toBe(false);
 	// Half the towns differ by 0.2: the standard deviation, and the range of 8 (t 2.365) by hand.
 	const base = card('sound');
 	const some = {

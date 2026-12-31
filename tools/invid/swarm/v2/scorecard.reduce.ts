@@ -237,6 +237,9 @@ export function reduce(c: Case, s: Staging, e: Encounter): Reduced {
 	const roles = new Map(s.roster.map((r) => [r.id, r.role]));
 	const scouts = s.roster.filter((r) => r.role === 'scout').map((r) => r.id);
 	const cues = new Map(s.cues.map((q) => [q.id, q]));
+	/** From when one could have been on its way to `cue`: the harmless alarms are all at one place, and one that nobody put back may be there still from the last (#4067). */
+	const setOut = (cue: Staging['cues'][number]) =>
+		c.kind === 'falseAlarm' && cue.harm === 'harmless' ? s.cues[0]!.at : cue.at;
 	const down = new Map<number, number>();
 	for (const v of only(e.events, 'down')) {
 		if (down.has(v.id)) broken.push(`${v.id} went down twice`);
@@ -285,7 +288,7 @@ export function reduce(c: Case, s: Staging, e: Encounter): Reduced {
 				const cue = cues.get(v.cue);
 				if (!cue || cue.as === 'sham') broken.push(`${who}: nothing is there`);
 				else if (!cue.reachable) hard.push(`${who}: there is no way there`);
-				else if (v.t - cue.at + tickMs < (cue.nearM / topSpeed) * 1000)
+				else if (v.t - setOut(cue) + tickMs < (cue.nearM / topSpeed) * 1000)
 					hard.push(`${who}: sooner than it could walk`);
 				break;
 			}

@@ -182,5 +182,6 @@ line here with the reason and whether any result had been seen.
 
 - **3** (2026-12-31, #4067): the alarms of `falseAlarm` are 6 s apart, not 12. A Scout is fresh again
   after 10 s of quiet, so at 12 nobody could get used to them and a third of that score was out of
-  reach. Development runs had been scored (`trial.md`); no protected town had been read or played.
+  reach. One still at the patch as the next goes off there is no longer taken for quicker than it could
+  walk. Development runs had been scored (`trial.md`); no protected town had been read or played.
 - **2** (2026-12-31): first version of the second study. No encounter had been scored.

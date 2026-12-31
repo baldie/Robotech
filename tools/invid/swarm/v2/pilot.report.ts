@@ -264,10 +264,15 @@ export function spreadOf(a: Card, b: Card): Readonly<Record<keyof Guard, Spread>
 		})
 	) as Record<keyof Guard, Spread>;
 }
-export const guardGate = (spread: Readonly<Record<string, Spread>>): Gate =>
-	gate(
-		'guardrails',
-		Object.entries(spread).flatMap(([g, s]) =>
+/** `choices`: how often a Scout came to a choice of the colony's in all the cases with a player, whatever the vector. */
+export const guardGate = (spread: Readonly<Record<string, Spread>>, choices: number): Gate =>
+	gate('guardrails', [
+		...(choices
+			? []
+			: [
+					'no Scout came to one colony choice in any case with a player: they would pass any vector'
+				]),
+		...Object.entries(spread).flatMap(([g, s]) =>
 			(['validation', 'final'] as const).flatMap((split) =>
 				s.half[split] > s.band
 					? [
@@ -276,7 +281,7 @@ export const guardGate = (spread: Readonly<Record<string, Spread>>): Gate =>
 					: []
 			)
 		)
-	);
+	]);
 
 /** ms of the workers' time together that a run takes, by how many Invid are in it. */
 export const paceOf = (runs: readonly { readonly total: number; readonly ms: number }[]) => {

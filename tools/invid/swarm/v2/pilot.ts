@@ -64,6 +64,7 @@ import {
 	fitCases,
 	KIND_NAMES,
 	NUMBERS,
+	planOf,
 	protocolHash,
 	sha,
 	TOWNS,
@@ -272,6 +273,9 @@ function brokenCards(cases: readonly Case[], stagings: ReadonlyMap<string, Stagi
 	);
 }
 
+/** The kinds with a player in them, in a case's name. */
+const PLAYER = new RegExp(`/(${KIND_NAMES.filter((k) => !planOf(k).axis).join('|')})/`);
+
 const shown = (c: Card) => ({
 	composite: c.composite === null ? null : round(c.composite),
 	...Object.fromEntries(AXES.map((a) => [a, c.axes[a] === undefined ? null : round(c.axes[a]!)]))
@@ -313,6 +317,13 @@ export async function reportOn(dir: string) {
 		[...others].map(([v, card]) => [v, spreadOf(directed, card)] as const)
 	);
 
+	const met = [...primary].flatMap(([v, rows]) =>
+		v === 'directed'
+			? []
+			: [...rows.values()].filter((r) => r.encounter.case.match(PLAYER)).map((r) => r.provenance)
+	);
+	const withPlayer = { runs: met.length, choices: met.reduce((n, p) => n + p.choices, 0) };
+
 	const clocks = {
 		primary: json<Clock>(join(dir, 'primary', 'clock.json')),
 		generation: json<Clock>(join(dir, 'generation', 'clock.json')),
@@ -338,7 +349,7 @@ export async function reportOn(dir: string) {
 		learningGate('reference', others),
 		pairsGate(new Map([...cards, ...[...fewCards].map(([v, c]) => [`few ${v}`, c] as const)])),
 		restoreGate(clocks.restore.ways ?? {}),
-		guardGate(spread.reference!),
+		guardGate(spread.reference!, withPlayer.choices),
 		capacityGate(capacity),
 		groundGate(ground)
 	];
@@ -375,6 +386,7 @@ export async function reportOn(dir: string) {
 			})),
 			reference: { composite: round(reference.card.composite ?? 0) },
 			spread,
+			withPlayer,
 			chains,
 			capacity: {
 				...{ runs, seconds: Math.round(seconds), rssMb: clocks.generation.rssMb },
