@@ -115,7 +115,7 @@ what the PR is meant to deliver. Do not widen its scope.
 
 ## 2. Push, bounded poll, and report
 
-Run `npm run ci:fast` and `npm run build` (not the full `npm run ci`: GitHub's
+Run `npm run ci:fast -- --changed` and `npm run build` (not the full `npm run ci`: GitHub's
 `ci` and `visual` are the gate, #1636) and push to `{{BRANCH}}`
 (`git push origin {{BRANCH}}`). The push takes the `stuck` label off. Do not
 remove it by hand, open a new PR, mark the PR draft, or merge it. Agent PRs are
