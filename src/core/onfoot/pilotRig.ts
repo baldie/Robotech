@@ -40,6 +40,7 @@ import {
 } from '../math';
 import type { Landed } from './tossed';
 import type { FootPoses } from './footPoses';
+import type { Reacting } from './reactions';
 
 /** The rig's joints, in the model's skin order. */
 export const PILOT_JOINTS = [
@@ -199,6 +200,8 @@ export interface PilotBodyInput {
 	 * `pace`'s, forward whichever way it goes.
 	 */
 	readonly poses?: FootPoses;
+	/** What the body does for a claw, a window, a big drop or a blast (#4082, ./reactions). Absent: none. */
+	readonly reacts?: Reacting;
 	/**
 	 * Sat in a car (#1333, `SEATED`): the driver's hands on the wheel, the
 	 * passenger's on the knees. The whole pose, whatever else the input says;

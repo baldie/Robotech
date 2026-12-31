@@ -68,7 +68,7 @@ const posed = (pose: Pose, facing: number, vx: number, vz: number, stride: numbe
 });
 
 /** `poses`: the small poses of #4080; `?footpose=off` is false. */
-export function createRemoteGait(poses = true): RemoteGait {
+export function createRemoteGait(poses = true, _reactions = true): RemoteGait {
 	const poser = poses ? createFootPoser() : null;
 	/** The lean the way they go, the look round and the brake (#4080), as the local pilot's stage has them. */
 	let small: FootPoses | undefined;

@@ -28,6 +28,7 @@ import { chamferCut, localTop, nearestOnPlan, type Box } from '../collision/prox
 import { floorBelow } from '../collision/floor';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { stepBrake, stepRound } from './footPoses';
+import type { Reaction } from './reactions';
 import { SCOPE_WALK, scoping, stepSuitRadar, type SuitRadar } from './suitRadar';
 import { drawnTo, tossedIntent, tossedOn, type Tossed } from './tossed';
 import { rollKeeps, tumbleOn, type Tumble } from './tumble';
@@ -235,6 +236,8 @@ export interface Pilot {
 	readonly brake?: number;
 	/** Stepping round on the spot to face the look (#4080, ./footPoses `LOOK_ROUND`): ms into it. Absent: not. */
 	readonly turning?: number;
+	/** What their body does for a claw, a window, a big drop or a blast (#4082, ./reactions). Absent: nothing. */
+	readonly reaction?: Reaction;
 	/** Seconds left on a jump pressed in the air (#1008); absent reads as none. */
 	readonly jumpBuffer?: number;
 	/**

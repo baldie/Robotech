@@ -279,6 +279,27 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		expect(decodeSnap(craft)).toBeNull();
 	});
 
+	it('carries what a pilot reacts to, a claw with its shove, and refuses a bad one (#4082)', () => {
+		const still = withoutStance({ ...snap.players[0]!.pose, body: 'pilot' as const });
+		const pack = (p: Pose) => encodeSnap({ tick: 62, players: [{ id: 1, pose: p }] });
+		for (const more of [
+			{ reacts: 'glass' as const, stance: 'air' as const },
+			{ reacts: 'land' as const, look: 0.4 },
+			{ reacts: 'flinch' as const, stance: 'crouch' as const },
+			{ reacts: 'claw' as const, shove: -3.14 }
+		]) {
+			const pose = { ...still, ...more };
+			const data = pack(pose);
+			expect(decodeSnap(structuredClone(data))?.players[0]!.pose).toEqual(pose);
+			expect(decodeSnap(data.slice(0, -1))).toBeNull();
+			expect(decodeSnap([...data.slice(0, -1), 40])).toBeNull();
+			const craft = [...data];
+			craft[2 + 2] = 0;
+			expect(decodeSnap(craft)).toBeNull();
+		}
+		expect(pack({ ...still, reacts: 'land' }).length).toBe(pack(still).length + 1);
+	});
+
 	it('carries each form of the Veritech: Fighter, Guardian and Battloid (#1644)', () => {
 		const base = snap.players[0]!.pose;
 		const forms: Snap = {
