@@ -66,7 +66,7 @@ other. One occurrence is one `Sensed`, however many ways it came.
 
 ## Who senses what
 
-`senses.ts` (#4058). `acuityOf` says what one of them has now, `placeOf` what the place lets
+`senses.ts` (#4058). `acuityOf` says what one of them has now, `mediumOf` what the place lets
 through, and `project` puts a cue to both. They are the game's own senses: the numbers come
 from `guide/skill`, `royal.ts`, `scout.ts` and the rest, not from copies here. The player is
 an argument of none of them.

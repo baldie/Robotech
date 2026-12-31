@@ -150,7 +150,7 @@ const PROUD = 0.1;
  * player (guide/alert `sightLine`), and it sees as it does in a house (./indoors) or peeking
  * into one (./peek).
  */
-export function placeOf(s: Scout, rules: RunRules): Place {
+export function mediumOf(s: Scout, rules: RunRules): Place {
 	const { world } = rules.scouts!;
 	const { sight, layout, indoors } = world;
 	const hides = rules.storm?.stormHides;

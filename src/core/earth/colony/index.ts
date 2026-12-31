@@ -13,7 +13,7 @@ import type { ColonyRun, Fact, Occurrence, Sensed } from './evidence';
 import { leftOf, NO_COLONY, sealTick } from './ledger';
 import type { Producer } from './producers';
 import { project } from './project';
-import { acuityOf, placeOf, type Trials } from './senses';
+import { acuityOf, mediumOf, type Trials } from './senses';
 import { handBlaster } from './weapons';
 
 /** Every source the game has so far. The order is no matter: ids go by `SOURCES`. */
@@ -29,7 +29,7 @@ export interface Colony {
 function sensesOf(s: Scout, { tick, sealed, patches }: ColonyRun, rules: RunRules): Sensed[] {
 	const acuity = acuityOf(s, rules.scouts!.colony!.trials);
 	if (!acuity) return [];
-	const place = placeOf(s, rules);
+	const place = mediumOf(s, rules);
 	const out: Sensed[] = [];
 	const take = (o: Occurrence, left = 1) => {
 		if (o.by === s.id) return;

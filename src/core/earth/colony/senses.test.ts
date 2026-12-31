@@ -10,7 +10,7 @@ import { soldierAt } from '../soldier';
 import { trooperAt } from '../trooper';
 import type { Channel, Cue, Payload } from './evidence';
 import { project } from './project';
-import { acuityOf, placeOf, type Place, type Trials } from './senses';
+import { acuityOf, mediumOf, type Place, type Trials } from './senses';
 import { stormHides } from '../storm';
 import { STORM } from '../stormRing';
 import type { RunRules } from '../../run';
@@ -270,7 +270,7 @@ describe('eyes in the real town', () => {
 	const rules = (storm = false) =>
 		({ scouts: { world }, ...(storm ? { storm: { stormHides } } : {}) }) as unknown as RunRules;
 	const clear = (s: Scout, eye: Vec3, to: Vec3, storm = false) =>
-		placeOf(s, rules(storm)).clear(eye, to);
+		mediumOf(s, rules(storm)).clear(eye, to);
 	const { glazing, buildings } = world.sight;
 	/** Every pane of a house that has one, its middle, and out from it. */
 	const panes = glazing!.flatMap((parts) =>
@@ -323,7 +323,7 @@ describe('eyes in the real town', () => {
 	it('hunting where it could peek, a Scout looks in at no window without its light', () => {
 		const p = panes.find((q) => clear(scout, off(q, 3), off(q, -1)))!;
 		const peeks = { ...world, peek: { inside: () => ({}) as never } };
-		const place = (s: Scout) => placeOf(s, { scouts: { world: peeks } } as unknown as RunRules);
+		const place = (s: Scout) => mediumOf(s, { scouts: { world: peeks } } as unknown as RunRules);
 		const hunts: Scout = { ...scout, alert: { ...scout.alert, state: 'heard' } };
 		expect(place(scout).clear(off(p, 3), off(p, -1))).toBe(true);
 		expect(place(hunts).clear(off(p, 3), off(p, -1))).toBe(false);
