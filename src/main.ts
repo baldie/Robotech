@@ -125,6 +125,8 @@ import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import type { CellShown, CellView } from './render/city/cellView';
 import type { DropletView } from './render/city/dropletView';
+import type { PoseViewer } from './render/invidPoses';
+import { pickInvidPose } from './render/invidPoses/poseLink';
 import type { ScoutView } from './render/city/scoutView';
 import type { SoldierView } from './render/city/soldierView';
 import type { ShockTrooperView } from './render/city/shockTrooperView';
@@ -2399,11 +2401,13 @@ function chaseStages(): StartStage[] {
  * at a thing in the game for `npm run shot`. Only looks: the run never reads it.
  */
 const shotCam = pickShotCam(search);
+/** The Invid pose viewer (#4054), once its word has fetched it: its eye draws unless `?shotcam=` aims one. */
+let poseViewer: PoseViewer | null = null;
 function shotCamView(
 	alpha: number,
 	pilot: { position: Vec3; yaw: number } | null
 ): ChaseView | null {
-	if (!shotCam) return null;
+	if (!shotCam) return poseViewer?.view() ?? null;
 	const t = shotCam.target;
 	const lift = shotCam.lift ?? 0;
 	const cam = () => absoluteYaw(shotCam, heading);
@@ -4098,6 +4102,27 @@ const openingWire =
 				.then(({ wireOpening }) => wireOpening(game.scene))
 				.catch((error: unknown) => failLoad('The opening could not load. Reload to retry.', error))
 		: null;
+/**
+ * The Invid pose viewer (#4054, `?invidpose=`, debug only; `view`): bodies of its own in
+ * the street, in before the first frame so a capture is the same each time. It is given no
+ * run and no rules, and without its word nothing of it is fetched.
+ */
+const posed = onEarth ? pickInvidPose(search) : null;
+const posedTown = posed && cityHere();
+poseViewer = posedTown
+	? await import('./render/invidPoses')
+			.then(({ createPoseViewer }) => {
+				const { layout, sim } = posedTown;
+				const { x, z } = sim.spawn.position;
+				const start = { x, z, heading: Math.PI / 2 };
+				const town = { start, seed: layout.seed, search, lowPower: isLowPower() };
+				return createPoseViewer(game.scene, town, posed);
+			})
+			.catch((error: unknown) => {
+				console.error('The Invid pose viewer could not load', error);
+				return null;
+			})
+	: null;
 /** The Earth town's Scouts drawn (#2895), once their view is in. */
 let scoutView: ScoutView | null = null;
 if (onEarth)
@@ -7493,6 +7518,8 @@ engine.runRenderLoop(() => {
 	cityHere()?.scoutShow?.frame(fxClock);
 	// ...and whichever new model "Model preview" has there (#3246, Experimental).
 	cityHere()?.modelPreview?.frame(fxClock);
+	// ...and the Invid pose viewer's (#4054, debug only), on time of its own.
+	poseViewer?.frame(engine.getDeltaTime());
 	// ...and the birds on its roofs (#3239, standard since #3598).
 	cityHere()?.birds?.frame(run.birds, fxClock, eyeNow);
 	// ...and its houses' doors (#3366).
