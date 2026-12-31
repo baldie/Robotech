@@ -6,6 +6,7 @@ import { CYCLONE_FLAT_OUT, CYCLONE_HANDLING, CYCLONE_SIZE } from '../../core/dri
 import { approach, clamp, multiply, rotateVector, smoothstep } from '../../core/math';
 import type { Vec3 } from '../../core/math';
 import { createLegSwing, fromBike } from './legSwing';
+import { createSaddleDrop, NOT_DROPPED } from './saddleDrop';
 import { back, turnAbout, unit } from './cycloneRider';
 import { SEATED, type RidePose, type Road } from './ridePose';
 
@@ -100,6 +101,7 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 	let since = Infinity;
 	let hard = 0;
 	const swing = createLegSwing();
+	const drop = createSaddleDrop();
 	/** How long it has stood still (ms), and whether it is being pushed off from there (#4086). */
 	let stood = -1;
 	let pushing = false;
@@ -118,6 +120,7 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 		if (clock < last) {
 			clear();
 			swing.stop();
+			drop.stop();
 		}
 		const dt = Math.min(100, Math.max(0, clock - last)) || 0;
 		last = clock;
@@ -129,6 +132,7 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 		if (!drive || drive.dead) {
 			clear();
 			if (swing.way === 'on' || drive) swing.stop();
+			drop.stop();
 			return null;
 		}
 		const { ease, knee, land, stop } = RIDE_LOOK;
@@ -141,6 +145,7 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 		// A wheel up is played as it was: sat still.
 		const still = 1 - smoothstep(0.02, 0.2, Math.abs(drive.wheelie ?? 0));
 		const on = swing.mounts(dt, speed);
+		const falls = drop.step(dt);
 		// The boot that is down already stays down.
 		if (on && !slides) side = on.side;
 		// Pushed off (#4086) from a full stop, with the engine pulling: never from a roll.
@@ -168,7 +173,7 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 						still *
 						smoothstep(...knee.lean, lean) *
 						smoothstep(...knee.speed, speed),
-			foot: air ? 0 : side * (slides ? 1 : 1 - smoothstep(...stop, speed)),
+			foot: air || falls ? 0 : side * (slides ? 1 : 1 - smoothstep(...stop, speed)),
 			slide: slides ? smoothstep(1, 6, speed) : 0,
 			rise: air ? 1 : 0
 		};
@@ -182,7 +187,8 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 		now.push = approach(now.push, heaves ? still : 0, dt, ease.push[heaves ? 0 : 1]);
 		if (!pushing && !now.push) now.stroke = 0;
 		since += dt;
-		if (landed) {
+		// Not till they are down in the saddle (#4263).
+		if (landed && !falls) {
 			hard = clamp((landed - land.speed[0]) / (land.speed[1] - land.speed[0]), 0, 1);
 			since = armoured ? Infinity : 0;
 			landed = 0;
@@ -196,7 +202,10 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 			if (Math.abs(now[k]) < 1e-4) now[k] = 0;
 		const share = rideIn(drive.armour?.k ?? 0);
 		const pose = Object.fromEntries(
-			Object.entries({ ...now, ...(on ?? NOT_BESIDE) }).map(([k, v]) => [k, v * share])
+			Object.entries({ ...now, ...(on ?? NOT_BESIDE), ...(falls ?? NOT_DROPPED) }).map(([k, v]) => [
+				k,
+				v * share
+			])
 		) as unknown as RidePose;
 		const beside = pose.beside;
 		const roll =
@@ -221,6 +230,8 @@ export function createRideLook({ pushes = true }: { readonly pushes?: boolean } 
 		/** Core's word that its rider got on from this side (#4086), or off it. */
 		gotOn: (from: -1 | 1) => swing.on(from),
 		gotOff: () => swing.off(),
+		/** Core's word that they came down into the saddle out of the air (#4263), from `at` beside and `up` over it (m), at `speed` (m/s). */
+		dropped: drop.on,
 		/** On their own feet from now on, if they were getting off. */
 		stopLeaving() {
 			if (swing.way === 'off') swing.stop();
