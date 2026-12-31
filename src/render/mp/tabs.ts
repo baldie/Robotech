@@ -376,7 +376,9 @@ export function startMpTabs(
 	/** Their Battloids take aim as they fire (#4077); false with this page's `?takeaim=off`. */
 	takesAim = true,
 	/** They lean and step the way they go (#4078); false with this page's `?weight=off`. */
-	weighs = true
+	weighs = true,
+	/** They answer a landing, a slide and a blow (#4079); false with this page's `?battloidmoves=off`. */
+	answers = true
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -454,7 +456,7 @@ export function startMpTabs(
 			}
 		};
 	}
-	const view = createRemoteSeats(makers, takesAim, weighs);
+	const view = createRemoteSeats(makers, takesAim, weighs, answers);
 	/** What their pilots hold (#3037). */
 	const inHands = createRemoteHeld(scene);
 	/** Their damaged Veritechs' smoke (#3038), as this page's own is. */
