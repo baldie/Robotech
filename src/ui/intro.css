@@ -150,7 +150,7 @@ body[data-intro='launch'] #instruments,
 
 /* The world is covered (#3304, src/ui/worldCover.ts): only what covers it shows. Said
    the other way round from a list of buttons, so a new one waits without being told. */
-body[data-covered] main > :not(#scene, #loading, #biome-card, #cut, #door-flash, h1, dialog),
+body[data-covered] main > :not(#scene, #loading, #biome-card, #tip, #cut, #door-flash, h1, dialog),
 body[data-covered] > :not(main, #intro, dialog, #boot-fail, #cover-stuck) {
 	visibility: hidden !important;
 }
