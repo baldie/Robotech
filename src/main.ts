@@ -7435,7 +7435,9 @@ engine.runRenderLoop(() => {
 			shapes.filter((s) => !s.kind),
 			alpha,
 			fxClock,
-			said
+			said,
+			// What is on their minds (#4061): only a run that keeps evidence, and none of the game's does yet.
+			run.colony ? scoutView.minds(run.colony.tick, rules.scouts?.world) : null
 		);
 		regisView?.frame(shapes, said, alpha, fxClock);
 		soldierView?.frame(shapes, alpha, fxClock, said);

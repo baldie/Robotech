@@ -218,6 +218,11 @@ export function lowestOf(model: ScoutModel, joint: ScoutJoint): number {
 	return partsOf(model).get(joint)!.box[1];
 }
 
+/** ...and how far ahead the foremost of it is, from its root. */
+export function foremostOf(model: ScoutModel, piece: string): number {
+	return partsOf(model).get(piece)!.box[5];
+}
+
 /** ...and how high the highest of it is. */
 export function highestOf(model: ScoutModel, piece: string): number {
 	return partsOf(model).get(piece)!.box[4];

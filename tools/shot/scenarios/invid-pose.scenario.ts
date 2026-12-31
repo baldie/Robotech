@@ -61,6 +61,42 @@ export default {
 		'A Soldier and a Royal Command Battloid call and point',
 		'&posespeed=0.5'
 	),
+	'invid-pose-curious': show(
+		'scout:curious',
+		'A Scout looks at something, goes to see and feels at it (#4061)',
+		'&poseview=front&posewalk=spot'
+	),
+	'invid-pose-curious-limp': show(
+		'scout:limp,scout:curious',
+		'A limping Scout beside a curious one',
+		'&poseview=front'
+	),
+	'invid-pose-curious-limp-street': show(
+		'scout:limp,scout:curious',
+		'The same two from down the street',
+		'&poseview=street'
+	),
+	'invid-pose-curious-claw': show(
+		'scout:windup,scout:curiousclaw',
+		'A claw wind-up beside one that is curious first',
+		'&poseview=front'
+	),
+	'invid-pose-curious-blocked': show(
+		'scout:curious,scout:blocked',
+		'One that feels at a thing beside one with something solid in its way',
+		'&poseview=front'
+	),
+	'invid-pose-startle': show(
+		'scout:flinch,scout:startle',
+		'A Scout that is hit beside one that is startled',
+		'&poseview=front'
+	),
+	'invid-pose-idle-lineup': show(
+		'scout:idle',
+		'Sixteen Scouts stop on their rounds, each in its own time',
+		'&posecount=16&posewalk=spot&poseat=1300',
+		{ frame: 8 }
+	),
 	'invid-pose-replay': show(
 		'replay:swarm:gap:5',
 		'Five Scouts coming through a gap, by the game’s own rules',

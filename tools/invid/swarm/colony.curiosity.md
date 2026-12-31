@@ -122,6 +122,7 @@ moved. `tallyOf` adds them up. The trace never goes back into a choice.
 
 - A Soldier that hears something does not go and search there: it only turns.
 - A walking Soldier or Shock Trooper does not stop to look.
-- Nothing draws any of it yet.
+- Only the Scout shows any of it, and only in a run that keeps evidence (#4061, `src/render/city/scoutMien.ts`;
+  see it with `?invidpose=`, `src/render/invidPoses/README.md`).
 - Before a game turns it on (#4065), `attention` comes off the Scouts a page is sent, as `senses` do
   ([`colony.md`](colony.md)).

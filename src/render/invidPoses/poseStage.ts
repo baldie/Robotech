@@ -9,6 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { STEP_MS } from '../../core/loop';
 import { createEnforcerView } from '../city/enforcerView';
 import { createRoyalView } from '../city/royalView';
+import type { Minds } from '../city/scoutMien';
 import { createScoutView } from '../city/scoutView';
 import { createShockTrooperView } from '../city/shockTrooperView';
 import { createSoldierView } from '../city/soldierView';
@@ -25,6 +26,16 @@ export interface PoseViews {
 
 /** The post that stands for whoever they are after: a person's height (m). */
 const POST = { high: 1.8, wide: 0.25 } as const;
+
+/** What is on their minds, as the game's own views are told it; none where nobody keeps evidence. */
+export function mindsOf({ minds }: PoseMoment): Minds | null {
+	if (!minds) return null;
+	return {
+		expression: (s) => minds.get(s.id)?.expression ?? null,
+		tick: (s) => minds.get(s.id)?.tick ?? 0,
+		room: (s) => minds.get(s.id)?.room ?? Infinity
+	};
+}
 
 export function gameViews(scene: Scene, lowPower: boolean): PoseViews {
 	const scouts = createScoutView(scene);
@@ -48,9 +59,10 @@ export function gameViews(scene: Scene, lowPower: boolean): PoseViews {
 	const all = [scouts, soldiers, troopers, enforcers, royals];
 	return {
 		ready: Promise.all(all.map((v) => v.ready)),
-		frame({ invid, discs = [], swarm = [], beams = [], line = null, quarry = null }, alpha, clock) {
+		frame(now, alpha, clock) {
+			const { invid, discs = [], swarm = [], beams = [], line = null, quarry = null } = now;
 			const plain = invid.filter((s) => !s.kind);
-			scouts.frame(plain, alpha, clock, line);
+			scouts.frame(plain, alpha, clock, line, mindsOf(now));
 			soldiers.frame(invid, alpha, clock, line);
 			for (const beam of beams) soldiers.fire(beam);
 			royals.frame(invid, swarm, alpha, clock);
@@ -79,7 +91,10 @@ function together(moments: readonly PoseMoment[]): PoseMoment {
 		swarm: moments.flatMap((m) => m.swarm ?? []),
 		beams: moments.flatMap((m) => m.beams ?? []),
 		line: moments.find((m) => m.line)?.line ?? null,
-		quarry: moments.find((m) => m.quarry)?.quarry ?? null
+		quarry: moments.find((m) => m.quarry)?.quarry ?? null,
+		...(moments.some((m) => m.minds)
+			? { minds: new Map(moments.flatMap((m) => [...(m.minds ?? [])])) }
+			: {})
 	};
 }
 

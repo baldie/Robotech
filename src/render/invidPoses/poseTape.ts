@@ -5,6 +5,7 @@
 // is seen here is what a player sees. ./replay makes the other kind of tape, from core itself.
 //
 // To add a pose: one more entry in its caste's file in ./clips. Nothing else lists them.
+import { expressionOf, type Expression } from '../../core/earth/colony/expression';
 import type { Disc } from '../../core/earth/invidDiscs';
 import type { RegisLine } from '../../core/earth/regis';
 import type { SwarmMissile } from '../../core/earth/royalSwarm';
@@ -15,6 +16,13 @@ import { STEP_MS } from '../../core/loop';
 import type { Vec3 } from '../../core/math';
 import type { SoldierBeam } from '../../core/run';
 
+/** What is on one Scout's mind (#4061), as the game's views are told it (../city/scoutMien `Minds`). */
+export interface PoseMind {
+	readonly expression: Expression | null;
+	readonly tick: number;
+	/** Open ground (m) between it and what it minds; absent, all there is. */
+	readonly room?: number;
+}
 /** All there is to draw at one tick. */
 export interface PoseMoment {
 	readonly invid: readonly Scout[];
@@ -25,6 +33,8 @@ export interface PoseMoment {
 	readonly line?: RegisLine | null;
 	/** Whoever they are after, drawn as a plain post: the soles. */
 	readonly quarry?: Vec3 | null;
+	/** By id, of those that keep evidence. */
+	readonly minds?: ReadonlyMap<number, PoseMind>;
 }
 export interface PoseTape {
 	readonly label: string;
@@ -49,6 +59,10 @@ export interface PoseClip {
 	readonly put: (body: Scout, ms: number) => Scout;
 	/** Where whoever it is after (or has hold of) is, if that is to be seen. */
 	readonly quarry?: (body: Scout, ms: number) => Vec3 | null;
+	/** It keeps evidence (#4059): what `put` leaves on its mind is shown, by core's own `expressionOf`. */
+	readonly minded?: true;
+	/** Open ground before it (m), for a claw put out. */
+	readonly room?: number;
 	readonly discs?: (body: Scout, ms: number) => readonly Disc[];
 	/** On the one tick it fires alone. */
 	readonly beams?: (body: Scout, ms: number) => readonly SoldierBeam[];
@@ -203,7 +217,18 @@ export function clipTape(caste: PoseCaste, clip: PoseClip, place: PosePlace): Po
 				),
 				discs: all(clip.discs),
 				beams: all(clip.beams),
-				quarry: clip.quarry?.(first.body, first.ms) ?? null
+				quarry: clip.quarry?.(first.body, first.ms) ?? null,
+				...(clip.minded
+					? {
+							minds: new Map(
+								now.map(({ body, ms }) => {
+									const at = Math.round(ms / STEP_MS);
+									const room = clip.room === undefined ? {} : { room: clip.room };
+									return [body.id, { expression: expressionOf(body, at), tick: at, ...room }];
+								})
+							)
+						}
+					: {})
 			};
 		}
 	};
