@@ -165,6 +165,7 @@ export function createDriveView(
 		tunnel = null,
 		cyclones = [],
 		newArmour = true,
+		armourMoves = true,
 		ridePose = true,
 		ground = null
 	}: {
@@ -179,6 +180,8 @@ export function createDriveView(
 		cyclones?: readonly ParkedCar[];
 		/** Whether they change into the armour of #3428 (./cycloneSwapModel `pickNewArmour`), or the form their maker gave them. */
 		newArmour?: boolean;
+		/** Whether the armour has the four moves of #4087 (./armourMoves `pickArmourMoves`). */
+		armourMoves?: boolean;
 		/** Whether a rider works the Cyclone (#4085, ./rideLook `pickRidePose`), or sits still on it. */
 		ridePose?: boolean;
 		/** The open land's height at (x, z), for how it lies across a rider's knee. Null: flat. */
@@ -211,7 +214,7 @@ export function createDriveView(
 	const bikes = cyclones.map((cyclone) => ({
 		cyclone,
 		view: createCycloneView(scene, look, cycloneFiles, armourFile),
-		armour: createArmourLook(),
+		armour: createArmourLook({ moves: armourMoves }),
 		ride: createRideLook(),
 		/** Where it was last drawn; null while it is nowhere. */
 		at: null as Vec3 | null
