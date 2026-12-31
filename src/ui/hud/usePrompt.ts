@@ -84,7 +84,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	pickFill: 'Pick up · Hold: Fill tank',
 	// A shining part (#3438): a hold takes the scrap in it.
 	salvage: 'Hold: Salvage',
-	pickSalvage: 'Pick up · Hold: Salvage'
+	pickSalvage: 'Pick up · Hold: Salvage',
+	// In a Shock Trooper's claw (#4073).
+	struggle: 'Press repeatedly to break free'
 };
 
 /** The drop's glyph (#924): G on a keyboard, the pad's Y, none on touch (the Drop button is it). */
@@ -145,6 +147,17 @@ export const cornerOffer = (offer: ExitOffer) => offer === 'throw' || offer === 
 
 /** The mash's words on touch (#2355), where the prompt itself is tapped. */
 export const TAP_TO_THROW = 'Tap fast to throw';
+export const TAP_TO_FREE = 'Tap fast to break free';
+
+/**
+ * The words for an offer that is a mash: the grapple's (#2313), and the way out of a
+ * Shock Trooper's claw (#4073). Null for any other.
+ */
+export function mashWord(offer: ExitOffer, device: InputDevice): string | null {
+	if (offer !== 'wrestle' && offer !== 'struggle') return null;
+	if (device !== 'touch') return useLabel(offer);
+	return offer === 'wrestle' ? TAP_TO_THROW : TAP_TO_FREE;
+}
 
 /**
  * The prompt for this frame, or null (hidden): the glyph, the words, and the
@@ -160,9 +173,10 @@ export function useView(
 	mash: number | null = null
 ): RadialView | null {
 	// On touch the prompt is the button (#2355): no key to mash, so it says tap.
-	const label = offer === 'wrestle' && device === 'touch' ? TAP_TO_THROW : useLabel(offer);
+	const mashes = mashWord(offer, device);
+	const label = mashes ?? useLabel(offer);
 	if (!label) return null;
-	if (offer === 'wrestle' && mash !== null)
+	if (mashes && mash !== null)
 		return { fill: mash, held: true, key: useGlyph(device), label, ring: true };
 	const filling = held && holdOffer(offer);
 	return { fill: filling ? fill : 0, held: filling, key: useGlyph(device), label, ring: filling };

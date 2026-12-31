@@ -27,6 +27,7 @@ import { DISCS, discsFrom, stepDiscs, type Disc } from './invidDiscs';
 import { SCOUT_DISCS } from './scoutDiscs';
 import { type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
 import { shaken, stepTrooper, TROOPER, type Shake, type TrooperStep } from './trooper';
+import { caughtOffer, graspOf, gripped, landedHarm, struggleOf, type Grasp } from './trooperGrab';
 
 /** What shakes the ground, and how far off that is felt under it (m). Guesses. */
 export const SHAKES = {
@@ -114,7 +115,8 @@ export const stepOne = (
 	fallen?: (building: number) => boolean,
 	rumbles: readonly Rumble[] = [],
 	shelter?: Shelter,
-	pulses: readonly Pulse[] = []
+	pulses: readonly Pulse[] = [],
+	grasp: Grasp | null = null
 ): TrooperStep =>
 	stepTrooper(s, quarry, world, STEP_MS, {
 		shakes,
@@ -122,6 +124,7 @@ export const stepOne = (
 		others,
 		rumbles,
 		quarryAt: body,
+		grasp,
 		crowded: (p) => Math.hypot(p.x - body.x, p.z - body.z) < TROOPER.spot.near,
 		...(fallen ? { fallen } : {}),
 		...(shelter ? { shelter } : {})
@@ -129,7 +132,8 @@ export const stepOne = (
 
 /**
  * `run` with every disc in the air a step on, and those `went` let go off: what each met,
- * the player hurt by one that met them, and what the houses take.
+ * the player hurt by one that met them, and what the houses take. A throw (#4073) that
+ * came down this step does its harm first.
  */
 export function flying(
 	run: Run,
@@ -148,6 +152,7 @@ export function flying(
 				)
 			: []
 	);
+	run = landedHarm(run, rules);
 	const kit = rules.foot;
 	if (!kit || (!run.discs?.length && !fresh.length)) return { run, landed: [], harm: [] };
 	const landed: DiscLanded[] = [];
@@ -219,4 +224,13 @@ export function flying(
 }
 
 /** What `RunRules.scouts.troopers` brings with it, where there are any. */
-export const TROOPER_CODE = { shakesOf, stepOne, flying, blown } as const;
+export const TROOPER_CODE = {
+	shakesOf,
+	stepOne,
+	flying,
+	blown,
+	caughtOffer,
+	graspOf,
+	gripped,
+	struggleOf
+} as const;
