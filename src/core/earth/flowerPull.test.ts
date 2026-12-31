@@ -120,7 +120,7 @@ describe('pulling a pod (#3227)', () => {
 		expect(offers(by)).toEqual(['pull', 'in']);
 		// Still said as the pull's ring fills: let go early, it is that tap.
 		expect(offers(after(by, 1000, held(Infinity)))).toEqual(['pull', 'in']);
-		expect(offers({ ...by, tank: { ...by.tank!, level: 0 } })).toEqual(['pull', null]);
+		expect(offers({ ...by, tank: { ...by.tank!, level: 0 } })).toEqual(['pull', 'in']);
 		// Something at the pilot's feet has the tap.
 		const lying = bikeBeside(after(holding(before('street'), true), STEP_MS, DROP));
 		expect(offers(lying)).toEqual(['pickPull', null]);

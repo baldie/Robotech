@@ -36,7 +36,7 @@ const SKIP: Step[] = [
 ];
 const FETCH: Step[] = [...SKIP, { frame: 14, down: ['KeyW'] }, { frame: 60, up: ['KeyW'] }];
 const POUR: Step[] = [...FETCH, { frame: 64, down: ['KeyF'] }, { frame: 75, up: ['KeyF'] }];
-/** A press that is no hold: nobody gets on it dry. */
+/** A press that is no hold: they get on it dry (#4095). */
 const TRY: Step[] = [...FETCH, { frame: 130, down: ['KeyF'] }, { frame: 131, up: ['KeyF'] }];
 const YARD: Record<string, Scenario> = {
 	fuel: {

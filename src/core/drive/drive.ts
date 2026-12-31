@@ -481,8 +481,13 @@ export interface Drive extends MovedCar {
 	 * starts, though it is no wreck (`dead`) and still breaks and burns as any car.
 	 */
 	readonly seized?: true;
-	/** Its tank has run dry (#2897, the Cyclone): it rolls on, steered and braked, with no engine. */
+	/**
+	 * Its tank has run dry (#2897, the Cyclone): it rolls on, steered and braked, with no engine, and
+	 * puts its rider off at a stop. `boarded`: they got on it dry (#4095), and stay on till they get off.
+	 */
 	readonly dry?: true | 'boarded';
+	/** The throttle is down on it dry, and has had its click (#4095), till it is let go. */
+	readonly dryTried?: true;
 	/** Ground velocity, m/s. */
 	readonly vx: number;
 	readonly vz: number;
@@ -589,9 +594,37 @@ export function takesGas(
 	return !!d && t.gasButton && d.seat === 'driver' && engineOn(d) && !holdsWheels(d.armour);
 }
 
-/** Whether the phone shows the Accelerate button. */
-export function offersGas(d: Parameters<typeof takesGas>[0], t?: Pick<DriveTuning, 'gasButton'>) {
-	return takesGas(d, t);
+/** Whether the phone shows the Accelerate button: where it drives, and on a dry bike, there to try (#4095). */
+export function offersGas(
+	d: Parameters<typeof takesGas>[0],
+	t: Pick<DriveTuning, 'gasButton'> = DRIVE
+): boolean {
+	if (!d) return false;
+	const { dry, ...wet } = d;
+	void dry;
+	return takesGas(wet, t);
+}
+
+/** Whether the hands ask it to go: the button, or by the old way the stick up. */
+export const asksGas = (
+	intent: Pick<FootIntent, 'forward' | 'gas'> | null,
+	t: Pick<DriveTuning, 'gasButton'> = DRIVE
+): boolean => !!intent && (t.gasButton ? !!intent.gas : intent.forward > 0.05);
+
+/**
+ * The throttle on a dry bike, one step (#4095): `clicked` as it goes down, once
+ * for as long as it is held. `d` is the same where nothing changed.
+ */
+export function tryDry(
+	d: Drive,
+	asks: boolean
+): { readonly drive: Drive; readonly clicked: boolean } {
+	const tried = !!d.dry && !d.dead && d.seat === 'driver' && asks;
+	if (tried === !!d.dryTried) return { drive: d, clicked: false };
+	const next: { -readonly [K in keyof Drive]: Drive[K] } = { ...d };
+	if (tried) next.dryTried = true;
+	else delete next.dryTried;
+	return { drive: next, clicked: tried };
 }
 
 /** The boost one fixed step on (#1393): toward 1 while `on`, toward 0 when not, at the tuning's rates. */

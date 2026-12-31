@@ -2,7 +2,7 @@
  * Protoculture on Earth (#2897; the design is #2734 and #2746): the Cyclone's
  * tank, and the cells found round the town that fill it. Riding burns the
  * tank. Dry, the bike rolls to a stop and its rider is on foot, looking for a
- * cell to bring back.
+ * cell to bring back. They may get back on it dry (#4095), and go nowhere.
  *
  * It is power and nothing else: the trucks take scrap (#3438, ./scrap), David's
  * change of 2026-12-27 to "I like the simplicity of keeping it the same thing", so
@@ -77,11 +77,9 @@ export function createTank(t: CellTuning = CELLS): Bar {
 	return { level: t.start, max: t.tank };
 }
 
-/** What the screen says of an empty tank. */
-export function emptyWords(run: Pick<Run, 'drive' | 'tank'>): string | null {
-	void run;
-	return null;
-}
+/** What the screen says while the pilot is on the Cyclone with its tank empty (#4095, David's words); null when it says nothing. */
+export const emptyWords = ({ drive, tank }: Pick<Run, 'drive' | 'tank'>): string | null =>
+	tank && drive?.dry && !drive.dead ? 'Protoculture fuel empty' : null;
 
 /** The tank after `dtMs` with the engine running. */
 export function burn(tank: Bar, dtMs: number, t: CellTuning = CELLS): Bar {

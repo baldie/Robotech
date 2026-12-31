@@ -346,7 +346,7 @@ import {
 	type CellTuning
 } from './earth/cells';
 import { keptFull } from './earth/fullTank';
-import { fillHold, fillNow, gather, holdFill, type Filling } from './earth/pickupStep';
+import { caught, fillHold, fillNow, gather, holdFill, type Filling } from './earth/pickupStep';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
 import type { GlassStep } from './city/glassSim';
@@ -1991,7 +1991,7 @@ export interface RunStep {
 	readonly hand?: { readonly dropped?: HeldKind; readonly picked?: HeldKind };
 	/**
 	 * The Cyclone's tank this step (#2897, earth/cells): a canister beginning to
-	 * pour in, and one all in (#3436); a rider refused, it being empty; run dry
+	 * pour in, and one all in (#3436); run dry
 	 * under its rider. A cell thrown (#2900), or cracked where it struck. What
 	 * flew to the pilot and is theirs (#3436), and a canister lifting off the
 	 * ground to come to them (#3457). Absent: none of it.
@@ -1999,7 +1999,6 @@ export interface RunStep {
 	readonly cells?: {
 		readonly poured?: true;
 		readonly filled?: true;
-		readonly refused?: 'empty';
 		readonly dry?: true;
 		readonly thrown?: true;
 		readonly cracked?: readonly Vec3[];
@@ -4417,15 +4416,14 @@ export function besideBike(run: Run, rules: RunRules, reach?: number): boolean {
 
 /**
  * What the Use has to do with the Cyclone's tank now (#2897, #3436): `fill`, a
- * hold pours in what the pilot carries; `empty`, they have nothing to pour and
- * it takes no rider. Null: it has nothing to say, or they are not beside it.
+ * hold pours in what the pilot carries; `empty`, they have nothing to pour. Null: it has nothing to say, or they are not beside it.
  */
 export function tankNow(run: Run, rules: RunRules): 'fill' | 'empty' | null {
 	if (fillNow(run, rules)) return 'fill';
 	return bikeDry(run, rules) ? 'empty' : null;
 }
 
-/** Whether the pilot stands beside a Cyclone with nothing in its tank: nobody gets on it. */
+/** Whether the pilot stands beside a Cyclone with nothing in its tank. */
 const bikeDry = (run: Run, rules: RunRules): boolean =>
 	!!run.tank && !!run.cells && run.tank.level <= 0 && besideBike(run, rules);
 
@@ -4451,26 +4449,27 @@ function cellsTurnUp(run: Run, rules: RunRules): Run {
 }
 
 /**
- * The Cyclone's tank after this step (#2897): `refused`, a press to get on found
- * it empty; `told`, what was poured in (#3436); `stood`, the run before it, with
+ * The Cyclone's tank after this step (#2897): `asks`, the throttle is down;
+ * `told`, what was poured in (#3436); `stood`, the run before it, with
  * the pilot where they got on from. With the engine running it burns, and run
  * dry the bike rolls on with none.
  */
 function tankStep(
 	step: RunStep,
-	refused: boolean,
+	asks: boolean,
 	told: Filling['told'],
 	{ foot: stood }: Run,
 	rules: RunRules
 ): RunStep {
 	const kit = rules.cells;
 	if (!kit || !step.run.tank || !step.run.cells) return step;
-	if (refused) return { ...step, cells: { refused: 'empty' } };
 	if (told.poured || told.filled) return { ...step, cells: told };
 	// Both hands are for the bars: a pod goes down behind the pilot, clear of the wheels. The belt stays on them.
 	if (step.run.cells.pod && step.drive?.in && stood)
 		step = dropHeld(step, { ...stood, facing: stood.facing + Math.PI }, rules);
-	const { run } = step;
+	// Filled from elsewhere (#4095, a teammate at a truck), it runs again.
+	const run = caught(step.run);
+	if (run !== step.run) step = { ...step, run };
 	const d = run.drive;
 	const code = rules.drive?.code;
 	if (!d || !code || !run.tank || !rules.drive?.tuning.classes[d.cls].bike || !code.engineOn(d))
@@ -4479,7 +4478,9 @@ function tankStep(
 	const thirst = code.inArmour(d) ? (rules.drive?.tuning.classes[d.cls].armour?.burn ?? 1) : 1;
 	const tank = burn(run.tank, STEP_MS * thirst, kit.tuning);
 	if (tank.level > 0) return { ...step, run: { ...run, tank } };
-	return { ...step, run: { ...run, tank, drive: { ...d, dry: true } }, cells: { dry: true } };
+	// The throttle down as it dies is no new try (#4095).
+	const dry: Drive = { ...d, dry: true, ...(asks ? { dryTried: true as const } : {}) };
+	return { ...step, run: { ...run, tank, drive: dry }, cells: { dry: true } };
 }
 
 /**
@@ -8933,9 +8934,6 @@ function stepBody(
 			!watching &&
 			!boardable(run, rules) &&
 			((picks && !fix) || (tapped && fix === 'repair' && !!run.noMachine)));
-	// Nobody gets on the Cyclone with nothing in its tank (#2897).
-	const dryPress = carPress && !inCar && bikeDry(run, rules);
-	const drivePress = carPress && !dryPress;
 	const firing = input.fire?.() ?? false;
 	// At a part (#3438) the feet are still and the look is free.
 	const footIntent = watching
@@ -9124,7 +9122,7 @@ function stepBody(
 		const ride = rolled ? wheelHeight(rolled.step.craft.orientation) : null;
 		if (!lifted) step = keepOverFloor(craft, step, ride, guardian);
 		mode = step.mode;
-		const driven = drive(run, drivePress, footIntent, rules, (press || hold) && !watching);
+		const driven = drive(run, carPress, footIntent, rules, (press || hold) && !watching);
 		// Shoved or falling cars skid on in `skidded` once a tick, whatever this player flies (#1343, #2429, #3777).
 		const slid = driven?.cars;
 		const onFoot = driven
@@ -9276,7 +9274,8 @@ function stepBody(
 			(taped.cassette?.taken || fixed.repair?.taken || placed.beacon?.taken)
 				? { ...placed, run: owing(placed.run, true) }
 				: placed;
-		return tankStep(spent, dryPress, filling?.told ?? {}, run, rules);
+		const asks = !!rules.drive?.code.asksGas(footIntent, rules.drive.tuning);
+		return tankStep(spent, asks, filling?.told ?? {}, run, rules);
 	}
 	let climbing = false;
 	const pilot = rules.autopilot;
@@ -9614,8 +9613,10 @@ function drive(
 	const riding = rideAlong(run, code);
 	if (riding) {
 		// The Accelerate button held since before it was the car's (#3294) does nothing until it is let go.
-		const ride = code.gasHeld(riding, !!intent?.gas, code.holdsWheels(riding.armour));
-		if (intent?.gas && ride.gasSpent) intent = { ...intent, gas: false };
+		const held = code.gasHeld(riding, !!intent?.gas, code.holdsWheels(riding.armour));
+		if (intent?.gas && held.gasSpent) intent = { ...intent, gas: false };
+		// Dry (#4095), a press of it only clicks.
+		const { drive: ride, clicked } = code.tryDry(held, code.asksGas(intent, tuning));
 		const car = kit.cars[ride.id]!;
 		// Off the street where it was parked; every car moved before it solid where it was left.
 		const world = code.carsWorld(foot.world, kit.cars, run.cars, ride.id);
@@ -9638,12 +9639,12 @@ function drive(
 		const stick = suit ? suit.intent : intent;
 		const bike = tuning.classes[d.cls].bike ? { bike: true as const } : {};
 		// Only once it has nearly stopped (#1344): at speed the press does nothing, and is not kept.
-		// Its tank dry (#2897), its rider is off it as soon as it has rolled to a stop.
+		// Its tank run dry (#2897), its rider is off it as soon as it has rolled to a stop.
 		// Nor up on a roof (#3299), where they could never get back to it.
 		// Jumped off at speed (#3816), the Cyclone rolls on by itself and its rider slides after it (#4042).
 		const jumps = press && jumpsOffNow(run, d, kit);
 		if (
-			(((press || d.dry) && code.slowEnoughToLeave(d)) || jumps) &&
+			(((press || d.dry === true) && code.slowEnoughToLeave(d)) || jumps) &&
 			!code.inArmour(d) &&
 			!code.perched(d, world, rules)
 		) {
@@ -9723,7 +9724,7 @@ function drive(
 			before: pilot,
 			drive: now,
 			cars,
-			event: { step, ...bike },
+			event: { step, ...bike, ...(clicked ? { clicked } : {}) },
 			...armour,
 			...(smashed ? { smashed } : {})
 		};
@@ -9731,8 +9732,11 @@ function drive(
 	if (!press || !pilot.grounded) return null;
 	const offer = offeredCar(run, rules, pilot);
 	if (!offer) return null;
+	const got = code.boardCar(offer, run.cars, tuning, run.clock);
+	// With nothing in its tank (#4095) they are on it all the same.
+	const dry = got.seat === 'driver' && bikeDry(run, rules);
 	const boarded = code.gasHeld(
-		code.boardCar(offer, run.cars, tuning, run.clock),
+		dry ? { ...got, dry: 'boarded' as const } : got,
 		!!intent?.gas,
 		true
 	);
@@ -9748,7 +9752,8 @@ function drive(
 			runs: offer.runs,
 			seat: boarded.seat,
 			...(code.carNow(offer.car, run.cars).doorOpen ? { shut: true as const } : {}),
-			...(tuning.classes[boarded.cls].bike ? { bike: true as const } : {})
+			...(tuning.classes[boarded.cls].bike ? { bike: true as const } : {}),
+			...(dry ? { dry: true as const } : {})
 		}
 	};
 	// Theirs to place from here on: no old parked record is left behind it for anyone to get into (#2427).
@@ -10030,7 +10035,6 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 		!rules.useAtOnce &&
 		!boardable(run, rules);
 	if (other && other !== 'roof' && !spare) return null;
-	if (bikeDry(run, rules)) return null;
 	const offer = offeredCar(run, rules, pilot);
 	return offer ? (offer.runs ? 'in' : 'dead') : null;
 }
