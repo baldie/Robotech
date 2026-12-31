@@ -4514,7 +4514,9 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !run.mode) return null;
-	if (run.foot?.tossed) return run.foot.tossed.how === 'held' ? 'struggle' : null;
+	// Held or thrown by a Shock Trooper (#4073), the Use is the way out, or nothing.
+	const caught = rules.scouts?.troopers?.caughtOffer(run);
+	if (caught !== undefined) return caught;
 	// In a car (#810) the Use gets out (#1383): the car's own prompt says so (`driveOffer`).
 	if (run.drive) return null;
 	// The tram (#932), first as its press is: beside the waiting train, Board;

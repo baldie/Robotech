@@ -97,6 +97,12 @@ export const holderOf = ({ scouts, you }: Holds): Scout | undefined =>
 export const struggleOf = (run: Holds & Pick<Run, 'foot'>): number | null =>
 	run.foot?.tossed?.how === 'held' ? (holderOf(run)?.trooper?.grab?.fill ?? 0) : null;
 
+/** What the Use is to a pilot something has, or threw: the way out, or nothing. Undefined: neither, and it is as ever. */
+export function caughtOffer({ foot }: Pick<Run, 'foot'>): 'struggle' | null | undefined {
+	if (!foot?.tossed) return undefined;
+	return foot.tossed.how === 'held' ? 'struggle' : null;
+}
+
 /** `run`'s pilot as an Invid finds them to take hold of; null: not out on their feet at all. */
 export function graspOf(run: Run): Grasp | null {
 	const { foot, you, death } = run;

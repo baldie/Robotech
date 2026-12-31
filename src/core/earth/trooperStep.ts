@@ -27,7 +27,7 @@ import { DISCS, discsFrom, stepDiscs, type Disc } from './invidDiscs';
 import { SCOUT_DISCS } from './scoutDiscs';
 import { type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
 import { shaken, stepTrooper, TROOPER, type Shake, type TrooperStep } from './trooper';
-import { graspOf, gripped, landedHarm, struggleOf, type Grasp } from './trooperGrab';
+import { caughtOffer, graspOf, gripped, landedHarm, struggleOf, type Grasp } from './trooperGrab';
 
 /** What shakes the ground, and how far off that is felt under it (m). Guesses. */
 export const SHAKES = {
@@ -229,6 +229,7 @@ export const TROOPER_CODE = {
 	stepOne,
 	flying,
 	blown,
+	caughtOffer,
 	graspOf,
 	gripped,
 	struggleOf
