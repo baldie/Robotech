@@ -151,6 +151,19 @@ that makes a scene feel real or feel like toys, and all three of these are
   top of its head lasers, about 10% over canon, at the fighter's canon 14.23 m;
   the 4.0 m Battloid figure is its depth, not a height.
 
+- **Vermilion Squadron's paint: Rick Hunter's VF-1J (#4281).** White all over
+  with red trim, black gun and head lasers, a green visor and dark intakes. The
+  official picture shows a red stripe over the head, a red triangle on the
+  shoulder, a red bar on the forearm and red lamps: that the VF-1J is the Veritech
+  Rick flew leading the squadron, and its two head lasers, are on the same page.
+  [solid] From photographs of the licensed Hi-Metal toy: red chevrons on the
+  chest, a red stripe with the UN Spacy kite on each wing, red bars on the
+  forearms, a red band under each knee, red ventral fins, dark feet and a black
+  ring round the nose. [toy, so likely] Sources:
+  <https://robotech.com/roboverse/mecha/veritech-vf-1j> (which spells it
+  "Vermillion"; we write Vermilion) and
+  <https://mechadamashii.com/toyskits/toys-vf-hi-metal-vf-1j/>. Our two models
+  have four head lasers, as a VF-1S does: the makers' shapes, left as they are.
 - **The gun pod: the GU-11 (#220).** The VF-1's standard weapon is an
   external **55 mm three-barrelled gatling gun pod, the GU-11, made by Howard,
   with 200 rounds, fired at 1,200 rounds a minute**. In Fighter mode it is

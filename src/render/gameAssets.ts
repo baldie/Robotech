@@ -67,6 +67,9 @@ export const RAND_CYCLONE_MODEL = 'rand-cyclone';
 export const ALPHA_FIGHTER_MODEL = 'alpha-fighter';
 /** The Beta Fighter (#3252), parked, in three paints: render/city/betaModel. */
 export const BETA_FIGHTER_MODEL = 'beta-fighter';
+/** The Veritech in Rick Hunter's white and red (#4281), in captures only until #4282: render/city/vf1jModel. */
+export const VF1J_BATTLOID_MODEL = 'vf1j-battloid';
+export const VF1J_FIGHTER_MODEL = 'vf1j-fighter';
 /** The Invid Soldier (#3255), man-shaped, in "Model preview" only: render/city/soldierModel. */
 export const INVID_SOLDIER_MODEL = 'invid-soldier';
 /** The Gallant H-90 (#3245), the pilot's hand blaster, loaded by render/city/blasterModel on Earth only. */
