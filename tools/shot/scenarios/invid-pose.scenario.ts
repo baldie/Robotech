@@ -65,5 +65,61 @@ export default {
 		'replay:swarm:gap:5',
 		'Five Scouts coming through a gap, by the game’s own rules',
 		'&posespeed=0.5&poseview=street'
+	),
+	// An order given and got, each beside what it must not be taken for (#4060). The whole of
+	// each: `--no-hud --frames 5 --every 20`.
+	'invid-orders-soldier': show(
+		'soldier:orders,soldier:windup',
+		'A Soldier calls and points to one side, beside one that fires',
+		'&posespeed=2&poseview=street',
+		{ frame: 100 }
+	),
+	'invid-orders-royal': show(
+		'royal:orders,royal:guard',
+		'A Royal calls and points, beside one with its shields up',
+		'&posespeed=2&poseview=street',
+		{ frame: 100 }
+	),
+	'invid-orders-royal-pods': show(
+		'royal:orders,royal:pods',
+		'The same beside one that opens its pods',
+		'&posespeed=2&poseview=street',
+		{ frame: 100 }
+	),
+	'invid-orders-royal-land': show(
+		'royal:wonder,royal:land',
+		'A Royal looks round at something, beside one that lands',
+		'&posespeed=2&poseview=street',
+		{ frame: 100 }
+	),
+	'invid-orders-soldier-heeds': show(
+		'soldier:heed,soldier:lost',
+		'A Soldier called and sent, beside one whose leader falls',
+		'&posespeed=2&poseview=street',
+		{ frame: 100 }
+	),
+	'invid-orders-trooper': show(
+		'trooper:heed,trooper:land',
+		'A Shock Trooper called and sent, beside one that lands',
+		'&posespeed=2&poseview=street',
+		{ frame: 100 }
+	),
+	'invid-orders-trooper-dig': show(
+		'trooper:lost,trooper:rise',
+		'A Shock Trooper whose leader falls, beside one climbing out of the ground',
+		'&posespeed=2&poseview=street',
+		{ frame: 100 }
+	),
+	'invid-orders-enforcer': show(
+		'enforcer:heed,enforcer:windup',
+		'An Enforcer called and sent, beside one that fires',
+		'&posespeed=2&poseview=street',
+		{ frame: 100 }
+	),
+	'invid-orders-replay': show(
+		'replay:orders:24',
+		'A Soldier sends five Scouts, by the game’s own rules',
+		'&posespeed=2&poseview=street',
+		{ frame: 100 }
 	)
 } satisfies Record<string, Scenario>;

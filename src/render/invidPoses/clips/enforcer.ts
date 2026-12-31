@@ -9,6 +9,7 @@ import {
 } from '../../../core/earth/enforcer';
 import type { Scout } from '../../../core/earth/scout';
 import { STEP_MS } from '../../../core/loop';
+import { mindedClips } from './minded';
 import { before, aware, left, part, type PoseCaste } from '../poseTape';
 
 const LEAD = 800;
@@ -116,6 +117,7 @@ export const ENFORCER_CASTE: PoseCaste = {
 			label: 'is brought down',
 			ms: 4000,
 			put: (s, ms) => mind(ms < LEAD ? s : left(s, 0))
-		}
+		},
+		...mindedClips((s) => mind(s))
 	]
 };
