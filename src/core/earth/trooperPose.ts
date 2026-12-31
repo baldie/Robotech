@@ -2,6 +2,8 @@
  * `?shottrooper=<m>` (#3425, capture and test only; `sim`): the pilot on foot on
  * the road before a yard of the Earth town, looking over its grass, and a Shock
  * Trooper that far off under it that has just felt them run. Standard on Earth (`#3745`); `?bigger=off` turns it off.
+ * Under 10, it is on its feet that far in front of them, out on the open sand, and has seen
+ * them: about to take hold of them (#4073). Its grab goes on from there as in play.
  */
 import { SIDEWALK } from '../city/layout';
 import { placePilot } from '../onfoot/placePilot';
@@ -15,7 +17,7 @@ export interface TrooperStage {
 }
 
 export const isTrooperOff = (n: unknown): n is number =>
-	typeof n === 'number' && Number.isFinite(n) && n >= 20 && n <= 80;
+	typeof n === 'number' && Number.isFinite(n) && ((n >= 20 && n <= 80) || (n >= 3 && n <= 10));
 
 export function pickShotTrooper(search: string): TrooperStage | null {
 	const off = Number(new URLSearchParams(search).get('shottrooper') ?? NaN);
@@ -26,6 +28,7 @@ export function pickShotTrooper(search: string): TrooperStage | null {
 export function trooperPose(run: Run, rules: RunRules, { off }: TrooperStage): Run {
 	const kit = rules.scouts;
 	if (!kit?.troopers) return run;
+	if (off <= 10) return upClose(run, rules, off);
 	const { layout, world } = kit.world;
 	const soft = softGround(layout, world);
 	const [main] = layout.streets;
@@ -56,4 +59,14 @@ export function trooperPose(run: Run, rules: RunRules, { off }: TrooperStage): R
 			return { ...placePilot(run, rules, p, yaw), scouts: [{ ...one, alert }] };
 		}
 	return run;
+}
+
+/** The pilot on the sand south of the town, and one on its feet `off` m in front of them. */
+function upClose(run: Run, rules: RunRules, off: number): Run {
+	const p = { x: 0, y: 0, z: 420 };
+	const s = trooperAt(rules.scouts!.world, { x: p.x, z: p.z + off }, Math.PI, 1);
+	const up = { phase: 'up' as const, sunk: 0, sunkBefore: 0, restMs: 60_000 };
+	const alert = { ...s.alert, state: 'spotted' as const, sees: true, at: p };
+	const one = { ...s, alert, trooper: { ...s.trooper!, ...up } };
+	return { ...placePilot(run, rules, p, 0), scouts: [one] };
 }

@@ -29,7 +29,7 @@ function gone(p: Perch, run: Run, rules: RunRules): boolean {
 	return !!breaks && (p.of in breaks.down || p.of in breaks.gone);
 }
 
-/** All that scares them this step but the Invid. A pilot on foot is not in it, however near. */
+/** All that scares them this step but an Invid coming near: a blast is a blast, whoever set it off. A pilot on foot is not in it, however near. */
 function othersOf(step: RunStep, rules: RunRules, kit: BirdRules): Scare[] {
 	const { run } = step;
 	const t = kit.tuning;
@@ -70,7 +70,7 @@ function scaresOf(step: RunStep, rules: RunRules, kit: BirdRules): Scare[] {
 	return [...othersOf(step, rules, kit), ...by];
 }
 
-/** Whether `step` had something but an Invid in it to send up a flock on `p` (#4056, ./colony/life). */
+/** Whether `step` had something but an Invid coming near in it to send up a flock on `p` (#4056, ./colony/life). */
 export function scaredByOthers(step: RunStep, rules: RunRules, p: Perch): boolean {
 	const kit = rules.birds;
 	if (!kit) return false;

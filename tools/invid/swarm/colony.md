@@ -129,10 +129,12 @@ their life, which counts from the last tick they were reported.
 - **Smoke** (`aftermath.ts`) is a sight and no more. #4057 reports the flash, bang and
   shake of the same blasts: take them from `blastsIn` (`blasts.ts`) and use its keys, and
   each blast stays one occurrence.
-- **A flock** (`life.ts`) that only Invid sent up is not reported. They see each other
-  move already, and this is to be told once. So nothing they do can keep the birds, and
-  with them each other, going: one mine and a minute after it is a test. The price is
-  that a flock they are told of was never sent up by one of them.
+- **A flock** (`life.ts`) sent up only by Invid coming near is not reported. They see each
+  other move already, and this is to be told once. So their going about cannot keep the
+  birds, and with them each other, going: one mine and a minute after it is a test. A
+  blast or a house coming down is told whoever caused it, an Invid too: a car blows once
+  and a house falls once, so that ends. The price is that a flock they are told of was
+  never sent up just by one of them passing.
 - **A loss** says that one fell there. Under the ground, nobody sees it.
 
 Not reported: dust the Invid raise themselves, the puff at landing boots, a car burning

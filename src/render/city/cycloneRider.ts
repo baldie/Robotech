@@ -68,9 +68,23 @@ export interface RiderJoints {
 	readonly bars: JointAt;
 }
 
+/** How the rider moves on the bike (#4085, ./ridePose), over how they were made to sit. */
+export interface RiderBody {
+	/** Their hips, in the file's frame. */
+	readonly hips: JointAt;
+	/** The least they lean forward (radians): further where their hands need it, back below 0. */
+	readonly lean: number;
+	/** Their trunk's turn over that lean, about the waist. */
+	readonly trunk: Quat;
+	/** Their head's turn, over its look into the turn. */
+	readonly head: Quat;
+	/** Which way each elbow is drawn, over the side it was made on. */
+	readonly elbows: Readonly<Record<'L' | 'R', Vec3>>;
+}
+
 export interface RiderHold {
 	/** Every joint the bars move, turned in its parent, with them turned `angle` (radians, positive to the left). */
-	at(angle: number, k?: number): ReadonlyMap<string, Quat>;
+	at(angle: number, k?: number, body?: RiderBody): ReadonlyMap<string, Quat>;
 	/** Where a hand ought to be then, for a test: its joint, in the file's frame. */
 	grip(side: 'L' | 'R', angle: number): JointAt;
 }
@@ -121,23 +135,30 @@ export function riderHold({ rest, bars }: RiderJoints): RiderHold | null {
 	const w = 1 + dot(line, X);
 	const size = Math.hypot(n.x, n.y, n.z, w);
 	const square = { x: n.x / size, y: n.y / size, z: n.z / size, w: w / size };
-	/** All above the waist, turned about it. */
-	const leant = (lean: Quat, j: JointAt): JointAt => ({
-		at: add(waist.at, rotateVector(lean, sub(j.at, waist.at))),
+	/** The waist in the hips. */
+	const waistOn = rotateVector(back(hips.turn), sub(waist.at, hips.at));
+	/** All above the waist (which is `on`), turned about it. */
+	const leant = (lean: Quat, j: JointAt, on: Vec3): JointAt => ({
+		at: add(on, rotateVector(lean, sub(j.at, waist.at))),
 		turn: multiply(lean, j.turn)
 	});
 	const armLength = (a: typeof left) =>
 		length(sub(a.lower.at, a.upper.at)) + length(sub(a.hand.at, a.lower.at));
 	/** How they sit with the bars turned `angle`: square, and as far forward as both hands need. */
-	const sit = (angle: number): Quat => {
-		const by = (lean: number) => multiply(turnAbout(X, lean), square);
+	const sit = (angle: number, on: Vec3, body?: RiderBody): Quat => {
+		const by = (lean: number) => {
+			const bent = turnAbout(X, lean);
+			return multiply(body ? multiply(body.trunk, bent) : bent, square);
+		};
 		const reaches = (lean: number) =>
 			[left, right].every(
 				(a) =>
-					length(sub(grip(a.side, angle).at, leant(by(lean), a.upper).at)) <= armLength(a) * REACH
+					length(sub(grip(a.side, angle).at, leant(by(lean), a.upper, on).at)) <=
+					armLength(a) * REACH
 			);
-		if (reaches(0)) return by(0);
-		let [short, enough] = [0, LEAN];
+		const least = body?.lean ?? 0;
+		if (reaches(least)) return by(least);
+		let [short, enough] = [least, Math.max(LEAN, least + LEAN)];
 		for (let i = 0; i < 12; i++) {
 			const mid = (short + enough) / 2;
 			if (reaches(mid)) enough = mid;
@@ -147,15 +168,16 @@ export function riderHold({ rest, bars }: RiderJoints): RiderHold | null {
 	};
 	return {
 		grip,
-		at(angle, k = 0) {
+		at(angle, k = 0, body) {
 			const out = new Map<string, Quat>();
-			const lean = sit(angle);
-			out.set('spine', multiply(back(hips.turn), multiply(lean, waist.turn)));
+			const on = body ? add(body.hips.at, rotateVector(body.hips.turn, waistOn)) : waist.at;
+			const lean = sit(angle, on, body);
+			out.set('spine', multiply(back((body?.hips ?? hips).turn), multiply(lean, waist.turn)));
 			for (const made of [left, right]) {
 				const { side } = made;
 				const [shoulder, upper, lower, hand] = (
 					['shoulder', 'upper', 'lower', 'hand'] as const
-				).map((j) => leant(lean, made[j])) as [JointAt, JointAt, JointAt, JointAt];
+				).map((j) => leant(lean, made[j], on)) as [JointAt, JointAt, JointAt, JointAt];
 				const goal = grip(side, angle);
 				const a = sub(lower.at, upper.at);
 				const b = sub(hand.at, lower.at);
@@ -164,7 +186,8 @@ export function riderHold({ rest, bars }: RiderJoints): RiderHold | null {
 				const far = Math.min(Math.max(length(to), Math.abs(la - lb) + 1e-4), la + lb - 1e-4);
 				const u = unit(to);
 				// The elbow, on the side of the reach it was made on.
-				const out0 = unit(sub(a, scale(u, dot(a, u))));
+				const pole = body ? add(unit(a), body.elbows[side]) : a;
+				const out0 = unit(sub(pole, scale(u, dot(pole, u))));
 				const along = (la * la - lb * lb + far * far) / (2 * far);
 				const off = Math.sqrt(Math.max(0, la * la - along * along));
 				const elbow = add(scale(u, along), scale(out0, off));
@@ -182,7 +205,8 @@ export function riderHold({ rest, bars }: RiderJoints): RiderHold | null {
 				turnAbout({ x: 0, y: 1, z: 0 }, -k * RIDER_HEAD.into),
 				turnAbout({ x: 1, y: 0, z: 0 }, -RIDER_HEAD.up)
 			);
-			out.set('head', multiply(back(leant(lean, neck).turn), multiply(look, head.turn)));
+			const looks = body ? multiply(body.head, look) : look;
+			out.set('head', multiply(back(leant(lean, neck, on).turn), multiply(looks, head.turn)));
 			return out;
 		}
 	};

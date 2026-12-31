@@ -238,11 +238,15 @@ describe('a flock going up (#4056)', () => {
 		expect(said(flocksUp, gone, bang, at(LIFE.flock.quietMs))).toHaveLength(1);
 	});
 
-	it('is not told of when only an Invid sent it up: they see each other move already', () => {
+	it('is not told of when only an Invid coming near sent it up: they see each other move already', () => {
 		const scouts = [under];
 		expect(said(flocksUp, { ...gone, scouts }, {}, { ...down, scouts })).toEqual([]);
 		// Something else as well: told.
 		expect(said(flocksUp, { ...gone, scouts }, bang, { ...down, scouts })).toHaveLength(1);
+		// A blast is one whoever set it off, and a car blows once.
+		const at = { x: perch.x + 20, y: 0, z: perch.z };
+		const car = { carBlasts: [{ id: 7, at, who: 'enforcer' as const }] };
+		expect(said(flocksUp, { ...gone, scouts }, car, { ...down, scouts })).toHaveLength(1);
 	});
 });
 

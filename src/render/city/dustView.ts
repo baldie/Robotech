@@ -70,6 +70,9 @@ export interface DustView {
 	dispose(): void;
 }
 
+/** Seconds between a knee's wisps (#4085). */
+const SCUFF = 0.07;
+
 export function createDustView(
 	scene: Scene,
 	layout: CityLayout,
@@ -77,12 +80,14 @@ export function createDustView(
 	/**
 	 * `trails`: the tails behind wheels and Invid (#3238). Off, only an armour's skid (#3372) raises any.
 	 * `marks`: a sliding Cyclone's tyres (#3587) mark the road too.
+	 * `knee`: where a rider's knee is on the road (#4085): a wisp off it, on sand and street alike.
 	 */
 	{
 		lowPower,
 		trails: tails = true,
-		marks = false
-	}: { lowPower: boolean; trails?: boolean; marks?: boolean }
+		marks = false,
+		knee = () => null
+	}: { lowPower: boolean; trails?: boolean; marks?: boolean; knee?: () => Vec3 | null }
 ): DustView {
 	const trails = createDustTrails(layout, { lowPower, rnd: seeded(3238) });
 	claimFx('dustTrails', lowPower, 2 * trails.capacity);
@@ -97,6 +102,7 @@ export function createDustView(
 	const range = new Vector3();
 	const budget = lowPower ? BUDGET.lowPower : BUDGET.desktop;
 	let last = Number.NaN;
+	let scuffed = 0;
 	return {
 		meshes: [view.mesh, ...(tyres?.meshes ?? [])],
 		frame(drive, rider, scouts, alpha, clock, eye) {
@@ -136,6 +142,13 @@ export function createDustView(
 				if (tails && s.flight?.phase !== 'air') sources.push({ id: s.id, at, speed: s.speed });
 			}
 			trails.step(now, dt, sources, eye);
+			const rides = drive?.cls === 'cyclone' && rider && !drive.dead && !drive.air;
+			const down = rides ? knee() : null;
+			scuffed = down ? scuffed + dt : 0;
+			if (down && scuffed >= SCUFF) {
+				scuffed = 0;
+				trails.scuff(now, down);
+			}
 			if (!trails.busy && !view.drawn) return;
 			// The storm's air is everyone's (#2899); short of it, a thinner one.
 			const air = stormAir(eye.x, eye.z, look.hazeRange);

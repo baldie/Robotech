@@ -30,6 +30,7 @@ import type { ItemKind } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { MissileState } from '../missile/missile';
 import { suitPressOf } from '../onfoot/suitRadar';
+import { lyingOn } from '../onfoot/tossed';
 import { placeAt } from '../place/place';
 import {
 	machineOf,
@@ -43,6 +44,7 @@ import {
 } from '../players/world';
 import type { Others, Run, RunRules } from '../run';
 import { spacyInstance } from '../spacy/lift';
+import type { PilotStance } from './mp/messages';
 
 /** The run's fields only the server steps by: the last foe id given, the fire on its way to a car, and what the foes hear of the world. */
 export const KEPT = [
@@ -58,7 +60,7 @@ export interface PlayerView {
 	readonly foot: {
 		readonly position: Vec3;
 		readonly facing: number;
-		readonly stance: 'stand' | 'crouch' | 'air' | 'slide';
+		readonly stance: 'stand' | PilotStance;
 		/** Pressing the suit radar button on the left cuff (#1158, #3646). Absent: not. */
 		readonly radar?: true;
 	} | null;
@@ -164,9 +166,7 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 				? 'air'
 				: foot.slide
 					? 'slide'
-					: (foot.crouch ?? 0) > 0.5
-						? 'crouch'
-						: 'stand',
+					: (lyingOn(foot.tossed) ?? ((foot.crouch ?? 0) > 0.5 ? 'crouch' : 'stand')),
 			...(suitPressOf(foot.radar) > 0.01 ? { radar: true as const } : {})
 		},
 		car: drive ? { id: drive.id, seat: drive.seat } : null,

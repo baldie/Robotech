@@ -4578,7 +4578,8 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) 
 	const device = hudDevice();
 	labelThumbButtons(keyedButtons, device, fighter);
 	// The grapple's ring (#2418): the mash's meter, core's grip, the whole grip long.
-	const mash = run.mode?.grip?.fill ?? null;
+	// ...and a Shock Trooper's claw's (#4073).
+	const mash = run.mode?.grip?.fill ?? rules.scouts?.troopers?.struggleOf(run) ?? null;
 	if (chips) return chipFrame(offer, drive, device, fill, mash);
 	const view = useView(offer, device, held, fill, mash);
 	repairRadial.show(view);
@@ -5432,6 +5433,9 @@ engine.runRenderLoop(() => {
 			const pick = Math.round(step.run.clock / STEP_MS);
 			driveAudio?.step(step.drive, pick, rules.drive.tuning.crash);
 			carRams(step.drive.step);
+			// The rider folds as the Cyclone's wheels come down (#4085).
+			const down = step.drive.step?.landed;
+			if (down && run.drive && !run.drive.armour?.k) cityHere()?.drive?.landed(run.drive.id, down);
 		}
 		carRams(step.bolted);
 		// The landing gear (#1513): its whine going down and up, the screech on a touchdown.

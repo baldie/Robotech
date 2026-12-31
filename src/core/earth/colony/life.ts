@@ -4,8 +4,9 @@
  * hides them, and neither says what did it.
  *
  * How the others of them move is ../neighbors', and is not told again here: not
- * by a flock either. One that only Invid walked under goes up unreported, so nothing the
- * Invid do can keep the birds, and with them the Invid, going round for ever.
+ * by a flock either. One that only Invid came near goes up unreported, so their going
+ * about can never keep the birds, and with them the Invid, going round for ever. A blast
+ * or a fall is told, whoever brought it about: each happens once.
  */
 import { scaredByOthers } from '../birdStep';
 import { buried, scoutBody, type Scout } from '../scout';
