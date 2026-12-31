@@ -7,6 +7,7 @@ import {
 	BRAKE_SLIDE,
 	DRIVE,
 	SKID,
+	THROWN,
 	WHEELIE,
 	pickWheelie,
 	standsArmoured
@@ -75,7 +76,8 @@ describe('the Cyclone’s wheelie in a run (#3235)', () => {
 			wheelie: WHEELIE,
 			skid: SKID,
 			bootDrop: BOOT_DROP,
-			slide: BRAKE_SLIDE
+			slide: BRAKE_SLIDE,
+			thrown: THROWN
 		});
 		expect(rulesFor('&wheelie=off').drive!.tuning).not.toHaveProperty('wheelie');
 		expect(EXPERIMENTS.find((e) => e.param === 'wheelie')).toBeUndefined();
