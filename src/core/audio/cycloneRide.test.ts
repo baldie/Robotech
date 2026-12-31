@@ -119,9 +119,13 @@ describe('cycloneRoll (#3450)', () => {
 		expect(mid.rate).toBeGreaterThan(slow.rate);
 		expect(slow.wind).toBe(0);
 		expect(fast.wind).toBeGreaterThan(0.8);
-		// Grass and sand report their own surfaces.
-		expect(cycloneRoll(bikeAt({ vx: 20 }), 'grass')!.surface).toBe('grass');
 		expect(cycloneRoll(bikeAt({ vx: 20 }), 'sand')!.surface).toBe('sand');
+	});
+
+	it('has no tyre sound on grass at any speed: David had it removed (#4285)', () => {
+		for (const vx of [1, 8, 20, CYCLONE_FLAT_OUT]) {
+			expect(cycloneRoll(bikeAt({ vx }), 'grass')).toBeNull();
+		}
 	});
 });
 
