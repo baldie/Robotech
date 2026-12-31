@@ -1152,7 +1152,8 @@ if (pickMpGhosts(search) > 0)
 				undefined,
 				pickGhostPark(search),
 				null,
-				pickGhostStall(search)
+				pickGhostStall(search),
+				pickTakeAim(search)
 			);
 		})
 		.then((mp) => (mpTabs = mp))
@@ -1470,7 +1471,9 @@ if (overlay) {
 									chatOn ? joined.client : null,
 									(id) => builtCity.drive?.drawn(id) ?? null,
 									false,
-									craft
+									craft,
+									false,
+									pickTakeAim(search)
 								);
 								// Chat (#2239): Enter or the button, in this world only.
 								if (chatOn)

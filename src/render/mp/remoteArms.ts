@@ -9,7 +9,7 @@ import { STEP_MS } from '../../core/loop';
 import { armReach } from '../../core/net/mp/arms';
 import type { Pose } from '../../core/net/mp/messages';
 import { ARMS_OUT, easedRest, stepArmRest, type ArmRest } from '../armRest';
-import { aimPose, NO_AIM, pickTakeAim, stepTakeAim, type AimPose, type TakeAim } from '../takeAim';
+import { aimPose, NO_AIM, stepTakeAim, type AimPose, type TakeAim } from '../takeAim';
 import type { ArmReach } from '../transform';
 
 /** What render/transform poses the arms by. */
@@ -29,9 +29,8 @@ export interface RemoteArms {
 	step(pose: Pose): ArmPose | null;
 }
 
-/** `search` is the page's own, for `?takeaim=off`. */
-export function createRemoteArms(search = globalThis.location?.search ?? ''): RemoteArms {
-	const takesAim = pickTakeAim(search);
+/** `takesAim` false (`?takeaim=off`, #4077): the gun arm level as it fires, as before. */
+export function createRemoteArms(takesAim = true): RemoteArms {
 	let taken: TakeAim = NO_AIM;
 	let last: { readonly tick: number; readonly fired: number } | null = null;
 	let rest: ArmRest = ARMS_OUT;

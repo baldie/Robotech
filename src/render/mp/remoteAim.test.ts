@@ -10,8 +10,8 @@ const pose = (tick: number, arms: Partial<PoseArms> = {}, stand = 1): Pose => ({
 	arms: { idle: true, fired: 0, ...arms }
 });
 /** The arms after `ticks`, a round every third. */
-const fired = (search = '', more: Partial<PoseArms> = {}) => {
-	const arms = createRemoteArms(search);
+const fired = (takesAim = true, more: Partial<PoseArms> = {}) => {
+	const arms = createRemoteArms(takesAim);
 	let last = arms.step(pose(0));
 	for (let t = 1; t <= 30; t++)
 		last = arms.step(pose(t, { fired: Math.floor(t / 3), aim: AT, ...more }));
@@ -21,7 +21,7 @@ const fired = (search = '', more: Partial<PoseArms> = {}) => {
 describe("another player's Battloid takes aim as it fires (#4077)", () => {
 	it('puts both hands on the gun, at the point its rounds go to, feet wide if it stands', () => {
 		expect(fired().last?.aim).toMatchObject({ amount: 1, feet: 1, target: AT });
-		expect(fired('', { idle: false }).last?.aim).toMatchObject({ amount: 1, feet: 0 });
+		expect(fired(true, { idle: false }).last?.aim).toMatchObject({ amount: 1, feet: 0 });
 	});
 
 	it('comes off the gun once it stops', () => {
@@ -33,12 +33,12 @@ describe("another player's Battloid takes aim as it fires (#4077)", () => {
 	});
 
 	it('takes no aim for rounds fired before it was first seen, nor with a hand in use', () => {
-		expect(createRemoteArms('').step(pose(5, { fired: 400, aim: AT }))?.aim).toBeNull();
+		expect(createRemoteArms().step(pose(5, { fired: 400, aim: AT }))?.aim).toBeNull();
 		const reach = { amount: 1, target: AT, lean: 0 };
-		expect(fired('', { reach }).last?.aim).toBeNull();
+		expect(fired(true, { reach }).last?.aim).toBeNull();
 	});
 
 	it('is as before with ?takeaim=off', () => {
-		expect(fired('?takeaim=off').last?.aim ?? null).toBeNull();
+		expect(fired(false).last?.aim ?? null).toBeNull();
 	});
 });
