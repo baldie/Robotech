@@ -122,11 +122,12 @@ export function beginCurious(name: SceneName, base: RunRules): { rules: RunRules
 	if (why) throw new Error(why);
 	const made = startRun(base, { from: 'deck', speed: 0, stages: [], opened: true });
 	const still = { ...made.craft, position: NOWHERE, speed: 0 };
-	const run: { -readonly [K in keyof Run]: Run[K] } = {
-		...made,
+	const { drive, scrap, regis, opening, ...rest } = made;
+	void [drive, scrap, regis, opening];
+	const run: Run = {
+		...rest,
 		...{ craft: still, craftBefore: still, foot: null, footBefore: null, waves: null, scouts }
 	};
-	for (const key of ['drive', 'scrap', 'regis', 'opening'] as const) delete run[key];
 	return { rules, run };
 }
 
