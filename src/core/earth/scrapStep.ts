@@ -268,6 +268,12 @@ const scrapShown = (run: Run, rules: RunRules): ScrapShown[] =>
 		return part ? [{ place: s.place, part, shines: shining(s) }] : [];
 	});
 
+/** Where each salvage point still to take is, for the radar (#4098): read only, the town's parts worked out so far. */
+const salvageOnRadar = (run: Run, rules: RunRules): Vec3[] =>
+	scrapShown(run, rules).flatMap((s) =>
+		s.shines ? [{ x: s.part.x, y: s.part.y, z: s.part.z }] : []
+	);
+
 /** What `RunRules.scrap` brings with it, for `stepRun` and the page. */
 export const SCRAP_CODE = {
 	scrapAtStart,
@@ -277,5 +283,6 @@ export const SCRAP_CODE = {
 	salvageHold,
 	holdSalvage,
 	scrapStep,
-	scrapShown
+	scrapShown,
+	salvageOnRadar
 } as const;
