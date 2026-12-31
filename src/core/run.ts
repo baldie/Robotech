@@ -372,7 +372,7 @@ import {
 	withFoe,
 	withFoes
 } from './body/foes';
-import type { PilotHurt } from './onfoot/pilotHealth';
+import { HEAL, healed, pilotHarm, type PilotHurt } from './onfoot/pilotHealth';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import {
@@ -1402,7 +1402,7 @@ export interface Run {
 	/**
 	 * Earth pilot harm and post-hit invincibility (#3739): damage accumulated
 	 * toward 1 (MIA) and sim clock ms until which attackers cannot deal damage
-	 * or knockback. Absent at full health with no active invincibility.
+	 * or knockback. It mends on the tick (#4072, onfoot/pilotHealth). Absent: never hurt.
 	 */
 	readonly pilotHurt?: PilotHurt;
 	/** Salvos and the gun pod's charge (#442); null with the meters off. */
@@ -2794,6 +2794,8 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (opening) return opening;
 	// Where the pilot is (#1763), and what that place allows: no weapon fires where it says not (#1731).
 	if (rules.places) ({ run, input } = placed(run, input, rules));
+	// The Earth rider mends (#4072), on foot, riding or in armour, before anything can hurt them again.
+	run = healed(run, STEP_MS);
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	const moveWorld = !worldDone(run);
@@ -6195,7 +6197,8 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 						took && hit.invid === 'scout'
 							? {
 									pilotHurt: {
-										damage: run.pilotHurt?.damage ?? 0,
+										...run.pilotHurt,
+										damage: pilotHarm(run),
 										safeUntil: run.clock + SCOUT.claw.invincibleMs
 									}
 								}
@@ -6230,7 +6233,8 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 					hit.invid === 'scout' && !struck.drive.blown
 						? {
 								pilotHurt: {
-									damage: run.pilotHurt?.damage ?? 0,
+									...run.pilotHurt,
+									damage: pilotHarm(run),
 									safeUntil: run.clock + SCOUT.claw.invincibleMs
 								}
 							}
@@ -6244,7 +6248,7 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 				};
 			}
 			if (!rules?.death) return { run, events: [], at, hull: false, shield: null };
-			const prevDamage = run.pilotHurt?.damage ?? 0;
+			const prevDamage = pilotHarm(run);
 			const fatal = !!hit.through || guarded || prevDamage + hit.damage >= 1 - 1e-6;
 			if (!fatal) {
 				if (!(hit.damage > 0)) return { run, events: [], at, hull: false, shield: null };
@@ -6253,7 +6257,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 					safeUntil:
 						hit.invid === 'scout' && !hit.light
 							? run.clock + SCOUT.claw.invincibleMs
-							: (run.pilotHurt?.safeUntil ?? 0)
+							: (run.pilotHurt?.safeUntil ?? 0),
+					// Any hurt puts the mending off (#4072).
+					healsAt: run.clock + HEAL.waitMs
 				};
 				let { drive, foot } = run;
 				if (hit.source && !hit.light) {

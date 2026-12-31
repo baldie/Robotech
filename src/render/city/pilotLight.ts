@@ -13,6 +13,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { POOL_WARM } from './cityLights';
 import { propFragment, PROP_LIT_CAP } from './propShader';
+import { SMUDGE_ALBEDO, SMUDGE_DECL } from './riderSmudges';
 import type { ShadeMode } from './shadowShader';
 
 /** The most lamps that light one pilot: the pools of a corner's two overlap. */
@@ -101,7 +102,8 @@ function splice(source: string, from: string, to: string): string {
 /** The prop fragment with the pilot's light in it; `mode` is the rig's: the maps are read in 'full' only. */
 export function pilotFragment(mode: ShadeMode): string {
 	let source = propFragment(mode === 'full' ? 'full' : 'off');
-	source = splice(source, 'void main() {', LAMP_DECL.trimStart());
+	source = splice(source, '\talbedo *= vColor.rgb;', SMUDGE_ALBEDO);
+	source = splice(source, 'void main() {', `${SMUDGE_DECL}${LAMP_DECL.trimStart()}`);
 	source = splice(source, '\n\t\tcolor *= lit;', LAMP_ADD);
 	if (mode !== 'full') return source;
 	return splice(

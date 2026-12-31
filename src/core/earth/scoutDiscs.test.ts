@@ -5,6 +5,7 @@ import type { Vec3 } from '../math';
 import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { placePilot } from '../onfoot/placePilot';
+import { HEAL } from '../onfoot/pilotHealth';
 import { createArmour } from '../drive/armour';
 import { code, hands, use } from '../players/hands.checks';
 import { applyHit, stepRun, type Run, type RunStep } from '../run';
@@ -204,7 +205,11 @@ describe('an Invid Scout that sees somebody it cannot reach (#3895)', () => {
 		};
 		const hurt = applyHit(run, hit, rules).run;
 		expect(hurt.foot!.vx).toBe(run.foot!.vx);
-		expect(hurt.pilotHurt).toEqual({ damage: SCOUT_DISCS.damage, safeUntil: 0 });
+		expect(hurt.pilotHurt).toEqual({
+			damage: SCOUT_DISCS.damage,
+			safeUntil: 0,
+			healsAt: run.clock + HEAL.waitMs
+		});
 		// As many as it takes, they do kill.
 		let now = run;
 		for (let n = 0; n < Math.round(1 / SCOUT_DISCS.damage); n++) {

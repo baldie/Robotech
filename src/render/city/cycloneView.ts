@@ -72,6 +72,7 @@ export interface BodyPose {
 	readonly loose: boolean;
 	readonly running: boolean;
 	readonly wreck: boolean;
+	readonly harm: number;
 	/** Seconds since a cell was put to its tank; NaN for none. */
 	readonly filled: number;
 	readonly armour: ArmourLook | null;
@@ -233,7 +234,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			const { x, y, z } = waist.absolutePosition;
 			return { at: { x, y, z }, wide: changed };
 		},
-		frame({ at, steer, rolled, ridden, loose, running, wreck: blown, filled, armour }) {
+		frame({ at, steer, rolled, ridden, loose, running, wreck: blown, harm, filled, armour }) {
 			const k = armour?.k ?? 0;
 			// A bike again before it is burnt out, or that would put its parts back.
 			if (k === 0 && changed > 0) {
@@ -253,6 +254,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 				model.seat((seated = on));
 				pose++;
 			}
+			model.smudge(on ? harm : 0, k);
 			const bars = blown ? WRECK.steer : steer * barsIn(k);
 			if (Math.abs(bars - turned) > 1e-4) {
 				model.steer((turned = bars));
@@ -362,6 +364,7 @@ export function createCycloneView(
 				loose = false,
 				running = false,
 				wreck = false,
+				harm = 0,
 				armour = null
 			},
 			eye,
@@ -403,7 +406,7 @@ export function createCycloneView(
 			const filled = (clock - filledAt) / 1000;
 			body?.frame(
 				{
-					...{ at: over, steer, rolled, ridden, loose, running, wreck, filled },
+					...{ at: over, steer, rolled, ridden, loose, running, wreck, harm, filled },
 					armour: armour && paced(armour, k >= 1 && run ? (forth - was) / run : 0)
 				},
 				eye

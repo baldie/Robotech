@@ -306,6 +306,7 @@ import { carriedHere, shownAt, type HeldKind } from './core/hand/hand';
 import { repairPoseKind } from './core/depot/pose';
 import { pickBreakBeacon } from './render/city/beacons';
 import type { Carrier, DepotView } from './render/city/depotView';
+import { pilotHarm } from './core/onfoot/pilotHealth';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
 import type { wireBlaster } from './render/blaster.wire';
@@ -648,6 +649,7 @@ import {
 	createNetClient,
 	shotCarSide,
 	shotHull,
+	shotHurt,
 	shotKills,
 	shotStore,
 	shotWrecks,
@@ -2389,6 +2391,9 @@ function chaseStages(): StartStage[] {
 	// `?shothull=N` (#1823, capture only; `sim`): the hull N hits in, for the HUD's hull ticks.
 	const hull = shotHull(search);
 	if (hull) stages.push({ kind: 'hull', hits: hull });
+	// `?shothurt=<0..1>` (#4072, capture only; `sim`): the Earth rider that much hurt, for their smudges.
+	const hurt = shotHurt(search);
+	if (hurt) stages.push({ kind: 'hurt', harm: hurt });
 	// `?shotkills=N` (#1589, capture only; `sim`): N grunts already down, for the score.
 	const kills = shotKills(search);
 	if (kills) stages.push({ kind: 'tally', kills });
@@ -6236,6 +6241,9 @@ engine.runRenderLoop(() => {
 				}
 			: null
 	);
+	// How hurt they are (#4072): the Earth rider's suit wears it, here and in the saddle.
+	const riderHarm = pilotHarm(run);
+	footStage?.hurt(riderHarm);
 	// The train drawn on the run's clock (#932), between steps as the pilot is,
 	// so the car a rider stands in is the car drawn; under MIA its own clock slows it (#460).
 	if (cityNow && fxDown === null)
@@ -6360,7 +6368,8 @@ engine.runRenderLoop(() => {
 		// Whose driver has stalled or dropped (#3049), as `drawnCars` above has just found.
 		mpTabs?.fadedCars,
 		pilotNow,
-		ownEyes && caps.observer === 'shoulder'
+		ownEyes && caps.observer === 'shoulder',
+		riderHarm
 	);
 	// ...and its idle (#810): the car's or the van's, climbing with its speed, into the red flooring
 	// it (#1393, the car record's boost); quiet paused, over or dead.

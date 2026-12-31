@@ -33,6 +33,8 @@ export function healed<R extends { readonly clock: number; readonly pilotHurt?: 
 	run: R,
 	dtMs: number
 ): R {
-	void dtMs;
-	return run;
+	const { pilotHurt } = run;
+	if (!pilotHurt || !(pilotHurt.damage > 0) || run.clock < (pilotHurt.healsAt ?? 0)) return run;
+	const damage = Math.max(0, pilotHurt.damage - dtMs / HEAL.fullMs);
+	return { ...run, pilotHurt: { ...pilotHurt, damage } };
 }
