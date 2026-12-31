@@ -37,7 +37,7 @@ export const GRAB = {
 	/** Its claw comes up this long before it closes (ms): the time there is to run. */
 	raiseMs: 550,
 	/** Where it holds them, their soles from its feet (m): to its left, ahead, up. */
-	hold: { side: 1.87 * TROOPER_SCALE, ahead: 1.7 * TROOPER_SCALE, up: 3.5 * TROOPER_SCALE },
+	hold: { side: 1.5 * TROOPER_SCALE, ahead: 2.05 * TROOPER_SCALE, up: 3.8 * TROOPER_SCALE },
 	/** They have this long to break free (ms): this many presses, and it squeezes back this share of them a second. */
 	windowMs: 3000,
 	presses: 7,

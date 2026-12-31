@@ -48,7 +48,7 @@ describe('a Shock Trooper’s size (#4289)', () => {
 		const share = (m: number) => m / TROOPER_SCALE;
 		expect(share(TROOPER.barrels.up)).toBeCloseTo(5.37);
 		expect(share(TROOPER.stride)).toBeCloseTo(2);
-		expect(share(GRAB.hold.up)).toBeCloseTo(3.5);
+		expect(share(GRAB.hold.up)).toBeCloseTo(3.8);
 		// All of it is under the ground once it is buried, and its barrels and its eye are on it.
 		expect(TROOPER.sunk.under).toBeGreaterThan(TROOPER_TALL);
 		expect(TROOPER.barrels.up).toBeLessThan(TROOPER_TALL);

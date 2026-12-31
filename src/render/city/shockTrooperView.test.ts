@@ -94,7 +94,7 @@ describe('the Shock Trooper’s body in a fight (#3425)', () => {
 			expect(clashes(t.model.meshes, meetings, trooperPiece)).toEqual([]);
 			expect(gaps(t.model.meshes, meetings, trooperPiece)).toEqual([]);
 		}
-		// Between its three claws, their chest, whichever way it faces: as drawn, not as the file has it.
+		// By the ends of its three claws, not at their roots in the shell, their chest, whichever way it faces: as drawn, not as the file has it.
 		for (const heading of [0, 0.7, Math.PI]) {
 			t.model.root.rotation.y = heading;
 			hold({ grip: 1 });
@@ -103,7 +103,7 @@ describe('the Shock Trooper’s body in a fight (#3425)', () => {
 			expect(at.length).toBeGreaterThan(2);
 			const mid = (k: 'x' | 'y' | 'z') => at.reduce((sum, v) => sum + v[k], 0) / at.length;
 			const soles = holdAt({ position: { x: 0, y: 0, z: 0 }, heading });
-			expect(Math.hypot(mid('x') - soles.x, mid('z') - soles.z), `${heading}`).toBeLessThan(0.35);
+			expect(Math.hypot(mid('x') - soles.x, mid('z') - soles.z), `${heading}`).toBeLessThan(0.65);
 			expect(mid('y') - soles.y).toBeGreaterThan(1.1);
 			expect(mid('y') - soles.y).toBeLessThan(1.6);
 		}

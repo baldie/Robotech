@@ -60,6 +60,8 @@ const BRACED: ArmPose = { arm: [-0.14, 0, 0.12], fore: [-0.12, 0, 0.06], claws: 
 const FLOWN: ArmPose = { arm: [0.02, 0, 0.16], fore: [-0.15, 0, 0.12], claws: 0.15 };
 /** Held out before it, claws open, as the Regis speaks through it (#3916). */
 const OFFERS: ArmPose = { arm: [-0.56, 0, 0.1], fore: [-0.1, 0.1, 0.04], claws: -0.3 };
+/** Its left hand turned round to the front, whoever it has hold of between the ends of its claws and clear of the shell (#4073). */
+const GRIPS: ArmPose = { arm: [-0.7, -0.3, 0.1], fore: [-0.1, 0.8, 0.04], claws: -0.3 };
 /** With nobody to lead it its claws hang; startled, they are drawn up and shut. */
 const DROOPS: ArmPose = { arm: [0.06, 0, 0.06], fore: [0.08, 0, 0.1], claws: -0.12 };
 const SHIES: ArmPose = { arm: [-0.3, 0, 0.04], fore: [-0.35, 0, 0.15], claws: 0.2 };
@@ -104,10 +106,9 @@ export function liveAt(now: TrooperLiving): TrooperPose {
 		};
 		const carried = arm(arm(striding, FLOWN, air), BRACED, aim * (1 - air));
 		const said = now.says?.[side === 1 ? 'L' : 'R'] ?? 0;
-		// Its left claw out for somebody (#4073): the same way.
-		const out = side === 1 ? Math.max(said, now.grip ?? 0) : said;
 		const told = arm(arm(carried, BRACED, 0.8 * g.heed), DROOPS, g.lost);
-		return arm(arm(arm(told, SHIES, g.start), OFFERS, out), LIMP, fallen);
+		const offered = arm(arm(told, SHIES, g.start), OFFERS, said);
+		return arm(arm(offered, GRIPS, side === 1 ? (now.grip ?? 0) : 0), LIMP, fallen);
 	};
 
 	const live = 1 - fallen;
