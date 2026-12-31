@@ -2185,12 +2185,15 @@ function lightsFor(
 	if (edge.length < 3) return [];
 	const out: Rect[] = [];
 	const step = 4.8;
+	// Each wall in the room's frame, once for all the lights tried (#4032).
+	const lines = walls.map((w) => {
+		const la = toLocal(frame, w.a),
+			lb = toLocal(frame, w.b);
+		const d = sub(lb, la);
+		return { la, lb, d, l2: d[0] * d[0] + d[1] * d[1] };
+	});
 	const onWall = (p: XZ) =>
-		walls.some((w) => {
-			const la = toLocal(frame, w.a),
-				lb = toLocal(frame, w.b);
-			const d = sub(lb, la);
-			const l2 = d[0] * d[0] + d[1] * d[1];
+		lines.some(({ la, lb, d, l2 }) => {
 			const t = Math.max(0, Math.min(1, ((p[0] - la[0]) * d[0] + (p[1] - la[1]) * d[1]) / l2));
 			return len(sub(p, lerp(la, lb, t))) < 0.9;
 		});

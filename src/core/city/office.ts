@@ -26,7 +26,7 @@
 // per floor, cut to the storey (tools/assets/kits.ts OFFICE_WALL_HEIGHT).
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
-import { MAX_BOX_SPOTS } from './furnish';
+import { beyond, MAX_BOX_SPOTS, planSpan } from './furnish';
 import { TV_EXTRA_CHANCE, TV_EXTRA_USES, TV_ITEM, TV_STAND, tvsIn } from './tvs';
 import {
 	isShell,
@@ -463,50 +463,70 @@ export interface Footprint {
 }
 
 function corners(f: Footprint): XZ[] {
-	const n: XZ = [-f.u[1], f.u[0]];
-	const out: XZ[] = [];
-	for (const [su, sn] of [
-		[-1, -1],
-		[1, -1],
-		[1, 1],
-		[-1, 1]
-	] as const)
-		out.push([
-			f.c[0] + f.u[0] * su * f.hw + n[0] * sn * f.hd,
-			f.c[1] + f.u[1] * su * f.hw + n[1] * sn * f.hd
-		]);
-	return out;
+	const [cx, cz] = f.c;
+	const ax = f.u[0] * f.hw,
+		az = f.u[1] * f.hw;
+	const bx = -f.u[1] * f.hd,
+		bz = f.u[0] * f.hd;
+	return [
+		[cx - ax - bx, cz - az - bz],
+		[cx + ax - bx, cz + az - bz],
+		[cx + ax + bx, cz + az + bz],
+		[cx - ax + bx, cz - az + bz]
+	];
+}
+
+/**
+ * Whether `a` (grown by `m`) and `b`, their middles (dx, dz) apart, are clear of each
+ * other along (ax, az). A floor asks this some 100,000 times as it is furnished, so it
+ * and what follows make no arrays (#4032).
+ */
+function clearOn(
+	ax: number,
+	az: number,
+	a: Footprint,
+	b: Footprint,
+	dx: number,
+	dz: number,
+	m: number
+): boolean {
+	const [au, aw, bu, bw] = [a.u[0], a.u[1], b.u[0], b.u[1]];
+	const ra = Math.abs(au * ax + aw * az) * (a.hw + m) + Math.abs(-aw * ax + au * az) * (a.hd + m);
+	const rb = Math.abs(bu * ax + bw * az) * b.hw + Math.abs(-bw * ax + bu * az) * b.hd;
+	return Math.abs(dx * ax + dz * az) > ra + rb;
 }
 
 /** Separating axes: do two footprints, each grown by `m`, overlap? */
 export function overlaps(a: Footprint, b: Footprint, m = 0): boolean {
-	const axes: XZ[] = [a.u, [-a.u[1], a.u[0]], b.u, [-b.u[1], b.u[0]]];
-	const d = sub(b.c, a.c);
-	for (const ax of axes) {
-		const ra =
-			Math.abs(dot(a.u, ax)) * (a.hw + m) + Math.abs(dot([-a.u[1], a.u[0]], ax)) * (a.hd + m);
-		const rb = Math.abs(dot(b.u, ax)) * b.hw + Math.abs(dot([-b.u[1], b.u[0]], ax)) * b.hd;
-		if (Math.abs(dot(d, ax)) > ra + rb) return false;
-	}
-	return true;
+	const dx = b.c[0] - a.c[0],
+		dz = b.c[1] - a.c[1];
+	return !(
+		clearOn(a.u[0], a.u[1], a, b, dx, dz, m) ||
+		clearOn(-a.u[1], a.u[0], a, b, dx, dz, m) ||
+		clearOn(b.u[0], b.u[1], a, b, dx, dz, m) ||
+		clearOn(-b.u[1], b.u[0], a, b, dx, dz, m)
+	);
 }
 
 /** Does segment a-b come within `m` of the footprint? Clipped in its own frame. */
 function segmentHits(f: Footprint, a: XZ, b: XZ, m: number): boolean {
-	const n: XZ = [-f.u[1], f.u[0]];
-	const pa: XZ = [dot(sub(a, f.c), f.u), dot(sub(a, f.c), n)];
-	const pb: XZ = [dot(sub(b, f.c), f.u), dot(sub(b, f.c), n)];
+	const ux = f.u[0],
+		uz = f.u[1];
+	const ax = a[0] - f.c[0],
+		az = a[1] - f.c[1],
+		bx = b[0] - f.c[0],
+		bz = b[1] - f.c[1];
+	const pu = ax * ux + az * uz,
+		pn = ax * -uz + az * ux;
+	const du = bx * ux + bz * uz - pu,
+		dn = bx * -uz + bz * ux - pn;
 	const hx = f.hw + m,
 		hz = f.hd + m;
 	let t0 = 0,
 		t1 = 1;
-	const d: XZ = [pb[0] - pa[0], pb[1] - pa[1]];
-	for (const [p, q] of [
-		[-d[0], pa[0] + hx],
-		[d[0], hx - pa[0]],
-		[-d[1], pa[1] + hz],
-		[d[1], hz - pa[1]]
-	] as const) {
+	for (let k = 0; k < 4; k++) {
+		const p = k === 0 ? -du : k === 1 ? du : k === 2 ? -dn : dn;
+		const q = k === 0 ? pu + hx : k === 1 ? hx - pu : k === 2 ? pn + hz : hz - pn;
 		if (p === 0) {
 			if (q < 0) return false;
 		} else {
@@ -624,9 +644,13 @@ export function siteOf(
 	const inner = SKIN + 0.05;
 	// Walls bucketed on a 4 m grid, for the many footprints a floor tries.
 	const CELL = 4;
-	const buckets = new Map<string, Wall[]>();
-	const key = (i: number, j: number) => `${i},${j}`;
-	for (const w of walls) {
+	const buckets = new Map<number, number[]>();
+	const key = (i: number, j: number) => (i + 4096) * 8192 + (j + 4096);
+	// The last asking each wall was looked at in: it may be in more than one bucket.
+	const asked = new Uint32Array(walls.length);
+	const spans = walls.map(planSpan);
+	let asking = 0;
+	for (const [n, w] of walls.entries()) {
 		const r = w.thickness / 2 + 0.1;
 		const i0 = Math.floor((Math.min(w.a[0], w.b[0]) - r) / CELL),
 			i1 = Math.floor((Math.max(w.a[0], w.b[0]) + r) / CELL);
@@ -635,8 +659,8 @@ export function siteOf(
 		for (let i = i0; i <= i1; i++)
 			for (let j = j0; j <= j1; j++) {
 				const list = buckets.get(key(i, j));
-				if (list) list.push(w);
-				else buckets.set(key(i, j), [w]);
+				if (list) list.push(n);
+				else buckets.set(key(i, j), [n]);
 			}
 	}
 	// Partitions across the spine, by where they cross it: the rooms' edges.
@@ -648,8 +672,24 @@ export function siteOf(
 	const spineFront = face + SPINE_TO;
 	// A measured house's (#2912): its own rooms, each by its place in the list, and no spine.
 	const measured = floor.rooms;
-	const inRoom = ([x, z]: XZ) =>
-		measured!.findIndex((r) => r.use && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+	const inRoom = ([x, z]: XZ) => {
+		for (let k = 0; k < measured!.length; k++) {
+			const r = measured![k]!;
+			if (r.use && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return k;
+		}
+		return -1;
+	};
+	// What nothing may stand on, whatever is asked: the core and the stair hole, the open wells
+	// (#409: their flights, the holes and the rails round them), and the columns.
+	const boxed = (r: { x0: number; x1: number; z0: number; z1: number }, by = 0): Footprint => ({
+		c: [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2],
+		u: [1, 0],
+		hw: (r.x1 - r.x0) / 2 + by,
+		hd: (r.z1 - r.z0) / 2 + by
+	});
+	const coreBox = boxed(core, 0.5);
+	const wellBoxes = wells.map((r) => boxed(r));
+	const columnBoxes = floor.columns.map((c): Footprint => ({ c, u: [1, 0], hw: 0.3, hd: 0.3 }));
 	const side = (p: XZ) => (dot(p, out) > spineFront ? 'front' : 'back');
 	return {
 		floor,
@@ -672,44 +712,28 @@ export function siteOf(
 			}
 			for (const p of cs) for (const h of halves) if (dot(h.n, p) - h.c < inner + gap) return false;
 			// The core, the stair hole, and the spine before the core's door.
-			const coreBox: Footprint = {
-				c: coreMid,
-				u: [1, 0],
-				hw: (core.x1 - core.x0) / 2 + 0.5,
-				hd: (core.z1 - core.z0) / 2 + 0.5
-			};
 			if (!measured && overlaps(coreBox, f)) return false;
-			// Open wells (#409): their flights, the holes and the rails round them.
-			for (const r of wells)
-				if (
-					overlaps(
-						{
-							c: [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2],
-							u: [1, 0],
-							hw: (r.x1 - r.x0) / 2,
-							hd: (r.z1 - r.z0) / 2
-						},
-						f
-					)
-				)
-					return false;
-			if (!measured)
-				for (const p of [...cs, f.c]) {
+			for (const r of wellBoxes) if (overlaps(r, f)) return false;
+			if (!measured) {
+				const mid = dot(f.c, out);
+				if (mid > spineBack - 0.1 && mid < spineFront + 0.15) return false;
+				let lo = Infinity,
+					hi = -Infinity;
+				for (const p of cs) {
 					const o = dot(p, out);
 					if (o > spineBack - 0.1 && o < spineFront + 0.15) return false;
+					lo = Math.min(lo, o);
+					hi = Math.max(hi, o);
 				}
-			// The spine band, even where no corner falls in it (a long table across it).
-			const lo = Math.min(...cs.map((p) => dot(p, out))),
-				hi = Math.max(...cs.map((p) => dot(p, out)));
-			if (!measured && lo < spineFront && hi > spineBack) return false;
-			for (const col of floor.columns)
-				if (overlaps({ c: col, u: [1, 0], hw: 0.3, hd: 0.3 }, f, 0.15 + Math.min(gap, 0.25)))
-					return false;
+				// The spine band, even where no corner falls in it (a long table across it).
+				if (lo < spineFront && hi > spineBack) return false;
+			}
+			for (const col of columnBoxes) if (overlaps(col, f, 0.15 + Math.min(gap, 0.25))) return false;
 			for (const d of discs) {
-				const p = sub(d.c, f.c);
-				const n: XZ = [-f.u[1], f.u[0]];
-				const qx = Math.max(0, Math.abs(dot(p, f.u)) - f.hw),
-					qz = Math.max(0, Math.abs(dot(p, n)) - f.hd);
+				const px = d.c[0] - f.c[0],
+					pz = d.c[1] - f.c[1];
+				const qx = Math.max(0, Math.abs(px * f.u[0] + pz * f.u[1]) - f.hw),
+					qz = Math.max(0, Math.abs(px * -f.u[1] + pz * f.u[0]) - f.hd);
 				if (Math.hypot(qx, qz) < d.r) return false;
 			}
 			const r = Math.hypot(f.hw, f.hd);
@@ -717,14 +741,21 @@ export function siteOf(
 				i1 = Math.floor((f.c[0] + r) / CELL);
 			const j0 = Math.floor((f.c[1] - r) / CELL),
 				j1 = Math.floor((f.c[1] + r) / CELL);
-			const seen = new Set<Wall>();
+			asking++;
 			for (let i = i0; i <= i1; i++)
-				for (let j = j0; j <= j1; j++)
-					for (const w of buckets.get(key(i, j)) ?? []) {
-						if (w === own || seen.has(w)) continue;
-						seen.add(w);
-						if (segmentHits(f, w.a, w.b, w.thickness / 2 + 0.04 + gap)) return false;
+				for (let j = j0; j <= j1; j++) {
+					const list = buckets.get(key(i, j));
+					if (!list) continue;
+					for (const n of list) {
+						const w = walls[n]!;
+						if (w === own || asked[n] === asking) continue;
+						asked[n] = asking;
+						const m = w.thickness / 2 + 0.04 + gap;
+						// (Grown by `m` each way, its corners reach half as far again.)
+						if (beyond(spans[n]!, f.c, r + 1.5 * m)) continue;
+						if (segmentHits(f, w.a, w.b, m)) return false;
 					}
+				}
 			return true;
 		}
 	};

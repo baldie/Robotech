@@ -2171,32 +2171,63 @@ const HIGHWAY = { width: 14, y: 27, depth: 2.4, radius: 70, piece: 48, pylonStep
 
 /** Does a deck span, `width` wide, overlap an upright rectangle (seen from above)? */
 export function hitsSpan(s: DeckSpan, width: number, r: Rect): boolean {
-	const ax = Math.sin(s.yaw),
-		az = Math.cos(s.yaw);
 	const l = s.length / 2,
 		w = width / 2;
-	const corners: [number, number][] = [
-		[s.x + ax * l + az * w, s.z + az * l - ax * w],
-		[s.x + ax * l - az * w, s.z + az * l + ax * w],
-		[s.x - ax * l - az * w, s.z - az * l + ax * w],
-		[s.x - ax * l + az * w, s.z - az * l - ax * w]
-	];
-	const rect: [number, number][] = [
-		[r.x0, r.z0],
-		[r.x1, r.z0],
-		[r.x1, r.z1],
-		[r.x0, r.z1]
-	];
-	// Separating axes: the rectangle's two, then the span's two.
-	for (const [nx, nz] of [
-		[1, 0],
-		[0, 1],
-		[ax, az],
-		[az, -ax]
-	] as const) {
-		const p = corners.map(([x, z]) => x * nx + z * nz);
-		const q = rect.map(([x, z]) => x * nx + z * nz);
-		if (Math.max(...p) <= Math.min(...q) || Math.max(...q) <= Math.min(...p)) return false;
+	// Further off than it could reach however it is turned: most of what a city's build asks (#4032).
+	const reach = l + w + 1e-3;
+	if (r.x0 > s.x + reach || r.x1 < s.x - reach || r.z0 > s.z + reach || r.z1 < s.z - reach)
+		return false;
+	const ax = Math.sin(s.yaw),
+		az = Math.cos(s.yaw);
+	return quadMeets(
+		s.x + ax * l + az * w,
+		s.z + az * l - ax * w,
+		s.x + ax * l - az * w,
+		s.z + az * l + ax * w,
+		s.x - ax * l - az * w,
+		s.z - az * l + ax * w,
+		s.x - ax * l + az * w,
+		s.z - az * l - ax * w,
+		r,
+		ax,
+		az
+	);
+}
+
+/**
+ * Whether the quad of four corners, its sides along the unit (ux, uz) and square to it,
+ * overlaps `r`: separating axes, the rectangle's two and then the quad's two. In plain
+ * numbers, as a city's build asks it hundreds of thousands of times (#4032).
+ */
+export function quadMeets(
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	x2: number,
+	z2: number,
+	x3: number,
+	z3: number,
+	r: Rect,
+	ux: number,
+	uz: number
+): boolean {
+	for (let k = 0; k < 4; k++) {
+		const nx = k === 0 ? 1 : k === 1 ? 0 : k === 2 ? ux : uz;
+		const nz = k === 0 ? 0 : k === 1 ? 1 : k === 2 ? uz : -ux;
+		const p0 = x0 * nx + z0 * nz,
+			p1 = x1 * nx + z1 * nz,
+			p2 = x2 * nx + z2 * nz,
+			p3 = x3 * nx + z3 * nz;
+		const q0 = r.x0 * nx + r.z0 * nz,
+			q1 = r.x1 * nx + r.z0 * nz,
+			q2 = r.x1 * nx + r.z1 * nz,
+			q3 = r.x0 * nx + r.z1 * nz;
+		if (
+			Math.max(p0, p1, p2, p3) <= Math.min(q0, q1, q2, q3) ||
+			Math.max(q0, q1, q2, q3) <= Math.min(p0, p1, p2, p3)
+		)
+			return false;
 	}
 	return true;
 }

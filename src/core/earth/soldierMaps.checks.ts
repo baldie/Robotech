@@ -45,11 +45,15 @@ const COUNTED = ['hypot', 'floor', 'abs', 'min', 'max', 'cos'] as const;
 export function workOf(f: () => void): number {
 	const own = COUNTED.map((name) => [name, Math[name]] as const);
 	let n = 0;
-	for (const [name, as] of own)
-		Math[name] = (...args: number[]) => {
+	// Nearly every call has one number or two: those are passed straight on, as gathering them up
+	// cost more than the work counted (#4032).
+	for (const [name, as] of own) {
+		const does = as as (...v: number[]) => number;
+		Math[name] = (a: number, b?: number, ...more: number[]) => {
 			n++;
-			return (as as (...v: number[]) => number)(...args);
+			return b === undefined ? does(a) : more.length ? does(a, b, ...more) : does(a, b);
 		};
+	}
 	try {
 		f();
 	} finally {

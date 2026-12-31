@@ -204,7 +204,12 @@ export function createFootWorld(
 		return out;
 	}
 	/** Which parts of a building have floors: those are hollow; a sealed crown stays solid. */
-	const hollow = (inside: Interior) => new Set(inside.floors.map((f) => f.part));
+	const hollows = new WeakMap<Interior, ReadonlySet<number>>();
+	const hollow = (inside: Interior) => {
+		let parts = hollows.get(inside);
+		if (!parts) hollows.set(inside, (parts = new Set(inside.floors.map((f) => f.part))));
+		return parts;
+	};
 
 	// Office interiors (#374): each floor's furniture, built the first time it is near.
 	// A badly hurt building's are its wreck (#531): kept apart, so the change is seen at once.
@@ -257,7 +262,7 @@ export function createFootWorld(
 			out.length = 0;
 			stamp++;
 			// The insides that stand in for their shells here.
-			const opened = new Map<number, Set<number>>();
+			const opened = new Map<number, ReadonlySet<number>>();
 			for (const id of at(x, z)) {
 				const inside = interiors.interiorFor(id);
 				opened.set(id, hollow(inside));

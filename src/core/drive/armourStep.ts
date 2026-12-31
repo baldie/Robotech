@@ -678,10 +678,12 @@ export function leftAloft(was: Run, now: Run): Run {
 
 /** Those a step on: they home, burst and hurt as if they were still ridden with. */
 function fliesOn(step: RunStep, rules: RunRules): RunStep {
-	const { aloft, ...run } = step.run;
+	const { aloft } = step.run;
 	const cls = aloft && rules.drive?.cars[aloft.id]?.cls;
 	const t = cls && rules.drive!.tuning.classes[cls].armour;
 	if (!aloft || !t) return step;
+	const { aloft: _, ...run } = step.run;
+	void _;
 	const missiles = copyMissiles(aloft.missiles);
 	const world = { ...missilesMeet(run, rules, aloft.id), target: null };
 	const tuning = t.missiles as unknown as MissileTuning;

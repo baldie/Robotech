@@ -92,6 +92,9 @@ export function holdVolume(s: HoldShape): HullVolume {
 	};
 }
 
+/** On along a face from where a search starts, and back. */
+const WAYS = [1, -1] as const;
+
 /**
  * The hold with the hull's rounded corners and bulges (#672) cut out of it
  * (#1401). David, 2026-12-14: "camera is still extending beyond sdf1 hull".
@@ -111,10 +114,13 @@ export function hullEdgeVolume(hold: HullVolume, hull: Hull | null | undefined):
 	const faces = hullFaces(hull).map((f) => {
 		const xs = f.points.map((q) => q.x);
 		const ds = f.points.map((q) => q.depth);
+		const rises = xs.every((x, i) => !i || x >= xs[i - 1]!);
 		return {
 			wall: f.wall as HullWall,
 			xs,
 			ds,
+			/** Its points in the order of x: a search may start at the nearest of them. */
+			rises,
 			x0: Math.min(...xs),
 			x1: Math.max(...xs),
 			deepest: Math.max(...ds)
@@ -132,25 +138,38 @@ export function hullEdgeVolume(hold: HullVolume, hull: Hull | null | undefined):
 				let near = Infinity;
 				let behind = false;
 				const { xs, ds } = f;
-				for (let i = 1; i < xs.length; i++) {
-					const ax = xs[i - 1]!,
-						aw = ds[i - 1]!,
-						bx = xs[i]!,
-						bw = ds[i]!;
-					if (Math.min(ax, bx) - p.x > near || p.x - Math.max(ax, bx) > near) continue;
-					const ex = bx - ax,
-						ew = bw - aw;
-					const l2 = ex * ex + ew * ew;
-					const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * ex + (w - aw) * ew) / l2)) : 0;
-					near = Math.min(near, Math.hypot(p.x - (ax + ex * t), w - (aw + ew * t)));
-					// Behind the face: under the polyline where it spans this x.
-					const lo = Math.min(ax, bx),
-						hi = Math.max(ax, bx);
-					if (p.x >= lo && p.x <= hi && hi > lo) {
-						const face = aw + ((p.x - ax) / (bx - ax)) * (bw - aw);
-						if (w < face) behind = true;
+				// From the piece at this x out both ways, to where none can be nearer (#4032): a face
+				// has some hundred pieces, and the camera asks this for every step of its boom.
+				let mid = 1;
+				if (f.rises)
+					for (let hi = xs.length - 1; mid < hi;) {
+						const half = (mid + hi) >> 1;
+						if (xs[half]! < p.x) mid = half + 1;
+						else hi = half;
 					}
-				}
+				for (const step of WAYS)
+					for (let i = step > 0 ? mid : mid - 1; i >= 1 && i < xs.length; i += step) {
+						const ax = xs[i - 1]!,
+							aw = ds[i - 1]!,
+							bx = xs[i]!,
+							bw = ds[i]!;
+						if (Math.min(ax, bx) - p.x > near || p.x - Math.max(ax, bx) > near) {
+							if (f.rises) break;
+							continue;
+						}
+						const ex = bx - ax,
+							ew = bw - aw;
+						const l2 = ex * ex + ew * ew;
+						const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - ax) * ex + (w - aw) * ew) / l2)) : 0;
+						near = Math.min(near, Math.hypot(p.x - (ax + ex * t), w - (aw + ew * t)));
+						// Behind the face: under the polyline where it spans this x.
+						const lo = Math.min(ax, bx),
+							hi = Math.max(ax, bx);
+						if (p.x >= lo && p.x <= hi && hi > lo) {
+							const face = aw + ((p.x - ax) / (bx - ax)) * (bw - aw);
+							if (w < face) behind = true;
+						}
+					}
 				best = Math.min(best, behind ? -near : near);
 			}
 			return best;
