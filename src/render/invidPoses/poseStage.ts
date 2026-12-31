@@ -9,6 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { STEP_MS } from '../../core/loop';
 import { createEnforcerView } from '../city/enforcerView';
 import { createRoyalView } from '../city/royalView';
+import { mindsAt, type Minds } from '../city/scoutMien';
 import { createScoutView } from '../city/scoutView';
 import { createShockTrooperView } from '../city/shockTrooperView';
 import { createSoldierView } from '../city/soldierView';
@@ -25,6 +26,16 @@ export interface PoseViews {
 
 /** The post that stands for whoever they are after: a person's height (m). */
 const POST = { high: 1.8, wide: 0.25 } as const;
+
+/** What is on their minds, as the game's own views are told it; none where nobody keeps evidence. */
+export function mindsOf({ scoutMinds: minds, mind }: PoseMoment): Minds | null {
+	if (!minds) return mind === undefined ? null : mindsAt(mind);
+	return {
+		expression: (s) => minds.get(s.id)?.expression ?? null,
+		tick: (s) => minds.get(s.id)?.tick ?? 0,
+		room: (s) => minds.get(s.id)?.room ?? Infinity
+	};
+}
 
 export function gameViews(scene: Scene, lowPower: boolean): PoseViews {
 	const scouts = createScoutView(scene);
@@ -48,14 +59,16 @@ export function gameViews(scene: Scene, lowPower: boolean): PoseViews {
 	const all = [scouts, soldiers, troopers, enforcers, royals];
 	return {
 		ready: Promise.all(all.map((v) => v.ready)),
-		frame({ invid, discs = [], swarm = [], beams = [], line = null, quarry = null }, alpha, clock) {
+		frame(now, alpha, clock) {
+			const { invid, discs = [], swarm = [], beams = [], line = null, quarry = null, mind } = now;
 			const plain = invid.filter((s) => !s.kind);
-			scouts.frame(plain, alpha, clock, line);
-			soldiers.frame(invid, alpha, clock, line);
+			scouts.frame(plain, alpha, clock, line, mindsOf(now));
+			soldiers.frame(invid, alpha, clock, line, mind);
 			for (const beam of beams) soldiers.fire(beam);
-			royals.frame(invid, swarm, alpha, clock);
-			troopers.frame(invid, discs, alpha, clock, [...royals.balls(), ...scouts.balls()], line);
-			enforcers.frame(invid, alpha, clock, line);
+			royals.frame(invid, swarm, alpha, clock, mind);
+			const balls = [...royals.balls(), ...scouts.balls()];
+			troopers.frame(invid, discs, alpha, clock, balls, line, mind);
+			enforcers.frame(invid, alpha, clock, line, mind);
 			thrust.frame(invid, alpha, () => 0);
 			if (post.isEnabled(false) !== !!quarry) post.setEnabled(!!quarry);
 			if (quarry) post.position.set(quarry.x, quarry.y + POST.high / 2, quarry.z);
@@ -73,13 +86,18 @@ export function gameViews(scene: Scene, lowPower: boolean): PoseViews {
 function together(moments: readonly PoseMoment[]): PoseMoment {
 	const [one, ...rest] = moments;
 	if (!rest.length) return one!;
+	const mind = moments.find((m) => m.mind !== undefined)?.mind;
 	return {
+		...(mind === undefined ? {} : { mind }),
 		invid: moments.flatMap((m) => m.invid),
 		discs: moments.flatMap((m) => m.discs ?? []),
 		swarm: moments.flatMap((m) => m.swarm ?? []),
 		beams: moments.flatMap((m) => m.beams ?? []),
 		line: moments.find((m) => m.line)?.line ?? null,
-		quarry: moments.find((m) => m.quarry)?.quarry ?? null
+		quarry: moments.find((m) => m.quarry)?.quarry ?? null,
+		...(moments.some((m) => m.scoutMinds)
+			? { scoutMinds: new Map(moments.flatMap((m) => [...(m.scoutMinds ?? [])])) }
+			: {})
 	};
 }
 

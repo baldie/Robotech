@@ -26,11 +26,10 @@ import { createCycloneSwapModel } from './cycloneSwapModel';
 import { createStandIn } from './cycloneStandIn';
 import { STANDING } from './cycloneStance';
 import type { CityLook } from './looks';
-import { leantBy, roadUnder, type RideLook } from './rideLook';
+import { leantBy, roadUnder, STAND_LEAN, type RideLook } from './rideLook';
 import { LEVEL_ROAD, RIDE, type RidePose, type Road } from './ridePose';
 
-/** Standing with nobody on it, it leans this far onto its stand, to its left (radians). */
-export const PARKED_LEAN = 0.14;
+export const PARKED_LEAN = STAND_LEAN;
 
 /**
  * Burnt out (#2902, #2910), a guess (Taste.md): over on its left side, its bars
@@ -52,6 +51,8 @@ export interface CyclonePose {
 	readonly stance: CarTilt;
 	/** Somebody rides it. Absent: parked. */
 	readonly ridden?: boolean;
+	/** Somebody is drawn getting off it (#4086), though nobody rides it. */
+	readonly leaving?: boolean;
 	/** It rolls on with nobody on it (#3816): its stand is up. */
 	readonly loose?: boolean;
 	/** Its engine runs (core/drive engineOn). */
@@ -73,6 +74,7 @@ export interface BodyPose {
 	/** How far the wheels have rolled (m). */
 	readonly rolled: number;
 	readonly ridden: boolean;
+	readonly leaving: boolean;
 	readonly loose: boolean;
 	readonly running: boolean;
 	readonly wreck: boolean;
@@ -205,6 +207,8 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	});
 	let casters = [...model.meshes, ...fittings.meshes.filter((m) => m.name === 'Cyclone stand')];
 	let burnt = false;
+	/** How burnt its paint is, 0 to 1. */
+	let soot = 0;
 	let turned = 0;
 	let seated = false;
 	/** Off its seat to one side, and how its rider was last posed (#4085). */
@@ -232,7 +236,6 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	};
 	const wreck = (on: boolean) => {
 		burnt = on;
-		model.burn(on ? 1 : 0);
 		for (const { name, node, size, turn } of parts) {
 			const bent = (WRECK.bent as Record<string, number>)[name];
 			if (bent === undefined) node.scaling.copyFrom(on ? size.scale(0) : size);
@@ -271,7 +274,20 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			const at = placeOf(joint);
 			return { ...at, y: at.y - RIDE.puck };
 		},
-		frame({ at, steer, rolled, ridden, loose, running, wreck: blown, harm, filled, armour, ride }) {
+		frame({
+			at,
+			steer,
+			rolled,
+			ridden,
+			leaving,
+			loose,
+			running,
+			wreck: blown,
+			harm,
+			filled,
+			armour,
+			ride
+		}) {
 			const k = armour?.k ?? 0;
 			// A bike again before it is burnt out, or that would put its parts back.
 			if (k === 0 && changed > 0) {
@@ -282,11 +298,14 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 				wreck(blown);
 				pose++;
 			}
+			// Lost in the armour, it burns as it goes down (#4089).
+			const sooty = blown ? 1 : (armour?.fell ?? 0);
+			if (sooty !== soot) model.burn((soot = sooty));
 			if (waiting && k === 0 && !blown) {
 				suitUp(waiting);
 				waiting = null;
 			}
-			const on = ridden && !blown;
+			const on = (ridden || leaving) && !blown;
 			if (on !== seated) {
 				model.seat((seated = on));
 				pose++;
@@ -406,9 +425,10 @@ export function createCycloneView(
 				steer,
 				stance,
 				ridden = false,
+				leaving = false,
 				loose = false,
 				running = false,
-				wreck = false,
+				wreck: lost = false,
 				harm = 0,
 				armour = null,
 				ride = null
@@ -416,6 +436,8 @@ export function createCycloneView(
 			eye,
 			clock
 		) {
+			// Lost in the armour, it is that which goes down, on its knees (#4089).
+			const wreck = lost && !(body?.rides && armour?.fell !== undefined);
 			// Burnt out, it lies over on the ground it stood on.
 			const down = wreck ? (body?.fallen ?? WRECK.fallen) : { roll: 0, lift: 0 };
 			const pitch = stance.pitch;
@@ -459,7 +481,7 @@ export function createCycloneView(
 			};
 			body?.frame(
 				{
-					...{ at: over, steer, rolled, ridden, loose, running, wreck, harm, filled },
+					...{ at: over, steer, rolled, ridden, leaving, loose, running, wreck, harm, filled },
 					ride: ride && { pose: ride.pose, road: under() },
 					armour: armour && paced(armour, k >= 1 && run ? (forth - was) / run : 0)
 				},

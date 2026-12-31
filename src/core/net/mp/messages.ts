@@ -10,6 +10,7 @@
  * sends the room its input records (so the seat's queue, latch and checks run
  * for real) and its craft's pose.
  */
+import type { ShieldState } from '../../collision/shield';
 import type { CameraZoom } from '../../camera/zoom';
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
@@ -49,8 +50,10 @@ import type { Snapshot } from '../snapshots';
  * 24 (#4042): a pilot's `stance` may be `slide`, which a version 23 room refuses.
  * 25 (#4073): ...and `back` or `front`, lying where a throw left them, which a version 24 one refuses.
  * 26 (#4077): a pose's `arms` may say where the gun points (`aim`), which a version 25 room refuses.
+ * 27 (#4080): a pilot's `stance` may be `brake`, and a pilot may say where they
+ * `look`: a version 26 room refuses both.
  */
-export const MP_VERSION = 26;
+export const MP_VERSION = 27;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -164,7 +167,8 @@ export interface Pose {
 	/**
 	 * On foot only (#2348): what the motion cannot say. `crouch`, down more than
 	 * halfway; `air`, off the ground; `slide`, sliding off a Cyclone (#4042); `back` and
-	 * `front`, lying on it where a throw left them (#4073). Absent, on its feet. The legs' walk, run
+	 * `front`, lying on it where a throw left them (#4073); `brake`, braking from a sprint
+	 * (#4080). Absent, on its feet. The legs' walk, run
 	 * and lean come from the drawn motion on the other page
 	 * (render/mp/remoteGait), never from animation frames on the wire.
 	 */
@@ -173,6 +177,11 @@ export interface Pose {
 	readonly held?: ItemKind;
 	/** On foot only (#1158): pressing the suit radar button on the left cuff. Absent: not. */
 	readonly radar?: true;
+	/**
+	 * On foot only (#4080): how far the look is turned from the body (radians,
+	 * right positive, core/onfoot/footPoses `lookSeen`), for the head. Absent: straight ahead.
+	 */
+	readonly look?: number;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
 	/** In the seat only (#2978, #3646): thrusters boosting (Fighter wing sweep; Guardian/Battloid dash skate). Absent: not. */
@@ -181,9 +190,20 @@ export interface Pose {
 	readonly air?: true;
 	/** In the seat only (#689, #3646): Battloid kneeling on one knee (0..1). Absent: 0. */
 	readonly crouch?: number;
+	/**
+	 * In the seat only (#4079): the last blow on its shield, by the world's clock (ms),
+	 * for the body to rock from. Read off a shared world's view (./sharedPoses): the
+	 * relay's poses never carry it, and its door refuses it.
+	 */
+	readonly struck?: PoseBlow;
 	/** Not a Fighter (#3006): what a stood Battloid's arms are doing; short of that, only the rounds fired (#3007). */
 	readonly arms?: PoseArms;
 }
+
+/** The last blow on a Veritech's shield (#4079), as core/collision/shield has it. */
+export type PoseBlow = Pick<ShieldState, 'strength' | 'direction' | 'down'> & {
+	readonly atMs: number;
+};
 
 /**
  * A Battloid's arms (#3006), what the pose alone cannot say: the other page
@@ -221,8 +241,8 @@ export interface PoseArms {
 	readonly aim?: { readonly x: number; readonly y: number; readonly z: number };
 }
 
-/** A pilot on foot's stance on the wire (#2348): crouched, in the air, sliding (#4042), or lying on their back or front (#4073). */
-export type PilotStance = 'crouch' | 'air' | 'slide' | 'back' | 'front';
+/** A pilot on foot's stance on the wire (#2348): crouched, in the air, sliding (#4042), lying on their back or front (#4073), or braking from a sprint (#4080). */
+export type PilotStance = 'crouch' | 'air' | 'slide' | 'back' | 'front' | 'brake';
 
 /**
  * The flight stick on the wire: what the hands did, nothing derived

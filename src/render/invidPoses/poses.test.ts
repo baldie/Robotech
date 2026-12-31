@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it, vi } from 'vitest';
+import { expressionOf } from '../../core/earth/colony/expression';
 import { dataOf } from '../../core/earth/scout.checks';
 import { STEP_MS } from '../../core/loop';
 import { buildCityRules } from '../../core/net/cityRules';
@@ -22,6 +23,7 @@ import { CASTES, clipOf } from './clips';
 import { pickInvidPose, POSE_VIEWS, poseLink } from './poseLink';
 import { createPoseStage, type PoseViews } from './poseStage';
 import type { PoseMoment, PoseTape } from './poseTape';
+import { beginCurious, curiousScene, stepCurious } from './curiousReplay';
 import { REPLAYS, stageOf } from './replay';
 
 const TOWN: PoseTown = {
@@ -128,6 +130,30 @@ describe('its poses (#4054)', () => {
 			expect(s!.before).toEqual({ position: was.position, heading: was.heading });
 			was = s!;
 		}
+	});
+
+	it('has every kind but the Scout show an order and what it notices, and only there (#4060)', () => {
+		for (const word of ['soldier', 'trooper', 'enforcer'])
+			for (const pose of ['heed', 'lost', 'wonder', 'start'])
+				expect(all).toContain(`${word}:${pose}`);
+		expect(all).toEqual(expect.arrayContaining(['soldier:orders', 'royal:orders', 'royal:wonder']));
+		for (const what of all) {
+			const [tape] = tapes(`invidpose=${what}`);
+			const minds = clipOf(what)!.clip.minds;
+			expect(tape!.at(40).mind, what).toBe(minds ? 40 : undefined);
+		}
+		// What the game draws today is what it drew: neither replay of it keeps a mind.
+		expect(tapes('invidpose=replay:soldier:24')[0]!.at(5).mind).toBeUndefined();
+		expect(tapes('invidpose=replay:orders:24')[0]!.at(5).mind).toBe(5);
+	}, 30_000);
+
+	it('has each of a crowd notice a thing in its own time, not all at the first one’s (#4060)', () => {
+		const [tape] = tapes('invidpose=soldier:start&posecount=4');
+		const moods = (t: number) => {
+			const { invid, mind } = tape!.at(t);
+			return invid.map((s) => expressionOf(s, mind!)?.since ?? 0);
+		};
+		expect(moods(66)).toEqual([30, 22, 14, 6]);
 	});
 
 	it('lines up sixteen, each its own, a little behind the last', () => {
@@ -272,8 +298,45 @@ describe('it keeps off the game being played (#4054)', () => {
 		expect(far.quarry).not.toBeNull();
 	}, 30_000);
 
+	it('leaves a run of curious Scouts just as it was, drawn or not (#4061)', async () => {
+		await loadInBabylon(`public${SCOUT_URL}`);
+		const scene = new Scene(new NullEngine());
+		const url = `data:;base64,${readFileSync(`public${SCOUT_URL}`).toString('base64')}`;
+		const view = createScoutView(scene, loadScout(scene, url));
+		await view.ready;
+		const base = buildCityRules(dataOf(5), code);
+		const moods = new Set<string>();
+		const played = (drawn: boolean) => {
+			const { rules, run: from } = beginCurious('hit', base);
+			let run = from;
+			for (let t = 0; t < 300; t++) {
+				run = stepCurious('hit', run, rules, t);
+				if (!drawn) continue;
+				const minds = view.minds(run.colony!.tick, rules.scouts!.world);
+				view.frame(frozen(run.scouts!), 1, t * STEP_MS, null, minds);
+				moods.add(minds.expression(run.scouts![0]!)?.mood ?? 'none');
+			}
+			return JSON.stringify(run);
+		};
+		expect(played(true)).toBe(played(false));
+		expect([...moods]).toEqual(expect.arrayContaining(['uncertain', 'inspecting', 'none']));
+		view.dispose();
+		scene.getEngine().dispose();
+	}, 30_000);
+
+	it('is no part of the game’s own Earth: its run keeps no evidence, so none is shown (#4061)', () => {
+		const rules = buildCityRules(dataOf(5), code);
+		expect(rules.scouts!.colony).toBeUndefined();
+		let run: Run = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		for (let t = 0; t < 30; t++) run = stepRun(run, hands, rules).run;
+		expect(run.colony).toBeUndefined();
+		expect(readFileSync('src/main.ts', 'utf8')).toContain(
+			'mind === undefined ? null : scoutView.minds('
+		);
+	});
+
 	it('knows every replay it offers', () => {
-		for (const what of REPLAYS) expect(stageOf(what), what).not.toBeNull();
+		for (const what of REPLAYS) expect(stageOf(what) ?? curiousScene(what), what).not.toBeNull();
 		for (const what of ['replay:swarm:moon:5', 'replay:nothing', 'scout:notice', 'replay:toString'])
 			expect(stageOf(what), what).toBeNull();
 	});

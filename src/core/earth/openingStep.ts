@@ -175,12 +175,12 @@ function yardStep(step: RunStep, rules: RunRules): RunStep {
 const carries = ({ cells }: Run): boolean => !!cells && (cells.belt > 0 || !!cells.pod);
 const fuelled = ({ tank }: Run): boolean => !!tank && tank.level > 0;
 
-/** `step` with the yard's line that is due now (core/nudge/yard), and what of them was done in it. */
-function nudged(was: Run, step: RunStep, rules: RunRules): RunStep {
+/** `step` with the yard's line that is due now (core/nudge/yard). */
+function nudged(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.nudge || !run.nudge || !('bike' in run.nudge)) return step;
 	const id = rules.drive?.standing?.[0]?.id;
-	const bike = run.cars?.find((c) => c.id === id);
+	const bike = run.drive?.id === id ? run.drive : run.cars?.find((c) => c.id === id);
 	const nudge = stepYard(
 		run.nudge,
 		{
@@ -188,17 +188,14 @@ function nudged(was: Run, step: RunStep, rules: RunRules): RunStep {
 			carrying: carries(run),
 			fuelled: fuelled(run),
 			pouring: run.cells?.pourMs !== undefined,
-			riding: !!run.drive,
-			refused: step.cells?.refused === 'empty',
+			// On it dry (#4095), there is still the same to do.
+			riding: !!run.drive && !run.drive.dry,
+			triedDry: !!step.drive?.in?.dry,
 			bike: bike ? { x: bike.x, y: bike.y, z: bike.z } : null
 		},
-		STEP_MS,
-		rules.nudge
+		STEP_MS
 	);
-	const next = nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
-	if (was.opening?.phase !== 'yard') return next;
-	if (!fuelled(was) && fuelled(run)) return { ...next, learned: 'refuel' };
-	return !carries(was) && carries(run) ? { ...next, learned: 'fuel' } : next;
+	return nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
 }
 
 // ---- The ride (#2914) ----

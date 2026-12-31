@@ -18,6 +18,8 @@ import { clearSource } from './music';
 const FADE_IN_S = 0.6;
 /** Smooth fade-out time when the player escapes before the final beat (s). */
 const FADE_OUT_S = 2.0;
+/** All the way down under a voice, or back up (#4164), as the soundtrack's own dip. */
+const DUCK_S = 0.3;
 /** Quick stop fade on death/end (s). */
 const CUT_OUT_S = 0.35;
 /** Maximum allowed drift (s) before syncing playback position to the core spell clock. */
@@ -55,6 +57,8 @@ export interface HallucinationAudioFrame {
 	readonly ended: boolean;
 	/** True when the player has muted Music. */
 	readonly muted: boolean;
+	/** How loud it may be under a voice (0 to 1, #4164). Absent: as loud as ever. */
+	readonly duck?: number;
 }
 
 export interface HallucinationAudio {
@@ -89,6 +93,8 @@ export function createHallucinationAudio({
 	let fading = false;
 	let fadeRate = 1 / FADE_OUT_S;
 	let volume = 0;
+	/** Its level under a voice now, eased (#4164): `volume` is the song's own fade. */
+	let under = 1;
 
 	function ensureElement(): HallucinationAudioElement {
 		if (!el) {
@@ -160,9 +166,11 @@ export function createHallucinationAudio({
 	}
 
 	return {
-		frame({ state, frameMs, paused, ended, muted }) {
+		frame({ state, frameMs, paused, ended, muted, duck = 1 }) {
 			if (!overrideUrl) return 0;
 			const step = Math.max(0, Math.min(0.25, frameMs / 1000));
+			const by = step / DUCK_S;
+			under = under + Math.max(-by, Math.min(by, duck - under));
 			const target = ensureElement();
 			target.muted = muted;
 
@@ -178,7 +186,7 @@ export function createHallucinationAudio({
 					fading = true;
 					fadeRate = 1 / CUT_OUT_S;
 					volume = Math.max(0, volume - step * fadeRate);
-					target.volume = volume;
+					target.volume = volume * under;
 					if (volume <= 0) stopImmediate();
 					return muted ? 0 : volume;
 				}
@@ -195,7 +203,7 @@ export function createHallucinationAudio({
 					target.currentTime = simSec;
 				}
 				volume = Math.min(1, volume + step / FADE_IN_S);
-				target.volume = volume;
+				target.volume = volume * under;
 				if (target.paused && !target.ended) startPlayback();
 				return muted ? 0 : volume;
 			}
@@ -206,7 +214,7 @@ export function createHallucinationAudio({
 				fading = true;
 				fadeRate = 1 / FADE_OUT_S;
 				volume = Math.max(0, volume - step * fadeRate);
-				target.volume = volume;
+				target.volume = volume * under;
 				if (volume <= 0) {
 					stopImmediate();
 				}
@@ -234,7 +242,7 @@ export function createHallucinationAudio({
 			target.loop = false;
 			target.src = url;
 			target.currentTime = 0;
-			target.volume = volume;
+			target.volume = volume * under;
 			if (wanted && !fading) startPlayback();
 		},
 

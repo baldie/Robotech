@@ -146,7 +146,6 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	alarm: theirs(),
 	// The mission is the world's, so whoever's step met the intruder, everybody's brackets fly in (#2429).
 	acquired: worlds(),
-	learned: theirs(),
 	// Theirs, but where the machine stands, never the pilot out of it.
 	parked: (said, run) => [{ whose: 'player', at: said.lost ?? run.craft.position, said }],
 	waves: (said, run) => [
@@ -243,6 +242,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	),
 	regis: worlds((r) => r[0]?.at),
 	invidActs: worlds((a) => a[0]?.at),
+	invidCues: worlds((c) => c[0]?.at),
 	invidWeapons: worlds((w) => w.find((e) => e.kind !== 'cancel')?.at),
 	noticed: theirs(),
 	storm: theirs(),
@@ -256,6 +256,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	// A tool's alone (#3507, #3509): no player is ever told what a Scout was thinking or the experiment's order log.
 	minds: () => [],
 	orders: () => [],
+	curious: () => [],
 	swings: worlds((s) => s[0]?.at),
 	birds: worlds((b) => b.startled[0]),
 	garageDoors: worlds((g) => g[0]?.at),

@@ -227,13 +227,15 @@ describe('a wave out of the sky (#3431)', () => {
 		const chief = up(run).find((s) => s.kind === 'soldier')!;
 		expect(inSky(chief)).toBe(true);
 		expect(up(run).some((s) => !s.kind && apart(s.position, chief.position) < 25)).toBe(true);
-		const { run: down } = untilDown({ ...run, scouts: [chief] }, crowd);
+		const { downs } = untilDown({ ...run, scouts: [chief] }, crowd);
+		const down = downs[0]!.run;
 		const landed = play(down, 1, crowd).scouts![0]!;
 		expect(landed.flight).toBeUndefined();
-		const later = play(down, 30, crowd).scouts![0]!;
+		// Before it has rested enough to fly (#4163).
+		const later = play(down, 18, crowd).scouts![0]!;
 		expect(later.speed).toBeCloseTo(1.5, 1);
 		const out = (s: Scout) => outwards(s.position.x, s.position.z);
-		expect(out(landed) - out(later)).toBeGreaterThan(35);
+		expect(out(landed) - out(later)).toBeGreaterThan(20);
 	});
 
 	it('is lights first, then shapes: no body till well on the way down, and all of them before they land', () => {

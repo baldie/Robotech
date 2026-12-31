@@ -13,9 +13,10 @@
  * - **What it knows.** Where it last saw or felt its quarry, or where somebody over it
  *   pointed (./invidOrders). Never where a quarry it can neither see nor feel is.
  * - **What it can do.** Walk down the middle of the roads (./enforcerWay), turn on the
- *   spot, slower than any of them, and stop. Light the three rounds in each shoulder gun,
- *   one after another, and let them all go as one thick beam (./enforcerBeam) that goes
- *   through a house. Pulse small discs (./invidDiscs) from under its chin.
+ *   spot, slower than any of them, and stop. Fly over the houses to another spot on a road,
+ *   or over the open sand, where that is sooner than walking (#4163, ./bigFly).
+ *   Light the three rounds in each shoulder gun, one after another, and let them all go as
+ *   one thick beam (./enforcerBeam) that goes through a house. Pulse small discs (./invidDiscs) from under its chin.
  * - **What it cares about.** Wrecking whatever is where it has its quarry, from the first
  *   spot on a road its beam gets there from. It gives a place it sees nothing more of so
  *   many beams, and goes back to its rounds. It neither chases, searches nor hides.
@@ -30,12 +31,13 @@
  * Taste call (taste:pacing): every number is a guess, not yet seen by David.
  */
 import { TIERS } from '../combat/damage';
+import { aloft, ENFORCER_WINGS, falling, hopTo, keptOff, onFeet, unflown } from './bigFly';
 import { ALERT, createAlert, stepAlert, type AlertTuning } from '../guide/alert';
 import { INVID_ENFORCER } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import { beamLine, type BeamLine } from './enforcerBeam';
 import { ENFORCER_SIZE, outOf } from './enforcerBody';
-import { enforcerGround, roadsOf } from './enforcerWay';
+import { enforcerGround, roadsOf, WAY } from './enforcerWay';
 import { feltFrom, type Pulse } from './feel';
 import { holdsFire, type Shelter } from './flowers';
 import { discGun, stepDiscGun, type DiscGun } from './invidDiscs';
@@ -43,6 +45,7 @@ import { sandAt } from './land';
 import { onGround, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
+	floorUnder,
 	LEFT_ALONE,
 	scoutAt,
 	scoutUp,
@@ -52,20 +55,21 @@ import {
 	type ScoutStep,
 	type ScoutWorld
 } from './scout';
+import { skyOf, type Landing, type Sky } from './scoutFly';
 
 export const ENFORCER = {
 	size: ENFORCER_SIZE,
-	/** What it takes to put down, and what that is worth to the score: as much as the toughest there is. */
-	health: TIERS.leader,
+	/** What it takes to put down, and what that is worth to the score: the most of any Invid (#4163). */
+	health: 1.3 * TIERS.leader,
 	/** Its eye over its feet (m). */
 	eye: 7.5,
 	/** m/s, and up to it and to a stand (m/s²). Out on the bare sand it steps out. A pilot's walk is 3.2. */
-	walk: 2,
-	sand: 2.8,
+	walk: 2.5,
+	sand: 3.5,
 	accel: 1.2,
 	brake: 2,
 	/** Radians a second it turns on the spot; it walks only when it faces nearly the way it goes (radians). */
-	turn: 0.5,
+	turn: 0.625,
 	true: 0.35,
 	/** m/s up or down over what it treads on. */
 	climb: 2,
@@ -131,6 +135,8 @@ export interface EnforcerMind {
 	/** Ms until it looks for a better spot to stand, and since it last got any nearer. */
 	readonly standMs: number;
 	readonly stuckMs: number;
+	/** Where it means to fly to, as it comes to a stand to (#4163). */
+	readonly lifts?: Landing;
 	/** Footfalls so far, and a step ago. */
 	readonly tread: number;
 	readonly treadBefore: number;
@@ -162,6 +168,8 @@ export interface EnforcerSenses {
 	readonly fallen?: (building: number) => boolean;
 	/** Its own plants that it will not fire through (#3586, ./flowers). Absent: none. */
 	readonly shelter?: Shelter;
+	/** Where the players are, that it never lands on one (#4163): nothing it knows, or goes by. */
+	readonly players?: readonly Vec3[];
 }
 
 /** What one did this step, besides what any of them does. */
@@ -255,6 +263,8 @@ export function enforcerAt(
 		...s,
 		kind: 'enforcer',
 		enforcer: FRESH,
+		// It has come a long way: it walks before it flies (#4163).
+		flyMs: ENFORCER_WINGS.restMs,
 		position,
 		before: { position, heading },
 		health: { max: ENFORCER.health, left: ENFORCER.health },
@@ -299,23 +309,57 @@ function standFor(
 	return good ?? free.reduce((a, b) => (off(b) < off(a) ? b : a), free[0] ?? here);
 }
 
+/** The town as it flies over it (#4163): it lands where it can walk. */
+const skyFor = (w: ScoutWorld, ground: OpenGround, fallen?: Fallen): Sky => ({
+	...skyOf(w.layout, w.world, fallen, WAY.ground.body),
+	ground
+});
+
+/** Where a flight toward `goal` could come down, the best first: there, on a road short of it, or on the bare sand. */
+function* landings(w: ScoutWorld, ground: OpenGround, here: Spot, goal: Spot): Generator<Spot> {
+	const { maxHop, minHop } = ENFORCER_WINGS;
+	const long = apart(here, goal);
+	if (long <= maxHop) yield ground.free(goal);
+	const near = roadsOf(w.layout)
+		.spots.filter((p) => apart(p, here) <= maxHop && apart(p, goal) < long - minHop)
+		.sort((a, b) => apart(a, goal) - apart(b, goal));
+	yield* near.filter((p) => apart(ground.free(p), p) < 1e-6).slice(0, 3);
+	const k = Math.min(1, maxHop / Math.max(1, long));
+	const out = { x: here.x + (goal.x - here.x) * k, z: here.z + (goal.z - here.z) * k };
+	if (sandAt(out.x, out.z) > 0.5) yield ground.free(out);
+}
+
 /** One fixed step of `was` in `w`, after `quarry` (null: nobody it could see). */
 export function stepEnforcer(
 	was: Scout,
 	quarry: ScoutQuarry | null,
 	w: ScoutWorld,
 	dtMs: number,
-	{ pulses = [], fallen, shelter }: EnforcerSenses = {}
+	{ pulses = [], fallen, shelter, players = [] }: EnforcerSenses = {}
 ): EnforcerStep {
 	const t = ENFORCER;
 	const { position: here, enforcer: own = FRESH, told } = was;
 	const before = { position: here, heading: was.heading };
 	if (!scoutUp(was)) {
-		if (was.fell) return { scout: was };
+		const gone = was.roof !== undefined && !!fallen?.(was.roof);
+		// Shot out of the air (#4163), or on a roof that has gone from under it.
+		const falls = was.flight?.phase === 'air' || !!was.drop || gone;
+		if (was.fell && !falls) return { scout: was };
 		// Whatever it was about to do, or was doing, is over.
 		const enforcer = { ...FRESH, tread: own.tread, treadBefore: own.tread };
-		const scout: Scout = { ...was, before, speed: 0, enforcer, fell: true };
-		return { ...bleeding(was, scout, w, dtMs), down: here };
+		const scout: Scout = { ...unflown(was), before, speed: 0, enforcer, fell: true };
+		const first = was.fell ? {} : { down: here };
+		if (!falls) return { ...bleeding(was, scout, w, dtMs), ...first };
+		const clear: { -readonly [K in keyof Scout]: Scout[K] } = { ...scout };
+		delete clear.roof;
+		const sky = skyFor(w, enforcerGround(w.layout, w.world, fallen), fallen);
+		const fell = falling(sky, was, clear, dtMs);
+		const at = fell.scout.position;
+		return {
+			...bleeding(was, fell.scout, w, dtMs, { ...at, y: floorUnder(w, at, fallen) }),
+			...first,
+			...(fell.landed ? { step: at, landed: fell.landed } : {})
+		};
 	}
 	const dt = dtMs / 1000;
 	const ground = enforcerGround(w.layout, w.world, fallen);
@@ -358,6 +402,33 @@ export function stepEnforcer(
 		ms: was.mind.ms + dtMs,
 		thinkMs: was.mind.thinkMs - dtMs
 	};
+
+	const taken = keptOff(players, ENFORCER_WINGS.room);
+	if (was.flight) {
+		// Its ball swelling, in the air, or just down (#4163): it looks and feels, and does nothing else.
+		const sky = skyFor(w, ground, fallen);
+		const { scout, landed } = aloft(sky, was, taken, dtMs, ENFORCER_WINGS, t.turn, lead);
+		const rest: { -readonly [K in keyof EnforcerMind]: EnforcerMind[K] } = { ...own };
+		delete rest.lifts;
+		const now: Scout = {
+			...scout,
+			before,
+			alert,
+			mind: { ...mind, way: [], thinkMs: 0 },
+			enforcer: {
+				...{ ...rest, restMs, chinMs, burntMs, standMs: 0, stuckMs: 0 },
+				...{ phase: 'walk', ms, gun: discGun(), goal: null, route: [], after: null },
+				treadBefore: own.tread
+			}
+		};
+		const at = now.position;
+		const over = scout.flight?.phase === 'air';
+		return {
+			...bleeding(was, now, w, dtMs, over ? { ...at, y: floorUnder(w, at, fallen) } : at),
+			...(landed ? { step: at, landed } : {}),
+			...(looked.raised ? { raised: looked.raised } : {})
+		};
+	}
 
 	// Never through its own plant (#3586, #3733): the lights in its guns go out, and the ball at its chin.
 	const barred = holdsFire(
@@ -495,9 +566,24 @@ export function stepEnforcer(
 			: 0;
 	const heading = turned ? wrap(was.heading + turned) : was.heading;
 	const long = next ? apart(next, here) : 0;
-	const ready = !!next && Math.abs(wrap(toward(here, next) - heading)) < t.true;
+	// By air, where that is sooner (#4163): it looks into it once a second, and first comes to a stand.
+	let { lifts } = own;
 	const top = sandAt(here.x, here.z) > 0.5 ? t.sand : t.walk;
-	const wish = ready ? Math.min(top, Math.max(0.4, Math.sqrt(2 * t.brake * long))) : 0;
+	if (!walks) lifts = undefined;
+	else if (
+		!lifts &&
+		goal &&
+		!was.flyMs &&
+		Math.floor(mind.ms / 1000) > Math.floor(was.mind.ms / 1000)
+	) {
+		const corners = route.length ? route : [goal];
+		const walk = corners.reduce((d, p, k) => d + apart(p, k ? corners[k - 1]! : here), 0);
+		const going = { here, goal, walk, pace: top, lead, taken };
+		const spots = landings(w, ground, here, goal);
+		lifts = hopTo(skyFor(w, ground, fallen), going, spots, ENFORCER_WINGS) ?? undefined;
+	}
+	const ready = !!next && Math.abs(wrap(toward(here, next) - heading)) < t.true;
+	const wish = ready && !lifts ? Math.min(top, Math.max(0.4, Math.sqrt(2 * t.brake * long))) : 0;
 	const speed =
 		phase !== 'walk' ? 0 : eased(was.speed, wish, (wish > was.speed ? t.accel : t.brake) * dt);
 	const gone = ready ? Math.min(speed * dt, long) : 0;
@@ -507,7 +593,7 @@ export function stepEnforcer(
 	const position = { x, y: eased(here.y, ground.height(x, z), t.climb * dt), z };
 
 	// Getting nowhere: somewhere else, then.
-	let stuckMs = walks && gone < 1e-4 && !turned ? own.stuckMs + dtMs : 0;
+	let stuckMs = walks && !lifts && gone < 1e-4 && !turned ? own.stuckMs + dtMs : 0;
 	if (stuckMs > t.stuckMs) {
 		stuckMs = 0;
 		if (after) alert = createAlert();
@@ -524,7 +610,7 @@ export function stepEnforcer(
 		...bleeding(
 			was,
 			{
-				...was,
+				...onFeet(was, (was.flyMs ?? 0) - dtMs, lifts && speed < 0.05 ? lifts : null),
 				before,
 				position,
 				heading,
@@ -536,7 +622,8 @@ export function stepEnforcer(
 					...{ phase, ms, aim, line, spent, restMs, chinMs, burntMs },
 					...{ gun, target, bursts, goal, route, after, standMs, stuckMs },
 					tread,
-					treadBefore: own.tread
+					treadBefore: own.tread,
+					...(lifts ? { lifts } : {})
 				}
 			},
 			w,

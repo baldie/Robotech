@@ -39,6 +39,8 @@ function watch(
 	}
 	return { s, steps };
 }
+/** `s`, never rested enough to fly (#4163, ./bigFly.test). */
+const grounded = (s: Scout): Scout => ({ ...s, flyMs: 1e9 });
 const stood = (x = -60) => soldierAt(world, { x, z: 0 }, EAST, 7);
 /** Two Scouts ahead of it that have seen nothing. */
 const pair = [
@@ -67,7 +69,7 @@ describe('the Invid Soldier walks (#3424)', () => {
 
 	it.each([5, 1, 42])('goes the rounds of the streets at a walk, never stuck (seed %i)', (seed) => {
 		const town = townOf(seed).world;
-		let s = soldierAt(town, { x: 0, z: 0 }, EAST);
+		let s = grounded(soldierAt(town, { x: 0, z: 0 }, EAST));
 		const been = new Set<number>();
 		let still = 0;
 		for (let t = 0; t < (8 * 60_000) / STEP_MS; t++) {
@@ -84,7 +86,7 @@ describe('the Invid Soldier walks (#3424)', () => {
 
 	it('never goes faster, whatever happens: seen, shot at, sent, or its quarry right by it', () => {
 		const sent = give(
-			[stood()],
+			[grounded(stood())],
 			{ id: 1, rank: RANK.royalCommand, position: at(-90, 0) },
 			{
 				by: 1,
@@ -94,9 +96,9 @@ describe('the Invid Soldier walks (#3424)', () => {
 			}
 		);
 		const runs = [
-			watch(stood(), 20, (ms) => at(ms < 9000 ? 20 : -45, ms < 9000 ? 0 : 3)),
+			watch(grounded(stood()), 20, (ms) => at(ms < 9000 ? 20 : -45, ms < 9000 ? 0 : 3)),
 			watch(
-				{ ...stood(), alert: { ...stood().alert, state: 'heard', at: at(60, 0) } },
+				{ ...grounded(stood()), alert: { ...stood().alert, state: 'heard', at: at(60, 0) } },
 				20,
 				() => null
 			),
@@ -109,7 +111,7 @@ describe('the Invid Soldier walks (#3424)', () => {
 	});
 
 	it('is heard at every step, slow and even', () => {
-		const { steps } = watch(stood(), 20, () => at(70, 0));
+		const { steps } = watch(grounded(stood()), 20, () => at(70, 0));
 		const feet = steps.filter((s) => s.step).map((s) => s.ms);
 		expect(feet.length).toBeGreaterThan(10);
 		const gaps = feet.slice(3, 10).map((ms, k) => ms - feet[k + 2]!);
@@ -199,6 +201,60 @@ describe('the Invid Soldier walks (#3424)', () => {
 		const [box, ...rest] = scoutShapes(stood());
 		expect(rest).toEqual([]);
 		expect(box!.half).toEqual({ x: 0.63, y: 1.14, z: 0.4 });
+	});
+});
+
+describe('two on their rounds (#4119)', () => {
+	const { rounds } = world.places;
+	// At 97 one going by nudges the other as it stands there.
+	const mine = [5, 25, 45, 65, 85, 97, 105];
+	/** Two, `off` m either side of round `k`, making for it and for round `other`, for `seconds`. */
+	function patrol(k: number, off: number, other = k, seconds = 120) {
+		const p = rounds[k]!;
+		const put = (dx: number, id: number, next: number): Scout => {
+			const s = soldierAt(world, { x: p.x + dx, z: p.z }, 0, id);
+			return grounded({ ...s, mind: { ...s.mind, next } });
+		};
+		let two: readonly Scout[] = [put(-off, 7, k), put(off, 8, other)];
+		/** How often each has stood its time at a stop and gone on. */
+		const left = [0, 0];
+		let least = Infinity;
+		for (let t = 0; t < (seconds * 1000) / STEP_MS; t++) {
+			// One after the other, each going by what the rest do now, as in a run.
+			const now = [...two];
+			now.forEach((s, i) => {
+				const { scout } = stepSoldier(s, null, world, STEP_MS, { others: [now[1 - i]!] });
+				if (scout.mind.next !== s.mind.next && s.mind.dwellMs >= SOLDIER.dwellMs) left[i]!++;
+				now[i] = scout;
+			});
+			two = scoutsApart(now, world, STEP_MS);
+			least = Math.min(least, apart(two[0]!.position, two[1]!.position));
+		}
+		return { left, least };
+	}
+
+	it.each(mine)('both stand at a stop and walk on, that began beside one (round %i)', (k) => {
+		const { left, least } = patrol(k, 2);
+		expect(Math.min(...left)).toBeGreaterThanOrEqual(2);
+		expect(least).toBeGreaterThan(3.5);
+	});
+
+	it('neither holds the other up when they come to it from either side', () => {
+		const { left, least } = patrol(mine[1]!, 12);
+		expect(Math.min(...left)).toBeGreaterThanOrEqual(2);
+		expect(least).toBeGreaterThan(3.5);
+	});
+
+	it('nor when their two stops are the one spot', () => {
+		const twins = rounds.flatMap((p, k) => {
+			const j = rounds.findIndex((q, i) => i > k && q.plant === undefined && apart(p, q) < 0.01);
+			return p.plant === undefined && j > 0 ? [[k, j] as const] : [];
+		});
+		expect(twins.length).toBeGreaterThan(0);
+		const [k, j] = twins[0]!;
+		const { left, least } = patrol(k, 2, j);
+		expect(Math.min(...left)).toBeGreaterThanOrEqual(2);
+		expect(least).toBeGreaterThan(3.5);
 	});
 });
 

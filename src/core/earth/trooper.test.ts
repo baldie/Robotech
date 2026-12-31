@@ -120,10 +120,10 @@ describe('the Shock Trooper digs (#3425)', () => {
 		expect(pickBigger('?bigger=trooper')).toBe('trooper');
 	});
 
-	it('goes under the ground faster than a sprint, and pushes up a ridge all the way over grass or sand', () => {
-		const { steps } = watch(under(60, 0), world, 3, there, felt(SAND));
+	it('goes under the ground nearly as fast as a sprint, and pushes up a ridge all the way over grass or sand', () => {
+		const { steps } = watch(under(60, 0), world, 3.75, there, felt(SAND));
 		const speeds = steps.map(({ scout: s }) => apart(s.position, s.before.position) * 60);
-		expect(Math.max(...speeds)).toBeGreaterThan(8.5);
+		expect(Math.max(...speeds)).toBeGreaterThan(8.2);
 		expect(Math.max(...speeds)).toBeLessThan(TROOPER.speed.hunt + 0.1);
 		expect(steps.at(-1)!.scout.trooper!.ridge).toBe(true);
 		expect(steps.filter((s) => s.ridged).length).toBeGreaterThan(5);

@@ -5,6 +5,7 @@
 // is seen here is what a player sees. ./replay makes the other kind of tape, from core itself.
 //
 // To add a pose: one more entry in its caste's file in ./clips. Nothing else lists them.
+import { expressionOf, type Expression } from '../../core/earth/colony/expression';
 import type { Disc } from '../../core/earth/invidDiscs';
 import type { RegisLine } from '../../core/earth/regis';
 import type { SwarmMissile } from '../../core/earth/royalSwarm';
@@ -15,6 +16,13 @@ import { STEP_MS } from '../../core/loop';
 import type { Vec3 } from '../../core/math';
 import type { SoldierBeam } from '../../core/run';
 
+/** What is on one Scout's mind (#4061), as the game's views are told it (../city/scoutMien `Minds`). */
+export interface PoseMind {
+	readonly expression: Expression | null;
+	readonly tick: number;
+	/** Open ground (m) between it and what it minds; absent, all there is. */
+	readonly room?: number;
+}
 /** All there is to draw at one tick. */
 export interface PoseMoment {
 	readonly invid: readonly Scout[];
@@ -25,6 +33,10 @@ export interface PoseMoment {
 	readonly line?: RegisLine | null;
 	/** Whoever they are after, drawn as a plain post: the soles. */
 	readonly quarry?: Vec3 | null;
+	/** By id, of the Scouts whose minds are shown (#4061), each by its own tick; absent, all by `mind`. */
+	readonly scoutMinds?: ReadonlyMap<number, PoseMind>;
+	/** The colony's tick, where they show what they notice and are told (#4060). */
+	readonly mind?: number;
 }
 export interface PoseTape {
 	readonly label: string;
@@ -49,7 +61,13 @@ export interface PoseClip {
 	readonly put: (body: Scout, ms: number) => Scout;
 	/** Where whoever it is after (or has hold of) is, if that is to be seen. */
 	readonly quarry?: (body: Scout, ms: number) => Vec3 | null;
+	/** It keeps evidence (#4059): what `put` leaves on its mind is shown, by core's own `expressionOf`. */
+	readonly minded?: true;
+	/** Open ground before it (m), for a claw put out. */
+	readonly room?: number;
 	readonly discs?: (body: Scout, ms: number) => readonly Disc[];
+	/** It shows what it notices and is told (#4060), which the game does not yet. */
+	readonly minds?: true;
 	/** On the one tick it fires alone. */
 	readonly beams?: (body: Scout, ms: number) => readonly SoldierBeam[];
 }
@@ -102,11 +120,23 @@ export const before = (s: Scout, ahead: number, up = 0): Vec3 => ({
 	z: s.position.z + Math.cos(s.heading) * ahead
 });
 
+/** `far` m from `s`, `round` radians to its right of straight ahead. */
+export const beside = (s: Scout, far: number, round: number): Vec3 =>
+	before({ ...s, heading: s.heading + round }, far);
+
 /** Its state of mind about a quarry `at` there. */
 export const aware = (s: Scout, state: 'heard' | 'spotted', at: Vec3, sees = false): Scout => ({
 	...s,
 	alert: { ...s.alert, state, at, sees }
 });
+
+/** `s` with its mind on what it noticed `ticks` later: one further back in a crowd. */
+function later(s: Scout, ticks: number): Scout {
+	const { focus } = s.attention ?? {};
+	if (!focus || !ticks) return s;
+	const [onset, since, last] = [focus.onset + ticks, focus.since + ticks, focus.last + ticks];
+	return { ...s, attention: { ...s.attention!, focus: { ...focus, onset, since, last } } };
+}
 
 /** `s` with `share` of its health left. */
 export const left = (s: Scout, share: number): Scout => ({
@@ -176,7 +206,7 @@ export function clipTape(caste: PoseCaste, clip: PoseClip, place: PosePlace): Po
 				walked,
 				mind: { ...base.mind, ms, dwellMs: ms }
 			});
-			all.push(clip.put(body, ms));
+			all.push(later(clip.put(body, ms), lag * n));
 			was = now;
 		}
 		return all;
@@ -203,7 +233,19 @@ export function clipTape(caste: PoseCaste, clip: PoseClip, place: PosePlace): Po
 				),
 				discs: all(clip.discs),
 				beams: all(clip.beams),
-				quarry: clip.quarry?.(first.body, first.ms) ?? null
+				quarry: clip.quarry?.(first.body, first.ms) ?? null,
+				...(clip.minded
+					? {
+							scoutMinds: new Map(
+								now.map(({ body, ms }) => {
+									const at = Math.round(ms / STEP_MS);
+									const room = clip.room === undefined ? {} : { room: clip.room };
+									return [body.id, { expression: expressionOf(body, at), tick: at, ...room }];
+								})
+							)
+						}
+					: {}),
+				...(clip.minds ? { mind: tick } : {})
 			};
 		}
 	};

@@ -7,10 +7,10 @@
  * at it (#2734), and there is none once the yard is over.
  *
  * Whoever does as a line asks never sees it twice. It goes the moment it is
- * done, and comes back after a while, or at a press on the dry Cyclone.
+ * done, and comes back after a while, or as they get on the Cyclone dry.
  */
 import type { Vec3 } from '../math';
-import type { LineId, LineUp, MissionText } from './lines';
+import type { LineId, LineUp } from './lines';
 
 /** Every number is Scout's pick (#3830), there to change by playing. */
 export const YARD_NUDGE = {
@@ -30,8 +30,6 @@ type Errand = Extract<LineId, 'fuel' | 'refuel' | 'board'>;
 /** The mission text on a run in the yard (`Run.nudge`). */
 export interface YardNudge {
 	readonly line: LineUp | null;
-	/** The lines that do not greet this device (`RunStart.told`). */
-	readonly told: readonly LineId[];
 	/** What they are to do now; null before the yard is theirs, and on the Cyclone. */
 	readonly errand: Errand | null;
 	/** How long they have been at it with no line up: since the last one went, if one has. */
@@ -53,15 +51,15 @@ export interface YardSeen {
 	/** There is fuel in the Cyclone, and it is going in now. */
 	readonly fuelled: boolean;
 	readonly pouring: boolean;
+	/** On the Cyclone, with fuel in it. */
 	readonly riding: boolean;
-	/** They tried to get on this step and it was dry. */
-	readonly refused: boolean;
+	/** They got on this step and it was dry (#4095). */
+	readonly triedDry: boolean;
 	readonly bike: Vec3 | null;
 }
 
-export const createYardNudge = (told: readonly LineId[] = []): YardNudge => ({
+export const createYardNudge = (): YardNudge => ({
 	line: null,
-	told,
 	errand: null,
 	quietMs: 0,
 	asked: false,
@@ -76,12 +74,11 @@ function errandOf({ free, carrying, fuelled, riding }: YardSeen): Errand | null 
 }
 
 /** One fixed step: the line that is due, if any. Never two at once: there is one thing to do next. */
-export function stepYard(n: YardNudge, seen: YardSeen, dtMs: number, text: MissionText): YardNudge {
+export function stepYard(n: YardNudge, seen: YardSeen, dtMs: number): YardNudge {
 	const errand = errandOf(seen);
 	// Done, whatever it was: its line is gone, and the next one's time starts.
-	if (errand !== n.errand) n = { ...createYardNudge(n.told), errand };
+	if (errand !== n.errand) n = { ...createYardNudge(), errand };
 	if (!errand) return n;
-	const known = text === 'first' && n.told.includes(errand);
 	const up = (again: boolean): YardNudge => ({
 		...n,
 		line: { id: errand, ms: 0 },
@@ -89,15 +86,16 @@ export function stepYard(n: YardNudge, seen: YardSeen, dtMs: number, text: Missi
 		asked: true,
 		bike: again && errand === 'refuel' ? seen.bike : n.bike
 	});
-	if (seen.refused) return up(true);
+	if (seen.triedDry) return up(true);
 	if (n.line) {
 		const ms = n.line.ms + dtMs;
 		return { ...n, line: ms < YARD_NUDGE.holdMs ? { ...n.line, ms } : null };
 	}
 	// Still pouring is not standing about.
 	const quietMs = seen.pouring ? 0 : n.quietMs + dtMs;
-	const again = n.asked || known;
-	return quietMs >= (again ? YARD_NUDGE.againMs : FIRST[errand]) ? up(again) : { ...n, quietMs };
+	return quietMs >= (n.asked ? YARD_NUDGE.againMs : FIRST[errand])
+		? up(n.asked)
+		: { ...n, quietMs };
 }
 
 /** How long each waits before its first showing. */

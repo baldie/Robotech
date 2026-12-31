@@ -70,6 +70,7 @@ import { createRemoteSeats, tagLift, type CraftCopy } from './remoteCraft';
 import { fetchRemoteCraft, remoteCraftCopy, type RemoteCraftModel } from './remoteCraftModel';
 import { createRemoteHeld, heldShown } from './remoteHeld';
 import { createRemoteSmoke } from './remoteSmoke';
+import { pickFootPoses } from '../../core/onfoot/footPoses';
 import { createRemotePilot, type SeatOf } from './remotePilot';
 
 /** Where the player's name is kept between visits. */
@@ -373,7 +374,11 @@ export function startMpTabs(
 	/** The first scripted seat is drawn as one whose page has stalled (#3049, `?mpghoststall=on`, debug only). */
 	ghostStall = false,
 	/** Their Battloids take aim as they fire (#4077); false with this page's `?takeaim=off`. */
-	takesAim = true
+	takesAim = true,
+	/** They lean and step the way they go (#4078); false with this page's `?weight=off`. */
+	weighs = true,
+	/** They answer a landing, a slide and a blow (#4079); false with this page's `?battloidmoves=off`. */
+	answers = true
 ): MpTabs {
 	const scripted = ghosts > 0;
 	const notice = scripted || quiet ? hud.ownerDocument.createElement('div') : mountNameField(hud);
@@ -423,10 +428,11 @@ export function startMpTabs(
 		const tilt = carDrawn(id) ?? { pitch: car.pitch, roll: car.roll, lift: car.lift };
 		return { seat: car.seat, ...seatSpot(of, car.seat), tilt };
 	};
+	const smallPoses = pickFootPoses(globalThis.location?.search ?? '');
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;
 	function makePilot(colour: string): CraftCopy {
-		const pilot = createRemotePilot(scene, colour, seatOf);
+		const pilot = createRemotePilot(scene, colour, seatOf, smallPoses);
 		const { view } = pilot;
 		let gone = false;
 		if (!pilotWatched) {
@@ -450,7 +456,7 @@ export function startMpTabs(
 			}
 		};
 	}
-	const view = createRemoteSeats(makers, takesAim);
+	const view = createRemoteSeats(makers, takesAim, weighs, answers);
 	/** What their pilots hold (#3037). */
 	const inHands = createRemoteHeld(scene);
 	/** Their damaged Veritechs' smoke (#3038), as this page's own is. */

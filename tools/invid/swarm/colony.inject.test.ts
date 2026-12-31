@@ -1,7 +1,5 @@
 // World evidence in the real Earth town (#4052): the tick contract of ./colony.md, held to.
 import { describe, expect, it } from 'vitest';
-import { PILOT } from '../../../src/core/onfoot/pilot';
-import { SHOULDER } from '../../../src/core/onfoot/camera';
 import { placePilot } from '../../../src/core/onfoot/placePilot';
 import { Panes } from '../../../src/core/city/glass';
 import { COLONY_CODE, PRODUCERS, withColony } from '../../../src/core/earth/colony';
@@ -25,6 +23,7 @@ import {
 	withoutColony,
 	type Injected
 } from './colony.inject';
+import { aimedAt } from './colony.trace.cases';
 import { beginRun, make, rulesFor } from './runner';
 
 const CASE = make({ scenario: 'stand', town: 5, rng: 1, scouts: 3, soldiers: 1 });
@@ -84,10 +83,10 @@ describe('replay', () => {
 	it('goes on the same from the middle of it all, out of JSON', () => {
 		const { rules, run } = begin(SCRIPT);
 		const whole = playOn(run, rules, shots(3), 90);
-		// Tick 30: smoke in the air, and one yet to happen.
+		// Tick 30: smoke in the air, one yet to happen, and the second shot's round on its way.
 		const half = begin(SCRIPT);
 		const at30 = last(playOn(half.run, half.rules, shots(3), 30));
-		expect([at30.colony!.waiting.length, at30.colony!.patches.length]).toEqual([1, 1]);
+		expect([at30.colony!.waiting.length, at30.colony!.patches.length]).toEqual([2, 1]);
 		const on = playOn(plain(at30) as Run, half.rules, shots(3), 60, 30);
 		expect(on.map((s) => plain(s.run.colony))).toEqual(
 			whole.slice(30).map((s) => plain(s.run.colony))
@@ -236,44 +235,37 @@ function target(rules: RunRules, run: Run) {
 	expect(run.broken ?? []).not.toContain(PANE);
 	return pane!;
 }
-/** The pilot at `from`, the window under the reticle, which is over the right shoulder. */
-function aimedAt(run: Run, rules: RunRules, pane: ReturnType<typeof target>, from: Spot): Run {
-	const [x, z] = [pane.x - from.x, pane.z - from.z];
-	const off = Math.hypot(x, z);
-	const placed = placePilot(
-		run,
-		rules,
-		{ ...from, y: 0 },
-		Math.atan2(x, z) - Math.asin(SHOULDER.right / off)
-	);
-	const pitch = Math.atan2(pane.y - (PILOT.height - 0.12 + SHOULDER.up), off);
-	return { ...placed, foot: { ...placed.foot!, pitch } };
-}
-
 describe('a shooter it cannot see (#4052)', () => {
-	/** The Scout alone, and the window shot out from `from`. */
+	/** The Scout alone, and the window shot out from `from`: up to when its glass goes. */
 	function shotFrom(from: Spot) {
 		const { rules, run } = begin();
 		const { world } = rules.scouts!;
 		const watcher = scoutAt(world, WATCHER, WATCHER.heading);
 		const pane = target(rules, run);
-		const placed = { ...aimedAt(run, rules, pane, from), scouts: [watcher] };
-		const [step] = playOn(placed, rules, FIRE, 1);
-		const { shot } = step!.blaster!;
+		// No birds: a shot sends up those near it, and that is ./colony.scenes.test's (#4056).
+		const placed = { ...aimedAt(run, rules, pane, from), scouts: [watcher], birds: [] };
+		const steps = playOn(placed, rules, FIRE, 40);
+		const { shot } = steps[0]!.blaster!;
 		expect(shot!.pane).toBe(PANE);
 		const eye = { ...watcher.position, y: watcher.position.y + 2 };
 		expect(clearLine(world.sight, eye, shot!.from), 'the muzzle is out of its sight').toBe(false);
-		return { shot: shot!, colony: step!.run.colony!, scout: step!.run.scouts![0]! };
+		const goes = steps.findIndex((s) => sealedIn([s]).includes(`pane:${PANE}`));
+		// Once the round is there, and not as it is fired.
+		expect(goes * STEP_MS).toBeGreaterThanOrEqual(shot!.travelMs - STEP_MS);
+		// By then it has walked on: stood back where it looks at the window, as the glass goes.
+		const [seen] = playOn({ ...steps[goes - 1]!.run, scouts: [watcher] }, rules, [], 1);
+		return { shot: shot!, steps, went: seen!.run.colony!, scout: seen!.run.scouts![0]! };
 	}
 
 	it('is nowhere in what a Scout by the window makes of it: from three places, it is the same', () => {
 		const all = SHOOTERS.map(shotFrom);
-		for (const { colony, scout, shot } of all) {
-			// Both happened, and the world's side has the muzzle.
-			expect(colony.sealed.map((o) => o.key)).toEqual(['hand:muzzle', `pane:${PANE}`]);
-			expect(colony.sealed[0]!.cue.at).toEqual(shot.from);
+		for (const { steps, went, scout, shot } of all) {
+			// Both happened, once each, and the world's side has the muzzle.
+			expect(sealedIn(steps)).toEqual(['hand:muzzle', `pane:${PANE}`]);
+			expect(steps[0]!.run.colony!.sealed[0]!.cue.at).toEqual(shot.from);
 			// The strike itself says nothing of it.
-			expect(Object.keys(colony.sealed[1]!)).toEqual([
+			expect(went.sealed.map((o) => o.key)).toEqual([`pane:${PANE}`]);
+			expect(Object.keys(went.sealed[0]!)).toEqual([
 				'id',
 				'source',
 				'key',
@@ -290,6 +282,8 @@ describe('a shooter it cannot see (#4052)', () => {
 				}
 			]);
 			expect(scout.alert).toMatchObject({ state: 'unaware' });
+			for (const { run } of steps)
+				expect(run.scouts![0]!.alert).toMatchObject({ state: 'unaware' });
 		}
 		expect(new Set(all.map(({ shot }) => Math.round(shot.from.x))).size).toBe(3);
 		expect(new Set(all.map(({ scout }) => JSON.stringify(scout))).size).toBe(1);
@@ -364,6 +358,21 @@ describe('the hand blaster', () => {
 		const fired = steps.filter((s) => s.blaster?.shot);
 		expect(fired.every((s) => s.blaster!.shot!.lands === 'none')).toBe(true);
 		expect(sealedIn(steps)).toEqual(fired.map(() => 'hand:muzzle'));
+	});
+
+	it('breaks a window once: the next round goes in through it, and is no breaking', () => {
+		const { rules, run } = begin();
+		const pane = target(rules, run);
+		const alone = { ...aimedAt(run, rules, pane, SHOOTERS[0]!), scouts: [] };
+		const steps = playOn(alone, rules, shots(3), 120);
+		const fired = steps.flatMap((s) => s.blaster?.shot ?? []);
+		expect(fired.map((s) => s.pane)).toEqual([PANE, undefined, undefined]);
+		const sealed = sealedIn(steps);
+		expect(sealed.filter((k) => k === 'hand:muzzle')).toHaveLength(3);
+		expect(sealed.filter((k) => k.startsWith('pane:'))).toEqual([`pane:${PANE}`]);
+		expect(sealed.filter((k) => k === 'hand:strike')).toHaveLength(
+			fired.filter((s) => s.lands === 'world').length - 1
+		);
 	});
 
 	it('marks what the old paths have told already', () => {

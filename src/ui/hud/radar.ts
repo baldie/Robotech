@@ -272,6 +272,25 @@ function mark(
 		g.fillStyle = p.ink;
 		g.fill();
 		return;
+	} else if (shape === 'nut') {
+		// A salvage point (#4098): a hex nut, its hole in ink.
+		const a = 4.6 * s;
+		for (let i = 0; i < 6; i++) {
+			const t = -Math.PI / 2 + (i * Math.PI) / 3;
+			if (i) g.lineTo(x + Math.cos(t) * a, y + Math.sin(t) * a);
+			else g.moveTo(x + Math.cos(t) * a, y + Math.sin(t) * a);
+		}
+		g.closePath();
+		g.lineWidth = 3 * u;
+		g.strokeStyle = p.ink;
+		g.stroke();
+		g.fillStyle = colour;
+		g.fill();
+		g.beginPath();
+		g.arc(x, y, 1.5 * s, 0, Math.PI * 2);
+		g.fillStyle = p.ink;
+		g.fill();
+		return;
 	} else if (shape === 'fighter') {
 		fighter(g, x, y, s);
 	} else if (shape === 'boombox') {
@@ -682,7 +701,9 @@ export interface RadarHud {
 		/** The other players in multiplayer (#1592): a white ring each, their colour the dot. */
 		players?: readonly PlayerAt[],
 		/** Their names over their dots while the scope is enlarged (#3004): the pilot on foot, not in a car. */
-		names?: boolean
+		names?: boolean,
+		/** Salvage points still to take (#4098): Earth's scrap spots that shine. */
+		salvage?: readonly FoeAt[]
 	): void;
 }
 
@@ -820,7 +841,17 @@ export function createRadarHud(
 	}
 
 	return {
-		frame(kit, pilot, craft, dtMs, foes = [], spare = null, others = [], named = false) {
+		frame(
+			kit,
+			pilot,
+			craft,
+			dtMs,
+			foes = [],
+			spare = null,
+			others = [],
+			named = false,
+			salvage = []
+		) {
 			const place = kit?.protoculture ?? (kit?.cells ? kit : null);
 			if (!kit || !place) {
 				hide();
@@ -840,7 +871,7 @@ export function createRadarHud(
 				enlarge(!!pilot.radar?.on, dtMs);
 				// Enlarged (#1236): the scope reaches further at the same metres to a pixel.
 				const range = radarRangeAt(scale);
-				const scoped = r.foot(pilot.position, pilot.yaw, dtMs, foes, spare, range);
+				const scoped = r.foot(pilot.position, pilot.yaw, dtMs, foes, spare, range, salvage);
 				// The other players (#1592): always on the scope or its edge.
 				const players = playersOnRadar(pilot.position, pilot.yaw, others, range);
 				const f = players.length ? { ...scoped, players } : scoped;

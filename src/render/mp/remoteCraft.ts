@@ -18,7 +18,6 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import { gearPose, type GearPose, type GearState } from '../../core/gear/gear';
-import type { Gait } from '../../core/guardian/guardian';
 import { defaultGuardianTuning } from '../../core/guardian/mode';
 import type { Pod } from '../../core/gun/casings';
 import { STEP_MS } from '../../core/loop';
@@ -37,6 +36,7 @@ import { accentCraft } from '../craftAccent';
 import { celCraft } from '../craftCel';
 import { tagWorld } from '../groups';
 import { HELD_ALPHA } from '../heldAlpha';
+import type { CarriedGait } from '../weight';
 import { stepWingSweep, sweepAngle, wingsBack } from '../wingSweep';
 import { AT_EASE, createRemoteArms, type ArmPose, type RemoteArms } from './remoteArms';
 import { createRemoteCraftGait, type RemoteCraftGait } from './remoteCraftGait';
@@ -61,7 +61,7 @@ export interface CraftCopy {
 		stand: number,
 		park: number,
 		arms?: ArmPose,
-		gait?: Gait,
+		gait?: CarriedGait,
 		crouch?: number,
 		airStrafe?: number
 	): void;
@@ -165,7 +165,7 @@ function poseCraft(
 	at: ParkedCraft,
 	gear: GearState | null,
 	arms: ArmPose | null,
-	gait: Gait | null = null,
+	gait: CarriedGait | null = null,
 	crouch = 0,
 	sweep = 0,
 	canopy: { readonly open: number; readonly seated: boolean } | null = null,
@@ -184,7 +184,9 @@ function poseCraft(
 	const atRest = at.progress <= 0 && at.stand <= 0;
 	if (turned && !atRest) copy.gear!(turned);
 	if (canopy) copy.cockpit?.(canopy.open, canopy.seated);
-	const moving = !!gait && (gait.right !== 0 || gait.left !== 0 || gait.bob !== 0);
+	const moving =
+		!!gait &&
+		(gait.right !== 0 || gait.left !== 0 || gait.bob !== 0 || !!gait.lean || !!gait.trail);
 	if (shape && (arms || moving || crouch > 0 || airStrafe !== 0))
 		shape(at.progress, at.stand, at.park, arms ?? undefined, gait ?? undefined, crouch, airStrafe);
 	else if (shape) shape(at.progress, at.stand, at.park);
@@ -197,7 +199,12 @@ function poseCraft(
  * Each other seat drawn as the body it is in (#1607), and a pilot's parked
  * Veritech where they left it (#1737); a body whose maker is null draws nothing yet.
  */
-export function createRemoteSeats(makers: SeatMakers, takesAim = true): RemoteCraft {
+export function createRemoteSeats(
+	makers: SeatMakers,
+	takesAim = true,
+	weighs = true,
+	answers = true
+): RemoteCraft {
 	const copies = new Map<
 		number,
 		{
@@ -281,7 +288,7 @@ export function createRemoteSeats(makers: SeatMakers, takesAim = true): RemoteCr
 						colour,
 						gear: createRemoteGear(),
 						arms: createRemoteArms(takesAim),
-						gait: createRemoteCraftGait(),
+						gait: createRemoteCraftGait(weighs, answers),
 						strafe: createRemoteStrafe(),
 						sweep: 0,
 						sweepTick: null

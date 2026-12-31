@@ -314,8 +314,19 @@ export function createCycloneModel(
 			moved = true;
 			for (const [name, { at, turn }] of on.joints) {
 				const node = limbs.get(name)!;
-				node.position.set(at.x, at.y, at.z);
-				(node.rotationQuaternion ??= new Quaternion()).set(turn.x, turn.y, turn.z, turn.w);
+				// Seated outright, then over to what the clip has done as the hold lets go (#4158).
+				const to = node.rotationQuaternion ?? new Quaternion();
+				node.position.set(
+					node.position.x + (at.x - node.position.x) * share,
+					node.position.y + (at.y - node.position.y) * share,
+					node.position.z + (at.z - node.position.z) * share
+				);
+				node.rotationQuaternion = Quaternion.SlerpToRef(
+					to,
+					held.copyFromFloats(turn.x, turn.y, turn.z, turn.w),
+					share,
+					to
+				);
 			}
 		}
 		for (const [name, q] of hold.at(-turned * LOCK, turned, on?.body)) {

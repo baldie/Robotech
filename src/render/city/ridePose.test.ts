@@ -104,6 +104,32 @@ describe('the rider, posed on the bike (#4085)', () => {
 		});
 	});
 
+	it('keeps its hips and legs moving smoothly through the change to the old armour, whatever it was doing (#4158)', () => {
+		const SEAT = [
+			'hips',
+			...['L', 'R'].flatMap((s) => ['upper_leg', 'lower_leg', 'foot'].map((j) => `${j}_${s}`))
+		];
+		const worst = (more: Partial<RidePose>) => {
+			ride(more, 0);
+			let was: Vector3[] | null = null;
+			let most = 0;
+			for (let i = 0; i <= 60; i++) {
+				model.change(i / 120);
+				const now = SEAT.map((j) => at(j));
+				if (was) now.forEach((p, n) => (most = Math.max(most, Vector3.Distance(p, was![n]!))));
+				was = now;
+			}
+			return most;
+		};
+		try {
+			const plain = worst({});
+			const posed = worst({ foot: -1, hang: 1 });
+			expect(posed).toBeLessThan(plain + 0.03);
+		} finally {
+			model.change(0);
+		}
+	});
+
 	it('goes from one knee to the other with no pop, and nothing in the road on the way', () => {
 		ride({ hang: -1 }, over(-1));
 		let last = all();
@@ -126,7 +152,8 @@ describe('the rider, posed on the bike (#4085)', () => {
 		['sliding', { foot: 1, slide: 1 }, -MOST],
 		['stopped', { foot: -1 }, RIDE_LOOK.tilt],
 		['in the air', { rise: 1 }, 0],
-		['landing', { fold: 1, squash: 0.13 }, 0]
+		['landing', { fold: 1, squash: 0.13 }, 0],
+		['pushing off', { push: 1, stroke: 0.3 }, 0]
 	];
 	it.each(MOVES)('%s, keeps both hands on the grips and every limb its length', (_, more, roll) => {
 		const bones = () =>
@@ -181,6 +208,92 @@ describe('the rider, posed on the bike (#4085)', () => {
 		expect(Vector3.Distance(at('Wheel.Front'), wheel)).toBeLessThan(2e-3);
 		expect(Vector3.Distance(at('Wheel.Rear'), rear)).toBeLessThan(2e-3);
 		expect(at('hips').y).toBeCloseTo(hips - 0.1, 3);
+	});
+
+	describe.each([
+		['left', -1, 'R', 'L'],
+		['right', 1, 'L', 'R']
+	] as const)('swings a leg over from the %s (#4086)', (_, side, swung, planted) => {
+		/** + out to the side they get on from. */
+		const outward = (p: Vector3) => p.x * side;
+		const stand = (beside: number) =>
+			ride({ beside, side, foot: side * (1 - beside) }, 0.14 * beside);
+
+		it('from both boots on the road to the seat, with no pop and nothing in the road', () => {
+			const high = stand(1);
+			expect(Math.abs(lowest(high))).toBeLessThan(0.02);
+			expect(outward(at('hips'))).toBeGreaterThan(0.4);
+			expect(at('head').y).toBeGreaterThan(1.45);
+			let last = all();
+			for (let i = 1; i <= 100; i++) {
+				const over = stand(1 - i / 100);
+				const now = all();
+				now.forEach((p, k) =>
+					expect(Vector3.Distance(p, last[k]!), `${JOINTS[k]} at ${i}`).toBeLessThan(0.09)
+				);
+				if (i % 10 === 0) expect(lowest(over), `at ${i}`).toBeGreaterThan(-0.03);
+				last = now;
+			}
+			ride({ foot: side });
+			all().forEach((p, i) => expect(Vector3.Distance(p, last[i]!)).toBeLessThan(0.01));
+		});
+
+		it('over the seat, not through it, off the boot that stays down', () => {
+			let across = 0;
+			for (let i = 5; i <= 95; i++) {
+				stand(i / 100);
+				const foot = at(`foot_${swung}`);
+				if (Math.abs(foot.x) < 0.15) {
+					across++;
+					expect(foot.y, `at ${i}`).toBeGreaterThan(1.2);
+				}
+				if (i >= 30) expect(at(`foot_${planted}`).y, `at ${i}`).toBeLessThan(0.25);
+			}
+			expect(across).toBeGreaterThan(0);
+		});
+
+		it('no wider than a rider sat on it at the far side, nor than one stood by it at the near', () => {
+			const reach = () => {
+				at('hips');
+				let [far, near] = [0, 0];
+				for (const mesh of model.rider) {
+					mesh.computeWorldMatrix(true);
+					mesh.skeleton!.prepare(true);
+					const skin = mesh.getPositionData(true)!;
+					for (let i = 0; i < skin.length; i += 3) {
+						const x = outward(
+							Vector3.TransformCoordinates(
+								new Vector3(skin[i]!, skin[i + 1]!, skin[i + 2]!),
+								mesh.getWorldMatrix()
+							)
+						);
+						far = Math.max(far, -x);
+						near = Math.max(near, x);
+					}
+				}
+				return { far, near };
+			};
+			ride({});
+			const sat = reach().far;
+			for (let i = 0; i <= 10; i++) {
+				stand(i / 10);
+				const { far, near } = reach();
+				expect(far, `at ${i}`).toBeLessThan(sat + 0.12);
+				// Core's own room for getting off: 0.75 m out, and a pilot's half width.
+				expect(near, `at ${i}`).toBeLessThan(1.05);
+			}
+		});
+	});
+
+	it('pushes off with both boots left where they were put, as the bike goes on (#4086)', () => {
+		const feet = (stroke: number) => {
+			const high = ride({ push: 1, stroke });
+			expect(Math.abs(lowest(high)), `${stroke} m on`).toBeLessThan(0.035);
+			return [at('foot_L').z + stroke, at('foot_R').z + stroke];
+		};
+		const put = feet(0);
+		for (const stroke of [0.2, 0.4, 0.6])
+			feet(stroke).forEach((z, i) => expect(z).toBeCloseTo(put[i]!, 1));
 	});
 
 	it('is sat as made with nothing asked of it, and again after', () => {

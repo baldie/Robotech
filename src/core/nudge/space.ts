@@ -9,7 +9,7 @@
 import { add, cross, length, scale, sub, type Vec3 } from '../math';
 import type { Sdf1Layout } from '../mission/breach';
 import { HULL_PAD, inAtTheMouth, type Phase } from '../mission/sequencer';
-import type { LineId, LineUp, MissionText } from './lines';
+import type { LineId, LineUp } from './lines';
 
 /** Every number is Scout's pick (#3829), there to change by playing. */
 export const NUDGE = {
@@ -44,8 +44,6 @@ export interface Way {
 /** The mission text on a run (`Run.nudge`): the line up, and what core keeps to know who is lost. */
 export interface Nudge {
 	readonly line: LineUp | null;
-	/** The lines that do not greet this device (`RunStart.told`). */
-	readonly told: readonly LineId[];
 	/** "Chase the intruder" has come back: it does so once. */
 	readonly again: boolean;
 	/** The nearest yet to what is being chased, since far behind it or since the hole became the goal. */
@@ -79,10 +77,9 @@ export interface Seen {
 	readonly clear: (from: Vec3, to: Vec3) => boolean;
 }
 
-export function createNudge(told: readonly LineId[] = []): Nudge {
+export function createNudge(): Nudge {
 	return {
 		line: null,
-		told,
 		again: false,
 		nearest: null,
 		stuckMs: 0,
@@ -94,11 +91,11 @@ export function createNudge(told: readonly LineId[] = []): Nudge {
 }
 
 /** One fixed step: the line that is due, if any. Never two at once: there is one place for one. */
-export function stepNudge(n: Nudge, seen: Seen, dtMs: number, text: MissionText): Nudge {
+export function stepNudge(n: Nudge, seen: Seen, dtMs: number): Nudge {
 	if (seen.held) return quiet(n);
 	switch (seen.phase) {
 		case 'free-flight':
-			return greet(n, seen, text);
+			return greet(n, seen);
 		case 'contact':
 		case 'chase':
 			return chased(n, seen, dtMs);
@@ -114,9 +111,8 @@ const quiet = (n: Nudge): Nudge =>
 	n.line || n.nearest !== null || n.stuckMs ? { ...n, line: null, nearest: null, stuckMs: 0 } : n;
 
 /** "Chase the intruder", as the controls become the player's (mission time starts there). */
-function greet(n: Nudge, { phaseMs }: Seen, text: MissionText): Nudge {
-	const known = text === 'first' && n.told.includes('chase');
-	const due = !known && phaseMs > 0 && phaseMs <= NUDGE.holdMs;
+function greet(n: Nudge, { phaseMs }: Seen): Nudge {
+	const due = phaseMs > 0 && phaseMs <= NUDGE.holdMs;
 	return due ? { ...n, line: { id: 'chase', ms: phaseMs } } : quiet(n);
 }
 

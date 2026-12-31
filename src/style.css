@@ -333,6 +333,7 @@ body.mia-screen #radar,
 body.mia-screen #carried,
 body.mia-screen #waves,
 body.mia-screen #mission-line,
+body.mia-screen #tank-words,
 body.mia-screen #pickup-word,
 body.mia-screen #repair-ring,
 body.mia-screen #repair-radial,
@@ -1002,6 +1003,37 @@ body[data-usekey='old'] #drop {
 #biome-card > p {
 	margin: 0;
 }
+/* The tip while a place loads (#4108): over the card, clear under the last of its
+   lines and under #loading, so nothing above it moves as it changes. An upright
+   phone wraps the card's lines, so it stands lower there. */
+#tip {
+	position: fixed;
+	left: 50%;
+	top: calc(50% + 6rem);
+	z-index: 3;
+	box-sizing: border-box;
+	width: min(34rem, 100%);
+	margin: 0;
+	padding: 0 max(var(--ui-space-4), env(safe-area-inset-right)) 0
+		max(var(--ui-space-4), env(safe-area-inset-left));
+	transform: translateX(-50%);
+	text-align: center;
+	text-wrap: balance;
+	pointer-events: none;
+}
+#tip[hidden] {
+	display: none;
+}
+@media (max-height: 30rem) {
+	#tip {
+		top: calc(50% + 4.25rem);
+	}
+}
+@media (orientation: portrait) and (max-width: 40rem) {
+	#tip {
+		top: calc(50% + 8rem);
+	}
+}
 
 /* The wave cutscene (#834; David picked C on #849): film bars slide in top and
    bottom and the HUD goes, and both lift when control returns. The bars are
@@ -1516,6 +1548,33 @@ body.ended #carried {
 @media (max-height: 540px) {
 	#mission-line {
 		top: max(0.75rem, env(safe-area-inset-top));
+		max-width: 50vw;
+	}
+}
+/* The empty tank's words (#4095): over the rider, clear under the mission text. Never takes a touch. */
+#tank-words {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 6.5rem);
+	left: 50%;
+	transform: translateX(-50%);
+	width: max-content;
+	max-width: calc(100vw - 2rem);
+	text-align: center;
+	pointer-events: none;
+	z-index: 1;
+}
+#tank-words[hidden] {
+	display: none;
+}
+/* A phone upright: under the radar and the mission text. */
+@media (max-width: 600px) {
+	#tank-words {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 7.6rem + clamp(104px, 9rem, 180px));
+	}
+}
+@media (max-height: 540px) {
+	#tank-words {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.4rem);
 		max-width: 50vw;
 	}
 }

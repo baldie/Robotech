@@ -97,7 +97,7 @@ describe('the launch intro (beats 1-3)', () => {
 			"{ from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }"
 		);
 		expect(source).toMatch(/let run = begin\(/);
-		expect(source).toContain('startMusic(music, soundMute, { onLaunch: intro, ');
+		expect(source).toMatch(/startMusic\(music, soundMute, \{\s*onLaunch: intro,\s*sfx,/);
 	});
 
 	it('takes down a title the page left up, before anything loads or can fail (#3302)', () => {
@@ -173,9 +173,7 @@ describe('one list of events (#2428)', () => {
 describe('engine sound (#92)', () => {
 	it('starts and mutes with the music, and follows the thrust the plumes are drawn from', () => {
 		expect(source).toContain('const sfx = chainSfx(engineSound, shieldSound);');
-		expect(source).toContain(
-			'startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() })'
-		);
+		expect(source).toMatch(/startMusic\(music, soundMute, \{\s*onLaunch: intro,\s*sfx,/);
 		const loop = source.slice(source.indexOf('const thrust ='));
 		expect(loop.slice(0, loop.indexOf('game.render('))).toContain(
 			'engineSound.update(thrust, dt, enginesLit && !craftGone);'
@@ -639,6 +637,8 @@ describe('silences Earth loops, town bed, and soundtrack on Victory, credits, an
 			'const audioEnded = ended !== null || runSoundEnded(run, rules) || earthEnding.open;'
 		);
 		expect(source).toContain('cityAudio?.frame(cityClock, inCity, audioEnded);');
+		// #4189: ship hits stop under Victory and End run, not only the space mission's end.
+		expect(source).toMatch(/shipHitsArmed\(\{[^}]*ended: audioEnded,/s);
 		expect(source).toContain('const hushed = miaHushed(miaHushOn, fxDown) || earthEnding.open;');
 		expect(source).toContain('!paused && !audioEnded && run.drive.cls !==');
 	});

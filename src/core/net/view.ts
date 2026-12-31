@@ -29,6 +29,7 @@ import { tellOf, type Lead } from '../guide/lead';
 import type { ItemKind } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { MissileState } from '../missile/missile';
+import { lookSeen } from '../onfoot/footPoses';
 import { suitPressOf } from '../onfoot/suitRadar';
 import { lyingOn } from '../onfoot/tossed';
 import { placeAt } from '../place/place';
@@ -63,6 +64,8 @@ export interface PlayerView {
 		readonly stance: 'stand' | PilotStance;
 		/** Pressing the suit radar button on the left cuff (#1158, #3646). Absent: not. */
 		readonly radar?: true;
+		/** How far the look is turned from the body (#4080): `Pose.look`. Absent: straight ahead. */
+		readonly look?: number;
 	} | null;
 	/** The car they are in, by its id in the world's `cars`; null for none. */
 	readonly car: { readonly id: number; readonly seat: CarSeat } | null;
@@ -158,6 +161,7 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 	if (hangar !== null) return { hangar };
 	const { foot, drive } = p;
 	const held = p.repair?.toolkit ? 'kit' : p.carries;
+	const look = foot ? lookSeen(foot.facing, foot.yaw) : 0;
 	return {
 		foot: foot && {
 			position: foot.position,
@@ -166,8 +170,10 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 				? 'air'
 				: foot.slide
 					? 'slide'
-					: (lyingOn(foot.tossed) ?? ((foot.crouch ?? 0) > 0.5 ? 'crouch' : 'stand')),
-			...(suitPressOf(foot.radar) > 0.01 ? { radar: true as const } : {})
+					: (lyingOn(foot.tossed) ??
+						((foot.crouch ?? 0) > 0.5 ? 'crouch' : foot.brake !== undefined ? 'brake' : 'stand')),
+			...(suitPressOf(foot.radar) > 0.01 ? { radar: true as const } : {}),
+			...(look && !drive && { look })
 		},
 		car: drive ? { id: drive.id, seat: drive.seat } : null,
 		...(foot && held ? { held } : {}),

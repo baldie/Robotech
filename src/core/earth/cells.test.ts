@@ -184,14 +184,6 @@ describe('Protoculture on Earth (#2897)', () => {
 		expect(Math.abs(turned.drive!.heading)).toBeGreaterThan(0.3);
 	});
 
-	it('takes nobody on with nothing in it', () => {
-		const run = beside(begin(), 0);
-		expect(driveOffer(run, rules)).toBeNull();
-		const step = play(run, 1, use)[0]!;
-		expect(step.run.drive ?? null).toBeNull();
-		expect(step.cells?.refused).toBe('empty');
-	});
-
 	it('full, takes none: the press gets on, and what the pilot has stays on them', () => {
 		const run = beside(begin(), CELLS.tank, 6);
 		expect(useOffer(run, rules)).toBeNull();

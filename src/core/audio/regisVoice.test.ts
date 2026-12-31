@@ -18,13 +18,16 @@ describe('the Regis’s voice (#3917)', () => {
 		expect([...CLIPS].sort()).toEqual(REGIS_WORDS.map((w) => w.clip).sort());
 	});
 
-	it('plays them all near one loudness, and none too hot', () => {
+	it('plays them all as loud as they go, and none too hot', () => {
 		for (const clip of CLIPS) {
 			const { lufs, peakDb } = REGIS_CLIPS[clip];
 			const by = db(regisGain(clip));
 			expect(peakDb + by, clip).toBeLessThanOrEqual(REGIS_VOICE.peakDb + 1e-9);
 			expect(lufs + by, clip).toBeLessThanOrEqual(REGIS_VOICE.lufs + 1e-9);
-			expect(lufs + by, clip).toBeGreaterThan(REGIS_VOICE.lufs - 5);
+			// As loud as it can be with no word of it clipped, or as loud as the rest (#4164).
+			const full = [REGIS_VOICE.lufs - lufs, REGIS_VOICE.peakDb - peakDb];
+			expect(by, clip).toBeCloseTo(Math.min(...full));
+			expect(lufs + by, clip).toBeGreaterThan(REGIS_VOICE.lufs - 8.5);
 		}
 	});
 
@@ -38,7 +41,7 @@ describe('the Regis’s voice (#3917)', () => {
 		}
 		expect(regisFalloff(REGIS_VOICE.far)).toBe(0);
 		expect(regisFalloff(Number.NaN)).toBe(0);
-		expect(db(regisFalloff(REGIS.reach))).toBeGreaterThan(-8);
+		expect(db(regisFalloff(REGIS.reach))).toBeGreaterThan(-4);
 	});
 
 	it('comes from the Invid’s side', () => {

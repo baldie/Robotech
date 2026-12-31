@@ -6,8 +6,8 @@ import { lazySound } from './lazySound';
 import { frameSoundEnded, setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
 
 export interface RegisAudioWire extends SoundWire {
-	/** The music's level under her (0 to 1), once a frame. */
-	music(): number;
+	/** The level of all other sound under her (0 to 1), once a frame. */
+	duck(): number;
 }
 
 export function wireRegisAudio(deps: SoundWireDeps): RegisAudioWire {
@@ -20,7 +20,9 @@ export function wireRegisAudio(deps: SoundWireDeps): RegisAudioWire {
 			if (step.regis?.length) voice.current?.step(step.regis, ear);
 		},
 		frame(ctx) {
-			const { run, paused, ear } = ctx;
+			const { run, paused } = ctx;
+			// Heard from where the picture is: her first line's is by her (#4164).
+			const ear = ctx.seenEar ?? ctx.ear;
 			// The engine's bus is there from the press that starts play.
 			if (run.regis && run.clock > 0 && deps.engine.bus()) voice.want()?.warm();
 			const audio = voice.current;
@@ -29,10 +31,11 @@ export function wireRegisAudio(deps: SoundWireDeps): RegisAudioWire {
 			audio.frame((who) => run.scouts?.find((s) => s.id === who)?.position, ear, paused);
 			const { plays, clip } = audio.heard;
 			setDataset('regisVoice', `${plays}:${clip ?? ''}`);
+			setDataset('regisDuck', String(audio.duck));
 		},
 		reset() {
 			voice.current?.stop();
 		},
-		music: () => voice.current?.music ?? 1
+		duck: () => voice.current?.duck ?? 1
 	};
 }

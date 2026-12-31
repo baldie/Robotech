@@ -236,6 +236,28 @@ describe('the snapshot packs and unpacks (#1556)', () => {
 		}
 	);
 
+	it('carries a brake in the flag and the look as one number, and refuses a bad one (#4080)', () => {
+		const still = withoutStance({ ...snap.players[0]!.pose, body: 'pilot' as const });
+		const pose = { ...still, stance: 'brake' as const, look: -0.73 };
+		const pack = (p: Pose) => encodeSnap({ tick: 62, players: [{ id: 1, pose: p }] });
+		const data = pack(pose);
+		expect(decodeSnap(structuredClone(data))?.players[0]!.pose).toEqual(pose);
+		expect(data.length).toBe(pack(still).length + 1);
+		// Another stance or a car with the brake, a look past half a turn, and a craft with either.
+		const flagAt = 2 + 14;
+		for (const more of [2, 4, 8]) {
+			const broken = [...data];
+			broken[flagAt]! += more;
+			expect(decodeSnap(broken), `with ${more} more`).toBeNull();
+		}
+		expect(decodeSnap([...data.slice(0, -1), 4])).toBeNull();
+		expect(decodeSnap([...data.slice(0, -1), 0])).toBeNull();
+		expect(decodeSnap(data.slice(0, -1))).toBeNull();
+		const craft = [...data];
+		craft[2 + 2] = 0;
+		expect(decodeSnap(craft)).toBeNull();
+	});
+
 	it('carries each form of the Veritech: Fighter, Guardian and Battloid (#1644)', () => {
 		const base = snap.players[0]!.pose;
 		const forms: Snap = {

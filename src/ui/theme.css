@@ -278,8 +278,8 @@ nav button:focus-visible::before,
 #meters .can.on[data-part] {
 	--lit: #f08cb4;
 }
-/* The Cyclone's tank refused a rider, being empty (#2897, a ui guess): one
-   ring round its ticks for a moment. No words. */
+/* The Cyclone's tank is empty as its rider gets on (#2897, #4095, a ui guess): one
+   ring round its ticks for a moment. */
 #meters .meter[data-refused] .ticks {
 	outline: 2px solid var(--ui-amber);
 	outline-offset: 2px;
@@ -2103,6 +2103,16 @@ body[data-telemetry='boot'] #lock {
 	background: var(--ui-fill);
 	z-index: -1;
 }
+/* The tank is empty under its rider (#4095, a ui guess): amber on the dark plate, as written. */
+#tank-words {
+	background: var(--ui-fill);
+	padding: var(--ui-space-2) var(--ui-space-4);
+	font-family: var(--ui-font);
+	font-weight: var(--ui-weight);
+	font-size: var(--ui-step-1);
+	letter-spacing: var(--ui-track);
+	color: var(--ui-amber);
+}
 #mission-line strong {
 	color: var(--ui-amber);
 	font-size: var(--ui-step-1);
@@ -2269,6 +2279,22 @@ body[data-mission-flash] :is(#mission-line, #target) {
 	letter-spacing: 0.24em;
 	margin-right: -0.24em;
 	text-transform: uppercase;
+}
+/* A tip under it (#4108): plain sentences, so they read easily. It changes in steps. */
+#tip,
+.intro-tip {
+	color: var(--ui-phos);
+	font-family: var(--ui-font);
+	/* A phone's 1rem is 14 px: these are read, not glanced at. */
+	font-size: max(16px, var(--ui-step-0));
+	font-weight: var(--ui-weight);
+	line-height: 1.4;
+}
+#tip > span {
+	transition: opacity 200ms var(--ui-steps);
+}
+#tip > .swap {
+	opacity: 0;
 }
 #biome-card .biome-card-slow {
 	margin-top: var(--ui-space-5);

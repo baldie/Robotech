@@ -42,6 +42,7 @@
  */
 import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
+import type { Attention } from './colony/attention';
 import type { Sensed } from './colony/evidence';
 import { isRuinId } from './ruinPlans';
 import { box, type Box } from '../collision/proxy';
@@ -461,8 +462,19 @@ export interface Scout {
 	readonly edge?: number;
 	/** What it sensed of the last step (#4052, ./colony): its own to go by, and no other's. Absent: nothing, or a run without that. */
 	readonly senses?: readonly Sensed[];
+	/** What it has its mind on, and is used to (#4059, ./colony/attention). Absent: nothing, or a run without that. */
+	readonly attention?: Attention;
 	/** Thrown back off its feet (#3585, Boot drop): ground slide and recovery timer. Absent: on its feet. */
 	readonly knocked?: Knocked;
+}
+
+/**
+ * What a Scout with nothing else on does about something it noticed (#4059, ./colony/attend):
+ * goes and looks from `to`, or stands and looks from where it is. It is no lead on anybody.
+ */
+export interface Heed {
+	readonly look: Spot;
+	readonly to?: Spot;
 }
 
 /** What a Scout is after: handed to it, whoever it is. */
@@ -1022,6 +1034,7 @@ const solidBetween = (w: ScoutWorld, a: Vec3, b: Vec3): boolean => {
  * `rumbles` are the houses about to come down: it gets away from one it is at (#3418).
  * `picks` settles what it does next in place of the shipped order (#3507, tools only).
  * `armed`: whether it has its discs (#3895), where there is a run to carry them.
+ * `heed` is what it does about something it noticed (#4059), with nothing else to do but its rounds.
  */
 export function stepScout(
 	was: Scout,
@@ -1037,7 +1050,8 @@ export function stepScout(
 	rumbles: readonly Rumble[] = [],
 	picks?: ScoutPicks,
 	shelter?: Shelter,
-	armed = false
+	armed = false,
+	heed?: Heed
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
@@ -1116,6 +1130,8 @@ export function stepScout(
 	// Something is there, and it has not made out what, or an engine has just started: it stops
 	// and looks at it. One it is already coming for, it comes for.
 	const startled = !!felt && felt.ms < SCOUT.startle.ms && alert.state === 'heard';
+	/** Something it noticed (#4059): after all it senses of a quarry or Protoculture, and all it is told. */
+	const noticed = alert.state === 'unaware' && !was.told ? heed : undefined;
 	// A house is coming down on it: that before anything (#3418).
 	const falls = was.flight ? undefined : shakenBy(rumbles, here, has);
 	const flees = falls ? clearOfFall(falls, here, sky.ground.free) : null;
@@ -1129,7 +1145,9 @@ export function stepScout(
 					: null
 				: alert.sees && !has && quarry
 					? quarry.position
-					: null;
+					: noticed && !noticed.to
+						? noticed.look
+						: null;
 	/** It goes round by there, while it is after anybody. */
 	const detour = alert.state === 'unaware' ? undefined : via;
 
@@ -1198,13 +1216,16 @@ export function stepScout(
 			const at = place ?? searchGoal(m.search) ?? alert.at;
 			if (at) return { at, look: place?.look ?? (atEngine(at) ? at : null) };
 		}
+		if (noticed?.to) return { at: noticed.to, look: noticed.look };
 		const round = w.places.rounds[m.next];
 		return { at: round ?? here, look: round?.look ?? null };
 	};
 	let goal = goalOf(mind);
 	/** The plant of its own it is on its rounds to, or at (#3228). */
 	const plantOf = (m: ScoutMind) =>
-		alert.state === 'unaware' && !glimpsed && !post ? w.places.rounds[m.next]?.plant : undefined;
+		alert.state === 'unaware' && !glimpsed && !post && !noticed
+			? w.places.rounds[m.next]?.plant
+			: undefined;
 	const plant = plantOf(mind);
 	const { tend } = SCOUT;
 	/** Whether it is up on what `p` is up on, or down where `p` is (#3301). */
@@ -1273,7 +1294,7 @@ export function stepScout(
 			const next = longestLeft(w.places.rounds, mind.been, mind.ms, here, picks);
 			mind = { ...unfelt(unsearched(mind)), fled: null, next, dwellMs: 0, thinkMs: 0 };
 		}
-	} else if (arrived && !post && mind.dwellMs >= dwells) {
+	} else if (arrived && !post && !noticed && mind.dwellMs >= dwells) {
 		const been = mind.been.map((t, k) => (k === mind.next ? mind.ms : t));
 		mind = {
 			...mind,
@@ -1292,7 +1313,9 @@ export function stepScout(
 	const { rounds, search, chase } = speedTuning;
 	// Over the bare sand it hurries, on its rounds or to a torn plant (#3227).
 	const hurries =
-		!!w.bare?.(here) && (alert.state === 'unaware' || plantBound({ alert, mind, position: here }));
+		!!w.bare?.(here) &&
+		!noticed &&
+		(alert.state === 'unaware' || plantBound({ alert, mind, position: here }));
 	const pace =
 		alert.state === 'spotted' || flees
 			? chase

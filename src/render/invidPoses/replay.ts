@@ -3,6 +3,8 @@
 // run made here for nobody else, with nobody's hands on it. The game's run is never asked
 // for, so there is nothing of it to change; the town is the same one by its seed, so what
 // is played stands where the drawn town has it.
+import { withColony } from '../../core/earth/colony';
+import { withCuriosity } from '../../core/earth/colony/attend';
 import { pickShotEnforcer } from '../../core/earth/enforcerPose';
 import { pickShotRegis } from '../../core/earth/regisPose';
 import { ROYAL_SIZE, SCOUT, SOLDIER_SIZE, TROOPER_SIZE } from '../../core/earth/scout';
@@ -21,6 +23,7 @@ import { cityRulesData } from '../../core/net/rules';
 import { startRun, type StartStage } from '../../core/net/start';
 import * as onFoot from '../../core/onfoot';
 import { stepRun, type Run, type RunInput, type RunRules } from '../../core/run';
+import { CURIOUS_REPLAYS, curiousScene, curiousTape } from './curiousReplay';
 import type { PoseMoment, PoseTape } from './poseTape';
 
 /** Each stage by its word in `replay:<stage>:<args>`: core's own reading of the args, and the usual ones. */
@@ -31,21 +34,28 @@ const STAGES = {
 	enforcer: { pick: pickShotEnforcer, usual: '40', high: ENFORCER.size.y },
 	royal: { pick: pickShotRoyal, usual: '30', high: ROYAL_SIZE.y },
 	sky: { pick: pickShotSky, usual: '4', high: SCOUT.size.y },
-	regis: { pick: pickShotRegis, usual: 'soldier:14', high: SOLDIER_SIZE.y }
+	regis: { pick: pickShotRegis, usual: 'soldier:14', high: SOLDIER_SIZE.y },
+	/** The Soldier's and the Royal's again, all of them showing what they notice and are told (#4060). */
+	orders: { pick: pickShotSoldier, usual: '24', high: SOLDIER_SIZE.y, as: 'soldier', minds: true },
+	royalorders: { pick: pickShotRoyal, usual: '30', high: ROYAL_SIZE.y, as: 'royal', minds: true }
 } as const satisfies Record<
 	string,
 	{
 		readonly pick: (search: string) => StartStage | null;
 		readonly usual: string;
 		readonly high: number;
+		/** Whose `?shot…=` word its args are. */
+		readonly as?: string;
+		readonly minds?: true;
 	}
 >;
 type Stage = keyof typeof STAGES;
 const isStage = (w: string | undefined): w is Stage => !!w && Object.hasOwn(STAGES, w);
 /** What the viewer's list offers of them. */
-export const REPLAYS: readonly string[] = Object.entries(STAGES).map(
-	([word, { usual }]) => `replay:${word}:${usual}`
-);
+export const REPLAYS: readonly string[] = [
+	...Object.entries(STAGES).map(([word, { usual }]) => `replay:${word}:${usual}`),
+	...CURIOUS_REPLAYS
+];
 
 /** How long one is, ms. */
 export const REPLAY_MS = 20_000;
@@ -63,8 +73,12 @@ const STILL: RunInput = {
 export function stageOf(what: string): { word: Stage; stage: StartStage } | null {
 	const [kind, word, ...args] = what.split(':');
 	if (kind !== 'replay' || !isStage(word)) return null;
-	const { pick, usual } = STAGES[word];
-	const stage = pick(`?shot${word}=${args.join(':') || usual}`);
+	const {
+		pick,
+		usual,
+		as = word
+	}: (typeof STAGES)[Stage] & { readonly as?: string } = STAGES[word];
+	const stage = pick(`?shot${as}=${args.join(':') || usual}`);
 	return stage && { word, stage };
 }
 
@@ -88,15 +102,19 @@ const quarryOf = (run: Run) => {
 
 /** `what` played in the town of `seed`; null where it is no stage. Played only as far as it is asked for. */
 export function replayTape(what: string, search: string, seed: number): PoseTape | null {
+	const curious = curiousScene(what);
 	const at = stageOf(what);
-	if (!at) return null;
+	if (!at && !curious) return null;
 	const asked = new URLSearchParams(search);
 	const own = new URLSearchParams({ biome: 'earth', intro: '0', cityseed: `${seed}` });
 	// Whoever they are after lives through it, or it is over in a few seconds.
 	own.set('death', 'off');
 	for (const word of HEEDS) if (asked.has(word)) own.set(word, asked.get(word)!);
-	if (at.word === 'regis') own.set('regis', 'on');
-	const rules = rulesOf(`?${own}`, seed);
+	if (at?.word === 'regis') own.set('regis', 'on');
+	const plain = rulesOf(`?${own}`, seed);
+	if (!at) return curiousTape(curious!, plain);
+	const minds = 'minds' in STAGES[at.word];
+	const rules = minds ? withCuriosity(withColony(plain)).rules : plain;
 
 	let run = startRun(rules, { from: 'deck', speed: 0, stages: [at.stage], opened: true });
 	const momentOf = (now: Run, beams?: PoseMoment['beams']): PoseMoment => ({
@@ -105,7 +123,8 @@ export function replayTape(what: string, search: string, seed: number): PoseTape
 		swarm: now.swarm ?? [],
 		beams: beams ?? [],
 		line: now.regis?.speaks ?? null,
-		quarry: quarryOf(now)
+		quarry: quarryOf(now),
+		...(minds && now.colony ? { mind: now.colony.tick } : {})
 	});
 	const played: PoseMoment[] = [momentOf(run)];
 	const ticks = Math.round(REPLAY_MS / STEP_MS);

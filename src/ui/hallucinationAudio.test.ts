@@ -65,6 +65,36 @@ const recovering = (depth = 0.5): HallucinationState => ({
 });
 
 describe('createHallucinationAudio (#3713)', () => {
+	it('dips under a voice and comes back, its own fade as it was (#4164)', () => {
+		const el = new FakeAudio();
+		const audio = createHallucinationAudio({ element: () => el });
+		audio.setOverride('blob:song');
+		const frames = (n: number, duck?: number) => {
+			let heard = 0;
+			for (let k = 0; k < n; k++)
+				heard = audio.frame({
+					...{
+						state: trapped(5000),
+						frameMs: 1000 / 60,
+						paused: false,
+						ended: false,
+						muted: false
+					},
+					...(duck === undefined ? {} : { duck })
+				});
+			return heard;
+		};
+		frames(60);
+		expect(el.volume).toBeCloseTo(1);
+		frames(5, 0.25);
+		expect(el.volume).toBeGreaterThan(0.25);
+		// What the soundtrack makes way for is the song, however loud it is for now.
+		expect(frames(60, 0.25)).toBeCloseTo(1);
+		expect(el.volume).toBeCloseTo(0.25);
+		frames(60, 1);
+		expect(el.volume).toBeCloseTo(1);
+	});
+
 	it('stays silent and creates no audio element when no swap-in override is loaded', () => {
 		const factory = vi.fn(() => new FakeAudio());
 		const audio = createHallucinationAudio({ element: factory });

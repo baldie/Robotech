@@ -29,6 +29,7 @@ import {
 import { approach, smoothstep, type Vec3 } from '../../core/math';
 import type { Waist } from './cellView';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
+import { createFootPoser, type FootPoses } from '../../core/onfoot/footPoses';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootSurroundings } from '../../core/onfoot/exit';
 import { pickBuilding, type FootWorld } from '../../core/onfoot/world';
@@ -53,7 +54,7 @@ import {
 	type Lift,
 	type LiftTrip
 } from '../../core/city/lifts';
-import { POSE_JUMP, heightAt, lookFrom } from '../../core/onfoot/pilot';
+import { POSE_JUMP, heightAt, lookFrom, turnBetween } from '../../core/onfoot/pilot';
 import { aimedStop } from '../../core/onfoot/lift';
 import {
 	BODY_FADE,
@@ -88,6 +89,7 @@ import {
 	easeTravel,
 	GUARD,
 	isStill,
+	GUN_STANCE_EASE,
 	SLIDE_EASE,
 	SPRAWL_EASE,
 	stepBreath,
@@ -137,6 +139,10 @@ export interface FootStageOptions {
 	readonly lifts?: boolean;
 	/** The pilot leans in from the hips walking and running (#659): `?pilotlean=off` is false, upright. */
 	readonly pilotLean?: boolean;
+	/** The pilot leans the way it goes, looks round and brakes (#4080): `?footpose=off` is false, none of it. */
+	readonly footPoses?: boolean;
+	/** The rider takes a shooting stance as they fire (#4081): `?gunstance=off` is false, the gun arm alone. */
+	readonly gunStance?: boolean;
 	/** The pilot breathes standing still (#1001): `?breath=off` is false, none. */
 	readonly breath?: boolean;
 	/** The pilot casts a shadow (#935): `?pilotshadow=off` is false, none. */
@@ -250,6 +256,8 @@ export interface FootStage {
 	 * the car's frame from where the pilot stands (the car's middle). Null: on foot.
 	 */
 	drive(seat: CarSeatPose | null): void;
+	/** Whether the pilot on foot is drawn by the Cyclone they are getting off (#4086), and not here. */
+	leaving(on: boolean): void;
 	/**
 	 * The moving solids near the pilot this frame (#1016, core/world/movers):
 	 * the trams' cars, which the camera keeps inside as it does the walls.
@@ -292,6 +300,8 @@ export function createFootStage(
 		shutters = true,
 		lifts = true,
 		pilotLean = true,
+		footPoses = true,
+		gunStance = true,
 		breath: breathing = true,
 		pilotShadow = true,
 		lowPower = false,
@@ -328,12 +338,17 @@ export function createFootStage(
 	let press = 0;
 	/** The breathing idle (#1001), stepped wherever the pilot stands: street, interior, roof or car. */
 	let breath: BreathState = BREATH_START;
+	/** The lean, the look and the brake (#4080): a fresh one each time they are put away or sit down. */
+	let poser = createFootPoser();
+	let poses: FootPoses | undefined;
 	/** How hurt the pilot is (#4072). */
 	let harm = 0;
 	let carrying = false;
 	/** The hand blaster (#2896), and 0 at the side .. 1 held out, eased. */
 	let armed: Parameters<FootStage['blaster']>[0] = null;
 	let aimK = 0;
+	/** 0 .. 1 into the shooting stance (#4081), eased. */
+	let braceK = 0;
 	/** 0 .. 1 into the slide off the Cyclone (#4042), eased. */
 	let slideK = 0;
 	/** 0 .. 1 into lying where a throw left them (#4073), eased, and on which side. */
@@ -343,6 +358,7 @@ export function createFootStage(
 	let sinceShot = Infinity;
 	let inTram = false;
 	let inCar = false;
+	let getsOff = false;
 	let carSeat: CarSeatPose | null = null;
 	/** How far the camera is out of its place on the ground, for a jump in armour (#3299): 0 to 1. */
 	let aloft = 0;
@@ -441,7 +457,10 @@ export function createFootStage(
 		travel = 0;
 		pace = 0;
 		breath = BREATH_START;
+		poser = createFootPoser();
+		poses = undefined;
 		slideK = 0;
+		braceK = 0;
 		lieK = 0;
 		guardT = 0;
 		carryK = carrying ? 1 : 0;
@@ -523,6 +542,9 @@ export function createFootStage(
 			inCar = !!seat;
 			carSeat = seat;
 		},
+		leaving(on) {
+			getsOff = on;
+		},
 		movers(boxes) {
 			moverBoxes = boxes;
 		},
@@ -595,6 +617,10 @@ export function createFootStage(
 			// Sliding off the Cyclone (#4042), the gun is up before any shot.
 			const gunUp = !!armed?.out || !!pilot.slide;
 			aimK = approach(aimK, gunUp ? 1 : 0, dtMs, gunUp ? AIM_EASE.up : AIM_EASE.down);
+			// Only a shot takes the stance (#4081), with nothing in the other hand: the slide has that on the ground.
+			const braced = gunStance && !!armed?.out && armed.side === 'R' && !pilot.slide;
+			const { in: into, out: outOf } = GUN_STANCE_EASE;
+			braceK = approach(braceK, braced ? 1 : 0, dtMs, braced ? into : outOf);
 			const kick = sinceShot < 1000 ? kickAt(sinceShot) : 0;
 			sinceShot += dtMs;
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
@@ -609,6 +635,19 @@ export function createFootStage(
 					isStill(pilot.grounded || rideY !== null, pilot.vx, pilot.vz, pilot.crouch),
 					dtMs
 				);
+			if (carSeat) poser = createFootPoser();
+			// Downed, they hold where they were, as the breath does.
+			else if (footPoses && !isDowned) {
+				const { facing, yaw, vx, vz, stride } = pilot;
+				const grounded = pilot.grounded || rideY !== null;
+				const braking = pilot.brake !== undefined;
+				poses = poser.step(
+					{ facing, look: turnBetween(facing, yaw), vx, vz, grounded, braking, stride },
+					dtMs
+				);
+				// `?pilotlean=off`: upright from the hips, whichever way it goes.
+				if (!pilotLean) poses = { ...poses, ahead: 0, left: 0, bank: 0 };
+			}
 			// The shutters' triangles come out of the lobbies' (#420): together, under the line.
 			const lobbyCap =
 				(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
@@ -755,7 +794,7 @@ export function createFootStage(
 					? carSeat.hidden || fp
 						? null
 						: seatedPose(x, y, z, pilot.facing, carSeat)
-					: swing >= 0.5 || inCar || fp
+					: swing >= 0.5 || inCar || fp || getsOff
 						? null
 						: {
 								x,
@@ -777,11 +816,13 @@ export function createFootStage(
 									: {}),
 								...(guardT > 0 ? { guard: smoothstep(0, 1, guardT) } : {}),
 								...(press > 0 ? { press } : {}),
+								...(poses ? { poses } : {}),
 								...(slideK > 0.01 ? { slide: slideK } : {}),
 								...(lieK > 0.01 ? { lying: { k: lieK, side: lieSide } } : {}),
 								// Its hand is on the suit's cuff while the radar's button is pressed.
 								...(armed && press < 0.2 ? { blaster: armed.side } : {}),
 								...(armed && aimK > 0.01 ? { aim: aimK, aimPitch: pilot.pitch + kick } : {}),
+								...(braceK > 0.01 ? { brace: braceK, aimPitch: pilot.pitch + kick } : {}),
 								floor
 							}
 			);

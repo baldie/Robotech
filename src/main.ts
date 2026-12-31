@@ -144,13 +144,14 @@ import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
 import { pickShotSwarm } from './core/earth/swarmPose';
 import { pickShotRegis } from './core/earth/regisPose';
+import { shotOn, shotView as regisShotView } from './core/earth/regisShot';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotTrooper } from './core/earth/trooperPose';
 import { pickShotEnforcer } from './core/earth/enforcerPose';
 import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
-import { CELLS } from './core/earth/cells';
+import { CELLS, emptyWords } from './core/earth/cells';
 import { loadFullTank, saveFullTank } from './core/earth/fullTank';
 import { armourSalvoOf, truckLevel } from './core/earth/trucks';
 import { PICKUP } from './core/earth/pickups';
@@ -195,10 +196,12 @@ import {
 	pickShieldRegen,
 	pickShieldTint,
 	shieldCapacity,
-	shieldFraction
+	shieldFraction,
+	type ShieldHit
 } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
+import { createMusicDirector } from './ui/musicDirector';
 import { createCustomMusic } from './ui/customMusic';
 import { customMusicShown } from './core/audio/customMusic';
 import {
@@ -207,12 +210,6 @@ import {
 	pickHallucinationShow
 } from './core/earth/hallucination';
 import { createHallucinationAudio } from './ui/hallucinationAudio';
-import {
-	finishMusicOneshot,
-	MUSIC_MOMENT_IDLE,
-	resolveMusicPlayback,
-	stepMusicMoment
-} from './core/audio/musicMoment';
 import { createEngineAudio } from './ui/engineAudio';
 import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import {
@@ -277,11 +274,14 @@ import {
 } from './core/biomeCard/card';
 import { createBiomeCardView, SLOW_MS } from './ui/biomeCard';
 import { createJoinCover } from './ui/mp/joinCover';
+import { createTipDeck } from './ui/tips/deck';
+import { createTipLine } from './ui/tips/tipLine';
+import { showTitleTip } from './ui/tips/titleTip';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
 import { createMissionLine } from './ui/hud/missionLine';
-import { loadTold, saveTold } from './core/nudge/told';
+import { createTankWords } from './ui/hud/tankWords';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
@@ -432,6 +432,7 @@ import { pickRadarZoom } from './core/onfoot/suitRadar';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
+import { pickArmourSalvo } from './render/city/armourSalvo';
 import { createWingtipTrailsView } from './render/wingtipTrails';
 import {
 	crouchAngle,
@@ -617,6 +618,16 @@ import { ARMS_OUT, easedRest, standsIdle, stepArmRest } from './render/armRest';
 import { battloidAirStrafeTarget, stepAirStrafe } from './render/airStrafe';
 import { lookPoint, pickHeadLook } from './render/headLook';
 import { aimPose, handsFree, NO_AIM, pickTakeAim, stepTakeAim } from './render/takeAim';
+import { carriedGait, pickWeight, stepWeight, UPRIGHT, weightCue } from './render/weight';
+import {
+	answeredGait,
+	blowFrom,
+	movesCue,
+	pickBattloidMoves,
+	pickShotBlow,
+	stepMoves,
+	UNMOVED
+} from './render/battloidMoves';
 import type { CarHopView } from './render/city/carHopView';
 import { CAR_HOP, craftHopWeight } from './core/city/carHop';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
@@ -842,6 +853,29 @@ const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const biome = pickBiome(search);
+/** Which tips this device has seen: one deck for every loading screen, the title's too. */
+const tipDeck = createTipDeck(browserStore());
+const tipPage = {
+	local: browserStore(),
+	still: prefersReducedMotion,
+	away: () => document.hidden,
+	now: () => performance.now()
+};
+/** The tips while a place loads (#4108). With no title, up from here, under the loading line; space's wait for its card. `?tips=off` is the kill switch: `view`. */
+const tips = createTipLine(
+	{ ...tipPage, root: document.querySelector<HTMLElement>('#tip')!, session: sessionStore() },
+	search,
+	tipDeck
+);
+if (biome !== 'space' && !introEnabled(search)) tips.cover(biome, 1);
+/** The title's own, under its bar (#4202): one space tip until the launch prompt. Null with no title. */
+const titleTip = introEnabled(search)
+	? showTitleTip(
+			{ ...tipPage, root: document.querySelector<HTMLElement>('#intro .intro-tip')! },
+			search,
+			tipDeck
+		)
+	: null;
 /** The Earth town (#2889): the city's streets and rooms, with no ship round them and no Veritech. */
 const onEarth = biome === 'earth';
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
@@ -1013,35 +1047,21 @@ const intruderRolloff = pickRolloff(search);
 const worldCover = createWorldCover(document.body, [engineSound, shieldSound]);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
 const sfx = chainSfx(engineSound, shieldSound);
-const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
+const soundtrack = startMusic(music, soundMute, {
+	onLaunch: intro,
+	sfx,
+	store: browserStore(),
+	context: () => engineSound.bus()?.ctx ?? null
+});
 // Player-supplied local music (#3581, #3719): never blocks boot; overrides tracks locally when picked.
 const customMusic = createCustomMusic();
 // Flowers of Life hallucination music (#3713): silent until a player swaps in `earth_music_invid_hallucination`.
 const hallucinationAudio = createHallucinationAudio();
 const hallucinationShow = pickHallucinationShow(search);
-let musicMoment = MUSIC_MOMENT_IDLE;
-function syncSoundtrack() {
-	const plan = resolveMusicPlayback(musicMoment, (id) => customMusic.urlFor(id));
-	if (plan.oneshotUnfilled) {
-		musicMoment = finishMusicOneshot(musicMoment);
-	}
-	const activeId = plan.momentId;
-	soundtrack.setOverride(plan.url, {
-		loop: plan.loop,
-		...(!plan.loop ? { key: musicMoment.oneshotSeq } : {}),
-		...(activeId ? { onBroken: () => customMusic.reportUnplayable(activeId) } : {}),
-		...(!plan.loop
-			? {
-					onEnded: () => {
-						musicMoment = finishMusicOneshot(musicMoment);
-						syncSoundtrack();
-					}
-				}
-			: {})
-	});
-}
+// Which moment's track plays, and when one may start (#3719, #4101).
+const musicDirector = createMusicDirector(soundtrack, customMusic);
 function syncCustomMusic() {
-	syncSoundtrack();
+	musicDirector.filesChanged();
 	cassetteAudio?.setOverride(customMusic.urlFor('disc'), () =>
 		customMusic.reportUnplayable('disc')
 	);
@@ -1074,6 +1094,8 @@ loading.textContent = loadingLine(biome);
 /** Say why the game stopped, on the title and on the loading line (?intro=0). */
 function failLoad(message: string, error: unknown): never {
 	loading.textContent = message;
+	tips.clear();
+	titleTip?.clear();
 	overlay?.fail(message);
 	throw error;
 }
@@ -1157,7 +1179,9 @@ if (pickMpGhosts(search) > 0)
 				pickGhostPark(search),
 				null,
 				pickGhostStall(search),
-				pickTakeAim(search)
+				pickTakeAim(search),
+				pickWeight(search),
+				pickBattloidMoves(search)
 			);
 		})
 		.then((mp) => (mpTabs = mp))
@@ -1316,11 +1340,13 @@ const stormView: StormView | null = onEarth
 // Every shader not yet compiled starts compiling under the load screen (#795).
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
+titleTip?.ready();
 overlay?.ready();
 /** The biome card's screen (#1756, #2006): the run's card's, or the join cover's while that is up. */
 const cardView = createBiomeCardView(
 	document.querySelector<HTMLElement>('#biome-card')!,
-	biomeName(biome)
+	biomeName(biome),
+	tips
 );
 /** Over a multiplayer join, from the click until its world is drawn (#2876). */
 const joinCover = createJoinCover(cardView, biomeName('city'), biomeName(biome));
@@ -1477,7 +1503,9 @@ if (overlay) {
 									false,
 									craft,
 									false,
-									pickTakeAim(search)
+									pickTakeAim(search),
+									pickWeight(search),
+									pickBattloidMoves(search)
 								);
 								// Chat (#2239): Enter or the button, in this world only.
 								if (chatOn)
@@ -1597,8 +1625,8 @@ function awaitBiome(inCity: boolean, join: JoinWait | null = null): Promise<void
 // With no title the card is up from here, over what is left of the boot, not from the first frame (#3304).
 if (cardOn && !intro) cardView.show(1, continued ? SLOW_MS : 0);
 if (cardOn) void awaitBiome(onGround(biome));
-// With no card to take over the one up since the first paint (#2907, index.html), it goes now.
-else if (continued) cardView.show(0, 0);
+// With no card to take over the one up since the first paint (#2907, index.html), it goes now, and any tip (#4108).
+else cardView.show(0, 0);
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
@@ -2033,8 +2061,7 @@ function tellFullTank() {
  */
 function begin(start: RunStart): View {
 	suppliesNow.draw = start.draw ?? 0;
-	const told = rules.nudge ? loadTold(browserStore()) : [];
-	return netClient.start(told.length ? { ...start, told } : start, rules);
+	return netClient.start(start, rules);
 }
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
@@ -2047,6 +2074,9 @@ let blasterAsked = false;
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
+/** The armour's missiles curl round one another (#4088), each to where its Invid is. */
+const salvoCurls = pickArmourSalvo(location.search);
+const scoutAtId = (id: number) => run.scouts?.find((s) => s.id === id)?.position ?? null;
 // Soft wingtip condensation ribbons (#2143, standard since #2250; soft look settled on #2270).
 const wingtipTrails = createWingtipTrailsView(game.scene, {
 	lowPower: isLowPower()
@@ -2779,6 +2809,7 @@ const marker = createTargetMarker(hud, {
 });
 const lockReticle = createLockReticle(hud);
 const missionLine = createMissionLine(hud, marker.element);
+const tankWords = createTankWords(document, hud);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
@@ -3416,6 +3447,16 @@ const armourWire: ArmourWireDeps = {
 /** Whether the saddle gun (#3270) has heat to show. */
 const saddleHot = (gun: NonNullable<Run['drive']>['saddle']): boolean =>
 	!!gun && (!!gun.gunLocked || gun.gun.level < gun.gun.max);
+/** Core's word that the pilot got on or off the Cyclone, for the leg they swing over it (#4086). */
+const cycloneSwung = (did: NonNullable<ReturnType<typeof stepRun>['drive']>, was: Run) => {
+	const view = cityHere()?.drive;
+	const [kit, foot] = [rules.drive, rules.foot];
+	if (!view || !kit || !foot) return;
+	if (did.in?.bike && run.drive && was.foot) {
+		const world = kit.code.carsWorld(foot.world, kit.cars, run.cars, run.drive.id);
+		view.gotOn(run.drive, was.foot.position, world, foot.tuning);
+	} else if (did.out && !did.thrown && was.drive) view.gotOff(was.drive.id);
+};
 /** The Cyclone being ridden, where its class folds into armour (#2915); and its armour's numbers. */
 const ridesArmour = () => {
 	const t = run.drive && rules.drive?.tuning.classes[run.drive.cls];
@@ -3518,13 +3559,14 @@ function gripReach(grip: Grip, tuning: GrappleTuning, strain: ReturnType<typeof 
 	const target = strain && strain.foe === foe ? shifted(foe.position, strain.at) : foe.position;
 	return { amount: gripHands(grip, tuning), target, lean: 0 };
 }
-/** Whoever is on foot or riding as drawn in the storm's soft sand (#3445): a little way down in it, and the eye with them. */
-function sunk<P extends { readonly position: Vec3 }>(pilot: P): P {
-	const down = rules.storm?.sinkAt(pilot.position) ?? 0;
+const lowered = <P extends { readonly position: Vec3 }>(pilot: P, down: number): P => {
 	if (!down) return pilot;
 	const { x, y, z } = pilot.position;
 	return { ...pilot, position: { x, y: y - down, z } };
-}
+};
+/** Whoever is on foot or riding as drawn in the storm's soft sand (#3445): a little way down in it, and the eye with them. */
+const sunk = <P extends { readonly position: Vec3 }>(pilot: P): P =>
+	lowered(pilot, rules.storm?.sinkAt(pilot.position) ?? 0);
 /**
  * The run's cars as drawn between steps (#2843): the one in the Battloid's
  * hand by the machine's own drawn pose, so the hand and the car move as one.
@@ -4134,7 +4176,8 @@ poseViewer = posedTown
 	: null;
 /** The Earth town's Scouts drawn (#2895), once their view is in. */
 let scoutView: ScoutView | null = null;
-if (onEarth)
+// `?shotinvid=off` (#4089, capture only; `view`): the Scouts fight unseen, for a picture with no Invid in it.
+if (onEarth && new URLSearchParams(search).get('shotinvid') !== 'off')
 	void import('./render/city/scoutView')
 		.then(({ createScoutView }) => (scoutView = createScoutView(game.scene)))
 		.catch((error: unknown) => console.error('The Scout could not be drawn', error));
@@ -4231,7 +4274,9 @@ function cellFrame(eye: Vec3, alpha: number) {
 	if (carrier) cells.push({ ...cellView.carried(carrier), pod: true });
 	// What is on their belt (#3436), on foot, in the saddle and in armour.
 	const { belt, droplets, flying = [] } = run.cells;
-	const worn = run.drive ? cityHere()?.drive?.hips(run.drive.id) : footStage?.hips;
+	const worn = run.drive
+		? cityHere()?.drive?.hips(run.drive.id)
+		: (footStage?.hips ?? cityHere()?.drive?.leavingHips());
 	if (worn && belt > 0) cells.push(...beltCells(belt, worn));
 	// ...and on its way to them.
 	for (const f of flying) {
@@ -4695,8 +4740,7 @@ function reset(again = false, inWorld = false) {
 	barrier?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
-	musicMoment = MUSIC_MOMENT_IDLE;
-	syncSoundtrack();
+	musicDirector.reset();
 	soundtrack.restart();
 	// And Minmei's song from its top, when the tape goes in again (#569).
 	// A shared world's song keeps playing for everyone when one player returns (#3759).
@@ -5047,6 +5091,15 @@ const takesAim = pickTakeAim(search);
 let takenAim = NO_AIM;
 let aimRounds = 0;
 let aimedAt: Vec3 | null = null;
+/** How its body carries the way it moves (#4078; `?weight=off`): `view`. The lean, the way the legs step, a Guardian's hover. */
+const weighs = pickWeight(search);
+let weight = UPRIGHT;
+/** What its body does as it lands, slides in, is hit and goes down (#4079; `?battloidmoves=off`): `view`. What the steps since the last frame say of the first and the third. */
+const movesOn = pickBattloidMoves(search);
+let moves = UNMOVED;
+let landedAt = 0;
+let struckBy: ShieldHit | null = null;
+let shotBlow = pickShotBlow(search);
 /** The Battloid's airborne sideways leg pose (#3657), eased frame by frame (-1 left .. +1 right). */
 let airStrafe = 0;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
@@ -5404,9 +5457,9 @@ engine.runRenderLoop(() => {
 		if (cellsLeft.beads) shieldSound.gather(false);
 		// ...seen going in, under the lid (#2910).
 		if (step.cells?.poured) cityHere()?.drive?.filled();
-		if (step.cells?.refused) {
-			meterHud.refuse(step.cells.refused);
-		}
+		// On it with nothing in the tank (#4095): the bar says so, and each try of the throttle clicks.
+		if (step.drive?.in?.dry) meterHud.refuse('empty');
+		if (step.drive?.clicked) shieldSound.earthOverheat();
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -5442,6 +5495,7 @@ engine.runRenderLoop(() => {
 			const pick = Math.round(step.run.clock / STEP_MS);
 			driveAudio?.step(step.drive, pick, rules.drive.tuning.crash);
 			carRams(step.drive.step);
+			cycloneSwung(step.drive, prev);
 			// The rider folds as the Cyclone's wheels come down (#4085).
 			const down = step.drive.step?.landed;
 			if (down && run.drive && !run.drive.armour?.k) cityHere()?.drive?.landed(run.drive.id, down);
@@ -6027,17 +6081,7 @@ engine.runRenderLoop(() => {
 			layout: cityHere()?.layout ?? null
 		});
 		// Music moments (#3719): picked in core on the 60 Hz tick; render only switches tracks.
-		const nextMoment = stepMusicMoment(musicMoment, {
-			biome,
-			run,
-			step,
-			rules,
-			stepMs: STEP_MS
-		});
-		const momentChanged =
-			nextMoment.active !== musicMoment.active || nextMoment.oneshotSeq !== musicMoment.oneshotSeq;
-		musicMoment = nextMoment;
-		if (momentChanged) syncSoundtrack();
+		musicDirector.step({ biome, run, step, rules, stepMs: STEP_MS });
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -6045,8 +6089,6 @@ engine.runRenderLoop(() => {
 		if (step.alarm) shieldSound.warn();
 		// First contact (#266): the target brackets fly in once the intruder is in view.
 		if (step.acquired) marker.acquire();
-		// What a line of mission text asks is done (#3829): it greets this device no more.
-		if (step.learned) saveTold(browserStore(), step.learned);
 		// The grapple (#2313, #2355): core decided each moment on the tick; this only hears and shakes it.
 		grappleFelt(step);
 		// The car carried and hurled (#2356): the same, for its own moments.
@@ -6086,6 +6128,8 @@ engine.runRenderLoop(() => {
 			pilotDown.killed(step);
 			if (step.pilotDown.blast && !collapseShotPlays()) engineSound.film.kill();
 		}
+		landedAt = Math.max(landedAt, step.guardian?.landed ?? 0);
+		if (step.hit && !(struckBy && struckBy.strength > step.hit.strength)) struckBy = step.hit;
 		if (step.hit) {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
 			if (shieldSfxOn && shieldAbsorbed(step.hit)) shieldSound.hit(step.hit.strength);
@@ -6112,6 +6156,11 @@ engine.runRenderLoop(() => {
 	if (import.meta.env.MODE !== 'production' && rules.death && !run.death.mia) {
 		const kill = (globalThis as { __robotechKill?: Vec3 }).__robotechKill;
 		if (kill) actOn({ kind: 'kill', from: { x: kill.x, y: kill.y, z: kill.z } });
+	}
+	// `?shotblow=down` (#4079, capture only): the killing blow, once a Battloid stands.
+	if (shotBlow === 'down' && run.mode && standsIdle(run.mode)) {
+		shotBlow = null;
+		actOn({ kind: 'kill', from: { x: 0, y: 5, z: 60 } });
 	}
 	// Down in a shared world (#3032): a teammate's fight, from behind them, until the wave is over.
 	const watchEye =
@@ -6264,9 +6313,14 @@ engine.runRenderLoop(() => {
 	}
 	if (run.foot && cityNow && rules.foot)
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning, ownLivery) ?? null;
+	// The Cyclone's armour lost off the ground (#4089): down with it, and the eye further, to its knees.
+	const fell = cityHere()?.drive?.fell(run, rules, fxClock);
 	const pilotNow =
 		run.foot && run.footBefore
-			? sunk(easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased))
+			? lowered(
+					sunk(easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased)),
+					fell?.body ?? 0
+				)
 			: null;
 	// Whatever the pilot holds (#918), in the right fist (#862): the arm takes it.
 	footStage?.carry(carryPose && !!pilotNow && !!heldBy(run, rules));
@@ -6365,11 +6419,19 @@ engine.runRenderLoop(() => {
 			windowEye ??
 			collapseEye ??
 			openingWire?.view(run, alpha, null) ??
+			(shotOn(run.regis?.shot, run.clock) || null) ??
 			shotCamView(alpha, pilotNow) ??
 			city?.interior ??
 			city?.kitViewer
 		);
-	const footFrame = footStage?.frame(pilotNow, dt, camZoom, ownEyes) ?? null;
+	// Stood where they got off the Cyclone, they are drawn getting off it (#4086): armed, down or in
+	// first person, on their own feet.
+	const gunOut = !!rules.blaster && !!rules.foot?.code.blasterOut(run.blaster, rules.blaster);
+	const onFeet = playerMode === 'foot' && !ownEyes && down === null && !gunOut;
+	const getsOff = cityHere()?.drive?.leaving(onFeet ? pilotNow : null, run.cars, fxClock) ?? false;
+	footStage?.leaving(getsOff);
+	const footFrame =
+		footStage?.frame(pilotNow && lowered(pilotNow, fell?.eye ?? 0), dt, camZoom, ownEyes) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
 		footFrame && camClipOn && arrivalOver(run.arrival) && !run.intro
@@ -6446,7 +6508,12 @@ engine.runRenderLoop(() => {
 	}
 	// The opening on Earth (#2913), while it holds the player.
 	const openingEye = openingWire?.view(run, alpha, footView) ?? null;
-	const cutEye = raidEye ?? destroidEye ?? windowEye ?? openingEye?.shot ?? null;
+	// The Regis's first line (#4164): on the one she is in and those that hear it, and back to the player's own eye.
+	const regisEye =
+		ended === null && !run.death.mia
+			? regisShotView(run.regis?.shot, run.scouts ?? [], run.clock, alpha, observe(camera))
+			: null;
+	const cutEye = raidEye ?? destroidEye ?? windowEye ?? openingEye?.shot ?? regisEye;
 	{
 		// For the capture and the checks: the building the shot watches, and from where.
 		const e = collapseEye?.eye;
@@ -6524,7 +6591,9 @@ engine.runRenderLoop(() => {
 		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
 		pilotNow ? (mpTabs?.players(othersAt, rules.places) ?? []) : [],
 		// Their names on the enlarged map (#3004): on foot, never in a car.
-		!run.drive
+		!run.drive,
+		// Salvage still to take (#4098), on Earth.
+		pilotNow ? (rules.scrap?.code.salvageOnRadar(run, rules) ?? []) : []
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -6807,8 +6876,9 @@ engine.runRenderLoop(() => {
 	const thumbs = touching && !run.drive;
 	// What they have instead (#3294): the button that drives it, not while the opening does.
 	const wheel = rules.drive;
-	const takesGas = !!wheel && !run.opening && wheel.code.takesGas(run.drive, wheel.tuning);
-	gasButton.show(touching && takesGas);
+	// In its yard they have the Cyclone, dry, to try (#4095).
+	const theirs = !run.opening || run.opening.phase === 'yard';
+	gasButton.show(touching && !!wheel && theirs && wheel.code.offersGas(run.drive, wheel.tuning));
 	hopButton.show(
 		// In the Cyclone's armour (#3299) it is its thrusters'.
 		(thumbs || (touching && armoured)) &&
@@ -7068,7 +7138,8 @@ engine.runRenderLoop(() => {
 		shipHitsArmed({
 			inCity: rules !== spaceRules && !!cityHere(),
 			arrival: run.arrival,
-			ended: ended !== null,
+			// Victory and End run too (#4189), not only the space mission's end.
+			ended: audioEnded,
 			mia: fxDown !== null
 		}),
 		frozen || paused ? 0 : fxDt
@@ -7435,25 +7506,29 @@ engine.runRenderLoop(() => {
 		const shapes = shapesOf(run.scouts ?? []);
 		// What the Regis says through one of them (#3916).
 		const said = run.regis?.speaks;
+		// The colony's tick, where it keeps a mind (#4060): then they show what they notice and are told. No game does yet (#4065).
+		const mind = rules.scouts?.colony?.curious ? run.colony?.tick : undefined;
 		scoutView?.frame(
 			shapes.filter((s) => !s.kind),
 			alpha,
 			fxClock,
-			said
+			said,
+			mind === undefined ? null : scoutView.minds(mind, rules.scouts?.world)
 		);
 		regisView?.frame(shapes, said, alpha, fxClock);
-		soldierView?.frame(shapes, alpha, fxClock, said);
-		royalView?.frame(shapes, run.swarm, alpha, fxClock);
+		soldierView?.frame(shapes, alpha, fxClock, said, mind);
+		royalView?.frame(shapes, run.swarm, alpha, fxClock, mind);
 		trooperView?.frame(
 			shapes,
 			run.discs,
 			alpha,
 			fxClock,
 			[...(royalView?.balls() ?? []), ...(scoutView?.balls() ?? [])],
-			said
+			said,
+			mind
 		);
 		ridgeView?.frame(run.scouts ?? [], alpha, fxClock);
-		enforcerView?.frame(shapes, alpha, fxClock, said);
+		enforcerView?.frame(shapes, alpha, fxClock, said, mind);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.
 		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
 			const world = rules.scouts?.world;
@@ -7486,15 +7561,22 @@ engine.runRenderLoop(() => {
 	}
 	// Flowers of Life hallucination music (#3713): plays swap-in track once, fades on escape.
 	{
+		// All of it dips under the Regis (#4164), and Minmei's song and the soundtrack under each other.
+		const under = regisVoice.duck();
+		engineSound.duck(under);
+		shieldSound.duck(under);
 		const heard = hallucinationAudio.frame({
 			state: run.hallucination,
 			frameMs: dt,
 			paused: paused || document.hidden,
 			ended: audioEnded || down !== null,
-			muted: soundtrack.isMuted()
+			muted: soundtrack.isMuted(),
+			duck: soundtrack.soundMuted() ? 1 : under
 		});
-		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#3917): one call a frame for all.
-		soundtrack.duck(Math.min(musicDuck(cassetteHeard), regisVoice.music()), musicDuck(heard));
+		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#4164): one call a frame for all.
+		soundtrack.duck(Math.min(musicDuck(cassetteHeard), under), musicDuck(heard));
+		// Real time, paused or not: a fade never hangs half done behind the menu (#4101).
+		soundtrack.frame(Math.min(100, engine.getDeltaTime()));
 	}
 	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
 	const smallOnes = (run.aloft ?? run.drive?.armour)?.missiles;
@@ -7504,7 +7586,8 @@ engine.runRenderLoop(() => {
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		smallOnes ? ARMOUR_FELT.missile : 1
+		smallOnes ? ARMOUR_FELT.missile : 1,
+		smallOnes && salvoCurls ? scoutAtId : null
 	);
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = cityHere()?.supplies ?? null;
@@ -7639,7 +7722,8 @@ engine.runRenderLoop(() => {
 			arrivalOver(run.arrival) &&
 			!run.intro &&
 			// The opening's (#2913) are composed too, and lower than a machine's eye may go.
-			seen !== openingEye?.shot
+			seen !== openingEye?.shot &&
+			seen !== regisEye
 				? keepInHull(
 						miaView(seen, miaSeat),
 						holdOf(cityNow),
@@ -7810,6 +7894,45 @@ engine.runRenderLoop(() => {
 			frozen || paused ? 0 : fxDt,
 			!!run.mode?.grounded
 		);
+		// Its lean and which way its legs step (#4078), from how it moves.
+		weight =
+			weighs && run.mode
+				? stepWeight(
+						weight,
+						weightCue(
+							run.mode,
+							run.craft.speed,
+							run.boost && inCity,
+							bodyYaw,
+							frozen || paused ? 0 : fxDt
+						),
+						rules.guardian?.tuning
+					)
+				: UPRIGHT;
+		// A Battloid's landing, slide and blows (#4079), off the same motion and what the steps said.
+		const walks = run.mode ? run.mode.gait * (1 - run.mode.park) : 0;
+		if (movesOn && run.mode) {
+			const cue = weightCue(
+				run.mode,
+				run.craft.speed,
+				run.boost,
+				bodyYaw,
+				frozen || paused ? 0 : fxDt
+			);
+			const staged = shotBlow !== 'down' && standsIdle(run.mode) ? shotBlow : null;
+			if (staged) shotBlow = null;
+			const blow = staged ?? (struckBy && blowFrom(struckBy, craftHeading(pose) + bodyYaw));
+			moves = stepMoves(moves, movesCue(run.mode, cue, landedAt, blow));
+			// Held by a hit's own freeze, they are still to be felt once it moves.
+			if (cue.dtMs > 0) {
+				landedAt = 0;
+				struckBy = null;
+			}
+		} else {
+			moves = UNMOVED;
+			landedAt = 0;
+			struckBy = null;
+		}
 		// The pilot out on foot (#398): the seat empty, every thruster dark.
 		const pilotOut = !!run.foot;
 		// The crouch before the catapult (#2980), timed between steps as the craft's pose is.
@@ -7903,7 +8026,25 @@ engine.runRenderLoop(() => {
 							netClient.record?.stick?.intent ?? null,
 							pilotOut
 						),
-						gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
+						gait: answeredGait(
+							carriedGait(
+								guardianCode.core.gait(run.mode, rules.guardian.tuning),
+								run.mode.stride,
+								walks,
+								run.mode.stand,
+								weight
+							),
+							moves,
+							{
+								stand: run.mode.stand,
+								crouch: run.mode.crouch ?? 0,
+								walk: walks,
+								grounded: run.mode.grounded,
+								// Destroyed with its pilot in it: down by the time the MIA picture holds still.
+								downMs: movesOn && !run.death.mia?.afoot ? miaScreenMs() : null
+							},
+							rules.guardian.tuning
+						),
 						turn: bodyYaw
 					},
 				enginesLit,
@@ -7971,6 +8112,7 @@ engine.runRenderLoop(() => {
 	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
 	const speaks = (sensors || !!run.opening) && ended === null;
 	missionLine.update(speaks ? (run.nudge?.line ?? null) : null);
+	tankWords.update(ended === null && !run.death.mia ? emptyWords(run) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
 	const marked = ended === null ? noted : [];

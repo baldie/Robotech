@@ -9,8 +9,8 @@ export const order = 320;
  * upright. The lost ones turn away and fly off: the intruder, or the
  * hole, is behind them, so the marker is the arrow at the screen's edge.
  */
-const chase = 'intro=0&missiontext=every';
-const breach = 'intro=0&mission=entry&missiontext=every';
+const chase = 'intro=0';
+const breach = 'intro=0&mission=entry';
 const ROUND: Step[] = [
 	{ frame: 4, down: ['KeyA'] },
 	{ frame: 14, up: ['KeyA'] }
@@ -21,7 +21,7 @@ const frameMs = 100;
  * In the yard on Earth (#3830), from a press that skips the landing. The canister
  * comes to a pilot who walks by it, on their way to the Cyclone.
  */
-const yard = `${EARTH}&at=opening&missiontext=every`;
+const yard = `${EARTH}&at=opening`;
 /** A pilot at a spot, looking at another. */
 const pilot = (at: { x: number; z: number }, to: { x: number; z: number }) =>
 	`${yard}&shotpilot=${at.x.toFixed(2)}:0:${at.z.toFixed(2)}:${((Math.atan2(to.x - at.x, to.z - at.z) * 180) / Math.PI).toFixed(1)}`;
@@ -36,7 +36,7 @@ const SKIP: Step[] = [
 ];
 const FETCH: Step[] = [...SKIP, { frame: 14, down: ['KeyW'] }, { frame: 60, up: ['KeyW'] }];
 const POUR: Step[] = [...FETCH, { frame: 64, down: ['KeyF'] }, { frame: 75, up: ['KeyF'] }];
-/** A press that is no hold: nobody gets on it dry. */
+/** A press that is no hold: they get on it dry (#4095). */
 const TRY: Step[] = [...FETCH, { frame: 130, down: ['KeyF'] }, { frame: 131, up: ['KeyF'] }];
 const YARD: Record<string, Scenario> = {
 	fuel: {
