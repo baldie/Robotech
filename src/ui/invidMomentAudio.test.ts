@@ -191,6 +191,20 @@ describe('createInvidMomentAudio (#3956)', () => {
 		}
 	});
 
+	it('finds its Battloid from a warning raised above it, as core raises one (#4115)', async () => {
+		const audio = await loaded();
+		// Core puts the warning straight over the Battloid's feet, about 7.4 m up.
+		const above = (s: Scout) => ({ ...s.position, y: s.position.y + 7.4 });
+		const near = battloid(4, 30, 'pods');
+		const next = battloid(5, 33, 'pods');
+		audio.step({ warns: [above(near)] }, [next, near], ear());
+		const pods = ctx.sources.filter((s) => !s.loop).at(-1)!;
+		audio.frame([next, battloid(4, -30, 'pods')], ear());
+		expect(pods.side.pan.to!).toBeLessThan(0);
+		audio.frame([next, dead(battloid(4, -30, 'pods'))], ear());
+		expect(pods.stoppedAt).not.toBeNull();
+	});
+
 	it('lets go of everything on stop, and starts again after', async () => {
 		const audio = await loaded();
 		audio.step({ breaks: [spot(5)], bigDown: [spot(5)] }, [], ear());
