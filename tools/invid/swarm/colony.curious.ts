@@ -12,7 +12,7 @@ import { ACTS, type Act } from '../../../src/core/earth/colony/attention';
 import { CURIOUS_REFERENCE, type Curious } from '../../../src/core/earth/colony/curiosity';
 import { call } from '../../../src/core/earth/invidOrders';
 import type { Spot } from '../../../src/core/earth/openGround';
-import { scoutAt } from '../../../src/core/earth/scout';
+import { scoutAt, type Scout } from '../../../src/core/earth/scout';
 import { callerOf, soldierAt } from '../../../src/core/earth/soldier';
 import { withSwarm } from '../../../src/core/earth/swarm';
 import { startRun } from '../../../src/core/net/start';
@@ -49,7 +49,7 @@ export interface CuriousScene {
 		readonly side?: number;
 		readonly heading: number;
 	}[];
-	/** A Soldier beside them, last of them. */
+	/** A Soldier a little down the street from the first, so one that looks to it still has the street in view. Last of them. */
 	readonly soldier?: true;
 	/** What happens to the run just before tick `t`, from 0. */
 	readonly before?: (run: Run, t: number, rules: RunRules) => Run;
@@ -58,10 +58,16 @@ export const EAST = Math.PI / 2;
 const ONE = [{ d: -30, heading: EAST }];
 const BANGS = 200;
 
+/** `s` where the scene began it, with all it is used to. */
+const stoodBack = (s: Scout, rules: RunRules): Scout => ({
+	...scoutAt(rules.scouts!.world, { x: STREET.x - 30, z: 0 }, EAST, s.id),
+	...(s.attention ? { attention: s.attention } : {})
+});
+
 export const SCENES = {
 	smoke: {
 		about: 'smoke that hangs: a look, a walk over, a look round, and back to its rounds',
-		...{ scouts: ONE, ticks: 1200, script: [smoke(5, 0, 1100)] }
+		...{ scouts: ONE, ticks: 1000, script: [smoke(5, 0, 1100)] }
 	},
 	repeat: {
 		about: 'the same flash again and again, then one elsewhere, then the first after a long quiet',
@@ -69,9 +75,14 @@ export const SCENES = {
 		ticks: 4200,
 		script: [
 			...[0, 1, 2, 3, 4].map((k) => smoke(5 + k * BANGS, 0, 0, { key: `b${k}` })),
-			smoke(1100, -45, 0, { key: 'else', at: { x: STREET.x - 45, y: 1, z: 12 } }),
+			smoke(1100, -15, 0, { key: 'else', at: { x: STREET.x - 15, y: 1, z: 12 } }),
 			smoke(4000, 0, 0, { key: 'again' })
-		]
+		],
+		// It has walked off by then: back where it stood, for the same thing to be seen again.
+		before: (run, t, rules) =>
+			t === 1095 || t === 3995
+				? { ...run, scouts: run.scouts!.map((s) => stoodBack(s, rules)) }
+				: run
 	},
 	two: {
 		about: 'something faint, and then something stronger another way',
@@ -89,7 +100,12 @@ export const SCENES = {
 			t === 150
 				? applyHit(
 						run,
-						{ victim: { kind: 'scout', id: 1 }, damage: 0.1, source: { ...down(-80), y: 1 } },
+						{
+							victim: { kind: 'scout', id: 1 },
+							damage: 0.1,
+							source: down(-80),
+							shooter: down(-80)
+						},
 						rules
 					).run
 				: run
@@ -149,7 +165,7 @@ export function beginScene(scene: CuriousScene, asked: Asked = { table: CURIOUS_
 	const scouts = scene.scouts.map(({ d, side, heading }, k) =>
 		scoutAt(world, spot(d, side), heading, k + 1)
 	);
-	if (scene.soldier) scouts.push(soldierAt(world, spot(-34, 4), EAST, scouts.length + 1));
+	if (scene.soldier) scouts.push(soldierAt(world, spot(-22, 3), EAST, scouts.length + 1));
 	const made = startRun(minded.rules, { from: 'deck', speed: 0, stages: [] });
 	return { rules, run: { ...withoutPilot(made, placeholder), scouts } as Run };
 }

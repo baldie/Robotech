@@ -4,9 +4,8 @@ import { NO_NEIGHBORS, type NeighborView } from '../neighbors';
 import { apart, townOf } from '../scout.checks';
 import { SCOUT, scoutAt, type Scout } from '../scout';
 import { STEP_MS } from '../../loop';
-import { ACTS, type Act, type Attention, type Focus } from './attention';
+import { ACTS, bearingTo, type Act, type Attention, type Focus } from './attention';
 import {
-	bearingTo,
 	CARES,
 	CURIOUS,
 	CURIOUS_RANGES,
@@ -198,7 +197,9 @@ describe('what it shows', () => {
 	it('is what is on its mind, and which way that is', () => {
 		expect(shown(undefined)).toMatchObject({ mood: 'quiet' });
 		const east = Math.PI / 2;
-		const uncertain = shown({ focus, known: [] }, TICK + 5)!;
+		// Seen still; with no more of it, it is less sure by the tick.
+		const uncertain = shown({ focus: { ...focus, last: TICK + 5 }, known: [] }, TICK + 5)!;
+		expect(shown({ focus, known: [] }, TICK + 60)?.confidence).toBeCloseTo(0.3);
 		expect(uncertain).toMatchObject({ mood: 'uncertain', since: 5, confidence: 0.6 });
 		expect(uncertain.bearing).toBeCloseTo(east);
 		expect(bearingTo(STREET, heard.where)).toBeCloseTo(east);

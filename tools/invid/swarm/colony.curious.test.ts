@@ -5,6 +5,7 @@ import { withCuriosity } from '../../../src/core/earth/colony/attend';
 import { CURIOUS_REFERENCE } from '../../../src/core/earth/colony/curiosity';
 import { box } from '../../../src/core/collision/proxy';
 import { LAYER } from '../../../src/core/world/layers';
+import { placePilot } from '../../../src/core/onfoot/placePilot';
 import type { Run, RunRules, RunStep } from '../../../src/core/run';
 import type { Scout } from '../../../src/core/earth/scout';
 import {
@@ -141,7 +142,7 @@ describe('again and again', () => {
 		expect(at(805, 1005).executed).toBe(0);
 		expect(at(1099, 1300).asked).toBeGreaterThan(0);
 		expect(steps[1100]!.curious![0]!.focus!.novel).toBe(1);
-		expect(steps[4000]!.curious![0]!.focus?.novel ?? 1).toBe(1);
+		expect(steps[4000]!.curious![0]).toMatchObject({ chose: 'glance', focus: { novel: 1 } });
 		harmless(steps);
 	});
 });
@@ -174,7 +175,9 @@ describe('something else comes first', () => {
 		const { attention, senses, ...dull } = at150.scouts![0]!;
 		expect([!!attention, !!senses]).toEqual([true, true]);
 		const { rules } = beginScene(SCENES.danger, {});
-		const other = playOn(SCENES.danger, { ...at150, scouts: [dull] }, rules, 150, 500);
+		// It drops what it was about there and then, so it has its way to work out.
+		const free = { ...dull, mind: { ...dull.mind, thinkMs: 0, dwellMs: 0 } };
+		const other = playOn(SCENES.danger, { ...at150, scouts: [free] }, rules, 150, 500);
 		expect(me.slice(150).map((s) => without(s, 'attention', 'senses'))).toEqual(
 			one(other).map((s) => without(s, 'senses'))
 		);
@@ -189,7 +192,12 @@ describe('something else comes first', () => {
 			const [told] = steps[t + 1]!.curious!;
 			expect(told?.executed ?? false, `tick ${t}`).toBe(false);
 		}
-		expect(steps[50]!.curious![0]).toMatchObject({ hold: 'order' });
+		// It has its mind on the smoke all the while, and does nothing about it.
+		expect(steps[50]!.curious![0]).toMatchObject({
+			...{ hold: 'order', doing: null },
+			focus: { family: 'seen', asked: 0 }
+		});
+		expect(tallyOf(steps, 1).held.order).toBeGreaterThan(40);
 		expect(me.some((s) => s.told?.phase === 'lost')).toBe(true);
 		expect(tallyOf(steps.slice(under.at(-1)! + 1), 1).chose.inspect).toBe(1);
 		expect(me.every((s) => s.alert.state === 'unaware')).toBe(true);
@@ -304,18 +312,28 @@ describe('the others of them', () => {
 		const c = make({ scenario: 'stand', town: 5, rng: 1, scouts: 3, soldiers: 1 });
 		const evident = injected(rulesFor(c));
 		const { rules } = withCuriosity(evident, { tells: true });
-		const [on, no] = [rules, evident].map((r) => play(beginRun(c, r), r, shots(2), 120));
-		let answered = 0;
-		on!.forEach(({ run }, t) =>
-			run.scouts!.forEach((s, k) => {
-				const other = no![t]!.run.scouts![k]!;
-				if (!s.senses?.some((o) => o.echo) && s.alert.state === 'unaware') return;
-				answered++;
-				expect(s.attention?.doing).toBeUndefined();
-				expect(s.alert).toEqual(other.alert);
-			})
-		);
-		expect(answered).toBeGreaterThan(0);
+		const [on, no] = [rules, evident].map((r) => {
+			const run = beginRun(c, r);
+			// Behind the first of them, where it feels the gun and sees nobody.
+			const { position: p, heading } = run.scouts![0]!;
+			const at = { x: p.x - Math.sin(heading) * 15, y: 0, z: p.z - Math.cos(heading) * 15 };
+			return play(placePilot(run, r, at, heading), r, shots(1), 120);
+		});
+		const fired = on!.findIndex((s) => s.blaster?.shot);
+		const felt = on![fired]!.run.scouts![0]!;
+		expect(felt.senses).toMatchObject([{ echo: true }]);
+		expect(felt.alert).toMatchObject({ state: 'heard' });
+		on!.forEach(({ run, curious }, t) => {
+			// The one path there was has it, and the other adds nothing to it.
+			const { attention, senses, ...first } = run.scouts![0]!;
+			void senses;
+			expect([attention?.focus, attention?.doing], `tick ${t}`).toEqual([undefined, undefined]);
+			expect(first).toEqual(without(no![t]!.run.scouts![0]!, 'senses'));
+			for (const o of curious ?? []) {
+				const { alert } = run.scouts!.find((s) => s.id === o.id)!;
+				if (o.executed) expect([alert.state, alert.sees]).toEqual(['unaware', false]);
+			}
+		});
 	});
 
 	it('another wave, or another by its id, has nothing of it', () => {

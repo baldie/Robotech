@@ -4,7 +4,7 @@ What happens in the Earth town, written down each tick so that its Invid can not
 (#4052; the design is [`colony-v2.md`](colony-v2.md), sections 2 and 9). The code is
 `src/core/earth/colony/`. Only a tool can put it in a run, with `withColony(rules)`: no
 link and no menu row does. With it on, the Invid still act exactly as they do without,
-because nothing reads what they sensed yet (#4059).
+unless [`withCuriosity`](colony.curiosity.md) (#4059) is put on as well.
 
 ```
 npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180
@@ -171,4 +171,4 @@ in place and is the same episode; reported after it has gone, it is a new one.
 ## Before a game can turn it on (#4065)
 
 `run.colony` holds the exact causes. A page is sent its run through `core/net/view.ts`,
-so add `colony` to `KEPT` there first, and take `senses` off the Scouts sent.
+so add `colony` to `KEPT` there first, and take `senses` and `attention` off the Scouts sent.

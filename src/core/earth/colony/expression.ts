@@ -4,7 +4,8 @@
  * nothing in core reads it back. Null: a pose of the game's own has it (down, flying, after
  * somebody, its claw up, under orders).
  */
-import type { Scout } from '../scout';
+import { buried, scoutUp, type Scout } from '../scout';
+import { ATTENTION, bearingTo } from './attention';
 
 export const MOODS = [
 	'quiet',
@@ -39,6 +40,31 @@ export interface Expression {
 export const MOOD_TICKS = { startled: 30, lost: 60 } as const;
 
 export function expressionOf(s: Scout, tick: number): Expression | null {
-	void [s, tick];
-	return null;
+	if (!scoutUp(s) || s.alert.state !== 'unaware') return null;
+	if (s.claw || s.told || s.flight || s.knocked || buried(s)) return null;
+	const { focus, doing, before, ended } = s.attention ?? {};
+	if (!focus) {
+		const since = ended ? tick - ended.at : 0;
+		const lost = ended && ended.how !== 'done' && since < MOOD_TICKS.lost;
+		return { mood: lost ? 'lost' : 'quiet', since, confidence: 0 };
+	}
+	const { where, salience, since, last } = focus;
+	const other = before && before.until > tick ? bearingTo(s.position, before.where) : undefined;
+	const mood: Mood =
+		salience >= ATTENTION.strong && tick - since < MOOD_TICKS.startled
+			? 'startled'
+			: doing?.does === 'withdraw'
+				? 'wary'
+				: doing?.does === 'inspect'
+					? 'inspecting'
+					: other !== undefined
+						? 'torn'
+						: 'uncertain';
+	return {
+		mood,
+		bearing: bearingTo(s.position, where),
+		...(mood === 'torn' ? { other: other! } : {}),
+		since: tick - since,
+		confidence: salience * Math.max(0, 1 - (tick - last) / ATTENTION.forget)
+	};
 }
