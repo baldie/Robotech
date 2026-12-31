@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
 	currentVoice,
+	fadeMusic,
 	endVoice,
 	MUSIC_MIX,
 	NO_MUSIC,
 	requestMusic,
 	stepMix,
 	swapMusic,
+	voiceGain,
 	type MusicMix
 } from './musicMix';
 import { WAVES } from '../waves/waves';
@@ -76,6 +78,18 @@ describe('the soundtrack between tracks (#4101)', () => {
 		// A track that carried on into battle counts as its music.
 		const kept = requestMusic(calm, { url: 'calm', battle: true });
 		expect(currentVoice(requestMusic(kept, { url: 'calm', battle: false }))).toBeNull();
+	});
+
+	it('MIA mid-crossfade fades both sides to silence within 5 s, and nothing comes up (#4287)', () => {
+		let mix = swapMusic(NO_MUSIC, { url: 'calm', battle: false });
+		mix = stepMix(requestMusic(mix, { url: 'battle', battle: true }), 2000);
+		const before = mix.voices.map(voiceGain);
+		expect(before).toHaveLength(2);
+		mix = stepMix(fadeMusic(mix), 1000);
+		expect(mix.current).toBeNull();
+		mix.voices.forEach((v, k) => expect(voiceGain(v)).toBeLessThan(before[k]!));
+		expect(mix.voices).toHaveLength(2);
+		expect(stepMix(mix, 4001).voices).toEqual([]);
 	});
 
 	it('a track that ends is followed by silence for good, not by itself or another', () => {

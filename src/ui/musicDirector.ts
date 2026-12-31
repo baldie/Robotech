@@ -11,7 +11,7 @@ import type { CustomMusicController } from './customMusic';
 import type { Music } from './music';
 
 export interface MusicDirector {
-	/** Every sim tick: picks the moment, and asks for its track when it changes. */
+	/** Every sim tick: picks the moment, and asks for its track when it changes. MIA fades it all out (#4287). */
 	step(ctx: MusicMomentContext): void;
 	/** The player picked, cleared or reconnected a file, or one would not play. */
 	filesChanged(): void;
@@ -25,7 +25,7 @@ export interface MusicDirector {
  * A track ending, a one-shot with no file and time passing are not events.
  */
 export function createMusicDirector(
-	soundtrack: Pick<Music, 'request' | 'setOverride'>,
+	soundtrack: Pick<Music, 'request' | 'setOverride' | 'mia'>,
 	files: Pick<CustomMusicController, 'urlFor' | 'reportUnplayable'>
 ): MusicDirector {
 	let moment = MUSIC_MOMENT_IDLE;
@@ -56,6 +56,7 @@ export function createMusicDirector(
 
 	return {
 		step(ctx) {
+			soundtrack.mia(ctx.run.death.mia !== null);
 			const before = moment;
 			moment = stepMusicMoment(before, ctx);
 			const changed = () =>

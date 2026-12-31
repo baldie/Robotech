@@ -53,12 +53,13 @@ function page(urls: Partial<Record<MusicMomentId, string>>) {
 	soundtrack.play();
 	let clock = 0;
 	let phase: Phase = 'quiet';
+	let mia: object | null = null;
 	const step = (cleared: number | null = null) => {
 		clock += 20;
 		director.step({
 			biome: 'city',
 			rules: { waves: null },
-			run: { clock, death: { mia: null }, waves: { phase } },
+			run: { clock, death: { mia }, waves: { phase } },
 			step: { waves: { cleared, breach: null } },
 			stepMs: 20
 		} as unknown as MusicMomentContext);
@@ -75,6 +76,15 @@ function page(urls: Partial<Record<MusicMomentId, string>>) {
 		fight() {
 			phase = 'fighting';
 			step();
+		},
+		/** The player goes down, or (false) a new run begins, as main.ts resets it. */
+		down(is: boolean) {
+			mia = is ? {} : null;
+			if (is) return step();
+			clock = 0;
+			phase = 'quiet';
+			director.reset();
+			soundtrack.restart();
 		},
 		clear() {
 			phase = 'quiet';
@@ -157,6 +167,27 @@ describe('music through a run (#4101)', () => {
 		p.urls.start = 'blob:mine';
 		p.director.filesChanged();
 		expect(heard()).toEqual(['blob:mine']);
+	});
+
+	it('MIA mid-crossfade fades both out and stays silent; the retry has its music back (#4287)', () => {
+		const p = page({ ...FILES });
+		p.wait(1000);
+		p.fight();
+		p.wait(1000);
+		p.down(true);
+		expect(heard()).toEqual(['blob:start', 'blob:battle']);
+		p.wait(FADE);
+		expect(heard()).toEqual([]);
+		p.clear();
+		p.urls.start = 'blob:mine';
+		p.director.filesChanged();
+		p.wait(60_000);
+		expect(heard()).toEqual([]);
+		p.down(false);
+		expect(heard()).toEqual(['blob:mine']);
+		p.wait(1000);
+		p.fight();
+		expect(heard()).toEqual(['blob:mine', 'blob:battle']);
 	});
 
 	it('a restart plays from the top at once, quiet interval or not', () => {
