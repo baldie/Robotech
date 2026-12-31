@@ -56,6 +56,8 @@ export interface CyclonePose {
 	readonly running?: boolean;
 	/** What is left of one that blew (#2902). */
 	readonly wreck?: boolean;
+	/** How hurt whoever rides it is (#4072, core pilotHarm), 0 .. 1. Absent: not at all. */
+	readonly harm?: number;
 	/** Folded round its rider, or on the way there or back (#2915). Null or absent: a motorcycle. */
 	readonly armour?: ArmourLook | null;
 }

@@ -372,6 +372,7 @@ import {
 	withFoe,
 	withFoes
 } from './body/foes';
+import type { PilotHurt } from './onfoot/pilotHealth';
 import { hurt } from './body/hurt';
 import { callOf, fireEvent, reportBodies, type BodyEvent } from './body/report';
 import {
@@ -5918,14 +5919,6 @@ export type Victim =
 
 /** Whose run this is (#2428): what they hit is theirs. */
 export const youOf = (run: Pick<Run, 'you'>): PlayerId => run.you ?? SOLO;
-
-/** Pilot harm and post-hit invincibility on Earth (#3739). */
-export interface PilotHurt {
-	/** Fraction of pilot health lost (0..1); reaching 1 is MIA. */
-	readonly damage: number;
-	/** Sim clock (ms) until which the player is invincible across all attackers; 0 for none. */
-	readonly safeUntil: number;
-}
 
 /** Whether the player is in the brief post-hit invincibility window (#3739). */
 export function pilotInvincible(run: Pick<Run, 'clock' | 'pilotHurt'>): boolean {

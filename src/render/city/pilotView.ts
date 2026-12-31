@@ -155,6 +155,8 @@ export interface PilotView {
 	 * screen door: the camera pulled in to it. The cast and contact shadows stay.
 	 */
 	fade(k: number): void;
+	/** How hurt the Earth rider is (#4072, core pilotHarm), 0 .. 1: the smudges on their suit. Nothing on another's model. */
+	hurt(harm: number): void;
 	/** Settles once the model is in; `show` before then draws nothing. */
 	readonly ready: Promise<void>;
 	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
@@ -758,6 +760,7 @@ export function createPilotView(
 			faded = k;
 			for (const m of materials.values()) m.setFloat('fade', k);
 		},
+		hurt() {},
 		dispose() {
 			disposed = true;
 			scene.onBeforeRenderObservable.remove(follow);

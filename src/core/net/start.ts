@@ -159,6 +159,8 @@ export type StartStage =
 	  }
 	/** `?shothull=N` (#1823): N hull hits already taken, short of the last; the shield full. */
 	| { readonly kind: 'hull'; readonly hits: number }
+	/** `?shothurt=<0..1>` (#4072): the Earth rider that much hurt, short of lost, as if this moment. */
+	| { readonly kind: 'hurt'; readonly harm: number }
 	/** `?shotkills=N` (#1589): N foes already brought down, each a grunt, for the score. */
 	| { readonly kind: 'tally'; readonly kills: number }
 	/**
@@ -235,6 +237,12 @@ function hullPose(r: Run, rules: RunRules, hits: number): Run {
 	// Armour plating (#1822) raises the hull's maximum: the plated rules, as the run reads them.
 	const n = Math.max(0, Math.min(hits, hullMax(r.death, deathTuningOf(r, rules)!) - 1));
 	return { ...r, death: { ...r.death, hits: n } };
+}
+
+/** `?shothurt=0.66` (#4072, capture only; `sim`): the share of their health the Earth rider has lost, 0 for none. */
+export function shotHurt(search: string): number {
+	void search;
+	return 0;
 }
 
 /** `?shotkills=` at most (#1589). */
@@ -377,6 +385,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return storePose(r, rules, stage.left, stage.dolls, stage.levels);
 		case 'hull':
 			return hullPose(r, rules, stage.hits);
+		case 'hurt':
+			return r;
 		case 'tally':
 			return tallyPose(r, stage.kills);
 		case 'carside':
