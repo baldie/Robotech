@@ -79,6 +79,7 @@ assets/source/**/*.glb   filter=lfs diff=lfs merge=lfs -text
 assets/source/**/*.fbx   filter=lfs diff=lfs merge=lfs -text
 assets/source/**/*.blend filter=lfs diff=lfs merge=lfs -text
 assets/source/**/*.obj   filter=lfs diff=lfs merge=lfs -text
+assets/source/**/*.stl   filter=lfs diff=lfs merge=lfs -text
 assets/source/**/*.wav   filter=lfs diff=lfs merge=lfs -text
 assets/audio/**/*.wav    filter=lfs diff=lfs merge=lfs -text
 

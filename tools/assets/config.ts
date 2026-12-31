@@ -739,6 +739,31 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The Veritech in Rick Hunter's paint, as a Battloid (#4281): CANDYBARS' remix of
+		// Southern Mountain's print, sized and painted white and red by
+		// tools/assets/blender/vf1j.py. 14 m from its soles to its head lasers; the
+		// boosters on its back stand higher. Its origin is the ground under it, so its
+		// pivot stays. Putting it in the game is #4282.
+		id: 'vf1j-battloid',
+		source: 'assets/source/vf1j-battloid/battloid.glb',
+		realWorldLength: 16.24,
+		longestAxis: 'y',
+		variants: {
+			picked: CYCLONE_SETTINGS(45_000)
+		}
+	},
+	{
+		// The same machine as a fighter (#4281): Crusty Bread's Veritech, painted by the
+		// same script. Its origin is its own middle, so its pivot stays.
+		id: 'vf1j-fighter',
+		source: 'assets/source/vf1j-fighter/fighter.glb',
+		realWorldLength: 14.23,
+		longestAxis: 'z',
+		variants: {
+			picked: CYCLONE_SETTINGS(20_000)
+		}
+	},
+	{
 		// Lunk's truck, the Earth town's shop (#3151): RGriffin65's ATT-30, a solid
 		// for a 3D printer of 656,732 triangles, slimmed, painted, its tailgate cut
 		// free and its bed loaded by tools/assets/blender/lunk_truck.py. No skeleton:

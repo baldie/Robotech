@@ -1,0 +1,17 @@
+Model Information:
+* title:	SM Phoenix Hawk remix
+* source:	https://cults3d.com/en/3d-model/game/sm-phoenix-hawk-remix
+* author:	CANDYBARS
+* based on:	the original by Southern Mountain, https://www.thingiverse.com/thing:4640054
+
+Model License:
+* license type:	CC-BY-NC-SA (Creative Commons Attribution-NonCommercial-ShareAlike), as both pages name it; the version was not noted
+* requirements:	Both authors must be credited. No commercial use. Modified versions must have the same license.
+
+print.stl is Pose 2 of the download, its triangles unchanged. battloid.glb is a modified
+version (#4281), shared under the same license, CC-BY-NC-SA: turned from a 3D-printing
+file into a game model, sized and painted by tools/assets/blender/vf1j.py. So is anything
+made from it.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "SM Phoenix Hawk remix" (https://cults3d.com/en/3d-model/game/sm-phoenix-hawk-remix) by CANDYBARS, a remix of Southern Mountain's original (https://www.thingiverse.com/thing:4640054), both licensed under CC-BY-NC-SA
