@@ -20,6 +20,7 @@ import { placeFoes, SHOT_GRAB_MAX } from '../body/placeFoes';
 import { isCarried, type Carried } from '../continue/continue';
 import { stageHoles } from '../waves/raid';
 import { placePilot } from '../onfoot/placePilot';
+import { HEAL } from '../onfoot/pilotHealth';
 import { heightAbove } from '../gear/gear';
 import { bleedPose, type BleedStage } from '../earth/bleedPose';
 import { isFallen, skyPose, type SkyStage } from '../earth/skyPose';
@@ -159,6 +160,8 @@ export type StartStage =
 	  }
 	/** `?shothull=N` (#1823): N hull hits already taken, short of the last; the shield full. */
 	| { readonly kind: 'hull'; readonly hits: number }
+	/** `?shothurt=<0..1>` (#4072): the Earth rider that much hurt, short of lost, as if this moment. */
+	| { readonly kind: 'hurt'; readonly harm: number }
 	/** `?shotkills=N` (#1589): N foes already brought down, each a grunt, for the score. */
 	| { readonly kind: 'tally'; readonly kills: number }
 	/**
@@ -235,6 +238,18 @@ function hullPose(r: Run, rules: RunRules, hits: number): Run {
 	// Armour plating (#1822) raises the hull's maximum: the plated rules, as the run reads them.
 	const n = Math.max(0, Math.min(hits, hullMax(r.death, deathTuningOf(r, rules)!) - 1));
 	return { ...r, death: { ...r.death, hits: n } };
+}
+
+/** `?shothurt=0.66` (#4072, capture only; `sim`): the share of their health the Earth rider has lost, 0 for none. */
+export function shotHurt(search: string): number {
+	const n = Number(new URLSearchParams(search).get('shothurt'));
+	return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/** The rider `harm` hurt (#4072), never lost, and only later mending. */
+function hurtPose(r: Run, harm: number): Run {
+	const damage = Math.min(0.99, Math.max(0, harm));
+	return { ...r, pilotHurt: { damage, safeUntil: 0, healsAt: r.clock + HEAL.waitMs } };
 }
 
 /** `?shotkills=` at most (#1589). */
@@ -377,6 +392,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return storePose(r, rules, stage.left, stage.dolls, stage.levels);
 		case 'hull':
 			return hullPose(r, rules, stage.hits);
+		case 'hurt':
+			return hurtPose(r, stage.harm);
 		case 'tally':
 			return tallyPose(r, stage.kills);
 		case 'carside':
@@ -720,6 +737,8 @@ function isStage(x: unknown): x is StartStage {
 			return Number.isInteger(x['count']) && (x['count'] as number) >= 0;
 		case 'hull':
 			return Number.isInteger(x['hits']) && (x['hits'] as number) >= 0;
+		case 'hurt':
+			return isFinite(x['harm']) && (x['harm'] as number) >= 0;
 		case 'tally':
 			return Number.isInteger(x['kills']) && (x['kills'] as number) >= 0;
 		case 'carside':

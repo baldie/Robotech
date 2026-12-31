@@ -104,7 +104,9 @@ export interface DriveView {
 		/** Whoever rides, between steps: how the Cyclone in armour walks and looks (#2915). */
 		walker?: Walker | null,
 		/** First-person view (#3396): hides the player's own driven car or ridden Cyclone so it does not block the eye. */
-		hideOwn?: boolean
+		hideOwn?: boolean,
+		/** How hurt whoever rides is (#4072, core pilotHarm), 0 .. 1: the smudges on the Cyclone's rider. */
+		harm?: number
 	): void;
 	/**
 	 * How `car`'s body stands at `clock` (#2568), dead or alive, as `frame` will
@@ -367,7 +369,8 @@ export function createDriveView(
 		pose: { position: Vec3; facing: number } | null,
 		eyeAt: Vec3,
 		walker: Walker | null,
-		hideOwn: boolean
+		hideOwn: boolean,
+		harm: number
 	) => {
 		bikes.forEach((bike, k) => {
 			const { cyclone, view } = bike;
@@ -409,6 +412,7 @@ export function createDriveView(
 						wheelie: wheelie * wheels
 					},
 					ridden: !!ridden,
+					harm,
 					loose: !!loose,
 					running,
 					wreck,
@@ -443,12 +447,22 @@ export function createDriveView(
 			const near = [...bikes].sort((a, b) => away(a) - away(b))[0];
 			if (near?.at) near.view.fill(now);
 		},
-		frame(drive, cars, pose, at, clock = 0, faded = NONE, walker = null, hideOwn = false) {
+		frame(
+			drive,
+			cars,
+			pose,
+			at,
+			clock = 0,
+			faded = NONE,
+			walker = null,
+			hideOwn = false,
+			harm = 0
+		) {
 			ownHidden = hideOwn;
 			setNow(clock);
 			smokeFrame(drive, cars, pose, at, clock);
 			headlights?.frame(lit(drive, cars, pose));
-			bikeFrame(drive, cars, pose, at, walker, hideOwn);
+			bikeFrame(drive, cars, pose, at, walker, hideOwn, harm);
 			const ids = new Set<number>((cars ?? []).map((c) => c.id));
 			if (drive) ids.add(drive.id);
 			// A new run: every car back where it was parked (core/city/street puts them back).
