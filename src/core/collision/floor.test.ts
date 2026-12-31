@@ -28,4 +28,25 @@ describe('the floor under a point (#1039)', () => {
 			expect(index.below(x, y, z)).toBe(floorBelow(boxes, x, y, z));
 		}
 	});
+
+	it('reads a long thin box only from the cells it covers, a wide slab from everywhere (#4268)', () => {
+		const at = { x: 0, y: 0, z: 0 };
+		/** How often a query far from `half`'s box reads it. */
+		const readsFromAfar = (half: { x: number; y: number; z: number }, x: number, z: number) => {
+			const b = box(at, half);
+			let reads = 0;
+			const watched = new Proxy(b, {
+				get: (t, k, self) => (k === 'center' && reads++, Reflect.get(t, k, self))
+			});
+			const index = floorIndex([watched]);
+			reads = 0;
+			expect(index.below(x, 5, z)).toBe(floorBelow([b], x, 5, z));
+			return reads;
+		};
+		// A city's kerb, and the same kerb over the point.
+		expect(readsFromAfar({ x: 665, y: 0.5, z: 1 }, 0, 100)).toBe(0);
+		expect(readsFromAfar({ x: 665, y: 0.5, z: 1 }, 600, 0.5)).toBeGreaterThan(0);
+		// The hold's slab: too many cells to list it in.
+		expect(readsFromAfar({ x: 900, y: 0.5, z: 900 }, 0, 5000)).toBeGreaterThan(0);
+	});
 });
