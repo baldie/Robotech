@@ -39,14 +39,14 @@ export const REGIS_SHOT = {
 	aloneMs: 1600,
 	/** It ends early this long after she is cut short (ms). */
 	cutMs: 250,
-	/** How many that hear her are framed, at most, and how much of the picture they may fill (0 to 1). */
+	/** How many that hear her are framed, at most, and how much of the picture they may fill (0 to 1): the film bars take a quarter of it. */
 	most: 5,
-	fill: 0.72,
+	fill: 0.55,
 	/** How far back the wide eye may stand (m), the least and the most, and by what steps; and how high for how far back. */
 	back: { least: 9, most: 70, step: 4 },
-	rise: [0.35, 0.6, 0.9],
-	/** ...and how much higher it may go to keep them in the picture as they run (m). */
-	up: 60,
+	rise: [0.6, 0.9, 1.3],
+	/** ...and how much further back it may draw to keep them in the picture as they run (m). */
+	drawn: 60,
 	/** The eye keeps this clear of walls, and of the ground (m). */
 	clear: 0.8,
 	ground: 1.2
@@ -101,18 +101,24 @@ export function hearers(line: RegisLine, invid: readonly Scout[]): Scout[] {
 	return one ? [one] : rest;
 }
 
-/** How far off the middle of the picture `p` is, seen from `eye` looking at `to`, as a share of its half (the narrower side's): over 1 is out of it. */
-export function offCentre(eye: Vec3, to: Vec3, p: Vec3): number {
+/** `p` seen from `eye` looking at `to` (m): how deep in the picture, and how far off its middle, across or up. */
+function seenAt(eye: Vec3, to: Vec3, p: Vec3): { readonly deep: number; readonly off: number } {
 	const f = { x: to.x - eye.x, y: to.y - eye.y, z: to.z - eye.z };
-	const fn = Math.hypot(f.x, f.y, f.z);
-	const flat = Math.hypot(f.x, f.z);
-	if (flat < 1e-6) return Infinity;
+	const fn = Math.hypot(f.x, f.y, f.z) || 1;
+	const flat = Math.hypot(f.x, f.z) || 1;
 	const d = { x: p.x - eye.x, y: p.y - eye.y, z: p.z - eye.z };
-	const deep = (d.x * f.x + d.y * f.y + d.z * f.z) / fn;
-	if (deep <= 0.1) return Infinity;
 	const side = (d.x * f.z - d.z * f.x) / flat;
 	const up = (d.y * flat * flat - f.y * (d.x * f.x + d.z * f.z)) / (flat * fn);
-	return Math.max(Math.abs(side), Math.abs(up)) / deep / Math.tan(CAMERA_FOV / 2);
+	const deep = (d.x * f.x + d.y * f.y + d.z * f.z) / fn;
+	return { deep, off: Math.max(Math.abs(side), Math.abs(up)) };
+}
+/** Half the narrower side of the picture, a metre deep in it. */
+const HALF = Math.tan(CAMERA_FOV / 2);
+
+/** How far off the middle of the picture `p` is, seen from `eye` looking at `to`, as a share of its half (the narrower side's): over 1 is out of it. */
+export function offCentre(eye: Vec3, to: Vec3, p: Vec3): number {
+	const { deep, off } = seenAt(eye, to, p);
+	return deep <= 0.1 ? Infinity : off / deep / HALF;
 }
 
 /** What stands in the eye's way in `w`. */
@@ -271,27 +277,18 @@ export function shown<R extends Shown>(
 }
 
 /**
- * `eye`, up and back from where it stood by as much as keeps `heads` in the picture: told, they
- * run for the player, and spread. More up than back, so it goes over the roofs, not into a wall.
+ * `eye`, drawn straight back by as much as keeps `heads` in the picture: told, they run for the
+ * player, and spread. It looks down on them (`rise`), so back is up over the roofs too.
  */
 function holding(eye: Vec3, heads: readonly Vec3[]): Vec3 {
 	const mid = mean(heads);
-	const flat = Math.hypot(eye.x - mid.x, eye.z - mid.z) || 1;
-	const by = (m: number): Vec3 => ({
-		x: eye.x + ((eye.x - mid.x) / flat) * m * 0.4,
-		y: eye.y + m,
-		z: eye.z + ((eye.z - mid.z) / flat) * m * 0.4
+	const need = heads.map((p) => {
+		const { deep, off } = seenAt(eye, mid, p);
+		return off / (HALF * REGIS_SHOT.fill) - deep;
 	});
-	const holds = (m: number) =>
-		heads.every((p) => offCentre(by(m), mid, p) <= REGIS_SHOT.fill + 0.05);
-	if (holds(0)) return eye;
-	let [lo, hi]: [number, number] = [0, REGIS_SHOT.up];
-	for (let k = 0; k < 14; k++) {
-		const m = (lo + hi) / 2;
-		if (holds(m)) hi = m;
-		else lo = m;
-	}
-	return by(hi);
+	const back = clamp(Math.max(...need), 0, REGIS_SHOT.drawn);
+	const far = away(eye, mid) || 1;
+	return mix(mid, eye, 1 + back / far);
 }
 
 /** The way `eye` looks at `to`: round and up (radians). */

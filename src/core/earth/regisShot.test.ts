@@ -134,7 +134,7 @@ it('keeps them in the picture as they run for the player (#4164)', () => {
 			frames++;
 			for (const id of [shot!.who, ...shot!.to]) {
 				const { position: p } = run.scouts!.find((s) => s.id === id)!;
-				expect(offCentre(v.eye, v.target, { ...p, y: p.y + 1.4 }), `Invid ${id}`).toBeLessThan(1);
+				expect(offCentre(v.eye, v.target, { ...p, y: p.y + 1.4 }), `Invid ${id}`).toBeLessThan(0.7);
 			}
 		}
 		expect(frames).toBeGreaterThan(30);
@@ -187,7 +187,7 @@ describe('whom it shows (#4164)', () => {
 		expect(gap(eye, shot.wide!)).toBeLessThan(1e-6);
 		for (const s of all) {
 			const p = { ...s.position, y: s.position.y + 1.4 };
-			expect(offCentre(eye, target, p), `Invid ${s.id}`).toBeLessThan(0.9);
+			expect(offCentre(eye, target, p), `Invid ${s.id}`).toBeLessThan(0.7);
 			expect(clear(world.sight.occluders, eye, p, 'enemySight', { short: 0.5 })).toBe(true);
 		}
 	});
