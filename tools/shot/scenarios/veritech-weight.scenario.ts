@@ -1,5 +1,5 @@
 import type { Step } from '../../visual/capture.ts';
-import { SHOT_CITY, type Scenario } from './common.ts';
+import type { Scenario } from './common.ts';
 
 export const order = 449;
 
@@ -8,7 +8,8 @@ export const order = 449;
  * strafing each way and backing up, a Guardian boosting and braking, from the
  * player's own eye and close by. 0.1 s a frame; `-off` is `?weight=off`.
  */
-const STREET = `${SHOT_CITY}&at=guardianstreet&death=off`;
+/** City 7's boulevard is flat there: city 5's drops into a cut, and it would be off its feet. */
+const STREET = `biome=city&cityseed=7&intro=0&at=guardianstreet&death=off`;
 const GHOST = '&mpghosts=1&mpghostpark=on';
 const STAND: Step[] = [
 	{ frame: 2, down: ['KeyX'] },
@@ -22,8 +23,8 @@ const go = (key: string, ...also: Step[]): Step[] => [
 ];
 const BOOST: Step[] = [{ frame: 20, down: ['ShiftLeft'] }];
 const BRAKE: Step[] = [...BOOST, { frame: 28, up: ['ShiftLeft'] }];
-/** From its right, and from behind it, close. */
-const SIDE = 'craft,30,~-90,3,-2';
+/** From its left, and from behind it, close. */
+const SIDE = 'craft,30,~90,3,-2';
 const BACK = 'craft,30,~10,4,-2';
 
 const shot = (

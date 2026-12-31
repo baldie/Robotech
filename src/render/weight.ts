@@ -36,8 +36,8 @@ export const WEIGHT = {
 	soft: 0.07,
 	/** Seconds to settle onto the thrusters, and off them. */
 	skim: 0.2,
-	/** m/s over its walk at which a Guardian that let go of boost is still skimming. */
-	fast: 2,
+	/** m/s still in hand at which a Guardian that let go of boost is braking, not yet walking. */
+	braking: 2,
 	/** A sideways step: radians each leg goes out and in, about this far out. In, the feet stop short of each other. */
 	step: 0.2,
 	apart: 0.05,
@@ -123,7 +123,7 @@ export function stepWeight(
 	const skimming =
 		!cue.busy &&
 		stand <= 0 &&
-		(cue.boost || (was.skim > 0.5 && speed > tuning.walkSpeed + WEIGHT.fast));
+		(cue.boost || (was.skim > 0.3 && Math.hypot(slow.ahead, slow.side) - speed > WEIGHT.braking));
 	const skim = settle(was.skim, skimming ? 1 : 0, dtMs, WEIGHT.skim);
 	const b = WEIGHT.battloid;
 	const g = WEIGHT.guardian;

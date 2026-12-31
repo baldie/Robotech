@@ -145,7 +145,11 @@ describe('how the Veritech carries its weight (#4078)', () => {
 		expect(most(off, 'pitch')).toBeGreaterThan(7 * DEG);
 		expect(m.drawn().trail).toBe(1);
 		const brake = m.run(60, 0, strafeSpeed);
-		expect(least(brake, 'pitch')).toBeLessThan(-4 * DEG);
+		expect(least(brake, 'pitch')).toBeLessThan(-7 * DEG);
+		// Still up well into the stop, and level at a walk however long it lasts.
+		expect(brake[30]!.pitch).toBeLessThan(-5 * DEG);
+		m.run(60, tuning.dashSpeed, 0, true);
+		expect(m.run(180, tuning.walkSpeed, 0).at(-1)!.skim).toBe(0);
 		for (const w of [...off, ...brake]) expect(w.roll).toBeCloseTo(0, 12);
 		m.run(120, 0, 0);
 		expect(m.drawn().trail).toBeUndefined();
