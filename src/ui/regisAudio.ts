@@ -1,7 +1,8 @@
 // The Regis's voice (#3917): David's lines, played whole and with no effect added, from the
-// Invid she is in. core/audio/regisVoice says how loud and from which side. They play on the
-// outside bus, so walls muffle them as they do the Invid (#719), but for a word on a player
-// going down, on the killing blow's fader: the MIA hush (#637) is on the rest by then.
+// Invid she is in. core/audio/regisVoice says how loud and from which side. They play on a
+// fader of their own, which no wall muffles and which all else dips under (#4164,
+// `EngineAudio.duck`); a word on a player going down on one past the MIA hush (#637), which
+// is on the rest by then.
 //
 // The files are fetched a few at a time and kept as they are; a line is decoded as she says it,
 // for 71 of them decoded would be some 40 MB.
@@ -54,8 +55,8 @@ export interface RegisAudio {
 	frame(at: (who: number) => Vec3 | undefined, ear: Ear | null, paused: boolean): void;
 	/** Silence. */
 	stop(): void;
-	/** The music's level under her (0 to 1). */
-	readonly music: number;
+	/** The level of all other sound under her (0 to 1), the music's too: what it is to go to, not where it has got to. */
+	readonly duck: number;
 	/** The lines begun, and the last of them, for a headless check. */
 	readonly heard: { readonly plays: number; readonly clip: RegisClip | null };
 }
@@ -86,6 +87,8 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 	let level = 0;
 	let plays = 0;
 	let last: RegisClip | null = null;
+	/** When she last stopped speaking (context seconds): another line at once finds the rest still down. */
+	let quietAt = -Infinity;
 
 	async function fetchAll() {
 		const vorbis = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
@@ -124,10 +127,20 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 		nodes.source.stop(t + REGIS_VOICE.cutS);
 	}
 
-	function stop() {
-		if (voice) hush(voice);
+	/** The line is over, or cut short: one more may follow at once. */
+	function done() {
+		if (voice?.nodes) quietAt = engine.bus()?.ctx.currentTime ?? -Infinity;
 		voice = null;
 		level = 0;
+	}
+	function cut() {
+		const v = voice;
+		done();
+		if (v) hush(v);
+	}
+	function stop() {
+		cut();
+		quietAt = -Infinity;
 	}
 
 	/** Plays the line on from where it had got to. */
@@ -145,7 +158,7 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 		const gain = ctx.createGain();
 		gain.gain.value = regisGain(v.clip) * heard.level;
 		const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
-		const to = (v.own ? bus.own : bus.outside) ?? bus.out;
+		const to = (v.own ? bus.lastWord : bus.voice) ?? bus.out;
 		source.connect(env);
 		env.connect(gain);
 		if (pan) {
@@ -160,16 +173,13 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 		source.onended = () => {
 			for (const node of [source, env, gain, pan]) node?.disconnect();
 			// Said to its end.
-			if (voice === v && v.nodes === nodes) {
-				voice = null;
-				level = 0;
-			}
+			if (voice === v && v.nodes === nodes) done();
 		};
 		source.start(t, v.played);
 	}
 
 	function begin(said: RegisSaid, ear: Ear | null) {
-		stop();
+		cut();
 		const ctx = engine.bus()?.ctx;
 		const clip = cueOf(said.moment).lines[said.line]!.clip as RegisClip;
 		const file = bytes.get(clip);
@@ -206,7 +216,7 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 			for (const it of said) {
 				if (it.kind === 'starts') begin(it, ear);
 				// One that is over plays out by itself: the line is as long as the recording.
-				else if (it.kind === 'cut') stop();
+				else if (it.kind === 'cut') cut();
 			}
 		},
 		frame(at, ear, paused) {
@@ -228,8 +238,13 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 			}
 		},
 		stop,
-		get music() {
-			return 1 - (1 - REGIS_VOICE.music) * (voice?.nodes ? level : 0);
+		get duck() {
+			const { duck, faint } = REGIS_VOICE;
+			const now = engine.bus()?.ctx.currentTime ?? Infinity;
+			// Paused, she says nothing, and the menu's sounds are as ever.
+			const speaks = !!voice?.nodes && level >= faint;
+			const more = !held && !voice?.nodes && now - quietAt < duck.holdS;
+			return speaks || more ? duck.level : 1;
 		},
 		get heard() {
 			return { plays, clip: last };

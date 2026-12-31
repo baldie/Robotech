@@ -6686,7 +6686,11 @@ function regisTold(
 		shelter: rules.flowers?.code.shelterNow(run, rules),
 		torn: flowers?.torn
 	});
-	return { ...step, run: { ...run, regis }, ...(said.length ? { regis: said } : {}) };
+	// Her first line of all is shown (#4164), the player safe meanwhile.
+	const next = { ...run, regis };
+	const plays = playsCutScenes(rules);
+	const seen = kit.regis.shown(next, was.regis, said, kit.world, plays);
+	return { ...step, run: seen, ...(said.length ? { regis: said } : {}) };
 }
 
 /**
