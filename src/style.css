@@ -2027,6 +2027,22 @@ body[data-intro='title'] main > h1.visually-hidden {
 	#economy .shut {
 		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.1rem + clamp(104px, 9rem, 180px));
 	}
+	/* The Restart pass button sits in the top row (#4229): while the economy runs, the wave
+	   pips and the countdown stand under the buttons' row, at the right (the radar holds
+	   the left and the store the middle), the countdown under the pips. */
+	body:has(#economy:not([hidden])) #waves {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.4rem);
+		left: auto;
+		right: max(0.75rem, env(safe-area-inset-right));
+		transform: none;
+	}
+	#economy .countdown {
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 5.4rem);
+		left: auto;
+		right: max(0.75rem, env(safe-area-inset-right));
+		transform: none;
+		align-items: flex-end;
+	}
 }
 #economy .chip {
 	pointer-events: auto;
