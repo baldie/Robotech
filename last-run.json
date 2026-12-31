@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261231T0551Z",
-  "started": "2026-12-31T05:51:52Z",
-  "ended": "2026-12-31T06:31:05Z",
-  "commit": "7de32bbf2",
-  "outcome": "E56: PR #4192 (#4186) stops the city compiling the car's shadow shader as you get in: links 1 -> 0 in 8 of 8 loads, that frame's middle 38 -> 27 ms with overlapping ranges. E57: the night's 24 merges cost Earth nothing measurable."
+  "run": "mach-20261231T1452Z",
+  "started": "2026-12-31T14:52:06Z",
+  "ended": "2026-12-31T15:38:26Z",
+  "commit": "47980f8cd",
+  "outcome": "First PC night read: the barrage is over target (p95 work 15.9 ms). E58: PR #4270 cuts falling glass's floor queries 4.2 -> 1.25 ms a frame, barrage p50 and p95 lower in 4 of 4 cloud pairs; waits to merge. E59: PR #4273, the nightly's fights play the loading card out, 11 shaders in play -> 1."
 }

@@ -86,6 +86,9 @@
 | Getting into a car in the city compiles its shadow shader again: the caster's copy carries vertex colours, so Babylon adds `VERTEXCOLOR` (#4186) → give the caster its shape alone | 1 | kept (PR #4192, merged 2026-12-31): links `1 -> 0` in 8 of 8, that frame's middle `38 -> 27 ms`, ranges overlap | E56 |
 | What merged `d70c6c42` to `7de32bbf` (2026-12-31: Scout damage, rider smudges, Trooper's grab, Cyclone poses, Battloid aim) slows Earth or makes a falling house's frame worse | 0 | closed on cloud CPU: p50, p95 and draws as before, 0 shaders in play; the fall frame not reproduced as worse | E57 |
 | `driveView` rebuilds the whole "Driven cars" set each time a car joins or leaves it → keep the groups, make only a new kind's | 0 | open, not tried: 4-13 ms for one car's first draw (E57) | E57 |
+| Every falling glass shard's floor query reads 69 long kerbs, on `floorIndex`'s always-list by length (#4268) → choose that list by area | 1 | open until merged (PR #4270): floor queries 4.2 -> 1.25 ms a frame, barrage p50 and p95 lower in 4 of 4 pairs, cloud | E58 |
+| The nightly PC set's longest Scout-fight frames are the game's → its fights ran with the loading card off, so they compiled 11 shaders a player gets behind the card (#4269) | 1 | open until merged: 11 -> 1 with the card waited out, cloud; the PC's own reading waits for the next night | E59 |
+| A shadow shader is built on the armour's first salvo even with the card on (E59) | 0 | open, not tried: `VERTEXCOLOR` on a caster, E56's family | E59 |
 
 ## Experiments
 
@@ -1381,3 +1384,30 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### E56 update — kept, merged
 
 - PR #4192 merged as `343b46a9` (2026-12-31T07:43:39Z), every `ci` and `visual` check green, #4186 closed. Kept. Main itself not re-timed.
+
+### E58 — Falling glass reads every long kerb (#4268)
+
+- **Status:** open until merged
+- **Commit:** `47980f8cd` · **PR:** #4270
+- **Device / profile:** cloud, headless Chromium, 640x360, GL draws skipped, readable build, fake clock 17 ms, both builds side by side.
+- **Scenario:** `harness/oneE58.sh <build> barrage card <rep>`: the nightly's Destroid barrage, city 5. Chosen because the first night on David's PC (`9f265f497`) put it over target: p95 work 15.9 ms (14.7-17.8).
+- **Prior attempts:** never tried. Same family as E5 and E12 (floor scans), which this grid replaced.
+- **Hypothesis:** `floorIndex` lists boxes over 200 m to a side as "huge" and reads them on every query. 69 city kerbs (200-665 m to a side, 1-3 m wide) are on it; a cell's middle count is 2. Choosing by area should cut the shards' floor queries by at least a third.
+- **Rejection criterion (on #4268 first):** any answer differs, the share does not fall by a third, or the index costs more to make.
+- **Before / after, 4 pairs, no profiler, frames 70-219, ms:** p50 41.2 37.3 42.4 40.2 -> 39.0 34.9 39.7 36.5; p95 66.8 55.9 74.4 74.9 -> 63.5 52.7 69.8 66.3. Lower in 4 of 4 for both; loads of one build spread wider than the gain. Floor queries in 2 profiled pairs: 4.05 4.29 -> 1.35 1.15 ms a frame. Longest frame no better (160 and 194 ms once, one each side, unexplained).
+- **Tried first and dropped:** keeping each box's reach beside it in the grid, to skip `reachOf`'s look-up: only about 13% faster a query.
+- **Weakness:** the kills fall on different frames from load to load, since the run's clock waits for the card and the script did not (E59).
+- **Not covered:** David's PC; the nights will show it.
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge, read the barrage on the next nights.
+
+### E59 — The nightly fights ran without the loading card (#4269)
+
+- **Status:** open until merged
+- **Commit:** `47980f8cd` · **PR:** #4273
+- **Scenario:** 16 Scouts, armour on, a salvo (`harness/oneE58.sh base fight card|nocard 1`), one load each, 11 kills in both.
+- **Result:** shaders linked after the first 20 frames: 11 with the card off, 1 with it waited out. The PC's longest frames there (23.6 armour on, 22.3 salvo, 23.4 missiles landing) are on the same moments.
+- **My mistake:** the first card-on run pressed its keys while the card was fading, so no fight took place, and its 0 went on #4269. Corrected there. The run's clock starts when `data-card` is `open`: wait for that, not for `data-biome-ready`, before any keys. Older card-on harness runs should be read with that in mind.
+- **Change:** `measure.ts` steps until the card is open; `SET_VERSION` 2. All five fights play through in the cloud, and two loads of the Scout fight gave the same play hash. The card takes about 135 frames to open; in software that passes the 60 s limit for the barrage and space, so raise WAIT_MS when trying it here.
+- **Lead:** the 1 left is a shadow depth shader built with `VERTEXCOLOR` on the salvo (E56's family): find which caster carries vertex colours.
+- **Trend:** reviewed to `80d415af`. Draws flat at 288. One p95 flag (`058c0be7`), a slow runner.
