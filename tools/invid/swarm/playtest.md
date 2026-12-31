@@ -2,7 +2,8 @@
 
 **Directed** (`c`, #3734) is the default on Earth (Options > Experimental > Invid swarm
 is gone). `?swarm=current|a|b|c` still work as links for comparisons and tests; any
-other word is Directed (`c`). `current` is the pre-#3734 Scouts.
+other word is Directed (`c`). Any of the four comes before `?colony=`
+([`colony.mode.md`](colony.mode.md)), so these links never have the colony in them. `current` is the pre-#3734 Scouts.
 
 | | A Scout goes by | Hears a Soldier or Royal Command Battloid |
 |---|---|---|

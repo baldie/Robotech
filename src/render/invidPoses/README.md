@@ -35,7 +35,7 @@ the link to what is on the screen. The blue post is whoever they are after.
 | `royal`, `royalgreen` | `patrol watch point windup pods guard land flinch down` |
 
 **An order, and a thing noticed** (#4060), which the game draws only where the colony keeps a
-mind (not yet: #4065). The Scout's are #4061's.
+mind (`?colony=reference`, #4065). The Scout's are #4061's.
 
 | Caste | Poses |
 |---|---|
@@ -51,7 +51,7 @@ Scout's searching eye, a Scout's own discs and a Royal's missiles (a replay has 
 attention leaves (#4059), and core's own `expressionOf` says the mood. `replay:curious:<scene>`
 is the real thing: core's senses, choices and walking with nobody about, the blue post standing
 where there is something to see. Scenes: `smoke startle hit roof slope crowd` (sixteen).
-A run that keeps no evidence, as every run of the game's own, shows none of it.
+A run that keeps no evidence, as every run of the game's own without `colony=reference`, shows none of it.
 
 | Cue | How it is told from the rest |
 |---|---|
@@ -67,7 +67,14 @@ player standing still and unkillable: `replay:swarm:<gap|escape|lure|soldier>:<n
 `replay:soldier:<m>`, `replay:trooper:<m>`, `replay:enforcer:<m>`, `replay:royal:<m>`,
 `replay:sky:<s>`, `replay:regis:<kind>:<m>`, and `replay:orders:<m>` and
 `replay:royalorders:<m>`, the Soldier's and the Royal's with a mind kept. The arguments are those of the `?shot…=` words;
-`swarm=`, `bigger=`, `wave=` and `invidbleed=` count too. A pose may stand beside one.
+`swarm=`, `colony=`, `bigger=`, `wave=` and `invidbleed=` count too. A pose may stand beside one.
+
+**The colony with nobody there** (#4065, `colonyReplay.ts`, `tools/invid/swarm/colony.mode.md`).
+`replay:observe:<script>[:<n>[:<id>]]` is five minutes of the town by the link's own `colony=` and
+`swarm=`; `seen` has a blast in sight of one Scout every minute, and the eye goes to that one.
+`replay:blind:<blast|fall|order|cell>:<x|y>` are pairs from one start, one side of each with the
+colony: nothing here says which. No post stands where a thing happens. These play the tools'
+own town (`tools/invid/swarm/v2/colony.scene.ts`), which only this viewer fetches.
 
 ## Captures
 

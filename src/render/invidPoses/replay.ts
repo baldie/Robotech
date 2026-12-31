@@ -23,6 +23,7 @@ import { cityRulesData } from '../../core/net/rules';
 import { startRun, type StartStage } from '../../core/net/start';
 import * as onFoot from '../../core/onfoot';
 import { stepRun, type Run, type RunInput, type RunRules } from '../../core/run';
+import { COLONY_REPLAYS, colonyShow, colonyTape } from './colonyReplay';
 import { CURIOUS_REPLAYS, curiousScene, curiousTape } from './curiousReplay';
 import type { PoseMoment, PoseTape } from './poseTape';
 
@@ -54,13 +55,14 @@ const isStage = (w: string | undefined): w is Stage => !!w && Object.hasOwn(STAG
 /** What the viewer's list offers of them. */
 export const REPLAYS: readonly string[] = [
 	...Object.entries(STAGES).map(([word, { usual }]) => `replay:${word}:${usual}`),
-	...CURIOUS_REPLAYS
+	...CURIOUS_REPLAYS,
+	...COLONY_REPLAYS
 ];
 
 /** How long one is, ms. */
 export const REPLAY_MS = 20_000;
 /** The page's words that change what the Invid do, which a replay takes too. */
-const HEEDS = ['swarm', 'bigger', 'wave', 'invidbleed'] as const;
+const HEEDS = ['swarm', 'colony', 'bigger', 'wave', 'invidbleed'] as const;
 
 /** Nobody's hands. */
 const STILL: RunInput = {
@@ -82,16 +84,17 @@ export function stageOf(what: string): { word: Stage; stage: StartStage } | null
 	return stage && { word, stage };
 }
 
+/** A town's rules of the viewer's own, afresh. */
+function freshRules(search: string, seed: number): RunRules {
+	const data = cityRulesData(search, { seed, lowPower: false, arrival: false });
+	return buildCityRules(data, { core: { stepGuardian }, view: { gunAim }, foot: onFoot });
+}
 const rulesBy = new Map<string, RunRules>();
-/** A town's rules of the viewer's own, made the first time they are wanted. */
+/** ...made the first time they are wanted. */
 function rulesOf(search: string, seed: number): RunRules {
 	const key = `${seed} ${search}`;
 	let rules = rulesBy.get(key);
-	if (!rules) {
-		const data = cityRulesData(search, { seed, lowPower: false, arrival: false });
-		const code = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
-		rulesBy.set(key, (rules = buildCityRules(data, code)));
-	}
+	if (!rules) rulesBy.set(key, (rules = freshRules(search, seed)));
 	return rules;
 }
 
@@ -103,18 +106,28 @@ const quarryOf = (run: Run) => {
 /** `what` played in the town of `seed`; null where it is no stage. Played only as far as it is asked for. */
 export function replayTape(what: string, search: string, seed: number): PoseTape | null {
 	const curious = curiousScene(what);
+	const colony = colonyShow(what);
 	const at = stageOf(what);
-	if (!at && !curious) return null;
+	if (!at && !curious && !colony) return null;
 	const asked = new URLSearchParams(search);
 	const own = new URLSearchParams({ biome: 'earth', intro: '0', cityseed: `${seed}` });
 	// Whoever they are after lives through it, or it is over in a few seconds.
 	own.set('death', 'off');
 	for (const word of HEEDS) if (asked.has(word)) own.set(word, asked.get(word)!);
 	if (at?.word === 'regis') own.set('regis', 'on');
+	if (colony)
+		// A town keeps what broke in it, and two of these are to be held against each other.
+		return colonyTape(colony, seed, (more) => {
+			const words = new URLSearchParams(own);
+			for (const [word, value] of Object.entries(more))
+				if (value === null) words.delete(word);
+				else words.set(word, value);
+			return freshRules(`?${words}`, seed);
+		});
 	const plain = rulesOf(`?${own}`, seed);
 	if (!at) return curiousTape(curious!, plain);
-	const minds = 'minds' in STAGES[at.word];
-	const rules = minds ? withCuriosity(withColony(plain)).rules : plain;
+	const rules = 'minds' in STAGES[at.word] ? withCuriosity(withColony(plain)).rules : plain;
+	const minds = !!rules.scouts?.colony?.curious;
 
 	let run = startRun(rules, { from: 'deck', speed: 0, stages: [at.stage], opened: true });
 	const momentOf = (now: Run, beams?: PoseMoment['beams']): PoseMoment => ({

@@ -39,7 +39,9 @@ export interface Expression {
 /** For this long (ticks) after something strong it is startled, and lost after losing one. */
 export const MOOD_TICKS = { startled: 30, lost: 60 } as const;
 
+/** Off a page's Invid (`Scout.shows`, #4065) it is as the server worked it out, whatever the `tick`. */
 export function expressionOf(s: Scout, tick: number): Expression | null {
+	if (s.shows) return s.shows;
 	if (!scoutUp(s) || s.alert.state !== 'unaware') return null;
 	// A Royal Command Battloid is at home in the air (#4060); for the rest a flight has the body.
 	if (s.claw || s.told || (s.flight && !s.royal) || s.flight?.sky) return null;
@@ -70,4 +72,10 @@ export function expressionOf(s: Scout, tick: number): Expression | null {
 		since: tick - since,
 		confidence: salience * Math.max(0, 1 - (tick - last) / ATTENTION.forget)
 	};
+}
+
+/** Ticks since `s` got to what it went to look at; -1 where it has not. */
+export function thereFor(s: Scout, tick: number): number {
+	const { there } = s.attention?.doing ?? {};
+	return s.shows?.there ?? (there === undefined ? -1 : tick - there);
 }

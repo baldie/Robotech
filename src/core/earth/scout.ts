@@ -44,6 +44,7 @@ import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
 import type { Attention } from './colony/attention';
 import type { Sensed } from './colony/evidence';
+import type { Shows } from './colony/shown';
 import { isRuinId } from './ruinPlans';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, isSmoking, type Health } from '../combat/damage';
@@ -464,6 +465,8 @@ export interface Scout {
 	readonly senses?: readonly Sensed[];
 	/** What it has its mind on, and is used to (#4059, ./colony/attention). Absent: nothing, or a run without that. */
 	readonly attention?: Attention;
+	/** On a page alone: what of its mind shows, in place of `senses` and `attention` (#4065, ./colony/shown). No step reads it. */
+	readonly shows?: Shows;
 	/** Thrown back off its feet (#3585, Boot drop): ground slide and recovery timer. Absent: on its feet. */
 	readonly knocked?: Knocked;
 }
