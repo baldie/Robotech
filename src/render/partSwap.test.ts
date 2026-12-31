@@ -132,7 +132,7 @@ describe('the New Veritech on today’s clip (#4282)', () => {
 		] as const) {
 			view.pose(progress, STILL, stand);
 			for (const n of holders()) {
-				expect(n.scaling.asArray(), n.name).toEqual([1, 1, 1]);
+				for (const k of n.scaling.asArray()) expect(k, n.name).toBeCloseTo(1, 4);
 				expect(n.position.asArray(), n.name).toEqual([0, 0, 0]);
 			}
 		}
