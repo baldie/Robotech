@@ -83,7 +83,8 @@ export function follow(
 	line?: RegisLine | null,
 	mind?: number
 ): void {
-	followRegard(m.minds, s, ms, mind);
+	// While the Regis speaks through it, it is hers.
+	followRegard(m.minds, s, ms, line?.who === s.id ? undefined : mind);
 	if (!scoutUp(s)) {
 		m.fallen = Math.min(SOLDIER_FALL.goneMs, m.fallen + Math.max(1, ms));
 		return;

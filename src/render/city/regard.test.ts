@@ -9,6 +9,7 @@ import type { Attention } from '../../core/earth/colony/attention';
 import { MOOD_TICKS } from '../../core/earth/colony/expression';
 import { enforcerAt, FRESH } from '../../core/earth/enforcer';
 import { ORDERS } from '../../core/earth/invidOrders';
+import type { RegisLine } from '../../core/earth/regis';
 import { ROYAL, royalAt } from '../../core/earth/royal';
 import type { Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
@@ -198,7 +199,7 @@ describe('each kind drawn as it is called (#4060)', () => {
 			soldierAt(world, HERE, 0, 2),
 			(scene) => {
 				const v = createSoldierView(scene, loadSoldier(scene, url(SOLDIER_URL)));
-				return { ready: v.ready, frame: (s, ms, mind) => v.frame([s], 1, ms, null, mind) };
+				return { ready: v.ready, frame: (s, ms, mind, line) => v.frame([s], 1, ms, line, mind) };
 			}
 		],
 		[
@@ -208,8 +209,8 @@ describe('each kind drawn as it is called (#4060)', () => {
 			(scene) => {
 				const file = loadShockTrooper(scene, url(SHOCK_TROOPER_URL));
 				const v = createShockTrooperView(scene, { lowPower: true }, file);
-				const frame: Shown['frame'] = (s, ms, mind) =>
-					v.frame([s], undefined, 1, ms, [], null, mind);
+				const frame: Shown['frame'] = (s, ms, mind, line) =>
+					v.frame([s], undefined, 1, ms, [], line, mind);
 				return { ready: v.ready, frame };
 			}
 		],
@@ -219,13 +220,13 @@ describe('each kind drawn as it is called (#4060)', () => {
 			enforcerAt(world, HERE, 0, 3),
 			(scene) => {
 				const v = createEnforcerView(scene, loadEnforcer(scene, url(ENFORCER_URL)));
-				return { ready: v.ready, frame: (s, ms, mind) => v.frame([s], 1, ms, null, mind) };
+				return { ready: v.ready, frame: (s, ms, mind, line) => v.frame([s], 1, ms, line, mind) };
 			}
 		]
 	];
 	interface Shown {
 		readonly ready: Promise<void>;
-		frame(s: Scout, ms: number, mind: number | undefined): void;
+		frame(s: Scout, ms: number, mind: number | undefined, line?: RegisLine): void;
 	}
 	/** Which way `joint` has turned in the world from how it was: above 0, to +x. */
 	const facing = (scene: Scene, joint: string) => {
@@ -239,8 +240,8 @@ describe('each kind drawn as it is called (#4060)', () => {
 		const scene = new Scene(new NullEngine());
 		const view = make(scene);
 		await view.ready;
-		const play = (one: Scout, from: number, mind?: number) => {
-			for (let ms = from; ms < from + 1500; ms += 50) view.frame(one, ms, mind);
+		const play = (one: Scout, from: number, mind?: number, line?: RegisLine) => {
+			for (let ms = from; ms < from + 1500; ms += 50) view.frame(one, ms, mind, line);
 			return facing(scene, joint);
 		};
 		// Looking where it looks with nothing on its mind, but for its own glancing about.
@@ -251,6 +252,10 @@ describe('each kind drawn as it is called (#4060)', () => {
 		// Its caller is half a right angle off, to +x.
 		expect(Math.atan2(to.x, to.z)).toBeGreaterThan(0.45);
 		expect(Math.atan2(to.x, to.z)).toBeLessThan(1);
+		// With the Regis speaking through it, its eye is hers.
+		const hers = { who: s.id, ms: 500, lastsMs: 9000 } as RegisLine;
+		const spoken = Vector3.TransformNormal(ahead, play({ ...s, told }, 3000, TICK, hers));
+		expect(Math.abs(Math.atan2(spoken.x, spoken.z))).toBeLessThan(0.45);
 		scene.getEngine().dispose();
 	});
 });

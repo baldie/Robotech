@@ -75,7 +75,8 @@ const smooth = (k: number) => k * k * (3 - 2 * k);
 
 /** `m` `ms` on, after `s`, the Regis speaking `line`, the colony at tick `mind`. */
 function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null, mind?: number): void {
-	followRegard(m.minds, s, ms, mind, HEAVY);
+	// While the Regis speaks through it, it is hers.
+	followRegard(m.minds, s, ms, line?.who === s.id ? undefined : mind, HEAVY);
 	followSays(m.says, line, s.id, ms);
 	if (!scoutUp(s)) {
 		if (!s.drop) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
