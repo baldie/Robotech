@@ -628,7 +628,7 @@ export const HOME_HOLES: Readonly<Partial<Record<HomeId, Rect>>> = {
 	ruin: { x0: 0.4, x1: 3.3, z0: 0.6, z1: 2.4 }
 };
 
-/** A straight limb of a fallen tree, from its thick end to its thin one, square and `w` across. */
+/** A straight limb of a fallen tree, from its thick end to its thin one, square and `w` across; or a flat sheet, `w` wide. */
 export interface HomeLimb {
 	readonly from: readonly [x: number, y: number, z: number];
 	readonly to: readonly [x: number, y: number, z: number];
@@ -682,18 +682,64 @@ const TREE_SOLIDS: readonly HomeSolid[] = [CAPE_TREE.trunk, ...CAPE_TREE.roots].
 	limbSolids(l)
 );
 
-/** All home `id`'s model covers on plan: its plan's `foot`, and on the hurt cape the tree out behind it. */
-export function footOf(id: HomeId): Rect {
-	const { foot } = HOME_PLANS[kindOf(id)];
-	return id === 'cape-hurt'
-		? { ...foot, z0: Math.min(...TREE_SOLIDS.map((s) => s.z0)) - 0.1 }
-		: foot;
+/**
+ * The two sheets of its tin that caught on the way down off the hurt farmhouse:
+ * one hung from the back eaves, one leant on the back wall from the yard, each
+ * `w` across. The bake draws them by these (tools/assets/homes) and they are
+ * what is solid of them (#4217).
+ */
+export const FARMHOUSE_TIN: { readonly hung: HomeLimb; readonly leant: HomeLimb } = {
+	hung: { from: [-3.4, 5.5, -4.6], to: [-3.1, 3.2, -5.1], w: 1.1 },
+	leant: { from: [2.6, 0.2, -5.4], to: [2.9, 2.6, -4.5], w: 1.2 }
+};
+
+/**
+ * A steep sheet's solids: upright boxes in steps up it and across it, as it is
+ * turned on plan. Each step is more than a person steps up (core/onfoot
+ * `stepUp`), so a sheet leant on a wall is no stair.
+ */
+function sheetSolids({ from, to, w }: HomeLimb, rise = 0.4, across = 3): HomeSolid[] {
+	const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const;
+	const n = Math.max(1, Math.floor(Math.abs(d[1]) / rise + 1e-6));
+	// Level along its width, square to its lean.
+	const flat = Math.hypot(d[0], d[2]);
+	const [ux, uz] = [(d[2] / flat) * w, (-d[0] / flat) * w];
+	const thick = 0.025;
+	return Array.from({ length: n * across }, (_, i): HomeSolid => {
+		const [k, c] = [Math.floor(i / across), i % across];
+		const [t0, t1] = [k / n, (k + 1) / n];
+		const [u0, u1] = [c / across - 0.5, (c + 1) / across - 0.5];
+		const xs = [t0, t1].flatMap((t) => [u0, u1].map((u) => from[0] + d[0] * t + ux * u));
+		const zs = [t0, t1].flatMap((t) => [u0, u1].map((u) => from[2] + d[2] * t + uz * u));
+		const ys = [from[1] + d[1] * t0, from[1] + d[1] * t1];
+		return {
+			x0: Math.min(...xs),
+			x1: Math.max(...xs),
+			z0: Math.min(...zs) - thick,
+			z1: Math.max(...zs) + thick,
+			y0: Math.min(...ys),
+			y1: Math.max(...ys),
+			outlying: true
+		};
+	});
 }
 
-/** What is solid of a home besides its walls: its porch, its roof but for a hurt one's opening, a tree fallen on it. */
+/** What came down on or off a hurt home and lies out past its walls: solid, and its foot takes it in. */
+const FALLEN: Readonly<Partial<Record<HomeId, readonly HomeSolid[]>>> = {
+	'cape-hurt': TREE_SOLIDS,
+	'farmhouse-hurt': [FARMHOUSE_TIN.hung, FARMHOUSE_TIN.leant].flatMap((s) => sheetSolids(s))
+};
+
+/** All home `id`'s model covers on plan: its plan's `foot`, and behind a hurt one what fell there. */
+export function footOf(id: HomeId): Rect {
+	const { foot } = HOME_PLANS[kindOf(id)];
+	const fallen = FALLEN[id];
+	return fallen ? { ...foot, z0: Math.min(...fallen.map((s) => s.z0)) - 0.1 } : foot;
+}
+
+/** What is solid of a home besides its walls: its porch, its roof but for a hurt one's opening, what fell on or off it. */
 export function solidsOf(id: HomeId): readonly HomeSolid[] {
-	const left = leftOf(id);
-	return id === 'cape-hurt' ? [...left, ...TREE_SOLIDS] : left;
+	return [...leftOf(id), ...(FALLEN[id] ?? [])];
 }
 
 /** What is left solid of a home's roof and porch: over a hurt one's opening, nothing. */
