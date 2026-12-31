@@ -4,8 +4,8 @@
  * `sealed`, the last thing a step does. A new source is a producer in `PRODUCERS`, and
  * what each Invid senses is ./senses': neither needs a line of core/run.
  *
- * With it on, the Invid still do just as they did: `Scout.senses` is there for the
- * attention to come (#4059), and nothing reads it.
+ * With it on, the Invid still do just as they did: `Scout.senses` is there for their
+ * attention (#4059, ./attend), which a tool puts on as well, and nothing else reads it.
  */
 import { worldHeld, type Run, type RunRules, type RunStep } from '../../run';
 import type { Scout } from '../scout';
@@ -17,6 +17,7 @@ import { leftOf, NO_COLONY, sealTick } from './ledger';
 import { flocksUp, losses } from './life';
 import type { Producer } from './producers';
 import { project } from './project';
+import { calm, type Curiosity } from './attend';
 import { acuityOf, mediumOf, type Trials } from './senses';
 import { cycloneDust } from './trails';
 import { armourFired, blasterFired } from './weapons';
@@ -37,6 +38,8 @@ export interface Colony {
 	readonly producers: readonly Producer[];
 	readonly trials: Trials;
 	readonly code: typeof COLONY_CODE;
+	/** What they do about it (#4059, ./attend). Absent: nothing. */
+	readonly curious?: Curiosity;
 }
 
 /** What `s` makes of the tick just sealed, and of what still lies about. */
@@ -83,7 +86,9 @@ function sealed(was: Run, step: RunStep, rules: RunRules): RunStep {
 	if (!anew) for (const p of colony.producers) facts.push(...p({ was, step, rules, tick }));
 	const after = sealTick(anew ? { ...before, waiting: [], patches: [] } : before, facts);
 	const quiet = !after.sealed.length && !after.patches.length;
-	const scouts = run.scouts?.map((s) => sensing(s, quiet ? [] : sensesOf(s, after, rules)));
+	const scouts = run.scouts?.map((s) =>
+		sensing(anew ? calm(s) : s, quiet ? [] : sensesOf(s, after, rules))
+	);
 	return { ...step, run: { ...run, colony: after, ...(scouts ? { scouts } : {}) } };
 }
 
