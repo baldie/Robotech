@@ -54,7 +54,7 @@ export interface Preview {
 const VF1J: readonly Preview[] = (['fighter', 'battloid'] as const).flatMap((shape) =>
 	[undefined, ...SEAT_COLOURS].map((seat) => ({
 		word: `vf1j${shape}${seat?.name ?? ''}`,
-		label: `White Veritech, ${shape}, ${seat?.name ?? 'as painted'}`,
+		label: `White jet fighter, ${shape}, ${seat?.name ?? 'as painted'}`,
 		unlisted: true as const,
 		load: async (scene: Scene) =>
 			(await import('./vf1jPreview')).default(shape, seat?.hex ?? null)(scene)

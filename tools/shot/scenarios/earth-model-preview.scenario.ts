@@ -29,7 +29,7 @@ const beside = (seen: string, camera: string) =>
 
 /**
  * The white and red Veritechs two by two (#4281): as painted beside one seat's colour, and
- * two more seats' together, from the front, the back and the left side.
+ * two more seats' together, from the front, the back and their right side.
  */
 const VF1J_VIEWS = {
 	front: { on: [0, -1], other: [0, 2], yaw: 90 },
