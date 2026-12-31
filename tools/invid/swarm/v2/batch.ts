@@ -19,6 +19,16 @@ import { codeNow, outsideGit, writeWhole } from '../optimize.checkpoint';
 import { played, sha, type Job, type Result } from './encounter';
 import type { FromWorker, Settings, ToWorker } from './worker';
 
+/** What it needs to know of a job, a runner's (./encounter) or a colony case's (./trial.job): its name, and whose town it wants. */
+export interface Work {
+	readonly id: string;
+	readonly case: { readonly town: number | string };
+}
+export interface Made {
+	readonly id: string;
+	readonly audited: boolean;
+}
+
 export const BOUNDS = {
 	workers: 4,
 	/** A worker's old heap and young heap, MB: past the first it is stopped by V8, not by the machine. */
@@ -66,9 +76,9 @@ export interface Stats {
 	/** How long each job played this time took, ms. */
 	readonly jobMs: Readonly<Record<string, number>>;
 }
-export interface Batch {
+export interface Batch<R extends Made = Result> {
 	/** In the order asked for. One not begun in time is in `missing`, and nowhere else. */
-	readonly results: readonly Result[];
+	readonly results: readonly R[];
 	readonly missing: readonly string[];
 	/** All sittings together. */
 	readonly spentMs: number;
@@ -97,14 +107,14 @@ interface Begun {
 	/** Of the jobs, whatever order they came in. */
 	readonly jobs: string;
 }
-const jobsHash = (jobs: readonly Job[]) =>
+const jobsHash = (jobs: readonly Work[]) =>
 	sha(JSON.stringify(jobs.map((j) => sha(JSON.stringify(j))).sort()));
 
-class Store {
+class Store<R extends Made> {
 	private readonly before: number;
 	constructor(
 		private readonly dir: string,
-		jobs: readonly Job[]
+		jobs: readonly Work[]
 	) {
 		outsideGit(dir);
 		mkdirSync(join(dir, 'results'), { recursive: true });
@@ -132,19 +142,19 @@ class Store {
 		return join(this.dir, 'results', `${sha(id).slice(0, 32)}.json`);
 	}
 	/** What is kept of `id`; null for nothing, and for a file that is not whole: that one is played again. */
-	read(id: string): Result | null {
+	read(id: string): R | null {
 		if (!existsSync(this.file(id))) return null;
 		try {
 			const { checksum, result } = JSON.parse(readFileSync(this.file(id), 'utf8')) as {
 				checksum: string;
-				result: Result;
+				result: R;
 			};
 			return checksum === sha(JSON.stringify(result)) && result.id === id ? result : null;
 		} catch {
 			return null;
 		}
 	}
-	keep(result: Result) {
+	keep(result: R) {
 		const body = JSON.stringify(result);
 		writeWhole(this.file(result.id), `{"checksum":"${sha(body)}","result":${body}}\n`);
 	}
@@ -187,10 +197,10 @@ async function bundled(dir: string): Promise<string> {
 	return start;
 }
 
-interface Hand {
+interface Hand<J extends Work> {
 	readonly child: ChildProcess;
-	town: number | null;
-	job: Job | null;
+	town: Work['case']['town'] | null;
+	job: J | null;
 	/** Told there is nothing more: it may go. */
 	over: boolean;
 	timer: NodeJS.Timeout | null;
@@ -200,7 +210,10 @@ interface Hand {
 }
 
 /** `jobs`, played. Rejects if a worker dies, takes too long, or an audited run went another way. */
-export async function runBatch(jobs: readonly Job[], options: Options = {}): Promise<Batch> {
+export async function runBatch<J extends Work = Job, R extends Made = Result>(
+	jobs: readonly J[],
+	options: Options = {}
+): Promise<Batch<R>> {
 	const from = performance.now();
 	const { audit = BOUNDS.audit, scenes = BOUNDS.scenes, wallMs = BOUNDS.wallMs } = options;
 	const { plain = false, jobMs = BOUNDS.jobMs, signal } = options;
@@ -210,11 +223,11 @@ export async function runBatch(jobs: readonly Job[], options: Options = {}): Pro
 		ids.add(id);
 	}
 	const most = workersFor(options.workers ?? 1);
-	const store = options.dir === undefined ? null : new Store(options.dir, jobs);
+	const store = options.dir === undefined ? null : new Store<R>(options.dir, jobs);
 	const before = store?.spentBefore ?? 0;
 	const spent = () => before + performance.now() - from;
 
-	const got = new Map<string, Result>();
+	const got = new Map<string, R>();
 	for (const j of jobs) {
 		const had = store?.read(j.id);
 		if (had) got.set(j.id, had);
@@ -224,7 +237,7 @@ export async function runBatch(jobs: readonly Job[], options: Options = {}): Pro
 	const workers = Math.min(most, left.length);
 	const took: Record<string, number> = {};
 	let [bundleMs, startMs, keepMs] = [0, 0, 0];
-	const hands: Hand[] = [];
+	const hands: Hand<J>[] = [];
 
 	if (workers) {
 		const temp = mkdtempSync(join(tmpdir(), 'swarm-worker-'));
@@ -234,7 +247,7 @@ export async function runBatch(jobs: readonly Job[], options: Options = {}): Pro
 			const entry = plain ? WORKER : await bundled(temp);
 			bundleMs = performance.now() - from;
 			const settings: Settings = { cold: plain, scenes, audit };
-			const next = (h: Hand): Job | null => {
+			const next = (h: Hand<J>): J | null => {
 				if (signal?.aborted || spent() >= wallMs) return null;
 				// Its own town again, else one nobody is at, else whatever is first.
 				const own = left.findIndex((j) => j.case.town === h.town);
@@ -243,7 +256,7 @@ export async function runBatch(jobs: readonly Job[], options: Options = {}): Pro
 			};
 			await new Promise<void>((done, fail) => {
 				let open = workers;
-				const give = (h: Hand) => {
+				const give = (h: Hand<J>) => {
 					h.job = next(h);
 					if (!h.job) {
 						h.over = true;
@@ -254,7 +267,7 @@ export async function runBatch(jobs: readonly Job[], options: Options = {}): Pro
 					h.town = h.job.case.town;
 					const { id } = h.job;
 					h.timer = setTimeout(() => fail(new Error(`${id}: not over after ${jobMs} ms`)), jobMs);
-					h.child.send({ job: h.job } satisfies ToWorker);
+					h.child.send({ job: h.job } satisfies ToWorker<J>);
 				};
 				for (let k = 0; k < workers; k++) {
 					const began = performance.now();
@@ -265,7 +278,7 @@ export async function runBatch(jobs: readonly Job[], options: Options = {}): Pro
 						],
 						stdio: ['ignore', 'ignore', 'pipe', 'ipc']
 					});
-					const h: Hand = {
+					const h: Hand<J> = {
 						...{ child, town: null, job: null, over: false, timer: null, rssMb: 0, err: '' },
 						scenes: { laid: 0, lent: 0, changed: 0 }
 					};
@@ -280,7 +293,7 @@ export async function runBatch(jobs: readonly Job[], options: Options = {}): Pro
 								)
 							);
 					});
-					child.on('message', (m: FromWorker) => {
+					child.on('message', (m: FromWorker<R>) => {
 						try {
 							if ('broken' in m) throw new Error(m.broken);
 							if ('ready' in m) startMs = Math.max(startMs, performance.now() - began);

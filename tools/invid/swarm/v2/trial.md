@@ -131,8 +131,9 @@ some smoke, three cells in turn, and a rider who cuts the engine. The rider got 
 - **The collective axis is at 0 whatever the weights.** It asks that a Scout *notice* because of a neighbor.
   A Scout's attention starts from its own senses alone; neighbors only weigh in a choice it has already come to. Either the
   axis has to count movement, as chains do here, or v2 needs a way to notice a neighbor. As it is, `headroomFaults` has to fail.
-- **Nobody can get used to an alarm.** The alarms are 12 s apart and a Scout is fresh again after 10
-  (`ATTENTION.recover`), so `used` is 0 in every cell, for any weights: a third of `falseAlarm`.
+- **Nobody could get used to an alarm.** The alarms were 12 s apart and a Scout is fresh again after 10
+  (`ATTENTION.recover`), so `used` was 0 in every cell, for any weights: a third of `falseAlarm`. Protocol 3
+  has them 6 s apart ([`pilot.md`](pilot.md)).
 - **`notice` is at the top already** by hand, and `leaderless` in today's Directed: nothing there to learn.
 - **`reach` can be learned.** The hand-set Scouts go to a patch 25 m off and not to one 30 m off.
 - **A cue over in an instant is forgotten in two seconds**, before anybody could walk to it.

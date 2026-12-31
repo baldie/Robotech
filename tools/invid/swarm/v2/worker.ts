@@ -2,6 +2,7 @@
 import process from 'node:process';
 import { checked, played, type Job, type Result } from './encounter';
 import { Scenes } from './scene';
+import { checkedTrial, type TrialJob, type TrialResult } from './trial.job';
 
 export interface Settings {
 	/** Every run on a town of its own, as v1 plays them. */
@@ -9,13 +10,13 @@ export interface Settings {
 	readonly scenes: number;
 	readonly audit: number;
 }
-export type ToWorker = { readonly settings: Settings } | { readonly job: Job };
-export type FromWorker =
+export type ToWorker<J = Job | TrialJob> = { readonly settings: Settings } | { readonly job: J };
+export type FromWorker<R = Result | TrialResult> =
 	| { readonly ready: true }
 	/** An audited run went another way on a town of its own: nothing the batch made can be believed. */
 	| { readonly broken: string }
 	| {
-			readonly result: Result;
+			readonly result: R;
 			readonly ms: number;
 			readonly rssMb: number;
 			readonly scenes: Scenes['counts'];
@@ -24,11 +25,12 @@ export type FromWorker =
 let settings: Settings = { cold: true, scenes: 0, audit: 0 };
 let scenes = new Scenes(0);
 
-function answer(job: Job): FromWorker {
+function answer(job: Job | TrialJob): FromWorker {
 	const from = performance.now();
-	let result: Result;
+	let result: Result | TrialResult;
 	try {
-		result = settings.cold ? played(job) : checked(job, scenes, settings.audit);
+		if ('trial' in job) result = checkedTrial(job, settings.cold, settings.audit);
+		else result = settings.cold ? played(job) : checked(job, scenes, settings.audit);
 	} catch (e) {
 		return { broken: (e as Error).message };
 	}

@@ -40,6 +40,9 @@ export function groundOf(seed: number): Ground {
 	return ground;
 }
 
+/** Every town open so far, shut: the next is laid out afresh. */
+export const forgetGround = () => opened.clear();
+
 /** `c`'s town by its seed: a development one, unless `key` opens another (./scorecard.manifest). */
 export function seedFor(c: Pick<Case, 'town' | 'split'>, key: Key = { purpose: 'fit' }): number {
 	const seed = seedsOf(c.split, key).get(c.town);
