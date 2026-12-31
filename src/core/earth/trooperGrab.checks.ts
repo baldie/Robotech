@@ -6,12 +6,12 @@ import { STAND_STILL } from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
-import type { Scout } from './scout';
+import { scoutAt, type Scout } from './scout';
 import { at, dataOf, townOf } from './scout.checks';
 import { trooperAt } from './trooper';
 
 const OPEN = '&saddlegun=off';
-const { sim, world } = townOf(5, OPEN);
+const { sim, world, ground } = townOf(5, OPEN);
 export const grabRules: RunRules = buildCityRules(dataOf(5, OPEN), code, { sim });
 /** Out on the open sand. */
 export const SAND = at(0, 420);
@@ -66,4 +66,31 @@ export function taken(yaw = 0): Run {
 	);
 	expect(howOf(run), 'taken hold of').toBe('held');
 	return run;
+}
+
+/**
+ * Somebody beside a mobile home (#4220), one in front of them that will throw them over its low
+ * eave, and with `watched` a Scout that sees them from 25 m off.
+ */
+export function byLowEave(watched = false): { run: Run; house: number } {
+	const house = sim.layout.buildings.findIndex((b) => b.prefab?.id === 'mobile-b');
+	const { x1, z0, z1 } = sim.layout.buildings[house]!.lot;
+	const [x, z] = [x1 + 1.5, (z0 + z1) / 2];
+	const pilot = at(x, z, ground.height(x, z));
+	// Along the side of it, and a little in over the lot.
+	const heading = -0.15 * Math.PI;
+	const seen = (s: Scout): Scout => ({
+		...s,
+		alert: { ...s.alert, state: 'spotted', sees: true, at: pilot }
+	});
+	const by = { x: x - Math.sin(heading) * 4, z: z - Math.cos(heading) * 4 };
+	const one = trooperAt(world, by, heading, 50);
+	const up = { phase: 'up' as const, sunk: 0, sunkBefore: 0, restMs: 60_000 };
+	const scouts = [seen({ ...one, trooper: { ...one.trooper!, ...up } })];
+	if (watched) {
+		const off = ground.free({ x: x + 25, z });
+		scouts.push(seen(scoutAt(world, off, Math.atan2(x - off.x, z - off.z), 51)));
+	}
+	const begun = startRun(grabRules, { from: 'deck', speed: 0, stages: [], draw: 3 });
+	return { run: { ...placePilot(begun, grabRules, pilot, heading + Math.PI), scouts }, house };
 }

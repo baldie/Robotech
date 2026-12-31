@@ -31,6 +31,7 @@ import { officeAcRect } from './officeStair';
 import { localTop } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { clamp, type Vec3 } from '../math';
+import type { Alert } from '../guide/alert';
 import { LAYER } from '../world/layers';
 import { isGone, type World, type WorldBox } from '../world/world';
 import {
@@ -134,6 +135,20 @@ export interface Sky {
 	readonly solids: readonly Solid[];
 	/** The building whose roof somebody at `p` is on or over; undefined for the ground. */
 	roofUnder(p: Vec3): number | undefined;
+}
+
+/**
+ * `alert` with whom it sees put on the ground they are over while they are `aloft` (#4220): as high
+ * as a low eave is not on the roof, and where they are lost sight of is where it looks for them.
+ */
+export function placed(
+	alert: Alert,
+	quarry: { readonly position: Vec3; readonly aloft?: true } | null,
+	{ ground }: Sky
+): Alert {
+	if (!quarry?.aloft || alert.at !== quarry.position) return alert;
+	const { x, z } = quarry.position;
+	return { ...alert, at: { x, y: ground.height(x, z), z } };
 }
 
 /** How big its ball of thrust is, 0 (out) to 1. */
