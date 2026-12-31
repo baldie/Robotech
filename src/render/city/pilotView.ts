@@ -110,6 +110,8 @@ export interface PilotPose {
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */
 	readonly aim?: number;
+	/** 0 .. 1 into the shooting stance (#4081, pilotRig GUN_STANCE), the gun in the right hand, along `aimPitch`. Absent: one-handed, from the hip. */
+	readonly brace?: number;
 	readonly aimPitch?: number;
 	/**
 	 * The floor under the feet (m, core/onfoot/shadow floorUnder): the contact
@@ -739,6 +741,9 @@ export function createPilotView(
 			...(pose.poses ? { poses: pose.poses } : {}),
 			...(pose.blaster && pose.aim
 				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }
+				: {}),
+			...(pose.brace
+				? { brace: { k: pose.brace, pitch: pose.aimPitch ?? 0, side: 'R' as const } }
 				: {}),
 			...(pose.seat ? { seat: pose.seat } : {}),
 			...(pose.wheel ? { wheel: pose.wheel } : {}),
