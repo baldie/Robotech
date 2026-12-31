@@ -34,6 +34,7 @@ import {
 	type PilotJoint,
 	type WheelSpot
 } from '../../core/onfoot/pilotRig';
+import type { FootPoses } from '../../core/onfoot/footPoses';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import type { Quat, Vec3 } from '../../core/math';
 import type { Waist } from './cellView';
@@ -100,6 +101,8 @@ export interface PilotPose {
 	readonly press?: number;
 	/** 0 .. 1 into the slide off the Cyclone (#4042, pilotRig SLIDE_POSE): the hand without the gun on the ground. Absent: none. */
 	readonly slide?: number;
+	/** The lean the way it goes, the look round and the brake (#4080, core/onfoot/footPoses). Absent: none. */
+	readonly poses?: FootPoses;
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */

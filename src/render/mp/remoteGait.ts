@@ -52,7 +52,9 @@ export interface RemoteGait {
 	step(pose: Pose): PilotPose;
 }
 
-export function createRemoteGait(): RemoteGait {
+/** `poses`: the small poses of #4080; `?footpose=off` is false. */
+export function createRemoteGait(poses = true): RemoteGait {
+	void poses;
 	let last: Pick<Pose, 'tick' | 'x' | 'y' | 'z'> | null = null;
 	let stride = 0;
 	let gait = 0;

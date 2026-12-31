@@ -69,6 +69,8 @@ export interface PilotTuning {
 	 * (`?strafe=off`): it turns to face the way it runs, as before.
 	 */
 	faceLook: boolean;
+	/** Standing, a look past the neck's reach turns the body round to it (#4080). Absent or false: it stays as it stood. */
+	stepRound?: boolean;
 	/** A ledge this high (m) is stepped onto rather than walked into. */
 	stepUp: number;
 	/** Down a step this deep (m) it keeps its feet rather than falling. */
@@ -218,6 +220,13 @@ export interface Pilot {
 	 * ground, free to look and shoot and nothing else until it is over. Absent: not.
 	 */
 	readonly slide?: true;
+	/**
+	 * Braking from a sprint let go (#4080, ./footPoses `BRAKE`): ms into it. Said
+	 * for the pose alone: nothing the pilot does reads it. Absent: not.
+	 */
+	readonly brake?: number;
+	/** Stepping round on the spot to face the look (#4080, ./footPoses `LOOK_ROUND`): ms into it. Absent: not. */
+	readonly turning?: number;
 	/** Seconds left on a jump pressed in the air (#1008); absent reads as none. */
 	readonly jumpBuffer?: number;
 	/**

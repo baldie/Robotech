@@ -38,6 +38,7 @@ import {
 	type Quat,
 	type Vec3
 } from '../math';
+import type { FootPoses } from './footPoses';
 
 /** The rig's joints, in the model's skin order. */
 export const PILOT_JOINTS = [
@@ -178,6 +179,13 @@ export interface PilotBodyInput {
 	 * it. Under the guard and the radar button. Absent reads as none.
 	 */
 	readonly slide?: number;
+	/**
+	 * The lean the way it goes, the look round and the brake (#4080,
+	 * ./footPoses), on its feet only: the guard, the crouch, the jump, the
+	 * slide and the radar button win over them. Absent: none, and the lean is
+	 * `pace`'s, forward whichever way it goes.
+	 */
+	readonly poses?: FootPoses;
 	/**
 	 * Sat in a car (#1333, `SEATED`): the driver's hands on the wheel, the
 	 * passenger's on the knees. The whole pose, whatever else the input says;

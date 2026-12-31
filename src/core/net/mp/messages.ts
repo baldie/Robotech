@@ -170,6 +170,11 @@ export interface Pose {
 	readonly held?: ItemKind;
 	/** On foot only (#1158): pressing the suit radar button on the left cuff. Absent: not. */
 	readonly radar?: true;
+	/**
+	 * On foot only (#4080): how far the look is turned from the body (radians,
+	 * right positive, core/onfoot/footPoses `lookSeen`), for the head. Absent: straight ahead.
+	 */
+	readonly look?: number;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
 	/** In the seat only (#2978, #3646): thrusters boosting (Fighter wing sweep; Guardian/Battloid dash skate). Absent: not. */
@@ -216,8 +221,8 @@ export interface PoseArms {
 	};
 }
 
-/** A pilot on foot's stance on the wire (#2348): crouched, in the air, or sliding (#4042). */
-export type PilotStance = 'crouch' | 'air' | 'slide';
+/** A pilot on foot's stance on the wire (#2348): crouched, in the air, sliding (#4042), or braking from a sprint (#4080). */
+export type PilotStance = 'crouch' | 'air' | 'slide' | 'brake';
 
 /**
  * The flight stick on the wire: what the hands did, nothing derived

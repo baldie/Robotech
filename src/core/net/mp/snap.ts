@@ -71,7 +71,11 @@ export function encodeSnap(snap: Snap): number[] {
 			p.qz,
 			p.qw,
 			(p.parked ? PARKED : 0) +
-				(p.stance === 'slide' ? SLIDE : p.stance ? STANCE_BITS[p.stance] : 0) +
+				(p.stance === 'slide'
+					? SLIDE
+					: p.stance && p.stance !== 'brake'
+						? STANCE_BITS[p.stance]
+						: 0) +
 				(p.car ? CAR : 0) +
 				(p.arms ? ARMS : 0) +
 				HELD.indexOf(p.held) * HELD_STEP +

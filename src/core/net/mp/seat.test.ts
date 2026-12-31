@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMode } from '../../guardian/mode';
-import { createPilot } from '../../onfoot/pilot';
+import { LOOK_ROUND } from '../../onfoot/footPoses';
+import { createPilot, type Pilot } from '../../onfoot/pilot';
 import { seatPose } from './seat';
 
 /** The machine parked where the pilot got out, nose turned a quarter. */
@@ -126,5 +127,15 @@ describe('the pose a page sends for its own seat (#1607)', () => {
 		const stance = (foot: typeof pilot) => seatPose({ craft: parked, foot, mode: null }, 12).stance;
 		expect(stance(pilot)).toBe('slide');
 		expect(stance({ ...pilot, grounded: false })).toBe('air');
+	});
+
+	it('says when the pilot brakes, and where the head looks off the body (#4080)', () => {
+		const pilot = { ...createPilot({ x: 2, y: 0, z: 3 }, 0.5), brake: 100, yaw: 1.234 };
+		const pose = (foot: Pilot) => seatPose({ craft: parked, foot, mode: null }, 12);
+		expect(pose(pilot).stance).toBe('brake');
+		expect(pose(pilot).look).toBeCloseTo(0.73, 9);
+		// Round the back, no further than the neck goes; near enough straight ahead, no byte.
+		expect(pose({ ...pilot, yaw: 0.5 - 3 }).look).toBeCloseTo(-LOOK_ROUND.reach, 9);
+		expect(pose({ ...pilot, yaw: 0.52 })).not.toHaveProperty('look');
 	});
 });

@@ -58,9 +58,11 @@ export interface PlayerView {
 	readonly foot: {
 		readonly position: Vec3;
 		readonly facing: number;
-		readonly stance: 'stand' | 'crouch' | 'air' | 'slide';
+		readonly stance: 'stand' | 'crouch' | 'air' | 'slide' | 'brake';
 		/** Pressing the suit radar button on the left cuff (#1158, #3646). Absent: not. */
 		readonly radar?: true;
+		/** How far the look is turned from the body (#4080): `Pose.look`. Absent: straight ahead. */
+		readonly look?: number;
 	} | null;
 	/** The car they are in, by its id in the world's `cars`; null for none. */
 	readonly car: { readonly id: number; readonly seat: CarSeat } | null;
