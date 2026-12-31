@@ -9,7 +9,7 @@ import {
 	wreckIn,
 	wreckPlace
 } from '../earth/lastWreck.checks';
-import { lastWreck, pickLastWreck } from '../earth/lastWreck';
+import { keepWreck, lastWreck, pickLastWreck, waitingWreck } from '../earth/lastWreck';
 import * as waves from '../earth/invidWaves.checks';
 import { layScrap, shining } from '../earth/scrap';
 import { begin, held, last, play, rulesFor, STAND, TAKE_MS } from '../earth/scrap.checks';
@@ -160,21 +160,68 @@ describe('your last wreck (#4018)', () => {
 		expect(lastWreck(lostAt(off, -60, 0, 20), off)).toBeNull();
 	});
 
-	it('waits for the town: a run lost on Earth starts past the opening, with it there', () => {
+	it('lies in town from the opening on, out of the way of the ride in', () => {
 		const r = rulesAt('opening', '&lastwreck=on');
 		const wreck = { x: -60, z: 0, heading: 1, scrap: 5 };
-		// Still in the yard, there is no town to leave one in.
 		const yard = open(r, { wreck });
 		expect(isOpening(yard)).toBe(true);
-		expect(wreckIn(yard, r)).toBeNull();
+		expect(wreckIn(yard, r)).toMatchObject({ blown: true });
+		// Not lost yet: what waits in town is still what there is to leave.
+		expect(lastWreck(yard, r)).toMatchObject({ scrap: 5 });
 		const next = open(r, { opened: true, wreck });
 		expect(isOpening(next)).toBe(false);
-		expect(wreckIn(next, r)).toMatchObject({ blown: true });
-		// Lost right where the next run begins, it is off to one side of that.
+		expect(wreckIn(next, r)).toEqual(wreckIn(yard, r));
+		expect(next.scrap!.wreck).toBe(5);
+		// Lost right where the chase begins, or on the way there, it is off to one side of that.
 		const begun = next.drive ?? next.foot!.position;
-		const under = open(r, { opened: true, wreck: { ...wreck, x: begun.x, z: begun.z } });
-		const by = wreckIn(under, r)!;
-		expect(Math.hypot(by.x - begun.x, by.z - begun.z)).toBeGreaterThanOrEqual(5);
+		for (const back of [0, 30, 80]) {
+			const from = open(r, { wreck: { ...wreck, x: begun.x - back, z: begun.z } });
+			expect(Math.abs(wreckIn(from, r)!.z - begun.z), `${back} m back`).toBeGreaterThan(3.5);
+		}
+	});
+
+	it('is kept with its town for the visit, as Try again goes by way of the title', () => {
+		const kept = new Map<string, string>();
+		const store = {
+			getItem: (k: string) => kept.get(k) ?? null,
+			setItem: (k: string, v: string) => void kept.set(k, v),
+			removeItem: (k: string) => void kept.delete(k)
+		};
+		const EARTH = '?biome=earth&lastwreck=on';
+		keepWreck(store, lostAt(rules, -60, 0, 15), rules, 5);
+		expect(waitingWreck(store, EARTH)).toMatchObject({ seed: 5, wreck: { scrap: 7 } });
+		// The pages between have no town to change it: the title, space, Macross City.
+		keepWreck(store, begin(off), off, 9);
+		expect(waitingWreck(store, '?lastwreck=on')).toBeNull();
+		expect(waitingWreck(store, '?biome=city&lastwreck=on')).toBeNull();
+		expect(waitingWreck(store, '?biome=earth')).toBeNull();
+		const next = again(rules, waitingWreck(store, EARTH)!.wreck);
+		expect(wreckIn(next, rules)).toMatchObject({ blown: true });
+		// Left there, it waits on; salvaged, there is none, and any town will do.
+		keepWreck(store, next, rules, 5);
+		expect(waitingWreck(store, EARTH)).toMatchObject({ seed: 5, wreck: { scrap: 7 } });
+		keepWreck(store, taken(next), rules, 5);
+		expect(waitingWreck(store, EARTH)).toBeNull();
+	});
+
+	it('takes nothing bent out of the store, and none where storage is blocked', () => {
+		const wreck = { x: -60, z: 0, heading: 1, scrap: 5 };
+		const holding = (held: string) => ({
+			getItem: () => held,
+			setItem: () => undefined,
+			removeItem: () => undefined
+		});
+		const read = (held: string) => waitingWreck(holding(held), '?biome=earth&lastwreck=on');
+		expect(read(JSON.stringify({ seed: 5, wreck }))).toEqual({ seed: 5, wreck });
+		for (const bent of ['', '{', 'null', '{"seed":5}', JSON.stringify({ seed: -1, wreck })])
+			expect(read(bent), bent).toBeNull();
+		const blocked = (): never => {
+			throw new Error('blocked');
+		};
+		const shut = { getItem: blocked, setItem: blocked, removeItem: blocked };
+		expect(() => keepWreck(shut, lostAt(rules, -60, 0, 15), rules, 5)).not.toThrow();
+		expect(waitingWreck(shut, '?biome=earth&lastwreck=on')).toBeNull();
+		expect(waitingWreck(null, '?biome=earth&lastwreck=on')).toBeNull();
 	});
 
 	it('finds clear ground near where you fell, in a house or a ruin or out on the sand', () => {

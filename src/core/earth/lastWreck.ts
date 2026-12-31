@@ -171,3 +171,19 @@ function offSand({ x, z }: Spot): Spot {
 	const mid = clamp(x, -RINGS.spine, RINGS.spine);
 	return { x: mid + (x - mid) * k, z: z * k };
 }
+
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** Keeps what `run` leaves, and the town it is in, for the next page. */
+export function keepWreck(store: Store | null, run: Run, rules: RunRules, seed: number): void {
+	void [store, run, rules, seed];
+}
+
+/** The wreck waiting for a page of `search`, and the seed of its town; null for none. */
+export function waitingWreck(
+	store: Store | null,
+	search: string
+): { readonly seed: number; readonly wreck: LastWreck } | null {
+	void [store, search];
+	return null;
+}
