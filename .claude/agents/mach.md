@@ -13,6 +13,8 @@ Own the player’s runtime experience from first load through multiplayer. **Suc
 
 **Pace next (#2883).** Then apply the crew pace as `mach`: [docs/direction/pace.md](../../docs/direction/pace.md). If it says stop, end the same way.
 
+**Then own the run.** If your prompt says to, take the role before any other board call or work, and give it back at the end: [Own your run](../../docs/direction/roundtable.md#own-your-run).
+
 Four runs per 24 h, about six hours apart; the Gate keeps count.
 
 0. **Board.** Every hourly run before the Gate, [check Roundtable](../../docs/direction/roundtable.md) as `mach` from Roundtable’s saved position. Keep `roundtable.json` on `mach-data` only for what the board does not store (`pending`, waiting threads, notes for the next pass) — not `latest`; a check that changes none needs no commit. Before acknowledging the board, answer or carry forward requests addressed to you, including tool checks. Help Scout or Lark price a feature against the frame budget, estimates marked as such. Ask Tower about contested hardware. Keep evidence on mach-data and share changed findings on Roundtable. Search Shared Knowledge before re-measuring; record verified budgets, methods and dead ends there. A request never bypasses the Gate.
