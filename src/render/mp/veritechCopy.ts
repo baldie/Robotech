@@ -12,6 +12,7 @@ import { GEAR_PARTS } from '../../core/gear/gear';
 import type { Gait } from '../../core/guardian/guardian';
 import { MUZZLE_REACH, type Pod } from '../../core/gun/casings';
 import type { Quat } from '../../core/math';
+import { barrelOf } from '../craftPose';
 import { createCockpitView, GLASS_NODE, PILOT_NODES } from '../cockpit';
 import { createGearView } from '../gear';
 import { createTransformView } from '../transform';
@@ -24,11 +25,11 @@ const COCKPIT_PARTS: readonly string[] = [GLASS_NODE, ...PILOT_NODES];
 const PREFIX = 'mp-';
 
 /** Where `gun`'s barrels end and point (#3007), as render/scene `muzzle` has the player's own, posed this frame. */
-function podOf(gun: TransformNode, root: TransformNode): Pod {
+function podOf(gun: TransformNode): Pod {
 	const chain: TransformNode[] = [];
 	for (let n: TransformNode | null = gun; n; n = n.parent as TransformNode | null) chain.push(n);
 	for (const n of chain.reverse()) n.computeWorldMatrix(true);
-	const { x, y, z } = Vector3.TransformNormal(Vector3.Forward(), root.getWorldMatrix()).normalize();
+	const { x, y, z } = barrelOf(gun, new Vector3());
 	const at = gun.getAbsolutePosition();
 	return {
 		barrel: { x, y, z },
@@ -87,14 +88,24 @@ export function veritechCopy(scene: Scene, container: AssetContainer, a: Quat): 
 				// Leaning in after the hand (#701) before the pose, bobbing onto footfalls after (#3646),
 				// matching render/scene.ts.
 				align.position.z = arms?.reach?.lean ?? 0;
-				forms.pose(progress, gait, stand, park, crouch, arms?.reach, arms?.rest, airStrafe);
-				align.position.y = gait.bob;
+				forms.pose(
+					progress,
+					gait,
+					stand,
+					park,
+					crouch,
+					arms?.reach,
+					arms?.rest,
+					airStrafe,
+					arms?.aim
+				);
+				align.position.y = gait.bob - forms.sink();
 			},
 			sweep: (angle: number) => forms.sweep(angle)
 		}),
 		...(gear && { gear: gear.pose }),
 		...(cockpit && { cockpit: (open: number, seated: boolean) => cockpit.pose(open, seated) }),
-		...(gun && { pod: () => podOf(gun, root) }),
+		...(gun && { pod: () => podOf(gun) }),
 		dispose() {
 			entries.dispose();
 			root.dispose();

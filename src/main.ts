@@ -613,6 +613,7 @@ import type { LanternView } from './render/city/lanternView';
 import { ARMS_OUT, easedRest, standsIdle, stepArmRest } from './render/armRest';
 import { battloidAirStrafeTarget, stepAirStrafe } from './render/airStrafe';
 import { lookPoint, pickHeadLook } from './render/headLook';
+import { aimPose, handsFree, NO_AIM, pickTakeAim, stepTakeAim } from './render/takeAim';
 import type { CarHopView } from './render/city/carHopView';
 import { CAR_HOP, craftHopWeight } from './core/city/carHop';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
@@ -5007,6 +5008,11 @@ let bodyYaw = 0;
 /** The Battloid's arms at ease while it stands idle (#2885), eased frame by frame; and a round fired since the last. */
 let armRest = ARMS_OUT;
 let armFired = false;
+/** Both the Battloid's hands on the gun as it fires (#4077; `?takeaim=off`): `view`. The rounds fired since the last frame, and where the gun was last pointed. */
+const takesAim = pickTakeAim(search);
+let takenAim = NO_AIM;
+let aimRounds = 0;
+let aimedAt: Vec3 | null = null;
 /** The Battloid's airborne sideways leg pose (#3657), eased frame by frame (-1 left .. +1 right). */
 let airStrafe = 0;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
@@ -5754,6 +5760,7 @@ engine.runRenderLoop(() => {
 			if (gunShots.length) {
 				gunView.fire(gunShots, muzzleOf(step.run));
 				armFired = true;
+				aimRounds += gunShots.length;
 				thud = kick(thud, GUN.kick * gunShots.length);
 				if (gunBrassOn) casingShots += gunShots.length;
 			}
@@ -7740,6 +7747,19 @@ engine.runRenderLoop(() => {
 			dtMs: frozen || paused ? 0 : fxDt
 		});
 		armFired = false;
+		// Where the player aims, for its head (#2603) and the gun in both hands (#4077).
+		const stoodUp = !!run.mode && run.mode.stand >= 1;
+		if (takesAim)
+			takenAim = stepTakeAim(takenAim, {
+				ready: handsFree(run.mode),
+				still: !!run.mode && standsIdle(run.mode),
+				rounds: aimRounds,
+				dtMs: frozen || paused ? 0 : fxDt
+			});
+		aimRounds = 0;
+		const aimPoint =
+			armed && stoodUp && (headLookOn || takenAim.amount > 0) ? headTarget(reticleAt) : null;
+		aimedAt = aimPoint ?? (takenAim.amount > 0 ? aimedAt : null);
 		// The Battloid's legs while strafing in the air (#3657).
 		airStrafe = stepAirStrafe(
 			airStrafe,
@@ -7816,10 +7836,11 @@ engine.runRenderLoop(() => {
 										),
 						rest: easedRest(armRest),
 						airStrafe,
+						aim: aimPose(takenAim, aimedAt, frozen || paused ? 0 : fxDt),
 						// Its head toward the reticle (#2603); home while the gun is away.
 						look: headLookOn
 							? {
-									target: armed && run.mode.stand >= 1 ? headTarget(reticleAt) : null,
+									target: aimPoint,
 									dtMs: frozen || paused ? 0 : fxDt
 								}
 							: null,

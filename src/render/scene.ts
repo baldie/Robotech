@@ -75,8 +75,16 @@ import type { Vec3 } from '../core/math';
 import { createReticleView, markCraft, type ReticleView } from './reticle';
 import { hasStencil } from './stencil';
 import { createGearView, type DrawnGear, type GearView } from './gear';
+import { pickTakeAim, type AimPose } from './takeAim';
 import { pickHeadLook, type HeadLook, type HeadTurn } from './headLook';
-import { keepHeadLive, keepNoseLegLive, keepNozzlesLive, letWingsSweep } from './craftPose';
+import {
+	keepHeadLive,
+	barrelOf,
+	letBodyTurn,
+	keepNoseLegLive,
+	keepNozzlesLive,
+	letWingsSweep
+} from './craftPose';
 import { pickCatapultCrouch } from './catapultCrouch';
 import {
 	createFeetView,
@@ -152,6 +160,8 @@ export interface GameScene {
 			readonly airStrafe?: number;
 			/** What Battloid's head faces (#2603, render/headLook); absent: it stays as the clip has it. */
 			readonly look?: HeadLook | null;
+			/** Battloid's both hands on the gun (#4077, render/takeAim); absent or null: the gun arm level, as the clip has it. */
+			readonly aim?: AimPose | null;
 			/** Radians the wings are swept back (#2978, render/wingSweep); absent: spread. */
 			readonly sweep?: number;
 			/** 0..1 (#398): the canopy's swing. */
@@ -524,6 +534,7 @@ export async function createScene(
 	// Flowers of Life hallucination overlay (#3713): attached only while active (0 cost otherwise).
 	const flowerHallucination = createHallucinationPass(scene, camera, lowPower);
 	const headLook = pickHeadLook(search);
+	const takesAim = pickTakeAim(search);
 	const wingSweep = pickWingSweep(search);
 	const catapultCrouch = pickCatapultCrouch(search);
 	const feetSteer = pickFeetSteer(search);
@@ -604,15 +615,17 @@ export async function createScene(
 		if (wingSweep) letWingsSweep(meshes);
 		if (catapultCrouch) keepNoseLegLive(meshes);
 		if (feetSteer) keepNozzlesLive(meshes);
-		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
-		hold.now(false);
-		// With the autopilot the fighter flies on into the hold: draw it after the city.
-		if (autopilot) mission.drawOverBreach(meshes);
 		// The landing gear's pivots (#229), turned each frame from the run's gear.
 		gearView = createGearView(nodes, aircraftHeading);
 		// The transformation (#218), scrubbed by the run; only the guardian variant has it.
 		for (const group of groups) group.stop();
 		transform = make ? make(groups) : null;
+		// Its torso and arms turn as it takes aim (#4077): merged each on its own pivot.
+		if (takesAim && transform?.turning) letBodyTurn(meshes, transform.turning);
+		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
+		hold.now(false);
+		// With the autopilot the fighter flies on into the hold: draw it after the city.
+		if (autopilot) mission.drawOverBreach(meshes);
 		cockpit = make ? createCockpitView(meshes) : null;
 		for (const b of footBurners) {
 			b.mesh.setEnabled(false);
@@ -719,11 +732,7 @@ export async function createScene(
 		muzzle() {
 			if (!gunBone) return null;
 			const world = gunBone.getWorldMatrix();
-			// The barrels lie along the fighter's nose in the rig's frame: the
-			// heading pivot's forward, not the bone's own axes, which the clip turns.
-			const m = fighter.getWorldMatrix();
-			Vector3.TransformNormalFromFloatsToRef(0, 0, 1, m, barrel);
-			barrel.normalize();
+			barrelOf(gunBone, barrel);
 			const p = world.getTranslationToRef(breech);
 			muzzleAt.x = p.x + barrel.x * MUZZLE_REACH;
 			muzzleAt.y = p.y + barrel.y * MUZZLE_REACH;
@@ -732,8 +741,7 @@ export async function createScene(
 		},
 		barrel() {
 			if (!gunBone) return null;
-			Vector3.TransformNormalFromFloatsToRef(0, 0, 1, fighter.getWorldMatrix(), barrel);
-			return barrel.normalize();
+			return barrelOf(gunBone, barrel);
 		},
 		reticle,
 		showCraft: (on) => fighter.setEnabled(on),
@@ -831,9 +839,10 @@ export async function createScene(
 					form?.crouch ?? 0,
 					form?.reach ?? null,
 					form?.rest ?? 0,
-					form?.airStrafe ?? 0
+					form?.airStrafe ?? 0,
+					form?.aim ?? null
 				);
-				aircraftHeading.position.y = gait.bob;
+				aircraftHeading.position.y = gait.bob - transform.sink();
 			}
 			if (wingSweep) transform?.sweep(form?.sweep ?? 0);
 			feet?.tilt(steered);

@@ -23,9 +23,9 @@ import { shadowOnly } from '../casters';
 import {
 	applyBounds,
 	isKeptLive,
-	isLegPart,
 	placeUnder,
 	POSE_SETTLE_FRAMES,
+	splitLimbs,
 	splitWings
 } from '../craftPose';
 import { joinIndices, ownVertices } from '../craftVertices';
@@ -320,52 +320,26 @@ export function createCityCraftCaster(
 			dispose() {}
 		};
 	}
-	const body = selected.filter((m) => !isLegPart(m, root));
-	const legs = selected.filter((m) => isLegPart(m, root));
-	if (body.length < 2 || legs.length < 2) {
-		return createBucketCaster(
-			scene,
-			root,
-			'City shadow craft stand-in',
-			selected,
-			material,
-			ready,
-			onBake,
-			settleFrames
-		);
-	}
-	const bodyCaster = createBucketCaster(
-		scene,
-		root,
-		'City shadow craft stand-in',
-		body,
-		material,
-		ready,
-		onBake,
-		settleFrames
-	);
-	const legCaster = createBucketCaster(
-		scene,
-		root,
-		'City shadow craft legs stand-in',
-		legs,
-		material,
-		ready,
-		onBake,
-		settleFrames
+	const bucket = (name: string, parts: readonly AbstractMesh[], on: TransformNode = root) =>
+		createBucketCaster(scene, on, name, parts, material, ready, onBake, settleFrames);
+	const limbs = splitLimbs(selected, root);
+	// The torso and the arms of one that takes aim (#4077) each turn on their own pivot, whatever their size.
+	if (limbs.every(({ on }) => !on) && (limbs.length < 2 || limbs.some((l) => l.meshes.length < 2)))
+		return bucket('City shadow craft stand-in', selected);
+	const names = { body: '', leg: ' legs', arms: ' arms', hips: ' hips' } as const;
+	const casters = limbs.map(({ limb, on, meshes }) =>
+		bucket(`City shadow craft${names[limb]} stand-in`, meshes, on ?? root)
 	);
 	const out: AbstractMesh[] = [];
 	return {
 		meshes() {
 			if (root.isDisposed()) return selected;
 			out.length = 0;
-			for (const m of bodyCaster.meshes()) out.push(m);
-			for (const m of legCaster.meshes()) out.push(m);
+			for (const caster of casters) for (const m of caster.meshes()) out.push(m);
 			return out;
 		},
 		dispose() {
-			bodyCaster.dispose();
-			legCaster.dispose();
+			for (const caster of casters) caster.dispose();
 		}
 	};
 }
