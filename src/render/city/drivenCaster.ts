@@ -4,11 +4,11 @@
 // casters go into the cascades: a phone's one cascade has 45 cm texels, and a
 // car's outline came out as blocks.
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import { setCarCaster, shadowOnly } from '../casters';
-import { shareMesh, type KitItems } from './kitView';
+import type { KitItems } from './kitView';
 import { rigOf } from './shadowRig';
 
 export interface DrivenCaster {
@@ -51,9 +51,11 @@ export function createDrivenCaster(scene: Scene): DrivenCaster {
 		const lo = new Vector3(Infinity, Infinity, Infinity);
 		const hi = new Vector3(-Infinity, -Infinity, -Infinity);
 		meshes = (kit.get(p.item)?.parts ?? []).map(({ mesh }, k) => {
-			const m = shareMesh(mesh, `Driven car ${p.item} shadow ${k}`, null);
-			// Its own buffers: the kit's carry the street's thin instances.
-			m.makeGeometryUnique();
+			const m = new Mesh(`Driven car ${p.item} shadow ${k}`, scene);
+			// Its own buffers: the kit's carry the street's thin instances. Its shape alone: with
+			// the paint's vertex colours the hulls' shader was built again as the pilot got in (#4186).
+			m.setVerticesData('position', mesh.getVerticesData('position')!, false, 3);
+			m.setIndices(mesh.getIndices()!);
 			m.isPickable = false;
 			m.alwaysSelectAsActiveMesh = true;
 			// No camera draws it: the rig's pass alone.
