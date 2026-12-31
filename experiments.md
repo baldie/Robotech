@@ -86,9 +86,12 @@
 | Getting into a car in the city compiles its shadow shader again: the caster's copy carries vertex colours, so Babylon adds `VERTEXCOLOR` (#4186) → give the caster its shape alone | 1 | kept (PR #4192, merged 2026-12-31): links `1 -> 0` in 8 of 8, that frame's middle `38 -> 27 ms`, ranges overlap | E56 |
 | What merged `d70c6c42` to `7de32bbf` (2026-12-31: Scout damage, rider smudges, Trooper's grab, Cyclone poses, Battloid aim) slows Earth or makes a falling house's frame worse | 0 | closed on cloud CPU: p50, p95 and draws as before, 0 shaders in play; the fall frame not reproduced as worse | E57 |
 | `driveView` rebuilds the whole "Driven cars" set each time a car joins or leaves it → keep the groups, make only a new kind's | 0 | open, not tried: 4-13 ms for one car's first draw (E57) | E57 |
-| Every falling glass shard's floor query reads 69 long kerbs, on `floorIndex`'s always-list by length (#4268) → choose that list by area | 1 | open until merged (PR #4270): floor queries 4.2 -> 1.25 ms a frame, barrage p50 and p95 lower in 4 of 4 pairs, cloud | E58 |
-| The nightly PC set's longest Scout-fight frames are the game's → its fights ran with the loading card off, so they compiled 11 shaders a player gets behind the card (#4269) | 1 | open until merged: 11 -> 1 with the card waited out, cloud; the PC's own reading waits for the next night | E59 |
-| A shadow shader is built on the armour's first salvo even with the card on (E59) | 0 | open, not tried: `VERTEXCOLOR` on a caster, E56's family | E59 |
+| Every falling glass shard's floor query reads 69 long kerbs, on `floorIndex`'s always-list by length (#4268) → choose that list by area | 1 | kept (PR #4270, merged 2026-12-31): floor queries 4.2 -> 1.25 ms a frame, barrage p50 and p95 lower in 4 of 4 pairs, cloud | E58 |
+| The nightly PC set's longest Scout-fight frames are the game's → its fights ran with the loading card off, so they compiled 11 shaders a player gets behind the card (#4269) | 1 | kept (PR #4273, merged 2026-12-31): 11 -> 1 with the card waited out, cloud; the PC's own reading waits for the next night | E59 |
+| A shadow shader is built on the armour's first salvo even with the card on (E59) | 0 | open, cause found, not tried: the `Cyclone missile panels` (city/armourPanels.ts) carry colours and cast through the rig's plain hull material | E62 |
+| The New Veritech's parts are stretched only while they change over, so 5 to 8 `NONUNIFORMSCALING` shaders are built mid-change (#4325) → keep them a hair uneven always, and warm the hidden parts' paint in the scene and the canopy's pass | 1 (3 steps) | open until merged: links `5 -> 0` in 4 of 4, longest frame `132-142 -> 50-55 ms` | E61 |
+| The Enforcer's scorch mark (PR #4324) slows Earth | 0 | closed on cloud CPU: within noise, 0 shaders in play; graphics card unmeasured | E60 |
+| The sunset's shadow steps (`?sundown=on`) or the gas station blast (`?gaspumps=on`) hitch | 0 | closed on cloud CPU: 7-11 ms a step; blast 22-42 ms at worst, +0.4 to 1.5 ms after; graphics card and phone unmeasured | E60 |
 
 ## Experiments
 
@@ -1411,3 +1414,41 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Change:** `measure.ts` steps until the card is open; `SET_VERSION` 2. All five fights play through in the cloud, and two loads of the Scout fight gave the same play hash. The card takes about 135 frames to open; in software that passes the 60 s limit for the barrage and space, so raise WAIT_MS when trying it here.
 - **Lead:** the 1 left is a shadow depth shader built with `VERTEXCOLOR` on the salvo (E56's family): find which caster carries vertex colours.
 - **Trend:** reviewed to `80d415af`. Draws flat at 288. One p95 flag (`058c0be7`), a slow runner.
+
+### E58 and E59 update — kept, merged
+
+- PR #4270 merged as `337a3dd8` and PR #4273 as `8af12f77`, both 2026-12-31. David's PC has not run a night with either yet.
+
+### E60 — Scorch mark PR, sunset, gas pumps, New Veritech on `8afa18a12`
+
+- **Status:** no-change (measured only) · **Commit:** `8afa18a12`; PR #4324 at `d5ca332e1`
+- **Device / profile:** cloud, headless Chromium, phone page at DPR 0.5, GL draws skipped, readable build, fake clock 17 ms, both sides of a pair side by side, loading card played out.
+- **PR #4324** (merged later the same hour), 3 pairs each: alone p50 13.7 14.8 13.8 -> 14.1 14.7 13.8, p95 20.1 21.1 21.7 -> 22.9 23.5 21.8; with a wave p50 16.9 17.4 16.5 -> 17.1 17.3 16.8, p95 26.9 24.4 26.3 -> 25.4 27.7 26.9. After the mark is laid, p95 with a wave is lower in 3 of 3. Laying it: under 1 ms, once.
+- **Sunset:** 5 shadow steps in 3 loads, each one frame, +49 to 52 draws, 7.0-10.7 ms.
+- **Gas pumps:** 3 loads that blew: p50 +0.4 to +1.5 ms, longest frame of the blast 31, 22, 42 ms, 0 links.
+- **New Veritech on against off,** 3 clean pairs: p50 17.5 17.5 16.3 -> 16.0 15.9 15.1, draws 320 -> 229; but 5 shaders in play in every load. That became E61.
+- **My mistakes:** the first gas and jet plans pressed their keys before the card opened or used the wrong key (forms change on X, not G); the loads were thrown out. The gas shots still miss in about half the loads: check the draws rise before counting one.
+- **Trend:** reviewed to `9ae734bf`. Draws flat at 288. One p95 flag (`93d5577b`), a slow runner.
+
+### E61 — The New Veritech builds shaders as it changes form (#4325)
+
+- **Status:** open until merged
+- **Commit:** `8afa18a12` · **PR:** see #4325
+- **Scenario:** `harness/jetGasSun.sh <build> jet on <rep>`: city 5, chase, Fighter to Guardian to Battloid.
+- **Prior attempts:** never tried on this craft. Family of E31, E40 (uneven scale) and E19 (warm behind the card).
+- **Hypothesis:** `partSwap` stretches a part unevenly only while it changes over, and Babylon builds a second shader for that. Keeping every part a hair uneven, known before the load asks, should build none in play.
+- **Rejection criterion (on #4325 first):** any changed load still builds such a shader after the card; the longest frame no better over four pairs; the craft looks different at rest.
+- **Step 1, uneven always:** 5 -> 1. Rejected by the first criterion.
+- **Step 2, a stand-in for the hidden parts' paint (`warmShader`):** still 1. The stand-in was drawn, but the late shader belongs to the canopy's refraction pass, which sets image processing by post process and draws only the craft's own parts.
+- **Step 3, the stand-ins in that pass's list during the warm frames:** 0.
+- **Before / after, 4 pairs, no profiler, frames 128 on, ms:** links 5 5 5 5 -> 0 0 0 0; longest frame 132 139 142 138 -> 55 52 55 50; p99 75 78 89 57 -> 38 40 46 43; p95 28.7 29.5 31.8 29.2 -> 24.6 25.1 26.7 26.3; p50 15.3 15.5 15.6 16.0 -> 15.7 15.9 15.3 16.5 (level). Nine more shaders behind the card (57 -> 66).
+- **A false alarm worth knowing:** mean draws looked about 10 higher. The harness clock runs with real time inside a frame, so main's freezes push its animation about 24 frames ahead. With `FROZEN=1` all 317 frames draw the same count.
+- **Not covered:** a real phone; other players' New Veritechs changing form (same shaders, so expected to gain, not run).
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge, then E62.
+
+### E62 — The armour's first salvo builds a shadow shader (lead from E59)
+
+- **Status:** open, cause found, nothing changed
+- **Cause:** 2 of 2 loads name it: the mesh `Cyclone missile panels` (parent `pack`), drawn into the fine shadow map with the rig's `City shadow hull` material. It carries vertex colours, so Babylon adds `VERTEXCOLOR` and builds that material again, in a 34-41 ms frame.
+- **Next action:** try the smallest of: a caster of its shape alone (E56's way), or warming the hull material once with a coloured mesh, which would cover every coloured caster to come.

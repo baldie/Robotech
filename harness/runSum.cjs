@@ -1,0 +1,3 @@
+// sum.cjs <first frame> <runs...>
+const q=(a,p)=>a[Math.floor(a.length*p)];const from=+process.argv[2];for(const n of process.argv.slice(3)){const f=`${__dirname}/r/${n}.json`;if(!require('fs').existsSync(f))continue;const j=JSON.parse(require('fs').readFileSync(f));const r=j.rows.slice(0,-1).filter(x=>x.f>=from);const c=r.map(x=>x.cpu).sort((a,b)=>a-b);const m=k=>(r.reduce((a,x)=>a+(x[k]??0),0)/r.length);
+console.log(n,'p50',q(c,.5).toFixed(1),'p95',q(c,.95).toFixed(1),'p99',q(c,.99).toFixed(1),'draws',m('draws').toFixed(1),'max',Math.max(...r.map(x=>x.draws)),'tris',Math.round(m('tris')),'links',r.reduce((a,x)=>a+x.link,0),'heap',r.at(-1).heap.toFixed(0),'long',[...r].sort((a,b)=>b.cpu-a.cpu).slice(0,6).map(x=>x.f+':'+x.cpu.toFixed(0)).join(' '))}

@@ -1,0 +1,4 @@
+// fn.cjs <run.json> <regex>: inclusive ms per frame of functions matching (by name), and calls' frames
+const j=JSON.parse(require('fs').readFileSync(process.argv[2]));const re=new RegExp(process.argv[3]);const p=j.profile;const N=new Map(p.nodes.map(n=>[n.id,n])),par=new Map();for(const n of p.nodes)for(const c of n.children??[])par.set(c,n.id);
+let t=p.startTime;const out={};let i=0;const rows=j.rows;p.samples.forEach((s,k)=>{t+=p.timeDeltas[k];while(i<rows.length-1&&t>rows[i].to)i++;if(t<rows[i].from)return;let n=N.get(s);const seen=new Set();while(n){const f=n.callFrame.functionName;if(re.test(f)&&!seen.has(f)){seen.add(f);(out[f]??={})[rows[i].f]=(out[f][rows[i].f]??0)+p.timeDeltas[k]/1000}n=N.get(par.get(n.id))}});
+for(const f in out){const e=Object.entries(out[f]).sort((a,b)=>b[1]-a[1]);console.log(f,'frames',e.length,'total',e.reduce((a,x)=>a+x[1],0).toFixed(1),'top',e.slice(0,6).map(x=>x[0]+':'+x[1].toFixed(1)).join(' '))}
