@@ -206,7 +206,8 @@ export function craftAccentOf(material: Material | null | undefined): string | n
 	return pluginOf(material)?.colour ?? null;
 }
 
-const isRedTrimPaint = (paint: Material) => paint.name === RED_TRIM_PAINT;
+/** By its name or a copy's: another player's craft wears its own clone, `Vf1jPaint #2f6fe0` (./mp/remoteCraft dressedCopy). */
+const isRedTrimPaint = (paint: Material) => paint.name.split(' ')[0] === RED_TRIM_PAINT;
 
 function takesCraftAccent(mesh: AbstractMesh, paint: PBRMaterial): boolean {
 	if (paint.needAlphaBlending() || paint.subSurface.isRefractionEnabled) return false;

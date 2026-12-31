@@ -5,7 +5,9 @@ import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math'
 import { ImportMeshAsync, LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import './gltf';
-import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
+import { GAME_MODELS, GAME_VARIANT, NEW_VERITECH_MODEL, variantRoot } from './gameAssets';
+import { craftNozzles, pickNewVeritech } from './newVeritech';
+import { createPartSwap } from './partSwap';
 import { setCraftMeshes } from './casters';
 import { createCraftHold } from './craftHold';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
@@ -434,8 +436,11 @@ export async function createScene(
 	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
 	// opened in memory and loaded from bytes. The old one was retired in #717.
 	const newSdf1 = biome === 'space';
-	const models = GAME_MODELS;
-	const craftModel = CRAFTS[PLAYER_CRAFT].model;
+	// The New Veritech in its place (#4282, Options > Experimental).
+	const newVeritech = pickNewVeritech(search);
+	const todays = CRAFTS[PLAYER_CRAFT].model;
+	const craftModel = newVeritech ? NEW_VERITECH_MODEL : todays;
+	const models = GAME_MODELS.map((id) => (id === todays ? craftModel : id));
 	const variantOf = (id: string) => (id === craftModel ? craftVariant : GAME_VARIANT);
 	const roots = models.map((id) => variantRoot(id, variantOf(id)));
 	// The new SDF-1's blob is one more file for the load bar, after the models (#589).
@@ -520,7 +525,8 @@ export async function createScene(
 	const [results, newCarrier] = await Promise.all([loading, sealedCarrier]);
 	const loaded = (id: string) => results[models.indexOf(id)]!;
 	const craft = CRAFTS[PLAYER_CRAFT];
-	const hero = loaded(craft.model);
+	const hero = loaded(craftModel);
+	const nozzles = craftNozzles(newVeritech);
 	// Null in the city (#244), which never loads it.
 	newCarrier?.addAllToScene();
 	const carrier = newCarrier ? newCarrier.meshes : null;
@@ -530,7 +536,7 @@ export async function createScene(
 	const { x, y, z, w } = craft.alignment;
 	aircraftHeading.rotationQuaternion = new Quaternion(x, y, z, w);
 	const burner = exhaust.look
-		? exhaust.craft(PLAYER_CRAFT, fighter, craft.nozzles, exhaust.look[PLAYER_CRAFT])
+		? exhaust.craft(PLAYER_CRAFT, fighter, nozzles, exhaust.look[PLAYER_CRAFT])
 		: null;
 	if (shimmerAllowed({ lowPower, burners: !!exhaust.look, search })) {
 		createShimmer(scene, camera, exhaust.burners);
@@ -604,7 +610,7 @@ export async function createScene(
 	) {
 		// The feet steer (#2979): the space model's nozzles come apart first.
 		const parted = feetSteer ? partNozzles(parts, nodes) : null;
-		feet = parted && createFeetView(parted.pivots, burner, craft.nozzles);
+		feet = parted && createFeetView(parted.pivots, burner, nozzles);
 		const meshes = parted?.meshes ?? parts;
 		heroMeshes = meshes;
 		narrowIndices(meshes);
@@ -631,6 +637,8 @@ export async function createScene(
 		// The transformation (#218), scrubbed by the run; only the guardian variant has it.
 		for (const group of groups) group.stop();
 		transform = make ? make(groups) : null;
+		// The New Veritech's own model is one for every form: with nothing to transform it, a Fighter.
+		if (!transform) createPartSwap(nodes);
 		// Its torso and arms turn as it takes aim (#4077): merged each on its own pivot.
 		if (takesAim && transform?.turning) letBodyTurn(meshes, transform.turning);
 		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).

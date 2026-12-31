@@ -554,6 +554,7 @@ import { tremorFelt } from './core/earth/tremors';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
+import { pickNewVeritech, WINGTIP } from './render/newVeritech';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import {
@@ -1130,7 +1131,8 @@ const game = await createScene(engine, overlay?.progress, {
 	search,
 	// Guardian loads the hero with its transformation kept (tools/assets, #218);
 	// Battloid, with the whole of it (#219); a low-power device, their lite forms (#258).
-	craftVariant: guardianTuning ? transformVariant(heroLite) : GAME_VARIANT,
+	craftVariant:
+		guardianTuning || pickNewVeritech(search) ? transformVariant(heroLite) : GAME_VARIANT,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 // The shadow audit (#1650, tools/shot/shadows.ts): every standing, opaque mesh
@@ -2089,7 +2091,8 @@ const salvoCurls = pickArmourSalvo(location.search);
 const scoutAtId = (id: number) => run.scouts?.find((s) => s.id === id)?.position ?? null;
 // Soft wingtip condensation ribbons (#2143, standard since #2250; soft look settled on #2270).
 const wingtipTrails = createWingtipTrailsView(game.scene, {
-	lowPower: isLowPower()
+	lowPower: isLowPower(),
+	...(pickNewVeritech(search) && { tip: WINGTIP })
 });
 // The Low Poly VFX Kit's metal sparks (#2175, standard since #2370): trailing a driven
 // car's scrape, bursting from a dying ceiling light.
