@@ -2811,7 +2811,8 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// In a Shock Trooper's claw, or thrown (#4073): every press is the struggle's.
 	({ run, input } = rules.scouts?.troopers?.gripped(run, input) ?? { run, input });
 	// Rolling (#4093), a press is nothing, now or once they are up.
-	if (run.foot?.tumble) {
+	const { foot: rider } = run;
+	if (rider?.tumble) {
 		const { input: quiet, tapOwed } = pressless(input, !!run.tapOwed);
 		[run, input] = [owing(run, tapOwed), quiet];
 	}
@@ -4541,7 +4542,8 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	const caught = rules.scouts?.troopers?.caughtOffer(run);
 	if (caught !== undefined) return caught;
 	// Nor while they roll (#4093).
-	if (run.foot?.tumble) return null;
+	const { foot: rider } = run;
+	if (rider?.tumble) return null;
 	// In a car (#810) the Use gets out (#1383): the car's own prompt says so (`driveOffer`).
 	if (run.drive) return null;
 	// The tram (#932), first as its press is: beside the waiting train, Board;
@@ -9859,12 +9861,13 @@ function thrownOff(
 ): { readonly pilot: Pilot; readonly car: MovedCar } | null {
 	const kit = rules.drive;
 	const { foot } = rules;
-	if (!kit || !foot || !run.foot || !kit.code.canThrow(d, kit.tuning)) return null;
+	const { foot: rider, clock } = run;
+	if (!kit || !foot || !rider || !kit.code.canThrow(d, kit.tuning)) return null;
 	const { code, cars, tuning } = kit;
 	const open = rules.ruins?.open(foot.world, d) ?? foot.world;
 	const worlds = code.throwWorlds(open, cars, moved, d.id, struck, tuning, foot.tuning.gravity);
 	const car = cars[d.id]!;
-	return code.throwOff(d, car, worlds, run.foot, foot.tuning, run.clock, how, tuning.thrown);
+	return code.throwOff(d, car, worlds, rider, foot.tuning, clock, how, tuning.thrown);
 }
 
 /**

@@ -16,6 +16,13 @@ export const thrownRules = (more = '') => rulesOf(5, `${more}&saddlegun=off`);
 export const OPEN = { x: -60, z: 0 } as const;
 export const GAS = hands({ foot: () => ({ ...onFoot.STAND_STILL, gas: true }) });
 
+/** `r` with nobody thrown off (`?thrown=off`): for what the bike itself does at a wall, its rider on it still. */
+export function staysOn(r: RunRules): RunRules {
+	const { thrown, ...tuning } = r.drive!.tuning;
+	void thrown;
+	return { ...r, drive: { ...r.drive!, tuning } };
+}
+
 /** `rules` with `more` standing in the street too. */
 export function standing(rules: RunRules, more: readonly Box[]): RunRules {
 	const { world } = rules.foot!;
