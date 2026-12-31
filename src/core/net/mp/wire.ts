@@ -257,7 +257,7 @@ const listOf = (check: (x: unknown) => boolean, most: number) => (x: unknown) =>
 const carMid: Shape = { mid: num };
 const isCarsUp = listOf(shaped(carUp, carMid), CARS_UP);
 const isCarsDown = listOf(shaped({ ...carUp, by: tick }, carMid), CARS_A_SNAP);
-/** A Battloid's arms (#3006), plus building reach and foe grapple (#3646). */
+/** A Battloid's arms (#3006), plus building reach and foe grapple (#3646), and where the gun points (#4077). */
 const ms = (x: unknown) => num(x) && (x as number) >= 0;
 const isReach = shaped({
 	amount: unit,
@@ -272,7 +272,8 @@ const isArms = shaped(
 			{ from: shaped({ x: num, y: num, z: num, heading: num }), throwMs: ms }
 		),
 		threw: ms,
-		reach: isReach
+		reach: isReach,
+		aim: shaped({ x: num, y: num, z: num })
 	}
 );
 /** What a pilot can hold (#3037): every kind of item there is. */

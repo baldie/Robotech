@@ -102,7 +102,9 @@ export function seatPose(
 				null)
 			: null;
 	const reach = reachSeen(m, seat.craft, foeAt);
-	const arms = packArms(armsSeen(m, seat.gun?.fired ?? 0, reach), (id) => carName(cars, id));
+	const arms = packArms(armsSeen(m, seat.gun?.fired ?? 0, reach, seat.gun?.last), (id) =>
+		carName(cars, id)
+	);
 	const crouch = m?.crouch ? Math.round(m.crouch * 10000) / 10000 : 0;
 	const air = !!m && m.progress > 0 && !m.grounded;
 	return {

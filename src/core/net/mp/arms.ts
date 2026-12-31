@@ -5,11 +5,18 @@
  */
 import type { ArmsSeen, SeenReach } from '../../guardian/arms';
 import { followedMs, releaseMs, throwReach } from '../../guardian/carThrow';
+import type { Vec3 } from '../../math';
 import { headingOf } from '../../onfoot/shape';
 import type { Pose, PoseArms } from './messages';
 
 type Held = NonNullable<PoseArms['carry']>;
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => ({
+	x: lerp(a.x, b.x, t),
+	y: lerp(a.y, b.y, t),
+	z: lerp(a.z, b.z, t)
+});
 
 function blendReach(
 	a: SeenReach | undefined,
@@ -19,11 +26,7 @@ function blendReach(
 	if (a && b)
 		return {
 			amount: lerp(a.amount, b.amount, t),
-			target: {
-				x: lerp(a.target.x, b.target.x, t),
-				y: lerp(a.target.y, b.target.y, t),
-				z: lerp(a.target.z, b.target.z, t)
-			},
+			target: lerp3(a.target, b.target, t),
 			lean: lerp(a.lean, b.lean, t)
 		};
 	if (b) return { amount: b.amount * t, target: b.target, lean: b.lean * t };
@@ -66,7 +69,9 @@ export function blendArms(
 	const said = {
 		idle: b.idle && !reach,
 		fired: b.fired - more + Math.floor(more * t),
-		...(reach ? { reach } : {})
+		...(reach ? { reach } : {}),
+		// The gun swings from one round's line to the next (#4077).
+		...(b.aim ? { aim: a?.aim ? lerp3(a.aim, b.aim, t) : b.aim } : {})
 	};
 	const busy = { ...said, idle: false };
 	if (threw !== undefined) {
@@ -129,9 +134,10 @@ const FROM = 4;
 const PITCH = 8;
 const THREW = 16;
 const REACH = 32;
+const AIM = 64;
 
 /** The arms as numbers, for a snapshot (./snap). */
-export function encodeArms({ idle, fired, carry, threw, reach }: PoseArms): number[] {
+export function encodeArms({ idle, fired, carry, threw, reach, aim }: PoseArms): number[] {
 	const from = carry?.from;
 	const bits =
 		(idle ? IDLE : 0) +
@@ -139,7 +145,8 @@ export function encodeArms({ idle, fired, carry, threw, reach }: PoseArms): numb
 		(from ? FROM : 0) +
 		(carry?.throwMs === undefined ? 0 : PITCH) +
 		(threw === undefined ? 0 : THREW) +
-		(reach ? REACH : 0);
+		(reach ? REACH : 0) +
+		(aim ? AIM : 0);
 	return [
 		bits,
 		fired,
@@ -147,7 +154,8 @@ export function encodeArms({ idle, fired, carry, threw, reach }: PoseArms): numb
 		...(from ? [from.x, from.y, from.z, from.heading] : []),
 		...(carry?.throwMs === undefined ? [] : [carry.throwMs]),
 		...(threw === undefined ? [] : [threw]),
-		...(reach ? [reach.amount, reach.target.x, reach.target.y, reach.target.z, reach.lean] : [])
+		...(reach ? [reach.amount, reach.target.x, reach.target.y, reach.target.z, reach.lean] : []),
+		...(aim ? [aim.x, aim.y, aim.z] : [])
 	];
 }
 
@@ -158,7 +166,7 @@ export function decodeArms(
 ): { readonly arms: PoseArms; readonly end: number } | null {
 	const bits = data[at]!;
 	const has = (bit: number) => (bits & bit) !== 0;
-	if (!Number.isInteger(bits) || bits < 0 || bits >= 2 * REACH) return null;
+	if (!Number.isInteger(bits) || bits < 0 || bits >= 2 * AIM) return null;
 	if (!has(CARRY) && (has(FROM) || has(PITCH))) return null;
 	const count =
 		2 +
@@ -166,7 +174,8 @@ export function decodeArms(
 		(has(FROM) ? 4 : 0) +
 		(has(PITCH) ? 1 : 0) +
 		(has(THREW) ? 1 : 0) +
-		(has(REACH) ? 5 : 0);
+		(has(REACH) ? 5 : 0) +
+		(has(AIM) ? 3 : 0);
 	const end = at + count;
 	if (end > data.length) return null;
 	let next = at + 1;
@@ -189,12 +198,14 @@ export function decodeArms(
 		if (amount < 0 || amount > 1 || lean < 0) return null;
 		reach = { amount, target: { x: tx, y: ty, z: tz }, lean };
 	}
+	const aim = has(AIM) && { x: take(), y: take(), z: take() };
 	return {
 		arms: {
 			...said,
 			...(carry && { carry }),
 			...(threw !== undefined && { threw }),
-			...(reach && { reach })
+			...(reach && { reach }),
+			...(aim && { aim })
 		},
 		end
 	};
