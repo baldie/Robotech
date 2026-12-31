@@ -49,7 +49,6 @@ in that area.
 | `npm run ai:bench` | Times the enemy AI (#192). Not in `ci` |
 | `npm run status -- <n> <verb>` | Sets a ticket's status comment and labels (#1414). See "One status per ticket" below |
 | `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but bakes and sweeps, in parallel: ~20 s on a fast PC, 10+ min on a cloud machine. No asset bake, build or visual (#287, #472) |
-| `npm run ci:fast -- --changed` | What builders run (#4041). The same, but only the tests whose imports reach a file changed since `origin/main`; all of them if it cannot compare. Misses tests that read files from disk; the PR's `ci` runs them all |
 | `npm run ci` | Manual (#1636): builders run `ci:fast` and `build`, push, and let the PR's `ci` and `visual` gate. Run it for bake or LFS changes. CI runs it as `ci <part>` jobs (#1116) |
 
 **Git LFS** (#814). The raw sources (binaries under `assets/source/`, the
