@@ -17,6 +17,7 @@ import { hands, use } from '../players/hands.checks';
 import { stepRun, type Run } from '../run';
 import { cityWorld, footBoxes, groundBoxes } from '../world/city';
 import { begin, rules, sim } from './flowers.checks';
+import { staysOn } from './thrown.checks';
 import { checkEarthNature } from './nature.checks';
 import {
 	NATURE_COVER_IDS,
@@ -235,7 +236,7 @@ describe('Earth town plants and rocks, ring by ring (#3407)', () => {
 				const step = stepRun(
 					run,
 					hands({ foot: () => ({ ...STAND_STILL, forward: 1, gas: true }) }),
-					rules
+					staysOn(rules)
 				);
 				run = step.run;
 				if (!bumped && step.drive?.step?.bump !== undefined) {

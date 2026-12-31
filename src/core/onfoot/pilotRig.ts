@@ -190,6 +190,8 @@ export interface PilotBodyInput {
 	readonly slide?: number;
 	/** 0 .. 1 into lying where a throw left them (#4073, `SPRAWL`), eased by the stage, and on which side. Absent: not. */
 	readonly lying?: { readonly k: number; readonly side: Landed };
+	/** The tuck and roll off the Cyclone (#4093, ./tumble): `k` 0 .. 1 into the ball, `turn` radians over, + forward. Absent: not. */
+	readonly tumble?: { readonly k: number; readonly turn: number };
 	/**
 	 * The lean the way it goes, the look round and the brake (#4080,
 	 * ./footPoses), on its feet only: the guard, the crouch, the jump, the
@@ -776,6 +778,12 @@ function sprawlAngles(side: Landed): Angles {
 	};
 }
 
+/** ...and of a ball's (#4093), whose shoulders and shins come round under it too. */
+const lowestLimb = (joints: Partial<Record<PilotJoint, Quat>>): number =>
+	Math.min(
+		...Object.values(jointFrames({ joints, lift: { x: 0, y: 0, z: 0 } }).at).map((p) => p.y)
+	) - SPRAWL.thick.arm;
+
 /** The lowest any of a lying body is: its joints, and as far past each as it is thick. */
 function lowestOf(joints: Partial<Record<PilotJoint, Quat>>): number {
 	const { at } = solve({ joints, lift: { x: 0, y: 0, z: 0 } });
@@ -1358,6 +1366,30 @@ const KNEEL: Angles = {
 };
 
 /**
+ * The tuck and roll off the Cyclone (#4093, ./tumble), a silhouettes guess, not yet seen
+ * by David: knees to the chest, back round, chin in and the arms about the shins.
+ */
+const BALL: Angles = {
+	...KNEEL,
+	pitch: 0,
+	lean: 1.05,
+	thighL: 2.0,
+	thighR: 2.15,
+	splayL: 0.12,
+	splayR: -0.12,
+	kneeL: 2.35,
+	kneeR: 2.2,
+	ankleL: 0.5,
+	ankleR: 0.5,
+	drop: 1.2,
+	swingL: 1.0,
+	swingR: 0.9,
+	elbow: 1.15,
+	curl: 1.1,
+	nod: 1.1
+};
+
+/**
  * Sat in a car (#1333), a silhouettes guess (Taste.md), from the rig's own
  * joints: low in the seat as a car's driver sits (#1646: the cars' cabins are
  * only 1.2 m from floor to roof), the knees up and open either side of the
@@ -1788,6 +1820,7 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	const aim = input.aim;
 	const slide = clamp(input.slide ?? 0, 0, 1) * (1 - air);
 	const lies = clamp(input.lying?.k ?? 0, 0, 1) * (1 - clamp(input.guard ?? 0, 0, 1));
+	const ball = clamp(input.tumble?.k ?? 0, 0, 1) * (1 - clamp(input.guard ?? 0, 0, 1));
 	// The shooting stance (#4081): what has the other hand, or the whole body, wins over it.
 	const stance = input.brace;
 	const brace =
@@ -1795,7 +1828,8 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		(1 - clamp(input.press ?? 0, 0, 1)) *
 		(1 - clamp(input.carry ?? 0, 0, 1)) *
 		(1 - slide) *
-		(1 - lies);
+		(1 - lies) *
+		(1 - ball);
 	const upright = standing(input.stride, input.gait, travel, input.moving, pace, poses);
 	const steps = clamp(input.moving ?? smoothstep(0, STAND_WALK.still, input.gait), 0, 1);
 	const plant = brace * (1 - steps) * (1 - (poses?.brake.k ?? 0));
@@ -1818,7 +1852,10 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	// Down where a throw left them (#4073), over all of that but the guard.
 	const side = input.lying?.side ?? 'back';
 	const lain = lies > 0 ? mixAngles(slid, sprawlAngles(side), lies) : slid;
-	const blended = stance && brace > 0 ? squaredOff(lain, stance.side, stance.pitch, brace) : lain;
+	// In a ball off the Cyclone (#4093), over all of that but the guard.
+	const balled = ball > 0 ? mixAngles(lain, BALL, ball) : lain;
+	const blended =
+		stance && brace > 0 ? squaredOff(balled, stance.side, stance.pitch, brace) : balled;
 	if (input.breath)
 		blended.breath = clamp(input.breath.idle, 0, 1) * w.stand * breathAt(input.breath.phase);
 	// The MIA guard (#1102): whole at 1, so nothing else (a breath, a stride) shows through.
@@ -1838,11 +1875,12 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 			about('x', side === 'back' ? -Math.PI / 2 : Math.PI / 2),
 			lies
 		);
+	if (ball > 0) joints.hips = multiply(about('x', input.tumble!.turn), joints.hips ?? IDENTITY);
 	if (guard > 0)
 		for (const [name, q] of Object.entries(guardArms()) as [PilotJoint, Quat][])
 			joints[name] = guard >= 1 ? q : slerp(joints[name] ?? IDENTITY, q, guard);
 	// The suit's radar button (#1158), over the rest: not over the guard, which is the whole pose.
-	const press = clamp(input.press ?? 0, 0, 1) * (1 - guard);
+	const press = clamp(input.press ?? 0, 0, 1) * (1 - guard) * (1 - ball);
 	if (press > 0) {
 		// The arms the layer's own; nothing the body does shows through them at 1.
 		for (const [name, q] of Object.entries(buttonArms()) as [PilotJoint, Quat][])
@@ -1856,7 +1894,7 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		on('head', multiply(about('y', b.look / 2), about('x', b.nod / 2)));
 	}
 	// The hand blaster (#2896), under the radar button and the guard, which want the arms.
-	const held = aim ? clamp(aim.k, 0, 1) * (1 - guard) * (1 - press) : 0;
+	const held = aim ? clamp(aim.k, 0, 1) * (1 - guard) * (1 - press) * (1 - ball) : 0;
 	if (aim && held > 0) {
 		const { turn } = solve({ joints, lift: { x: 0, y: 0, z: 0 } });
 		const elbow = BLASTER_POSE.elbow + (SLIDE_POSE.elbow - BLASTER_POSE.elbow) * slide;
@@ -1868,10 +1906,12 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	}
 	const lowest = Math.min(
 		...contactPoints({ joints, lift: { x: 0, y: 0, z: 0 } }).map((p) => p.y),
-		...(lies > 0 ? [lowestOf(joints)] : [])
+		...(lies > 0 ? [lowestOf(joints)] : []),
+		...(ball > 0 ? [lowestOf(joints), lowestLimb(joints)] : [])
 	);
 	// A run's flight (#541) rides up off the floor; the weights already carry the ground's share.
 	// The guard (#1102) stands on its feet wherever the blow caught it, so nothing eases on.
-	const hang = air * (1 - guard);
+	// A ball (#4093) is over where its soles would be, in the air too: it leaves the saddle at the saddle's height.
+	const hang = air * (1 - guard) * (1 - ball);
 	return { joints, lift: { x: 0, y: -lowest * (1 - hang) + angles.gap, z: 0 } };
 }

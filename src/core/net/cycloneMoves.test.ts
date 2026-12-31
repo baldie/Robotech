@@ -12,6 +12,7 @@ import {
 	pickSkid,
 	pickWheelie,
 	SKID,
+	THROWN,
 	standsArmoured,
 	WHEELIE
 } from '../drive';
@@ -64,7 +65,8 @@ describe('the four Cyclone moves standard on Earth (#3731)', () => {
 			wheelie: WHEELIE,
 			skid: SKID,
 			bootDrop: BOOT_DROP,
-			slide: BRAKE_SLIDE
+			slide: BRAKE_SLIDE,
+			thrown: THROWN
 		};
 		expect(rulesOf(SEED, '').drive!.tuning).toEqual(standard);
 
@@ -72,29 +74,33 @@ describe('the four Cyclone moves standard on Earth (#3731)', () => {
 			...DRIVE,
 			skid: SKID,
 			bootDrop: BOOT_DROP,
-			slide: BRAKE_SLIDE
+			slide: BRAKE_SLIDE,
+			thrown: THROWN
 		});
 		expect(rulesOf(SEED, '&skid=off').drive!.tuning).toEqual({
 			...DRIVE,
 			wheelie: WHEELIE,
 			bootDrop: BOOT_DROP,
-			slide: BRAKE_SLIDE
+			slide: BRAKE_SLIDE,
+			thrown: THROWN
 		});
 		expect(rulesOf(SEED, '&bootdrop=off').drive!.tuning).toEqual({
 			...DRIVE,
 			wheelie: WHEELIE,
 			skid: SKID,
-			slide: BRAKE_SLIDE
+			slide: BRAKE_SLIDE,
+			thrown: THROWN
 		});
 		expect(rulesOf(SEED, '&brakeslide=off').drive!.tuning).toEqual({
 			...DRIVE,
 			wheelie: WHEELIE,
 			skid: SKID,
-			bootDrop: BOOT_DROP
+			bootDrop: BOOT_DROP,
+			thrown: THROWN
 		});
-		expect(rulesOf(SEED, '&wheelie=off&skid=off&bootdrop=off&brakeslide=off').drive!.tuning).toBe(
-			DRIVE
-		);
+		expect(
+			rulesOf(SEED, '&wheelie=off&skid=off&bootdrop=off&brakeslide=off&thrown=off').drive!.tuning
+		).toBe(DRIVE);
 
 		expect(macrossRules().drive!.tuning).toBe(DRIVE);
 	});

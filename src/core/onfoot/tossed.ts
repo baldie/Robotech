@@ -56,6 +56,62 @@ export const tossedIntent = (intent: FootIntent, tossed: Tossed): FootIntent => 
 	crouch: !!lyingOn(tossed)
 });
 
+/** What of a run's input is a press: nothing of theirs while they are tossed or rolling. */
+type Presses = Partial<
+	Record<
+		| 'exit'
+		| 'exitTap'
+		| 'exitHeld'
+		| 'fire'
+		| 'transform'
+		| 'hold'
+		| 'battloid'
+		| 'missile'
+		| 'shoot'
+		| 'drop',
+		() => boolean
+	>
+>;
+
+/**
+ * `input` with every press read and none of them told, so nothing they press gets on a
+ * bike or picks anything up, nor banks up for after. `tapOwed`: the last press's release
+ * is still to come, and is nothing's either (#1564), given that it was `owed` before.
+ */
+export function pressless<T extends Presses & { readonly buy?: (item: never) => boolean }>(
+	input: T,
+	owed: boolean
+): { readonly input: T; readonly pressed: boolean; readonly tapOwed: boolean } {
+	const pressed = input.exit?.() ?? false;
+	const tap = input.exitTap?.() ?? false;
+	const held = input.exitHeld?.() ?? false;
+	const nothing = (read?: () => boolean) => () => {
+		read?.();
+		return false;
+	};
+	return {
+		pressed,
+		tapOwed: (pressed || owed) && !tap && !held,
+		input: {
+			...input,
+			exit: () => false,
+			exitTap: () => false,
+			exitHeld: () => false,
+			fire: () => false,
+			transform: nothing(input.transform),
+			hold: nothing(input.hold),
+			battloid: nothing(input.battloid),
+			missile: nothing(input.missile),
+			shoot: nothing(input.shoot),
+			drop: nothing(input.drop),
+			buy: (item: never) => {
+				input.buy?.(item);
+				return false;
+			}
+		}
+	};
+}
+
 /** `position` drawn toward where they are held, a step of `dt` (s). */
 export function drawnTo(position: Vec3, at: Vec3, dt: number): Vec3 {
 	const way = sub(at, position);

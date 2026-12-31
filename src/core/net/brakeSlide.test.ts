@@ -7,6 +7,7 @@ import {
 	DRIVE,
 	pickBrakeSlide,
 	SKID,
+	THROWN,
 	standsArmoured,
 	WHEELIE
 } from '../drive';
@@ -33,7 +34,8 @@ describe('the Cyclone’s brake slide in a run (#3587)', () => {
 			wheelie: WHEELIE,
 			skid: SKID,
 			bootDrop: BOOT_DROP,
-			slide: BRAKE_SLIDE
+			slide: BRAKE_SLIDE,
+			thrown: THROWN
 		});
 		expect(slideRules(5, '&brakeslide=off').drive!.tuning).not.toHaveProperty('slide');
 		expect(EXPERIMENTS.find((e) => e.param === 'brakeslide')).toBeUndefined();
