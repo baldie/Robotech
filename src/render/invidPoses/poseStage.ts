@@ -48,14 +48,19 @@ export function gameViews(scene: Scene, lowPower: boolean): PoseViews {
 	const all = [scouts, soldiers, troopers, enforcers, royals];
 	return {
 		ready: Promise.all(all.map((v) => v.ready)),
-		frame({ invid, discs = [], swarm = [], beams = [], line = null, quarry = null }, alpha, clock) {
+		frame(
+			{ invid, discs = [], swarm = [], beams = [], line = null, quarry = null, mind },
+			alpha,
+			clock
+		) {
 			const plain = invid.filter((s) => !s.kind);
 			scouts.frame(plain, alpha, clock, line);
-			soldiers.frame(invid, alpha, clock, line);
+			soldiers.frame(invid, alpha, clock, line, mind);
 			for (const beam of beams) soldiers.fire(beam);
-			royals.frame(invid, swarm, alpha, clock);
-			troopers.frame(invid, discs, alpha, clock, [...royals.balls(), ...scouts.balls()], line);
-			enforcers.frame(invid, alpha, clock, line);
+			royals.frame(invid, swarm, alpha, clock, mind);
+			const balls = [...royals.balls(), ...scouts.balls()];
+			troopers.frame(invid, discs, alpha, clock, balls, line, mind);
+			enforcers.frame(invid, alpha, clock, line, mind);
 			thrust.frame(invid, alpha, () => 0);
 			if (post.isEnabled(false) !== !!quarry) post.setEnabled(!!quarry);
 			if (quarry) post.position.set(quarry.x, quarry.y + POST.high / 2, quarry.z);
@@ -73,7 +78,9 @@ export function gameViews(scene: Scene, lowPower: boolean): PoseViews {
 function together(moments: readonly PoseMoment[]): PoseMoment {
 	const [one, ...rest] = moments;
 	if (!rest.length) return one!;
+	const mind = moments.find((m) => m.mind !== undefined)?.mind;
 	return {
+		...(mind === undefined ? {} : { mind }),
 		invid: moments.flatMap((m) => m.invid),
 		discs: moments.flatMap((m) => m.discs ?? []),
 		swarm: moments.flatMap((m) => m.swarm ?? []),
