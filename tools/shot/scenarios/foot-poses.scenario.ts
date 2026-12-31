@@ -92,8 +92,9 @@ export default {
 	'foot-look-other': pose(
 		'Another player beside you, looking right as you do',
 		`${CITY}&mpghosts=1&mpghostpark=on`,
-		turn('ArrowRight', 8),
-		18,
+		// Once their model is in.
+		turn('ArrowRight', 8).map((s) => ({ ...s, frame: s.frame + 20 })),
+		38,
 		'-725.2:1:73,3.6,70,-6'
 	)
 } satisfies Record<string, Scenario>;
