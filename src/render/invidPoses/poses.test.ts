@@ -177,7 +177,7 @@ describe('playing, slowing and scrubbing (#4054)', () => {
 	};
 	/** What the views were shown since they were last cleared. */
 	const run = (seen: ReturnType<typeof watching>['seen']) =>
-		seen.slice(seen.findLastIndex((f) => !f.now.invid.length) + 1);
+		seen.slice(seen.map((f) => f.now.invid.length).lastIndexOf(0) + 1);
 
 	it('comes to a held moment by the same ticks, however it was come to', () => {
 		const straight = stageOn('invidpose=scout:windup');
