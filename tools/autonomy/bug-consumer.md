@@ -113,7 +113,7 @@ Read issue `#<N>` and its trusted comments via `app-token.ts`.
    (`lead`/`escorts`/`intruder`, `fighter`/`guardian`/`battloid`/`on-foot`,
    `indoor`/`outdoor`, space/city). Fix them together if within the ticket's
    blast radius, or note what you checked in the PR body.
-4. **Verify locally:** run `npm run ci:fast -- --changed` and `npm run build` (not the full
+4. **Verify locally:** run `npm run ci:fast` and `npm run build` (not the full
    `npm run ci` unless bake/LFS files changed: GitHub's `ci` and `visual` are
    the gate, #1636).
 5. **Shot rule (#1444):** if the bug affects what a player sees or plays,
@@ -144,7 +144,7 @@ Then release the issue claim so the slot frees up while CI/review finish:
 1. **Bounded CI poll:** poll
    `npx tsx tools/autonomy/app-token.ts gh api repos/baldie/Robotech/commits/<sha>/check-runs`
    until `ci` and `visual` complete, up to **20 minutes** max.
-   - If either fails, diagnose and fix (running `npm run ci:fast -- --changed` and
+   - If either fails, diagnose and fix (running `npm run ci:fast` and
      `npm run build`), push, and re-poll once.
    - If CI is still queued/running after 20 minutes, stop cleanly without
      holding the slot; the next sweep will pick up review once green.
