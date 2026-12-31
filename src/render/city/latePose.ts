@@ -11,7 +11,8 @@ import type { Plane } from '@babylonjs/core/Maths/math.plane';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { TOWN_SUN } from './townLight';
+import { cityLookOf } from './haze';
+import type { CityLook } from './looks';
 
 /** The lowest ground a shadow could fall on (m): well under any there is, which only makes the shadow longer. */
 const LOWEST = -10;
@@ -33,8 +34,14 @@ export const reachOf = (meshes: readonly AbstractMesh[]): number =>
 	}, 0);
 
 /** Whether a ball of `reach` at (x, y, z), or anywhere on its way down the light to the ground, could be in view. */
-function seen(planes: readonly Plane[], x: number, y: number, z: number, reach: number): boolean {
-	const [sx, sy, sz] = TOWN_SUN;
+function seen(
+	planes: readonly Plane[],
+	[sx, sy, sz]: CityLook['key'],
+	x: number,
+	y: number,
+	z: number,
+	reach: number
+): boolean {
 	const down = Math.max(0, y - LOWEST) / sy;
 	return planes.every(({ normal: n, d }) => {
 		const here = n.x * x + n.y * y + n.z * z + d;
@@ -56,10 +63,11 @@ export function createLatePoses(scene: Scene): LatePoses {
 		const camera = scene.activeCamera;
 		const planes =
 			camera && Frustum.GetPlanes(camera.getViewMatrix().multiply(camera.getProjectionMatrix()));
+		const { key } = cityLookOf(scene);
 		for (const [root, { reach }] of waiting) {
 			if (!root.isEnabled()) continue;
 			const { x, y, z } = root.position;
-			if (!planes || seen(planes, x, y, z, reach)) settle(root);
+			if (!planes || seen(planes, key, x, y, z, reach)) settle(root);
 		}
 	});
 	return {
