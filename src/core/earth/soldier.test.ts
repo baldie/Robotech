@@ -202,6 +202,59 @@ describe('the Invid Soldier walks (#3424)', () => {
 	});
 });
 
+describe('two on their rounds (#4119)', () => {
+	const { rounds } = world.places;
+	const mine = [5, 25, 45, 65, 85, 105];
+	/** Two, `off` m either side of round `k`, making for it and for round `other`, for `seconds`. */
+	function patrol(k: number, off: number, other = k, seconds = 120) {
+		const p = rounds[k]!;
+		const put = (dx: number, id: number, next: number): Scout => {
+			const s = soldierAt(world, { x: p.x + dx, z: p.z }, 0, id);
+			return { ...s, mind: { ...s.mind, next } };
+		};
+		let two: readonly Scout[] = [put(-off, 7, k), put(off, 8, other)];
+		/** How often each has stood its time at a stop and gone on. */
+		const left = [0, 0];
+		let least = Infinity;
+		for (let t = 0; t < (seconds * 1000) / STEP_MS; t++) {
+			// One after the other, each going by what the rest do now, as in a run.
+			const now = [...two];
+			now.forEach((s, i) => {
+				const { scout } = stepSoldier(s, null, world, STEP_MS, { others: [now[1 - i]!] });
+				if (scout.mind.next !== s.mind.next && s.mind.dwellMs >= SOLDIER.dwellMs) left[i]!++;
+				now[i] = scout;
+			});
+			two = scoutsApart(now, world, STEP_MS);
+			least = Math.min(least, apart(two[0]!.position, two[1]!.position));
+		}
+		return { left, least };
+	}
+
+	it.each(mine)('both stand at a stop and walk on, that began beside one (round %i)', (k) => {
+		const { left, least } = patrol(k, 2);
+		expect(Math.min(...left)).toBeGreaterThanOrEqual(2);
+		expect(least).toBeGreaterThan(3.5);
+	});
+
+	it('neither holds the other up when they come to it from either side', () => {
+		const { left, least } = patrol(mine[1]!, 12);
+		expect(Math.min(...left)).toBeGreaterThanOrEqual(2);
+		expect(least).toBeGreaterThan(3.5);
+	});
+
+	it('nor when their two stops are the one spot', () => {
+		const twins = rounds.flatMap((p, k) => {
+			const j = rounds.findIndex((q, i) => i > k && q.plant === undefined && apart(p, q) < 0.01);
+			return p.plant === undefined && j > 0 ? [[k, j] as const] : [];
+		});
+		expect(twins.length).toBeGreaterThan(0);
+		const [k, j] = twins[0]!;
+		const { left, least } = patrol(k, 2, j);
+		expect(Math.min(...left)).toBeGreaterThanOrEqual(2);
+		expect(least).toBeGreaterThan(3.5);
+	});
+});
+
 describe('what it orders (#3424)', () => {
 	it('puts its arm up and calls, holds it for about a second, and only then sends them where it sees you', () => {
 		const { steps } = watch(stood(), 6, () => at(-20, 0), led);
