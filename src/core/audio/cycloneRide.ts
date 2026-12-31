@@ -34,7 +34,7 @@ export type RoadSkidClip = (typeof ROAD_SKID_CLIPS)[number];
 
 /**
  * `?cyclonesound=off` (or 0, false): `view`. Silences the Cyclone's tyre,
- * brake, mount and landing sounds; its Glass engine hum keeps playing.
+ * brake, mount and landing sounds; its engine (./cycloneEngine) keeps playing.
  */
 export function pickCycloneSound(search: string): boolean {
 	const raw = new URLSearchParams(search).get('cyclonesound')?.trim().toLowerCase();
@@ -46,7 +46,7 @@ export const CYCLONE_RIDE = {
 	roll: {
 		/** Ground speed (m/s) below which the tyres roll silently. */
 		minSpeed: 0.5,
-		/** Base output gains per surface (tuned to sit cleanly under Glass's -20..-17 LUFS hum). */
+		/** Base output gains per surface (tuned to sit cleanly under the engine, as loud as the -20..-17 LUFS hum it was). */
 		gain: { road: 0.24, sand: 0.22 },
 		/** Playback rate standing-crawl to flat out (200 km/h). */
 		rate: { low: 0.82, top: 1.5 },
