@@ -47,8 +47,9 @@ import type { Snapshot } from '../snapshots';
  * 23 (#3396): a record may say how the wheel has zoomed the camera (`zoom`), which
  * the guns fire along: a version 22 room refuses it at the door.
  * 24 (#4042): a pilot's `stance` may be `slide`, which a version 23 room refuses.
+ * 25 (#4077): a pose's `arms` may say where the gun points (`aim`), which a version 24 room refuses.
  */
-export const MP_VERSION = 24;
+export const MP_VERSION = 25;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;

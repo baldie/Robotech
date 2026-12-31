@@ -462,7 +462,7 @@ export function stepGun(
 	const firing = trigger && ready && aim !== null;
 	let waitMs = gun.waitMs;
 	const shots: Shot[] = [];
-	let fired = gun.fired;
+	let { fired, last } = gun;
 	const interval = roundInterval(t);
 	// A hair of slack, so 50 ms of 60 Hz steps is three steps, not four.
 	while (firing && waitMs <= 1e-6) {
@@ -473,6 +473,7 @@ export function stepGun(
 			target: world.target
 		};
 		shots.push(shot);
+		last = shot.to;
 		fired++;
 		waitMs += interval;
 		// A round that lands inside this step (point blank) lands now.
@@ -493,5 +494,6 @@ export function stepGun(
 	waitMs -= dtMs;
 	// Let go, it is ready again as soon as the rate allows, and no sooner.
 	if (!firing) waitMs = Math.max(0, waitMs);
-	return { gun: { waitMs, rounds: flying, fired }, shots, hits, tags, lines };
+	const after: GunState = { waitMs, rounds: flying, fired, ...(last && { last }) };
+	return { gun: after, shots, hits, tags, lines };
 }
