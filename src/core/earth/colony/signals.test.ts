@@ -143,13 +143,20 @@ it('is read by nothing in core that decides anything: a gesture is no order', ()
 		readdirSync(dir, { withFileTypes: true }).flatMap((f) =>
 			f.isDirectory() ? files(join(dir, f.name)) : [join(dir, f.name)]
 		);
-	const readers = files('src/core').filter(
-		(f) =>
-			f.endsWith('.ts') &&
-			!f.endsWith('.test.ts') &&
-			/from '[^']*\/(signals|expression)'/.test(readFileSync(f, 'utf8'))
-	);
-	expect(readers).toEqual([]);
+	const readers = (what: RegExp) =>
+		files('src/core')
+			.filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+			.filter((f) => what.test(readFileSync(f, 'utf8')))
+			.map((f) => f.replaceAll('\\', '/').replace('src/core/', ''))
+			.sort();
+	// The one that does only says that it changed, for the ear (#4064)...
+	expect(readers(/from '[^']*\/(signals|expression)'/)).toEqual(['earth/colony/cues.ts']);
+	// ...and what it says is put in the step, passed on and heard. Nobody in core goes by it.
+	expect(readers(/\b(invidCues|cuesOf|InvidCue)\b/)).toEqual([
+		...['audio/invidReactions.ts', 'earth/colony/attend.ts', 'earth/colony/cues.ts'],
+		...['players/events.ts', 'run.ts']
+	]);
+	expect(readers(/\.\s*invidCues\b/)).toEqual([]);
 });
 
 it('a Royal Command Battloid in the air has an expression, but not with its arm or a weapon up (#4060)', () => {

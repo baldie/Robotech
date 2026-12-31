@@ -58,6 +58,7 @@ const cut = (why: 'down' | 'urgent'): RegisSaid => ({ ...starts('idle'), kind: '
 
 describe('createRegisAudio (#3917)', () => {
 	const [out, outside, own] = [new Node(), new Node(), new Node()];
+	const [voice, lastWord] = [new Node(), new Node()];
 	let sources: Source[];
 	let fetched: string[];
 	let vorbis: string;
@@ -76,7 +77,7 @@ describe('createRegisAudio (#3917)', () => {
 			Promise.resolve({ url: new TextDecoder().decode(data) })
 		)
 	};
-	const bus = { ctx, out, outside, own };
+	const bus = { ctx, out, outside, own, voice, lastWord };
 	const make = (there = true) => createRegisAudio({ bus: () => (there ? (bus as never) : null) });
 	const warmed = async () => {
 		const audio = make();
@@ -171,14 +172,14 @@ describe('createRegisAudio (#3917)', () => {
 		expect(warn).toHaveBeenCalled();
 	});
 
-	it('says a line from the Invid she is in, behind the walls, and follows it', async () => {
+	it('says a line from the Invid she is in, past the walls (#4164), and follows it', async () => {
 		const audio = await warmed();
 		audio.step([starts('spotted', 30)], ear);
 		await settle();
 		const [s] = sources as [Source];
 		expect(s.buffer!.url).toBe(REGIS_URLS[clipOf('spotted')].ogg);
 		expect(s.started).toEqual([0, 0]);
-		expect(into(s)).toBe(outside);
+		expect(into(s)).toBe(voice);
 		const { level, pan } = nodesOf(s);
 		const gain = regisGain(clipOf('spotted'));
 		expect(level.gain.value).toBeCloseTo(gain * regisFalloff(Math.hypot(30, 5)));
@@ -225,7 +226,7 @@ describe('createRegisAudio (#3917)', () => {
 		audio.step([starts('fallen')], ear);
 		await settle();
 		// Past the hush a death puts on the rest.
-		expect(into(sources[0]!)).toBe(own);
+		expect(into(sources[0]!)).toBe(lastWord);
 		ctx.currentTime = 0.75;
 		audio.frame(at, ear, true);
 		expect(sources[0]!.stopped).toBeCloseTo(0.75 + REGIS_VOICE.cutS);
@@ -241,16 +242,53 @@ describe('createRegisAudio (#3917)', () => {
 		expect(sources).toHaveLength(2);
 	});
 
-	it('brings the music down under her, and up again', async () => {
-		const audio = await warmed();
-		expect(audio.music).toBe(1);
-		audio.step([starts('spotted')], ear);
-		await settle();
-		expect(audio.music).toBeCloseTo(REGIS_VOICE.music);
-		audio.frame(() => ({ x: 0, y: 0, z: 100 }), ear, false);
-		expect(audio.music).toBeGreaterThan(0.75);
-		sources[0]!.onended!();
-		expect(audio.music).toBe(1);
+	describe('all else under her (#4164)', () => {
+		const { level, holdS } = REGIS_VOICE.duck;
+		const near = () => ({ x: 0, y: 0, z: 5 });
+
+		it('is down while she speaks and a moment after, and up again', async () => {
+			const audio = await warmed();
+			expect(audio.duck).toBe(1);
+			audio.step([starts('spotted')], ear);
+			// Not for a line there is no sound of yet.
+			expect(audio.duck).toBe(1);
+			await settle();
+			expect(audio.duck).toBe(level);
+			ctx.currentTime = 2;
+			sources[0]!.onended!();
+			expect(audio.duck).toBe(level);
+			ctx.currentTime = 2 + holdS + 0.01;
+			expect(audio.duck).toBe(1);
+		});
+
+		it('stays down from one line to the next at once', async () => {
+			const audio = await warmed();
+			audio.step([starts('idle')], ear);
+			await settle();
+			ctx.currentTime = 1;
+			audio.step([cut('urgent'), starts('spotted')], ear);
+			expect(audio.duck).toBe(level);
+			ctx.currentTime = 1.05;
+			await settle();
+			expect(sources).toHaveLength(2);
+			expect(audio.duck).toBe(level);
+		});
+
+		it('is not hushed for one too far off, paused, nor for a run that is over', async () => {
+			const audio = await warmed();
+			audio.step([starts('spotted')], ear);
+			await settle();
+			audio.frame(() => ({ x: 0, y: 0, z: REGIS_VOICE.far }), ear, false);
+			expect(audio.duck).toBe(1);
+			audio.frame(near, ear, false);
+			expect(audio.duck).toBe(level);
+			audio.frame(near, ear, true);
+			expect(audio.duck).toBe(1);
+			audio.frame(near, ear, false);
+			expect(audio.duck).toBe(level);
+			audio.stop();
+			expect(audio.duck).toBe(1);
+		});
 	});
 
 	it('says nothing while the sound is held, nor after a stop', async () => {

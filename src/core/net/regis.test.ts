@@ -67,6 +67,9 @@ describe('the Regis in a shared world (#3916)', () => {
 			alone = stepRun(alone, STILL, shared).run;
 			const [ada, ben] = [seatOf(world, 'ada'), seatOf(world, 'ben')];
 			expect(ada.regis, `tick ${t}`).toEqual(ben.regis);
+			// Her first line takes nobody's picture here (#4164), nor makes anybody safe.
+			expect(ada.regis, `tick ${t}`).not.toHaveProperty('shot');
+			expect(ada.pilotHurt?.safeUntil ?? 0, `tick ${t}`).toBe(0);
 			expect(ada.regis!.speaks, `tick ${t}`).toEqual(plain(alone.regis!.speaks));
 			if (ada.regis!.speaks) speaking++;
 			const told = out.events.filter((e) => e.kind === 'regis');

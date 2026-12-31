@@ -30,5 +30,11 @@ export default {
 		about: 'A Soldier 25 m off with the Regis in it, from the player’s own eye (#3916)',
 		query: `${EARTH}&saddlegun=off&regis=on&shotregis=soldier:25`,
 		frame: 75
+	},
+	'earth-regis-first': {
+		about:
+			'Her first line of a run, on the Invid that hear it, and on the way back (#4164): --frames 6 --every 40 --at 260 is all of it',
+		query: `${EARTH}&saddlegun=off&regis=on&shotregis=first:25`,
+		frame: 150
 	}
 } satisfies Record<string, Scenario>;

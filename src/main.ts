@@ -144,6 +144,7 @@ import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
 import { pickShotSwarm } from './core/earth/swarmPose';
 import { pickShotRegis } from './core/earth/regisPose';
+import { shotOn, shotView as regisShotView } from './core/earth/regisShot';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotTrooper } from './core/earth/trooperPose';
 import { pickShotEnforcer } from './core/earth/enforcerPose';
@@ -273,7 +274,9 @@ import {
 } from './core/biomeCard/card';
 import { createBiomeCardView, SLOW_MS } from './ui/biomeCard';
 import { createJoinCover } from './ui/mp/joinCover';
+import { createTipDeck } from './ui/tips/deck';
 import { createTipLine } from './ui/tips/tipLine';
+import { showTitleTip } from './ui/tips/titleTip';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
@@ -850,19 +853,29 @@ const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const biome = pickBiome(search);
+/** Which tips this device has seen: one deck for every loading screen, the title's too. */
+const tipDeck = createTipDeck(browserStore());
+const tipPage = {
+	local: browserStore(),
+	still: prefersReducedMotion,
+	away: () => document.hidden,
+	now: () => performance.now()
+};
 /** The tips while a place loads (#4108). With no title, up from here, under the loading line; space's wait for its card. `?tips=off` is the kill switch: `view`. */
 const tips = createTipLine(
-	{
-		root: document.querySelector<HTMLElement>('#tip')!,
-		local: browserStore(),
-		session: sessionStore(),
-		still: prefersReducedMotion,
-		away: () => document.hidden,
-		now: () => performance.now()
-	},
-	search
+	{ ...tipPage, root: document.querySelector<HTMLElement>('#tip')!, session: sessionStore() },
+	search,
+	tipDeck
 );
 if (biome !== 'space' && !introEnabled(search)) tips.cover(biome, 1);
+/** The title's own, under its bar (#4202): one space tip until the launch prompt. Null with no title. */
+const titleTip = introEnabled(search)
+	? showTitleTip(
+			{ ...tipPage, root: document.querySelector<HTMLElement>('#intro .intro-tip')! },
+			search,
+			tipDeck
+		)
+	: null;
 /** The Earth town (#2889): the city's streets and rooms, with no ship round them and no Veritech. */
 const onEarth = biome === 'earth';
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
@@ -1082,6 +1095,7 @@ loading.textContent = loadingLine(biome);
 function failLoad(message: string, error: unknown): never {
 	loading.textContent = message;
 	tips.clear();
+	titleTip?.clear();
 	overlay?.fail(message);
 	throw error;
 }
@@ -1326,6 +1340,7 @@ const stormView: StormView | null = onEarth
 // Every shader not yet compiled starts compiling under the load screen (#795).
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
+titleTip?.ready();
 overlay?.ready();
 /** The biome card's screen (#1756, #2006): the run's card's, or the join cover's while that is up. */
 const cardView = createBiomeCardView(
@@ -6397,6 +6412,7 @@ engine.runRenderLoop(() => {
 			windowEye ??
 			collapseEye ??
 			openingWire?.view(run, alpha, null) ??
+			(shotOn(run.regis?.shot, run.clock) || null) ??
 			shotCamView(alpha, pilotNow) ??
 			city?.interior ??
 			city?.kitViewer
@@ -6484,7 +6500,12 @@ engine.runRenderLoop(() => {
 	}
 	// The opening on Earth (#2913), while it holds the player.
 	const openingEye = openingWire?.view(run, alpha, footView) ?? null;
-	const cutEye = raidEye ?? destroidEye ?? windowEye ?? openingEye?.shot ?? null;
+	// The Regis's first line (#4164): on the one she is in and those that hear it, and back to the player's own eye.
+	const regisEye =
+		ended === null && !run.death.mia
+			? regisShotView(run.regis?.shot, run.scouts ?? [], run.clock, alpha, observe(camera))
+			: null;
+	const cutEye = raidEye ?? destroidEye ?? windowEye ?? openingEye?.shot ?? regisEye;
 	{
 		// For the capture and the checks: the building the shot watches, and from where.
 		const e = collapseEye?.eye;
@@ -7476,15 +7497,16 @@ engine.runRenderLoop(() => {
 		const shapes = shapesOf(run.scouts ?? []);
 		// What the Regis says through one of them (#3916).
 		const said = run.regis?.speaks;
+		// The colony's tick, where it keeps a mind (#4060): then they show what they notice and are told. No game does yet (#4065).
+		const mind = rules.scouts?.colony?.curious ? run.colony?.tick : undefined;
 		scoutView?.frame(
 			shapes.filter((s) => !s.kind),
 			alpha,
 			fxClock,
-			said
+			said,
+			mind === undefined ? null : scoutView.minds(mind, rules.scouts?.world)
 		);
 		regisView?.frame(shapes, said, alpha, fxClock);
-		// The colony's tick, where it keeps a mind (#4060): then they show what they notice and are told. No game does yet (#4065).
-		const mind = rules.scouts?.colony?.curious ? run.colony?.tick : undefined;
 		soldierView?.frame(shapes, alpha, fxClock, said, mind);
 		royalView?.frame(shapes, run.swarm, alpha, fxClock, mind);
 		trooperView?.frame(
@@ -7530,15 +7552,20 @@ engine.runRenderLoop(() => {
 	}
 	// Flowers of Life hallucination music (#3713): plays swap-in track once, fades on escape.
 	{
+		// All of it dips under the Regis (#4164), and Minmei's song and the soundtrack under each other.
+		const under = regisVoice.duck();
+		engineSound.duck(under);
+		shieldSound.duck(under);
 		const heard = hallucinationAudio.frame({
 			state: run.hallucination,
 			dt,
 			paused: paused || document.hidden,
 			ended: audioEnded || down !== null,
-			muted: soundtrack.isMuted()
+			muted: soundtrack.isMuted(),
+			duck: soundtrack.soundMuted() ? 1 : under
 		});
-		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#3917): one call a frame for all.
-		soundtrack.duck(Math.min(musicDuck(cassetteHeard), regisVoice.music()), musicDuck(heard));
+		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#4164): one call a frame for all.
+		soundtrack.duck(Math.min(musicDuck(cassetteHeard), under), musicDuck(heard));
 		// Real time, paused or not: a fade never hangs half done behind the menu (#4101).
 		soundtrack.frame(Math.min(100, engine.getDeltaTime()));
 	}
@@ -7686,7 +7713,8 @@ engine.runRenderLoop(() => {
 			arrivalOver(run.arrival) &&
 			!run.intro &&
 			// The opening's (#2913) are composed too, and lower than a machine's eye may go.
-			seen !== openingEye?.shot
+			seen !== openingEye?.shot &&
+			seen !== regisEye
 				? keepInHull(
 						miaView(seen, miaSeat),
 						holdOf(cityNow),
