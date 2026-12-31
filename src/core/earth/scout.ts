@@ -76,6 +76,7 @@ import {
 	flightTo,
 	FLY,
 	flyOn,
+	placed,
 	skyOf,
 	type Flight,
 	type Landing,
@@ -485,6 +486,8 @@ export interface ScoutQuarry {
 	/** Its soles. */
 	readonly position: Vec3;
 	readonly afoot: boolean;
+	/** Held up, dropped or thrown (#4220), and on nothing, whatever they are as high as. */
+	readonly aloft?: true;
 	/** Which way they face (radians), for one that sees them and would know (#3432). */
 	readonly facing?: number;
 }
@@ -1119,7 +1122,7 @@ export function stepScout(
 		null,
 		eyesOf(was, w, light, eye, quarry, openEyes)
 	);
-	let { alert } = looked;
+	let alert = placed(looked.alert, quarry, sky);
 	let mind: ScoutMind = {
 		...untending(was.mind),
 		ms: was.mind.ms + dtMs,
