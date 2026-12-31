@@ -31,7 +31,7 @@ import {
 	type InvidOnceMoment
 } from '../core/audio/invidMoments';
 import type { Scout } from '../core/earth/scout';
-import { length, sub, type Vec3 } from '../core/math';
+import type { Vec3 } from '../core/math';
 import type { RunStep } from '../core/run';
 import type { EngineAudio } from './engineAudio';
 
@@ -63,7 +63,7 @@ const SWELL_TAU = 0.12;
 /** A loop let go, and a sound cut short, are gone in this long (s). */
 const LETS_GO_S = 0.3;
 const CUT_S = 0.06;
-/** How near where its pods were told of a Battloid is (m) to be the one. */
+/** How near (m, along the ground) a Battloid is to the warning over it, to be the one. */
 const SAME = 6;
 
 type Heard = NonNullable<RunStep['scouts']>;
@@ -238,7 +238,14 @@ export function createInvidMomentAudio(
 			if (!bus) return;
 			load(bus.ctx);
 			for (const at of warns ?? []) {
-				const its = scouts.find((s) => s.royal && length(sub(s.position, at)) < SAME);
+				// Core raises it straight over the Battloid's feet, so only the ground distance counts.
+				let its: Scout | undefined;
+				let best = SAME;
+				for (const s of scouts) {
+					if (s.royal?.act?.kind !== 'pods') continue;
+					const d = Math.hypot(s.position.x - at.x, s.position.z - at.z);
+					if (d < best) [its, best] = [s, d];
+				}
 				play('pods', at, ear, its?.id);
 			}
 			for (const at of breaks ?? []) play('burst', at, ear);
