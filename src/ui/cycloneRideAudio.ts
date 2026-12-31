@@ -22,7 +22,6 @@ import {
 	cycloneSurface,
 	type CycloneRideCue,
 	type CycloneRoll,
-	type CycloneSurface,
 	type CycloneTakeState,
 	type RollingSurface,
 	type RoadSkidClip
