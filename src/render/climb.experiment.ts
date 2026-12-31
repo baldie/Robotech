@@ -8,7 +8,7 @@ export default toggle({
 	on: 'on',
 	label: 'Climb in and out',
 	about:
-		'You see the pilot jump down from the cockpit as you get out of the Veritech, and climb back up as you get in',
+		'You see the pilot jump down from the cockpit as you get out of the jet fighter, and climb back up as you get in',
 	issue: 4084,
 	tag: 'view'
 });
