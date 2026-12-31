@@ -93,6 +93,21 @@ interface Wall {
 	readonly thickness: number;
 }
 
+/** What a wall's line covers on plan. */
+export const planSpan = ({ a, b }: { readonly a: XZ; readonly b: XZ }) => ({
+	x0: Math.min(a[0], b[0]),
+	x1: Math.max(a[0], b[0]),
+	z0: Math.min(a[1], b[1]),
+	z1: Math.max(a[1], b[1])
+});
+
+/** Whether all of it is plainly further than `by` from `c`, a hair generous (#4032). */
+export const beyond = (s: ReturnType<typeof planSpan>, c: XZ, by: number): boolean =>
+	s.x0 > c[0] + by + 1e-6 ||
+	s.x1 < c[0] - by - 1e-6 ||
+	s.z0 > c[1] + by + 1e-6 ||
+	s.z1 < c[1] - by - 1e-6;
+
 type Corners = readonly XZ[];
 
 const sub = (p: XZ, q: XZ): XZ => [p[0] - q[0], p[1] - q[1]];
@@ -195,6 +210,7 @@ export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number):
 	// Open wells (#409): their flights, the holes and the rails round them.
 	const wells = wellFootprints(inside, inside.floors.indexOf(floor));
 
+	const spans = walls.map(planSpan);
 	const fits = (c: XZ, u: XZ, n: XZ, w: number, d: number, own: Wall | null): boolean => {
 		const pts = footprintPoints(c, u, n, w, d);
 		if (wells.some((r) => inRect(r, c, 0.2))) return false;
@@ -208,13 +224,13 @@ export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number):
 		// as shapes (#971 S6): its corners and edges' middles alone let a column
 		// stand between two of them, a turned plant 7 cm into one.
 		for (const col of floor.columns) if (onColumn(c, u, n, w / 2, d / 2, col)) return false;
-		for (const wall of walls) {
-			if (wall === own) continue;
+		const r = Math.hypot(w, d) / 2;
+		for (const [i, wall] of walls.entries()) {
+			if (wall === own || beyond(spans[i]!, c, r + wall.thickness / 2 + 0.03)) continue;
 			if (pts.some((p) => segmentDistance(p, wall.a, wall.b) < wall.thickness / 2 + 0.03))
 				return false;
 			if (crosses(wall.a, wall.b, c, u, n, w / 2, d / 2)) return false;
 		}
-		const r = Math.hypot(w, d) / 2;
 		for (const door of doors)
 			if (Math.hypot(c[0] - door.c[0], c[1] - door.c[1]) < door.r + DOOR_CLEAR + r * 0.6)
 				return false;

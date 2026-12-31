@@ -39,18 +39,18 @@ const overlap = (p: Rect, q: Rect) => ({
 
 /** Is the point inside the box (by its own axes)? Boxes here are upright, turned about y only. */
 function inBox(b: Box, p: { x: number; y: number; z: number }) {
-	const yaw = 2 * Math.atan2(b.orientation.y, b.orientation.w);
 	const dx = p.x - b.center.x,
 		dz = p.z - b.center.z;
+	// Another storey's, or further off than it reaches however it is turned: most of them (#4032).
+	const reach = b.half.x + b.half.z + 1e-3;
+	if (Math.abs(p.y - b.center.y) > b.half.y + 1e-6) return false;
+	if (Math.abs(dx) > reach || Math.abs(dz) > reach) return false;
+	const yaw = 2 * Math.atan2(b.orientation.y, b.orientation.w);
 	const c = Math.cos(-yaw),
 		s = Math.sin(-yaw);
 	const lx = c * dx + s * dz,
 		lz = -s * dx + c * dz;
-	return (
-		Math.abs(lx) <= b.half.x + 1e-6 &&
-		Math.abs(p.y - b.center.y) <= b.half.y + 1e-6 &&
-		Math.abs(lz) <= b.half.z + 1e-6
-	);
+	return Math.abs(lx) <= b.half.x + 1e-6 && Math.abs(lz) <= b.half.z + 1e-6;
 }
 
 /** Registers the stairwell checks on the interiors (or a function making them), the interiors of city `seed`. */

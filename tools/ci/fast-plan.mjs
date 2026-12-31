@@ -37,14 +37,35 @@ export function parseNoTests(args) {
 }
 
 /**
- * @param {{ shard?: { index: number, count: number } | null, tdd?: string[] | null, pullRequest?: boolean, tests?: boolean }} [options]
+ * Whether `args` holds `--changed` (#4041): only the quick tests whose imports
+ * reach a file changed since origin/main. Throws beside `--shard` (a slice of
+ * all the tests) and `--no-tests` (none).
+ * @param {string[]} args
+ */
+export function parseChanged(args) {
+	if (!args.includes('--changed')) return false;
+	if (args.some((a) => a === '--shard' || a.startsWith('--shard=')))
+		throw new Error('--changed does not go with --shard, which splits all the tests');
+	if (args.includes('--no-tests')) throw new Error('--changed does not go with --no-tests');
+	return true;
+}
+
+/**
+ * @param {{ shard?: { index: number, count: number } | null, tdd?: string[] | null, pullRequest?: boolean, tests?: boolean, changed?: string | null }} [options]
  * @returns {string[][]}
  *
  * name, then the script and its arguments, run with this node.
+ * `changed` is a git ref (`--changed`, #4041): only the tests related to files changed since it.
  * `tests: false` leaves the quick tests out (`--no-tests`, #3805).
  * `tdd` is the arguments after `--tdd` (null: not asked for); `pullRequest` is a PR's CI run.
  */
-export function planTasks({ shard = null, tdd = null, pullRequest = false, tests = true } = {}) {
+export function planTasks({
+	shard = null,
+	tdd = null,
+	pullRequest = false,
+	tests = true,
+	changed = null
+} = {}) {
 	const first = !shard || shard.index === 1;
 	const tasks = [];
 	if (first) {
@@ -80,7 +101,7 @@ export function planTasks({ shard = null, tdd = null, pullRequest = false, tests
 	}
 	const quick = [
 		// Starts with `tests`: tools/autonomy/ci-retry.ts reads a failed stage by that word.
-		`tests${shard ? ` ${shard.index}/${shard.count}` : ''} (no bakes or sweeps)`,
+		`tests${shard ? ` ${shard.index}/${shard.count}` : ''}${changed ? ' changed since ' + changed : ''} (no bakes or sweeps)`,
 		'tools/vitest.mjs',
 		'run',
 		'--passWithNoTests',
@@ -88,7 +109,8 @@ export function planTasks({ shard = null, tdd = null, pullRequest = false, tests
 		'**/*.bake.test.ts',
 		'--exclude',
 		'**/*.sweep.test.ts',
-		...(shard ? ['--shard', `${shard.index}/${shard.count}`] : [])
+		...(shard ? ['--shard', `${shard.index}/${shard.count}`] : []),
+		...(changed ? ['--changed', changed] : [])
 	];
 	if (tests) tasks.push(quick);
 	// The TDD gate (#1557, tools/ci/tdd-gate.ts): only on a pull request in CI,

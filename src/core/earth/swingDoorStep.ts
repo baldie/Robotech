@@ -101,6 +101,31 @@ const invidBodies = (run: Run): Body[] =>
 		];
 	});
 
+/** Each door's middle on plan, and how near it a body of no width can touch a leaf: worked out once a town. */
+interface Middle {
+	readonly x: number;
+	readonly z: number;
+	readonly reach: number;
+}
+const middles = new WeakMap<readonly TownDoor[], readonly Middle[]>();
+function middlesOf(at: readonly TownDoor[]): readonly Middle[] {
+	let known = middles.get(at);
+	if (!known)
+		middles.set(
+			at,
+			(known = at.map(({ door }) => ({
+				x: (door.a[0] + door.b[0]) / 2,
+				z: (door.a[1] + door.b[1]) / 2,
+				reach: doorReach(door, 0)
+			})))
+		);
+	return known;
+}
+
+/** Whether a body's middle is in the square `by` round (x, z). */
+const within = (b: Body, x: number, z: number, by: number) =>
+	Math.abs(b.x - x) < by && Math.abs(b.z - z) < by;
+
 /** `step` with the doors moved on: pushed by whoever is at one, and those let go swinging shut. */
 function swung(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.swingDoors;
@@ -111,9 +136,12 @@ function swung(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const bodies = [...bodiesOf(was, run, rules), ...invidBodies(run)];
 	const next: SwingDoor[] = [];
 	const did: DoorSwing[] = [];
+	const mids = middlesOf(kit.at);
 	kit.at.forEach(({ building, door }, at) => {
 		const open = moving.get(at);
-		const [mx, mz] = [(door.a[0] + door.b[0]) / 2, (door.a[1] + door.b[1]) / 2];
+		const { x: mx, z: mz, reach } = mids[at]!;
+		// Nearly every door has nobody by it: told from the middles alone, a hair generous.
+		if (!open && !bodies.some((b) => within(b, mx, mz, reach + b.radius + 1e-6))) return;
 		const near = bodies.filter((b) => Math.hypot(b.x - mx, b.z - mz) < doorReach(door, b.radius));
 		if (!open && !near.length) return;
 		const leaves = open?.leaves ?? ([SHUT, SHUT] as const);
@@ -121,7 +149,7 @@ function swung(was: Run, step: RunStep, rules: RunRules): RunStep {
 		// Its house down (#454), it is under it.
 		if (rules.ruins?.fallen(building)) return;
 		const [y0, y1] = [door.y0 + 0.1, door.y1 - 0.1];
-		const solids = (rules.foot?.world.near(mx, mz, doorReach(door, 0), y0, y1) ?? []).filter(
+		const solids = (rules.foot?.world.near(mx, mz, reach, y0, y1) ?? []).filter(
 			// Not a heap or a dune: a leaf rides over the sand at its foot.
 			(b) => !b.cuts && b.center.y + b.half.y > y0 && b.center.y - b.half.y < y1
 		);

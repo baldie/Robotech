@@ -4,7 +4,7 @@ import { globSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { dealShards } from './sweep-shards';
-import { parseNoTests, parseShard, planTasks } from './fast-plan.mjs';
+import { parseChanged, parseNoTests, parseShard, planTasks } from './fast-plan.mjs';
 
 type Shard = { index: number; count: number };
 const names = (tasks: string[][]) => tasks.map((t) => t[0]);
@@ -39,6 +39,20 @@ describe('parseNoTests (#3805)', () => {
 	it('refuses a shard with it: a shard is a slice of the tests it leaves out', () => {
 		expect(() => parseNoTests(['--no-tests', '--shard', '2/2'])).toThrow(/--no-tests/);
 		expect(() => parseNoTests(['--shard=1/2', '--no-tests'])).toThrow(/--no-tests/);
+	});
+});
+
+describe('parseChanged (#4041)', () => {
+	it('is off unless asked for', () => {
+		expect(parseChanged([])).toBe(false);
+		expect(parseChanged(['--shard', '1/2'])).toBe(false);
+		expect(parseChanged(['--changed'])).toBe(true);
+	});
+
+	it('refuses a shard or --no-tests with it', () => {
+		expect(() => parseChanged(['--changed', '--shard', '2/2'])).toThrow(/--changed/);
+		expect(() => parseChanged(['--shard=1/2', '--changed'])).toThrow(/--changed/);
+		expect(() => parseChanged(['--changed', '--no-tests'])).toThrow(/--changed/);
 	});
 });
 
@@ -87,6 +101,19 @@ describe('planTasks', () => {
 		expect(tests).toContain('**/*.sweep.test.ts');
 	});
 
+	it('hands --changed to vitest: only tests whose imports reach a changed file (#4041)', () => {
+		const tests = plan(null, { changed: 'origin/main' }).at(-1)!;
+		expect(tests.slice(-2)).toEqual(['--changed', 'origin/main']);
+		expect(tests).toContain('**/*.sweep.test.ts');
+		expect(tests[0]!.startsWith('tests')).toBe(true);
+		expect(names(plan(null, { changed: 'origin/main' }))).toHaveLength(5);
+	});
+
+	it('plain and sharded plans never carry --changed', () => {
+		expect(plan(null).flat()).not.toContain('--changed');
+		expect(plan({ index: 1, count: 2 }).flat()).not.toContain('--changed');
+	});
+
 	it('keeps a stage name that ci-retry still reads as a test stage', () => {
 		for (const s of [null, { index: 1, count: 2 }])
 			expect(plan(s).at(-1)![0]!.startsWith('tests')).toBe(true);
@@ -123,5 +150,16 @@ describe('ci:fast --shard on the command line', () => {
 		expect(run.status).toBe(2);
 		expect(run.stderr).toMatch(/ci:fast: --no-tests/);
 		expect(run.stdout).not.toMatch(/ok |FAIL/);
+	});
+
+	it('exits 2 on --changed with a shard or --no-tests (#4041)', () => {
+		for (const other of [['--shard', '1/2'], ['--no-tests']]) {
+			const run = spawnSync(process.execPath, ['tools/ci/fast.mjs', '--changed', ...other], {
+				encoding: 'utf8'
+			});
+			expect(run.status).toBe(2);
+			expect(run.stderr).toMatch(/ci:fast: --changed/);
+			expect(run.stdout).not.toMatch(/ok |FAIL/);
+		}
 	});
 });

@@ -125,6 +125,9 @@ export interface SoldierView {
 	dispose(): void;
 }
 
+/** Bodies made at the load: as many as a wave ever has (core/earth/waveCounts `soldierCount`). */
+const WAITING = 2;
+
 interface Drawn {
 	readonly model: SoldierModel;
 	readonly rig: SoldierRig;
@@ -173,8 +176,14 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 	const beams: { readonly mesh: Mesh; left: number }[] = [];
 	const ready = file.then(
 		(loaded) => {
-			if (disposed) loaded.dispose();
-			else from = loaded;
+			if (disposed) return loaded.dispose();
+			from = loaded;
+			// Copied and measured now, and not in the frame each first lands (#4134).
+			for (let k = 0; k < WAITING; k++) {
+				const body = make(loaded);
+				body.model.root.setEnabled(false);
+				spare.push({ ...body, motion: null!, up: false });
+			}
 		},
 		(error: unknown) => console.error('The Invid Soldier could not load', error)
 	);
@@ -190,22 +199,21 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 		middle.scaleInPlace(3 / at.length);
 		return { node, at: middle.subtractInPlace(model.stands(`Fore.${side}`).at) };
 	};
-	const bodyFor = (s: Scout, container: AssetContainer): Drawn => {
-		const old = spare.pop();
-		if (old) return Object.assign(old, { motion: settledOn(s), up: scoutUp(s) });
+	let measured: SoldierRig | undefined;
+	const make = (container: AssetContainer): Omit<Drawn, 'motion' | 'up'> => {
 		const model = createSoldierModel(scene, container);
 		const light = CreateSphere('Invid Soldier light', { diameter: 1, segments: 8 }, scene);
 		return {
 			model,
-			rig: createSoldierRig(model),
+			rig: (measured = createSoldierRig(model, measured)),
 			reach: reachOf(model.meshes),
 			light: hidden(light, lightPaint),
 			fist: fistOf(model),
-			muzzle: fistOf(model, 'L'),
-			motion: settledOn(s),
-			up: scoutUp(s)
+			muzzle: fistOf(model, 'L')
 		};
 	};
+	const bodyFor = (s: Scout, container: AssetContainer): Drawn =>
+		Object.assign(spare.pop() ?? make(container), { motion: settledOn(s), up: scoutUp(s) });
 	const lit = (d: Drawn, s: Scout) => {
 		const point = s.soldier?.point;
 		const on = scoutUp(s) && point?.phase === 'raise' && d.motion.up > 0.5 && !!d.fist;

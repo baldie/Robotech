@@ -11,6 +11,7 @@ import { townOf } from '../../core/earth/scout.checks';
 import { DISCS } from '../../core/earth/invidDiscs';
 import { notchesAt } from '../../core/earth/scoutDiscs';
 import { FLY } from '../../core/earth/scoutFly';
+import { invidCount } from '../../core/earth/waveCounts';
 import { STEP_MS } from '../../core/loop';
 import { auditShadows } from '../shadowPolicy';
 import { createScoutLegs, type BodyMove } from './scoutLegs';
@@ -425,6 +426,22 @@ describe('the Scouts of the town, drawn (#2909)', () => {
 	};
 	const dead = (s: Scout): Scout => ({ ...s, health: { max: 6, left: 0 }, fell: true });
 
+	it('has a body waiting for each of a wave, so none is made as one first lands (#4134)', async () => {
+		const { scene, view, shown } = await setup();
+		const made = scene.meshes.length;
+		expect(shown()).toEqual([]);
+		const most = Math.max(...Array.from({ length: 60 }, (_, wave) => invidCount(wave)));
+		view.frame(
+			Array.from({ length: most }, (_, k) => ({ ...stood, id: k + 1 })),
+			1,
+			0
+		);
+		expect(shown()).toHaveLength(2 * most);
+		expect(scene.meshes.length).toBe(made);
+		view.dispose();
+		expect(scene.meshes).toEqual([]);
+	});
+
 	it('is the model where core has it, between its steps, casting', async () => {
 		const { scene, view, shown } = await setup();
 		const moved: Scout = {
@@ -434,7 +451,7 @@ describe('the Scouts of the town, drawn (#2909)', () => {
 		};
 		view.frame([moved], 0.5, 0);
 		expect(shown()).toHaveLength(2);
-		const root = scene.transformNodes.find((n) => n.name === 'Invid Scout')!;
+		const root = scene.transformNodes.find((n) => n.name === 'Invid Scout' && n.isEnabled(false))!;
 		expect([root.position.x, root.position.z]).toEqual([1, 2]);
 		expect(auditShadows(scene)).toEqual([]);
 		view.dispose();
