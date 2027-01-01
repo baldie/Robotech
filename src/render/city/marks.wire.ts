@@ -16,6 +16,8 @@ import type { CityBiome } from './biome';
 import type { RuinKit } from './ruinView';
 import type { ScorchKit } from './scorchKit';
 import type { WreckScorchKit } from './wreckScorchKit';
+import type { BeamScorchKit } from './beamScorchKit';
+import type { BeamLine } from '../../core/earth/enforcerBeam';
 import type { HoleKit } from './holeKit';
 import type { CrackKit } from './crackKit';
 import { isLowPower } from '../devices/phone';
@@ -140,6 +142,28 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechWreckScorch?: WreckScorchKit }).__robotechWreckScorch =
 				wreckScorch;
+	}
+	/**
+	 * What an Enforcer's beam burns into the ground (#4290): on Earth alone, for the
+	 * run, on the scorch's clock and off with it under `?scorch=off`. `beam` is this
+	 * step's, as core has it.
+	 */
+	let beamScorch: BeamScorchKit | null = null;
+	let beamScorchAsked: Promise<void> | null = null;
+	const askBeamScorch = (kit: CityBiome) =>
+		(beamScorchAsked ??= import('./beamScorchKit')
+			.then(({ createBeamScorchKit }) => {
+				beamScorch = createBeamScorchKit(deps.scene, kit.layout, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Beam scorch could not load', error)));
+	function beamBurns(beam: BeamLine) {
+		if (!deps.inSpace()) beamScorch?.burn(beam, scorchClock);
+	}
+	function beamScorchFrame(inCity: boolean) {
+		const kit = deps.city();
+		if (!scorchOn || !kit?.layout.land) return;
+		if (inCity) void askBeamScorch(kit);
+		beamScorch?.frame(scorchClock);
 	}
 	/**
 	 * Bullet holes (#483): where the gun pod's rounds, the city intruder's
@@ -302,6 +326,7 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 			Promise.all([
 				scorchOn ? askScorch(kit) : null,
 				scorchOn ? askWreckScorch(kit) : null,
+				scorchOn && kit.layout.land ? askBeamScorch(kit) : null,
 				holesOn ? askHoles(kit) : null,
 				cracksOn ? askCracks(kit) : null
 			]),
@@ -311,6 +336,8 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 		carsDown,
 		scorchFrame,
 		wreckScorchFrame,
+		beamBurns,
+		beamScorchFrame,
 		holesFrame,
 		cracksFrame,
 		hopCracks,
@@ -330,6 +357,7 @@ export function wireCityMarks(deps: CityMarksWireDeps) {
 			scorch?.clear();
 			holes?.clear();
 			wreckScorch?.clear();
+			beamScorch?.clear();
 			wrecksDown.length = 0;
 			carsDown.length = 0;
 			cracks?.clear();

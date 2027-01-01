@@ -550,6 +550,7 @@ import {
 import { createGuardianLoad } from './core/guardian/load';
 import { calmed, createShake, kick, settle } from './core/collision/shake';
 import { fallShake, pickFootShake, pilotGroundShake, worldJolt } from './core/onfoot/footShake';
+import { FLASH_SIZE } from './core/earth/beamScorch';
 import { tremorFelt } from './core/earth/tremors';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
@@ -2190,7 +2191,7 @@ let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0)
 /**
  * An intruder down at `at` (#220, #221): the kill's star and its explosion, and
  * with the big boom (#797) the fireball, its smoke and the shake. `size` scales
- * the visible star and fireball (BOOM_SIZE.invid for an Invid, #3693).
+ * the visible star and fireball (BOOM_SIZE.invid for an Enforcer, invidSmall for any other Invid, #3693, #4295).
  */
 function intruderDown(at: Vec3, voiced = false, size: number = BOOM_SIZE.kill) {
 	gunView.kill(at, size);
@@ -5743,8 +5744,10 @@ engine.runRenderLoop(() => {
 					Number(document.body.dataset['enforcerCrash'] ?? 0) + 1
 				);
 			}
+			// What it burns into the ground stays there (#4290).
+			if (heavy?.beam) marks.beamBurns(heavy.beam);
 			if (heavy?.beam && Math.floor(run.clock / 100) !== Math.floor(prev.clock / 100)) {
-				graze.spark(heavy.beam.to, 4);
+				graze.spark(heavy.beam.to, FLASH_SIZE);
 			}
 			// A Royal Command Battloid (#3432): heard before it is seen; and its swarm, each one as it goes off.
 			// Its engine and its pods opening are David's own once loaded (#3956), in place of these.
@@ -5767,7 +5770,10 @@ engine.runRenderLoop(() => {
 					{ ...at, y: at.y + 1 },
 					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01) ||
 						big.some((b) => length(sub(b, at)) < 0.01),
-					BOOM_SIZE.invid
+					// The Enforcer's blast keeps its size; every other Invid's is smaller (#4295).
+					step.scouts.enforcerDown?.some((e) => length(sub(e, at)) < 0.01)
+						? BOOM_SIZE.invid
+						: BOOM_SIZE.invidSmall
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
@@ -8169,6 +8175,8 @@ engine.runRenderLoop(() => {
 	marks.scorchFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Wreck scorch (#788): where this frame's kills came down, on the same clock.
 	marks.wreckScorchFrame(inCity);
+	// The Enforcer's beam's (#4290): on the same clock.
+	marks.beamScorchFrame(inCity);
 	// Bullet holes (#483): drawn on the same clock.
 	marks.holesFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Hop cracks (#804): on the same clock.

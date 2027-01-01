@@ -69,8 +69,10 @@ export const BOOM_SMALL_LOW_POWER: BoomTuning = { ...BOOM, fire: 4, smoke: 3, ca
 export const BOOM_SIZE = {
 	/** An intruder down: the reference. */
 	kill: 1,
-	/** An Invid down (#3693): half the intruder's visual width and height. */
+	/** An Enforcer down (#3693): half the intruder's visual width and height. */
 	invid: 0.5,
+	/** Any other Invid down (#4295): 60% of the Enforcer's, so the fight stays in view. */
+	invidSmall: 0.3,
 	/** A wall or ceiling of the hold blown in by a new wave, its centre... */
 	breach: 1.15,
 	/** ...and the smaller blasts round its edge. */
