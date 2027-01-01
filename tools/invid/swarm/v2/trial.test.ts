@@ -62,6 +62,13 @@ it('the pilot who passes is out of sight of them all while something goes off be
 	const f = stage(c, groundOf(seed)).fixture!;
 	const { waitMs } = SCRIPTS.passing.development;
 	expect(f.staging.cues[0]).toMatchObject({ as: 'real', witnesses: [1, 2] });
+	// Nobody stands nearer to it than those who are meant to see it, at any size.
+	const all = stage(caseOf('passing', 'play', 16, 1), groundOf(seed)).fixture!;
+	const { nearM } = all.staging.cues[0]!;
+	const offs = all.starts.map((s) =>
+		Math.hypot(s.x - all.script[0]!.at.x, s.z - all.script[0]!.at.z)
+	);
+	expect(Math.min(...offs)).toBeGreaterThan(nearM - 0.1);
 	const out = Math.min(...f.hands.map((b) => b.from));
 	expect(msAt(out)).toBeCloseTo(msAt(FIRST) + waitMs, 0);
 	const run = (arm: 'directed' | 'candidate') => tell(c, f, seed, { arm, ticks: out });

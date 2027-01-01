@@ -407,7 +407,8 @@ export const passing: Layer = (o, split, rnd) => {
 					const two = pairAt(o, p, turn, far, aside, payloadOf(stuff, p));
 					if (!two || !two.every((q) => unseen(q) && apart(q, mid) >= 25)) continue;
 					const ways = waysTo(o, two, p);
-					const rest = starts.filter((q) => two.every((w) => apart(w, q) > 6));
+					// The rest no nearer to it than in any other kind (./trial.lay `others`): one that stood beside it would be there in no time.
+					const rest = starts.filter((q) => apart(q, p) > 25 && two.every((w) => apart(w, q) > 6));
 					if (!ways.reachable || rest.length < 15) continue;
 					const crossed = out + ticks(apart(a, b) / SPRINT) + 4;
 					const on = flight(t, b, yaw, runsFor(crossed), rnd);
