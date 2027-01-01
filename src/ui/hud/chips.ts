@@ -106,8 +106,8 @@ export function useChips(
 		role,
 		...extra
 	});
-	// The beacon off a roof takes no press: the car beside you may have the Use.
-	if ((!offer || offer === 'roof') && (drive === 'in' || drive === 'dead'))
+	// The beacon off a roof takes no press, nor the Alpha with no scrap (#4437): the car beside you may have the Use.
+	if ((!offer || offer === 'roof' || offer === 'mendShort') && (drive === 'in' || drive === 'dead'))
 		return [chip(driveLabel(drive, bike), 'press')];
 	if (!offer) return [];
 	if (offer === 'roof') return [chip('Needs a rooftop', 'none', { dim: true })];
