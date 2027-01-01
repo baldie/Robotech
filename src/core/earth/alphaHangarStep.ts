@@ -23,7 +23,9 @@ import {
 } from './alphaHangar';
 import type { AIR_CODE } from './airHunt';
 import type { ALPHA_FLIGHT_CODE } from './alphaFlightStep';
-import { withCells } from './cells';
+import { NO_ALPHA_LEVELS, pileCans } from './alphaPile';
+import { benchAt, broughtHome, canTaken, partNow, pileNow } from './alphaPileStep';
+import { CELLS, withCells } from './cells';
 import { spotFrom } from './garage';
 import type { ScrapTold } from './scrapStep';
 
@@ -39,12 +41,12 @@ export interface AlphaHangarRules {
 	readonly air?: typeof AIR_CODE;
 }
 
-/** What the Use would do at the Alpha: pull its cloth off, or put scrap into it. */
-export type HangarOffer = 'uncover' | 'mendAlpha';
+/** What the Use would do at the Alpha: pull its cloth off, put scrap into it, or make a part of it better (#4368); and at the bench, take a canister. */
+export type HangarOffer = 'uncover' | 'mendAlpha' | 'upgrade' | 'takeCan';
 
 /** The player's own hold there (`Run.hangarHold`): on which, and how long so far. */
 export interface HangarHold {
-	readonly on: 'uncover' | 'mendAlpha';
+	readonly on: HangarOffer;
 	readonly heldMs: number;
 }
 
@@ -74,7 +76,8 @@ function nearest(boxes: readonly Box[], at: Vec3): { x: number; z: number; d: nu
 }
 
 /** Where on the jet the hands of the pilot working at it are: the nearest of it to them. */
-function hangarAtHand({ foot: pilot }: Run, { alphaHangar: kit }: RunRules): Vec3 | null {
+function hangarAtHand({ foot: pilot, hangarHold: hold }: Run, { alphaHangar: kit }: RunRules) {
+	if (kit && hold?.on === 'takeCan') return benchAt(kit.at);
 	const by = kit && pilot && nearest(hangarSolids(kit.at).alpha, pilot.position);
 	return by ? { x: by.x, y: pilot.position.y + 1.2, z: by.z } : null;
 }
@@ -87,7 +90,7 @@ const WIDE = 0.8;
  * on their feet beside it, facing it. Once at it they may look round, as at a salvage
  * (./scrapStep).
  */
-function atAlpha(run: Run, rules: RunRules): HangarOffer | 'short' | null {
+function atAlpha(run: Run, rules: RunRules): 'uncover' | 'mendAlpha' | 'short' | null {
 	const kit = rules.alphaHangar;
 	const { alphaHangar: h, foot: pilot } = run;
 	if (!kit || !h || !pilot?.grounded) return null;
@@ -105,13 +108,22 @@ function atAlpha(run: Run, rules: RunRules): HangarOffer | 'short' | null {
 	return (run.scrap?.have ?? 0) > 0 ? 'mendAlpha' : 'short';
 }
 
-/** What the Use would do at the jet now. */
+/** What the Use would do at the jet now, or at the bench. */
 function hangarOffer(run: Run, rules: RunRules): HangarOffer | null {
 	const on = atAlpha(run, rules);
-	return on === 'short' ? null : on;
+	if (on) return on === 'short' ? null : on;
+	// With no taps (`?usekey=old`) the press gets in, and nothing else.
+	const part = rules.useAtOnce ? null : partNow(run, rules);
+	if (part) return part.short ? null : 'upgrade';
+	return pileNow(run, rules) === 'takeCan' ? 'takeCan' : null;
 }
 
-const PICK = { uncover: 'pickUncover', mendAlpha: 'pickMend' } as const;
+const PICK = {
+	uncover: 'pickUncover',
+	mendAlpha: 'pickMend',
+	upgrade: 'pickUpgrade',
+	takeCan: 'pickTakeCan'
+} as const;
 
 /** What the prompt says of it: the hold alone, or a tap for what lies at the pilot's feet as well (#4468). */
 function hangarPrompt(run: Run, rules: RunRules) {
@@ -119,10 +131,13 @@ function hangarPrompt(run: Run, rules: RunRules) {
 	return on && handNow(run, rules) && !rules.useAtOnce ? PICK[on] : on;
 }
 
-/** Whether the pilot is at the jet with no scrap for it (#4437): a hint, which takes the Use from nothing. */
-const hangarShort = (run: Run, rules: RunRules): boolean => atAlpha(run, rules) === 'short';
+/** What there is to say with nothing to do: at the jet with no scrap for it (#4437), or at the bench (#4368). A hint, which takes the Use from nothing. */
+function hangarHint(run: Run, rules: RunRules): 'mendShort' | 'pileIs' | null {
+	if (atAlpha(run, rules) === 'short') return 'mendShort';
+	return pileNow(run, rules) === 'pileIs' ? 'pileIs' : null;
+}
 
-const ACTION = { uncover: 'uncover', mendAlpha: 'mend' } as const;
+const ACTION = { uncover: 'uncover', mendAlpha: 'mend', upgrade: 'mend', takeCan: 'take' } as const;
 
 /** The hold there (core/hold), while there is one to do. */
 function hangarHold(run: Run, rules: RunRules): Hold | null {
@@ -157,7 +172,7 @@ function holdHangar(run: Run, rules: RunRules, holding: boolean, tapped: boolean
 	const { hold, done } = stepHold(fromPress({ action: ACTION[on], heldMs: was }), true, STEP_MS);
 	const at = jetAt(kit);
 	// Heard as a part being worked loose is.
-	const noise = on === 'mendAlpha' ? { scrap: { working: at } } : {};
+	const noise = on === 'mendAlpha' || on === 'upgrade' ? { scrap: { working: at } } : {};
 	if (!done)
 		return {
 			...idle,
@@ -171,6 +186,36 @@ function holdHangar(run: Run, rules: RunRules, holding: boolean, tapped: boolean
 		...(run.cells ? { cells: withCells(run.cells, { deaf: 'held' }) } : {})
 	};
 	const h = run.alphaHangar;
+	if (on === 'takeCan') {
+		const took = canTaken(leftBe(run));
+		// Kept down, it goes on to the next, till there is none or no room.
+		const more = pileNow(took, rules) === 'takeCan';
+		return {
+			...idle,
+			run: more ? took : { ...took, cells: withCells(took.cells!, { deaf: 'held' }) },
+			working: true,
+			told: { alphaHangar: { at: benchAt(kit.at), took: true } }
+		};
+	}
+	if (on === 'upgrade') {
+		const { part, cans, scrap: price } = partNow(run, rules)!;
+		const levels = { ...NO_ALPHA_LEVELS, ...h.levels };
+		const level = levels[part] + 1;
+		const pile = Math.max(0, (h.pile ?? 0) - cans * CELLS.cell);
+		return {
+			...idle,
+			run: {
+				...spent,
+				...(price ? { scrap: { ...run.scrap!, have: run.scrap!.have - price } } : {}),
+				alphaHangar: { ...h, pile, levels: { ...levels, [part]: level } }
+			},
+			working: true,
+			told: {
+				alphaHangar: { at, fitted: { part, level } },
+				...(price ? { scrap: { out: { at, pieces: price } } } : {})
+			}
+		};
+	}
 	if (on === 'uncover')
 		return {
 			...idle,
@@ -197,9 +242,10 @@ function holdHangar(run: Run, rules: RunRules, holding: boolean, tapped: boolean
 	};
 }
 
-/** The Beta's cloth stirs as the pilot, on their feet, comes up against it: no more than that. */
+/** The Beta's cloth stirs as the pilot, on their feet, comes up against it: no more than that. And what they bring in joins the pile (#4368). */
 function hangarStep(step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.alphaHangar;
+	step = broughtHome(step, rules);
 	if (kit) {
 		const run = kit.flight.filled(step.run);
 		if (run !== step.run) step = { ...step, run };
@@ -229,10 +275,12 @@ export const ALPHA_HANGAR_CODE = {
 	hangarOfferPrice,
 	hangarOffer,
 	hangarPrompt,
-	hangarShort,
+	hangarHint,
 	hangarHold,
 	holdHangar,
 	hangarStep,
 	hangarOnRadar,
-	hangarAtHand
+	hangarAtHand,
+	partNow,
+	pileCans
 } as const;

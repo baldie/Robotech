@@ -1599,6 +1599,8 @@ export interface Run {
 	readonly alphaHangar?: AlphaHangar;
 	/** The pilot's own hold at the jet in there (#4362). Absent: none. */
 	readonly hangarHold?: HangarHold;
+	/** The pilot has been out of that hangar since what they carry last joined the pile there (#4368, earth/alphaPileStep). Absent: not yet. */
+	readonly haul?: true;
 	/** The Alpha Fighter with this pilot in it, or coming down out of it (#4473, earth/alphaFlight). Absent: neither. */
 	readonly alphaFlight?: AlphaFlight;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
@@ -4282,6 +4284,13 @@ export type UseOffer =
 	| 'pickUncover'
 	| 'pickMend'
 	| 'mendShort'
+	// The repaired jet (#4368): a hold makes the part the pilot stands at better, a tap gets in, or picks up what lies there.
+	| 'upgrade'
+	| 'pickUpgrade'
+	// ...and the Protoculture brought home, on its bench: a hold takes a canister, and with nothing to take it says what is there.
+	| 'takeCan'
+	| 'pickTakeCan'
+	| 'pileIs'
 	// In the air by its hangar (#4473): held, it comes down there by itself.
 	| 'landAlpha'
 	// In a Shock Trooper's claw (#4073): pressed again and again, it breaks free.
@@ -4763,8 +4772,8 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 		if (signal === 'plant') return 'plant';
 		if (mineNow(run, rules)) return 'mine';
 		if (boardable(run, rules)) return 'in';
-		// At the Alpha Fighter with no scrap (#4437), only with nothing else to do.
-		return rules.alphaHangar?.code.hangarShort(run, rules) ? 'mendShort' : signal;
+		// At the Alpha Fighter with no scrap (#4437), or at the pile (#4368), only with nothing else to do.
+		return rules.alphaHangar?.code.hangarHint(run, rules) ?? signal;
 	}
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
@@ -9275,7 +9284,7 @@ function stepBody(
 		(deck === 'tap' || deck === 'hall'
 			? tapped
 			: deck !== 'none' &&
-				((pressed &&
+				(((salvaging?.offered ? salvaging.taps : pressed) &&
 					!offer &&
 					!fix &&
 					!handPress &&
@@ -10507,10 +10516,12 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 			other === 'salvage' ||
 			other === 'uncover' ||
 			other === 'mendAlpha' ||
+			other === 'takeCan' ||
 			(other === 'repair' && !!run.noMachine)) &&
 		!rules.useAtOnce &&
 		!boardable(run, rules);
-	if (other && other !== 'roof' && other !== 'mendShort' && !spare) return null;
+	const hint = other === 'roof' || other === 'mendShort' || other === 'pileIs';
+	if (other && !hint && !spare) return null;
 	const offer = offeredCar(run, rules, pilot);
 	return offer ? (offer.runs ? 'in' : 'dead') : null;
 }

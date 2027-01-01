@@ -4832,6 +4832,8 @@ const keyedButtons = {
 /** What the Alpha Fighter's repair still asks for (#4362), for its prompt. */
 /** Whether the player is in the Alpha Fighter (#4473). */
 const inAlphaNow = () => !!rules.alphaHangar?.flight.inAlpha(run);
+/** The level of its guns for whoever is in it (#4368), else 0. */
+const alphaGuns = () => (inAlphaNow() ? (run.alphaHangar?.levels?.guns ?? 0) : 0);
 /** The Alpha out of its stall, as it is drawn: the player's own where their frame has it, anybody else's or nobody's where it is. */
 function flownJet(pose: FlightState, thrust: number): FlownJet | null {
 	const flight = rules.alphaHangar?.flight;
@@ -4867,6 +4869,11 @@ const CLIPS_WITHIN = 900;
 /** How much further one sees from up there: as far as the town is to be read from. */
 const skyClear = (eye: Vec3): number => (inAlphaNow() ? 1 + Math.max(0, eye.y - 40) / 150 : 1);
 const mendPriceNow = () => rules.alphaHangar?.code.hangarOfferPrice(run.alphaHangar) ?? null;
+/** ...and what its parts would cost to make better, out of the canisters stored by it (#4368). */
+const pileNow = () => {
+	const code = rules.alphaHangar?.code;
+	return code ? { stored: code.pileCans(run.alphaHangar), part: code.partNow(run, rules) } : null;
+};
 /**
  * The Use prompt (#920), each frame in the new scheme: the glyph, what a press
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
@@ -4884,7 +4891,7 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null, 
 	// ...and a Shock Trooper's claw's (#4073).
 	const mash = run.mode?.grip?.fill ?? rules.scouts?.troopers?.struggleOf(run) ?? null;
 	if (chips) return chipFrame(offer, drive, device, fill, mash);
-	const view = useView(offer, device, held, fill, mash, mendPriceNow());
+	const view = useView(offer, device, held, fill, mash, mendPriceNow(), pileNow());
 	repairRadial.show(view);
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
 	repairRadialEl?.classList.toggle('corner', !!view && cornerOffer(offer));
@@ -4905,7 +4912,7 @@ function chipFrame(
 ) {
 	const held = useHeld();
 	const bike = !!drive && offersBike(run, rules);
-	centreChips = useChips(offer, drive, device, held, fill, mash, bike, mendPriceNow());
+	centreChips = useChips(offer, drive, device, held, fill, mash, bike, mendPriceNow(), pileNow());
 	const touch = input.device === 'touch';
 	const views = [centreChips[0], centreChips[1]];
 	[repairRadial, useHold].forEach((radial, i) => {
@@ -6191,7 +6198,8 @@ engine.runRenderLoop(() => {
 				gunView.fire(gunShots, muzzleOf(step.run));
 				armFired = true;
 				aimRounds += gunShots.length;
-				thud = kick(thud, GUN.kick * gunShots.length);
+				// The Alpha's better guns kick harder (#4368).
+				thud = kick(thud, GUN.kick * (1 + alphaGuns()) * gunShots.length);
 				if (gunBrassOn) casingShots += gunShots.length;
 			}
 			// A foe's shield down (#796): its hull takes the rounds in small explosions on its body.
@@ -7554,6 +7562,11 @@ engine.runRenderLoop(() => {
 	// The damage upgrade's rounds (#1822): a colour a level.
 	if (rules.economy) {
 		const t = DAMAGE_TRACERS[levelOf(run.wallet, 'damage')] ?? DAMAGE_TRACERS[0]!;
+		gunView.tint(t.rim, t.core);
+	}
+	// ...and on Earth the Alpha's, by its guns' (#4368).
+	else if (rules.alphaHangar) {
+		const t = DAMAGE_TRACERS[[0, 1, 3][alphaGuns()] ?? 0]!;
 		gunView.tint(t.rim, t.core);
 	}
 	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle(), muzzleOf(run, pose));

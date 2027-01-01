@@ -83,6 +83,7 @@ import {
 	type AlphaJet,
 	type HangarPlace
 } from './alphaHangar';
+import { ALPHA_PILE, alphaPower } from './alphaPile';
 import { CELLS } from './cellTuning';
 import type { Pulse } from './feel';
 import { spotFrom } from './garage';
@@ -264,8 +265,8 @@ function hasRoom(rules: RunRules, craft: FlightState, at: HangarPlace): boolean 
 
 // ---- In and out ----
 
-/** Whether the Use would get the pilot into it: repaired, nobody in it, and them on their feet beside it, facing it. */
-function boards(run: Run, rules: RunRules): boolean {
+/** Whether the Use would get the pilot into it: repaired, nobody in it, and them on their feet beside it, facing it (or not, with `faces` off). */
+function boards(run: Run, rules: RunRules, faces = true): boolean {
 	const kit = rules.alphaHangar;
 	const { foot: pilot, alphaHangar: h } = run;
 	if (!kit || !h || !rules.guardian || !pilot?.grounded || run.alphaFlight) return false;
@@ -281,7 +282,7 @@ function boards(run: Run, rules: RunRules): boolean {
 	const on = { x: clamp(off.x, -1.75, 1.75), y: 0, z: clamp(off.z, -5.15, 5.13) };
 	if (Math.hypot(off.x - on.x, off.z - on.z) > T.board) return false;
 	const side = rotateVector(q, on);
-	return facesPlace(run, rules, { x: p.x + side.x, z: p.z + side.z }, 0.8);
+	return !faces || facesPlace(run, rules, { x: p.x + side.x, z: p.z + side.z }, 0.8);
 }
 
 /** The pilot in it, this step: from its stall it starts at once, and anywhere else it waits on its brakes. */
@@ -763,6 +764,9 @@ function missing(step: RunStep, rules: RunRules): RunStep {
 
 // ---- What hurts it ----
 
+/** What it takes before it is lost: more with better shields (#4368). */
+const hullOf = (run: Run): number => alphaPower(run.alphaHangar, 'shields');
+
 /** The hangar with the jet in it again, one repair stage down. */
 function stageDown(run: Run): Run {
 	const h = run.alphaHangar!;
@@ -776,7 +780,7 @@ function struck(run: Run, damage: number, rules: RunRules): Run {
 	const jet = run.alphaHangar?.jet;
 	if (!inAlpha(run) || !jet || !(damage > 0) || run.death.mia) return run;
 	const harm = jet.harm + damage;
-	if (harm < T.hull - 1e-6)
+	if (harm < hullOf(run) - 1e-6)
 		return withJet({ ...run, alphaFlight: { ...run.alphaFlight, news: 'hurt' } }, { ...jet, harm });
 	return bailedOut(run, rules);
 }
@@ -842,7 +846,7 @@ function filled(run: Run): Run {
 	return withJet(run, {
 		...jet,
 		fuel: Math.min(T.tank, jet.fuel + T.tank * by),
-		harm: Math.max(0, jet.harm - T.hull * by)
+		harm: Math.max(0, jet.harm - hullOf(run) * by)
 	});
 }
 
@@ -855,15 +859,16 @@ function left(run: Run): Run {
 
 // ---- Its guns ----
 
-const SALVO = {
+const SALVOS = ALPHA_PILE.missiles.map((salvo) => ({
 	...MISSILE,
+	salvo,
 	lockMs: 1,
 	lockConeDeg: 60,
 	holdConeDeg: 90,
 	lockRange: T.salvo.lockRange,
 	reloadMs: T.salvo.reloadMs,
 	fuse: T.salvo.fuse
-} as unknown as MissileTuning;
+})) as unknown as readonly MissileTuning[];
 const HITS = { missileDamage: T.salvo.damage, blast: T.salvo.blast };
 const cosine = (deg: number) => Math.cos((deg * Math.PI) / 180);
 
@@ -916,7 +921,7 @@ function fires(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			next,
 			{
 				victim: { kind: 'scout', id },
-				damage: T.gun.damage,
+				damage: alphaPower(run.alphaHangar, 'guns'),
 				shooter: from,
 				...(target ? { at: target } : {})
 			},
@@ -955,7 +960,7 @@ function fires(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			}))
 		},
 		STEP_MS,
-		SALVO
+		SALVOS[run.alphaHangar?.levels?.missiles ?? 0]!
 	);
 	next = struckBy({ ...next, missiles }, flew.bursts, HITS, rules);
 	const { shots } = shot;
@@ -1033,7 +1038,10 @@ export const ALPHA_FLIGHT_CODE = {
 	/** What its hull has left and how much that can be, in halves of a pilot's worth, for whoever is in it. */
 	hullOf: (run: Run): { readonly level: number; readonly max: number } | null =>
 		inAlpha(run)
-			? { level: Math.ceil((T.hull - (run.alphaHangar?.jet?.harm ?? 0)) * 2), max: T.hull * 2 }
+			? {
+					level: Math.ceil((hullOf(run) - (run.alphaHangar?.jet?.harm ?? 0)) * 2),
+					max: hullOf(run) * 2
+				}
 			: null,
 	/** How full its tank is, 0 to 1, for whoever is in it. */
 	fuelOf: (run: Run): number | null =>

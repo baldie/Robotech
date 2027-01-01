@@ -71,7 +71,9 @@ export const HOLDS = {
 	 */
 	uncover: 1200,
 	/** Scrap put into it (#4362), **from the press**: a salvage's time. A guess (taste:pacing). */
-	mend: 2500
+	mend: 2500,
+	/** A canister taken off the pile in its hangar (#4368), **from the press**, and the next after it while the Use stays down. A guess (taste:pacing). */
+	take: 700
 } as const;
 
 /** A held action's name: one row of `HOLDS`. */
@@ -117,7 +119,8 @@ const FROM_PRESS: readonly HoldAction[] = [
 	'pull',
 	'salvage',
 	'uncover',
-	'mend'
+	'mend',
+	'take'
 ];
 
 /**
