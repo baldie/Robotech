@@ -39,6 +39,7 @@ import { carCaster, craftMeshes, pilotCaster, playerFocus, remoteCasters } from 
 import { besideCar, carSquare } from './carSquare';
 import { pilotGroup } from './pilotGroup';
 import { WORLD_GROUP } from '../groups';
+import { warmShader } from '../warmShader';
 import { bindOwnBones } from '../ownBones';
 import {
 	buildingFeet,
@@ -250,6 +251,11 @@ export function createShadowRig(
 	propCaster.backFaceCulling = false;
 	casterMaterials.push(propCaster);
 
+	// Babylon makes this shader again for a caster with painted vertices, though a depth reads no
+	// paint: made behind the card, not at the armour's first salvo (#4416).
+	const painted = cascades.length
+		? warmShader(scene, hullMaterial, { kinds: ['position', 'color'] })
+		: null;
 	const tiles: { mesh: Mesh; bounds: HullTile['bounds'] }[] = [];
 	const hullRuns: { id: number; start: number; count: number; editor: IndexEditor }[] = [];
 	let hullTriangles = 0;
@@ -822,6 +828,7 @@ export function createShadowRig(
 			craftStandIn?.dispose();
 			craftStandIn = null;
 			for (const m of meshes) m.dispose();
+			painted?.dispose();
 			for (const m of casterMaterials) m.dispose();
 			contact.dispose();
 			releaseWorld();
