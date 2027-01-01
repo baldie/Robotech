@@ -624,6 +624,7 @@ import { ARMS_OUT, easedRest, standsIdle, stepArmRest } from './render/armRest';
 import { battloidAirStrafeTarget, stepAirStrafe } from './render/airStrafe';
 import { lookPoint, pickHeadLook } from './render/headLook';
 import { aimPose, handsFree, NO_AIM, pickTakeAim, stepTakeAim } from './render/takeAim';
+import { plantedAmount, stepPlanted } from './render/plantedFeet';
 import { carriedGait, pickWeight, stepWeight, UPRIGHT, weightCue } from './render/weight';
 import {
 	answeredGait,
@@ -5157,6 +5158,8 @@ let aimedAt: Vec3 | null = null;
 /** How its body carries the way it moves (#4078; `?weight=off`): `view`. The lean, the way the legs step, a Guardian's hover. */
 const weighs = pickWeight(search);
 let weight = UPRIGHT;
+/** How much of the ground its legs have found (#4347): its feet keep their places on it. Null before it has any. */
+let planted: number | null = null;
 /** What its body does as it lands, slides in, is hit and goes down (#4079; `?battloidmoves=off`): `view`. What the steps since the last frame say of the first and the third. */
 const movesOn = pickBattloidMoves(search);
 let moves = UNMOVED;
@@ -8004,6 +8007,15 @@ engine.runRenderLoop(() => {
 						rules.guardian?.tuning
 					)
 				: UPRIGHT;
+		planted = run.mode
+			? stepPlanted(planted, {
+					grounded: run.mode.grounded,
+					progress: run.mode.progress,
+					stand: run.mode.stand,
+					boost: run.boost && inCity,
+					dtMs: frozen || paused ? 0 : fxDt
+				})
+			: null;
 		// A Battloid's landing, slide and blows (#4079), off the same motion and what the steps said.
 		const walks = run.mode ? run.mode.gait * (1 - run.mode.park) : 0;
 		if (movesOn && run.mode) {
@@ -8123,13 +8135,16 @@ engine.runRenderLoop(() => {
 							pilotOut
 						),
 						gait: answeredGait(
-							carriedGait(
-								guardianCode.core.gait(run.mode, rules.guardian.tuning),
-								run.mode.stride,
-								walks,
-								run.mode.stand,
-								weight
-							),
+							{
+								...carriedGait(
+									guardianCode.core.gait(run.mode, rules.guardian.tuning),
+									run.mode.stride,
+									walks,
+									run.mode.stand,
+									weight
+								),
+								planted: plantedAmount(planted ?? 0, Math.max(walks, weight.skim), run.mode.stand)
+							},
 							moves,
 							{
 								stand: run.mode.stand,
