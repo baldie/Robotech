@@ -67,6 +67,14 @@ describe('the Alpha Fighter in its town (#4473)', () => {
 		expect(run.death.mia).toBeNull();
 	}, 60_000);
 
+	it('breaks nothing in the street as its pilot gets in, wherever the run had its craft till then', () => {
+		const start = besideJet(rules);
+		const on = fly(start, rules, 200, press());
+		expect(phaseOf(end(start, on))).toBe('out');
+		expect(on.every((s) => !s.street)).toBe(true);
+		expect(end(start, on).street?.damage).toEqual(start.street?.damage);
+	});
+
 	it('takes its boxes with it, and is solid where it is left', () => {
 		const home = besideJet(rules);
 		const boxes = () => hangarSolids(rules.alphaHangar!.at).alpha.map((b) => b.center.y);

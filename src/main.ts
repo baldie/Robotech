@@ -7076,7 +7076,9 @@ engine.runRenderLoop(() => {
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
 	// On the Cyclone (#2915) it folds it into armour and back.
 	const live = ended === null && down === null && !paused;
-	const armed = gunPodArmed(run, rules, live);
+	// The Alpha Fighter's (#4473) are quiet on the ground, and with its tank dry.
+	const alphaQuiet = inAlphaNow() && !rules.alphaHangar!.flight.armed(run);
+	const armed = gunPodArmed(run, rules, live) && !alphaQuiet;
 	const rider = ridesArmour();
 	const armoured = !!rider && live && rules.drive!.code.standsArmoured(rider.drive);
 	const armourArmed = armoured && !disarmed;
@@ -7219,6 +7221,7 @@ engine.runRenderLoop(() => {
 	const launchable =
 		!!missiles &&
 		missileReady(run) &&
+		!alphaQuiet &&
 		ended === null &&
 		down === null &&
 		!paused &&

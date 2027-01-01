@@ -857,6 +857,13 @@ const SALVO = {
 const HITS = { missileDamage: T.salvo.damage, blast: T.salvo.blast };
 const cosine = (deg: number) => Math.cos((deg * Math.PI) / 180);
 
+/** Whether its guns may fire: off the ground and the pilot's, with something in its tank. */
+const armed = (run: Run): boolean =>
+	inAlpha(run) &&
+	(run.alphaFlight.phase === 'fly' || run.alphaFlight.phase === 'lift') &&
+	(run.alphaHangar?.jet?.fuel ?? 0) > 0 &&
+	!run.death.mia;
+
 /** Its gun down its nose, and a salvo shared out over the Invid ahead of it: flying, with something in its tank. */
 function fires(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const trigger = input.fire?.() ?? false;
@@ -864,8 +871,7 @@ function fires(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	input.shoot?.();
 	const { run } = step;
 	if (!inAlpha(run) || !run.gun || !run.missiles) return step;
-	const fuel = run.alphaHangar?.jet?.fuel ?? 0;
-	const ready = run.alphaFlight.phase === 'fly' && fuel > 0 && !run.death.mia;
+	const ready = armed(run);
 	const occluders = occludersOf(rules);
 	const nose = noseOf(run.craft);
 	const ahead = (run.scouts ?? []).filter(scoutOut).flatMap((s) => {
@@ -997,6 +1003,7 @@ export const ALPHA_FLIGHT_CODE = {
 	boards,
 	boarded,
 	flown,
+	armed,
 	fires,
 	struck,
 	settled,

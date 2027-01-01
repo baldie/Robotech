@@ -75,6 +75,19 @@ export default {
 	'earth-alpha-apron': at('apron', 'In the Alpha, out before its doorway, waiting (#4473)', {
 		hud: true
 	}),
+	'earth-alpha-start': at(
+		'ready',
+		'Got into at the jet, rolled out by itself, the throttle opened: lifting (#4473)',
+		{
+			hud: true,
+			steps: [
+				{ frame: 4, down: ['KeyF'] },
+				{ frame: 6, up: ['KeyF'] },
+				{ frame: 125, down: ['ArrowUp'] }
+			],
+			frame: 155
+		}
+	),
 	'earth-alpha-home': at('flown', 'Coming home, low over the ruins: Land offered (#4473)', {
 		hud: true,
 		steps: [{ frame: 2, down: ['ArrowDown'] }],
