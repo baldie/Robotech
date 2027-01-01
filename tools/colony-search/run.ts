@@ -196,12 +196,18 @@ async function search(dir: string, lockFile: string, plan: Plan): Promise<State>
 				say(
 					`search ${k + 1}, generation ${g + 1}: ${best!.key} ${best!.score?.toFixed(4)}, by hand ${hand.score?.toFixed(4)}, Directed ${got.directed.score?.toFixed(4)}`
 				);
-				// The least has to fit: the replay is one generation, and the runoff has the runs of two.
-				const each = Math.max(...s.clocks.map((c) => c.ms));
+				// The least has to fit, by the pace so far: what is left of the searches, the replay and the runoff.
+				const sum = (f: (c: State['clocks'][number]) => number) =>
+					s.clocks.reduce((n, c) => n + f(c), 0);
+				const perTown = (vectors: number) => (vectors + 1) * fitCases([TOWNS[0]!]).length;
 				const left = plan.generations * s.searches.length - s.clocks.length;
-				if (spent.ms + each * (left + 3) > plan.wallMs)
+				const runs =
+					(left + 1) * plan.towns * perTown(plan.vectors) +
+					(plan.runoff[1] - plan.runoff[0]) * perTown(1 + s.searches.length);
+				const wants = (runs * sum((c) => c.ms)) / sum((c) => c.runs);
+				if (spent.ms + wants > plan.wallMs)
 					throw new Stop(
-						`${left} generations, the replay and the runoff at ${Math.round(each / 1000)} s each do not fit in the time left`
+						`${runs} runs want ${Math.round(wants / 60_000)} min, and there are ${Math.round((plan.wallMs - spent.ms) / 60_000)}`
 					);
 			}
 
