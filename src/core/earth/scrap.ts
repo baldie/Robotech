@@ -9,7 +9,7 @@
  *
  * New spots come from beating a wave, never from waiting. What is carried is the
  * pilot's, not the Cyclone's, has no limit, and goes when the run ends (but for
- * what ./lastWreck, an Experimental switch, leaves of it).
+ * what ./lastWreck leaves of it).
  *
  * What is here is what there is, how much and which shine; ./scrapPlaces is where
  * they can be, ./scrapStep what a run does with them. Engine-free. Every number is

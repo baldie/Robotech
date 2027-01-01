@@ -50,6 +50,7 @@ export function isSpeedrunEligible(input: {
 	return (
 		input.fromNormalStart &&
 		!input.multiplayer &&
+		!input.hasWreck &&
 		input.why === 'won' &&
 		!input.endless &&
 		input.wave === EARTH_WAVES &&
