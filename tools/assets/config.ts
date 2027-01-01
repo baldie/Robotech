@@ -273,14 +273,16 @@ const RAND_HELMET: Repaint = {
 /**
  * The New Veritech (#4282): the two painted models of #4281 on today's pivots. What stays of
  * today's is what David asked for: its gear and doors, its cockpit, pilot and glass, and the
- * missiles under its wings; and its gun.
+ * missiles under its wings. Its gun was too, until he sent SianavaIV's GU-11 for it (#4386).
  */
 const NEW_VERITECH: Graft = {
-	parts: 'assets/source/vf1j-veritech/parts.glb',
+	parts: [
+		{ file: 'assets/source/vf1j-veritech/parts.glb', credit: 'license-parts.txt' },
+		{ file: 'assets/source/gu11/gun.glb', credit: 'license-gun.txt' }
+	],
 	maxTextureSize: 2048,
 	keep: [
 		{ pivot: /^Gear/ },
-		{ pivot: /GUN_Bone/ },
 		{
 			pivot: /Bone\.Wing\./,
 			only: [

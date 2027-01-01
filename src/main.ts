@@ -416,7 +416,7 @@ import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
 import { NO_GAINS, type MaxGains } from './core/meters/gains';
-import { fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
+import { FIGHTER_BARRELS, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -5262,11 +5262,14 @@ function hullBoom(at: Vec3, atMs: number, always: boolean) {
 /** The gap between the gun's small explosions on a bare hull (#796), ms, and how far off the body's centre they pop, metres. */
 const HULL_BOOM_MS = 110;
 const HULL_BOOM_SPREAD = 3.5;
+/** Where the gun's barrels end as drawn: what the flash, the tracers and the sound leave. */
 function muzzleOf(now: Run): Vec3 | null {
 	// In space (#905), with or without Guardian, the Fighter's line is space's gun.
 	const fighterLine =
 		!rules.guardian || rules.guardian.space ? rules.spaceGun : rules.guardian.fighterAim;
-	return playerModeOf(now) === 'fighter' && fighterLine ? fighterMuzzle(now.craft) : game.muzzle();
+	return playerModeOf(now) === 'fighter' && fighterLine
+		? fighterMuzzle(now.craft, FIGHTER_BARRELS)
+		: game.muzzle();
 }
 /** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
 function sightNow(): Sight | null {

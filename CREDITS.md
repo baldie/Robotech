@@ -64,11 +64,22 @@ its makers clear it first.**
 
 Parts of the white and red Battloid above (CANDYBARS, Southern Mountain) and of the
 white and red fighter below (Crusty Bread), cut and put on the joints of today's
-jet fighter (Vermillion), whose gear, gun, missiles, cockpit and pilot it keeps, by
+jet fighter (Vermillion), whose gear, missiles, cockpit and pilot it keeps, by
 `tools/assets/blender/new_veritech.py` and `tools/assets/graft.ts`. As it holds parts
 of a ShareAlike work, it is shared under that licence, and the note above about money
 holds for it too. The `license.txt` and `license-parts.txt` beside the game's copies
-carry all four credits.
+carry all four credits, and `license-gun.txt` its gun's (below).
+
+### The jet fighter's gun (#4386)
+
+`assets/source/gu11` — CC BY (Attribution; the maker named no version)
+
+> This work is based on "Macross/Robotech Howard GU-11 Gun Pod" (https://sketchfab.com/3d-models/macrossrobotech-howard-gu-11-gun-pod-8180c99d197342faa9da4a02ed56b763) by SianavaIV, licensed under CC BY
+
+SianavaIV gave David the file directly and told him it is CC BY: the public page shows no
+licence and no download. The model was modified by `tools/assets/blender/gu11.py`: sized and
+placed for the jet fighter, its "U.N. Spacy" lettering turned the right way up on both sides,
+its colour smoothed, lightened and made smaller.
 
 ### The white and red fighter (#4281)
 

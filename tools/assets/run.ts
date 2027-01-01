@@ -364,7 +364,12 @@ async function processVariant(
 		console.log(`assets: ${model.id}/${variant} materials ${before} -> ${after} by vertex colour`);
 	}
 	if (settings.graft) {
-		const hung = await hangParts(doc, io, join(REPO_ROOT, settings.graft.parts), settings.graft);
+		const hung = await hangParts(
+			doc,
+			io,
+			settings.graft.parts.map(({ file }) => join(REPO_ROOT, file)),
+			settings.graft
+		);
 		// What stayed is at the variant's own size already (above), so this is the new parts' paint.
 		await resizeTextures(doc, settings.graft.maxTextureSize);
 		console.log(`assets: ${model.id}/${variant} takes ${hung} new ones`);
@@ -395,10 +400,10 @@ async function processVariant(
 		}
 	}
 
-	// And the credit of the models whose parts were put on it (#4282), under a name of its own.
+	// And the credit of the models whose parts were put on it (#4282), each under a name of its own.
 	if (settings.graft) {
-		const credit = join(REPO_ROOT, dirname(settings.graft.parts), 'license.txt');
-		await copyFile(credit, join(target, 'license-parts.txt'));
+		for (const { file, credit } of settings.graft.parts)
+			await copyFile(join(REPO_ROOT, dirname(file), 'license.txt'), join(target, credit));
 	}
 
 	// After the copy loop, so it checks what was written rather than what was
