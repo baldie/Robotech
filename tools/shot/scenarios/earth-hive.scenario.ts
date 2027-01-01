@@ -38,8 +38,7 @@ export default {
 		frame: 30
 	},
 	'earth-hive-chamber': {
-		about:
-			'The chamber, a stand-in, from its middle: two heaps of its canisters and the big way out (#4366)',
+		about: 'The chamber from its middle: two heaps of its canisters and the big way out (#4366)',
 		query: `${ON}&shotpilot=-112:0:-293.3:255`,
 		frame: 30
 	},
@@ -48,6 +47,23 @@ export default {
 		query: `${ON}&shotpilot=-142.5:0:-288.1:291`,
 		frame: 30,
 		hud: true
+	},
+	// How the inside looks (#4367). None looks at a guard.
+	'earth-hive-wall': {
+		about:
+			'The chamber’s wall up close: its skin, ribs and sparks, a trunk, and the pods at its foot (#4367)',
+		query: `${ON}&shotcam=-122:4:-262,9,0,-4`,
+		frame: 30
+	},
+	'earth-hive-core': {
+		about: 'The core in the chamber’s crown, from the floor (#4367)',
+		query: `${ON}&shotcam=-122:47:-296,40,40,66`,
+		frame: 30
+	},
+	'earth-hive-out': {
+		about: 'The low way out of the hive, from inside (#4367)',
+		query: `${ON}&shotcam=-112:2.2:-282,0,38,6`,
+		frame: 30
 	},
 	'earth-hive-rising': {
 		about: 'A wave setting out from the crown of the hive (#4365), from down the main street',
