@@ -4,8 +4,8 @@
  * causes are the scorecard's to work out. It only watches.
  *
  * Two things are told more strictly than they could be. A `link` is told only on a step in
- * which a Scout came to a choice with a neighbor on the move in its view: to have been able to see one is
- * not to have been given it. And an `exposure` is the game's own answer to what that Scout sensed,
+ * which a Scout came to a choice with a neighbor on the move in its view, or in which its mind went to what
+ * it saw one look at (`shownBy`, #4297): to have been able to see one is not to have been given it. And an `exposure` is the game's own answer to what that Scout sensed,
  * asked of it again (`sensesOf`), or its older senses' (`ScoutTold.stimulus`).
  */
 import { sensesOf } from '../../../../src/core/earth/colony';
@@ -14,6 +14,7 @@ import {
 	type Act as CuriousAct,
 	type Doing
 } from '../../../../src/core/earth/colony/attention';
+import { COMPANY, showingIn, shownBy } from '../../../../src/core/earth/colony/company';
 import { CURIOUS } from '../../../../src/core/earth/colony/curiosity';
 import { CHANNELS, type Channel } from '../../../../src/core/earth/colony/evidence';
 import { NEIGHBORS } from '../../../../src/core/earth/neighbors';
@@ -99,7 +100,7 @@ export interface Time {
 export interface Tracks {
 	/** x, z and heading of each, every tick, in the roster's order. */
 	readonly poses: Float64Array;
-	/** For each pair `<who> <whom>`, the ticks on which it could see that one moving. */
+	/** For each pair `<who> <whom>`, the ticks on which it could see that one moving, or plainly at something. */
 	readonly saw: ReadonlyMap<string, readonly number[]>;
 	/** The first tick each sensed any cue itself, by whatever sense. */
 	readonly direct: ReadonlyMap<number, number>;
@@ -229,6 +230,8 @@ export function tell(c: Case, f: Fixture, town: number, asked: Asked): Told {
 	// With a player there, v1's own watcher says what a claw reached, who got away and who cheated.
 	const v1 = f.player ? watcher({ role: 'escape', total: c.total }) : null;
 	let away: number | null = null;
+	/** Whether anybody has been roused yet: one that nobody ever looked for has not got away (`Fixture.hides`). */
+	let roused = !f.hides;
 	let [still, dropped] = [0, 0];
 
 	const fail = (id: number, t: number, what: HardFail) => {
@@ -267,6 +270,12 @@ export function tell(c: Case, f: Fixture, town: number, asked: Asked): Told {
 		const ground = openGroundOf(world.layout, world.world, fallen);
 		dropped = Object.values(run.colony?.dropped ?? {}).reduce((a, b) => a + b, 0);
 
+		const sawAt = (id: number, whom: number) => {
+			const key = `${id} ${whom}`;
+			const on = saw.get(key);
+			if (!on) saw.set(key, [t]);
+			else if (on.at(-1) !== t) on.push(t);
+		};
 		// What each was given of the others as the step began, and what it was told in it.
 		for (const m of step.minds ?? []) {
 			if (m.weighed.length) acts.weighed++;
@@ -274,15 +283,32 @@ export function tell(c: Case, f: Fixture, town: number, asked: Asked): Told {
 			for (const id of m.neighbors) {
 				const s = was.scouts!.find((o) => o.id === id)!;
 				if (apart(s.position, s.before.position) <= (NEIGHBORS.still * STEP_MS) / 1000) continue;
-				const key = `${m.id} ${id}`;
-				const on = saw.get(key);
-				if (on) on.push(t);
-				else saw.set(key, [t]);
+				sawAt(m.id, id);
 				if (chose) events.push({ type: 'link', t: from, id: m.id, from: id });
 			}
 		}
+		const showing = was.colony && showingIn(was.scouts!, was.colony.tick);
 		for (const o of step.curious ?? []) {
 			if (o.kind !== 'scout') continue;
+			if (rules.scouts!.swarm?.mind === 'B' && was.colony && showing?.size) {
+				const me = was.scouts!.find((s) => s.id === o.id)!;
+				const { sight } = world;
+				const { tick } = was.colony;
+				const { focus } = o;
+				// Its mind went to it on this step, or it settled what to do about it.
+				const took = focus?.family === 'shown' && (focus.since === tick || !!o.chose);
+				for (const [id, { where }] of shownBy(
+					me,
+					was.scouts!,
+					showing,
+					sight,
+					rules.storm?.stormHides
+				)) {
+					sawAt(o.id, id);
+					if (took && JSON.stringify(where) === JSON.stringify(focus.where))
+						events.push({ type: 'link', t: from, id: o.id, from: id });
+				}
+			}
 			if (o.doing && o.executed) count('ran', o.doing);
 			else if (o.doing) acts.held++;
 			if (!o.chose) continue;
@@ -416,8 +442,8 @@ export function tell(c: Case, f: Fixture, town: number, asked: Asked): Told {
 			})
 		);
 		if (!held) frame(tick, { was, step, rules });
-		if (!v1) return;
-		v1.sink(tick, { was, step, rules });
+		roused ||= now.some((s) => s.alert.sees || s.alert.state !== 'unaware');
+		if (v1 && roused) v1.sink(tick, { was, step, rules });
 	};
 
 	/** Where cue `id` is; null while it is nowhere yet. */
@@ -522,7 +548,7 @@ export function tell(c: Case, f: Fixture, town: number, asked: Asked): Told {
 
 /** What every arm has alike, whatever its weights: how they keep apart, whose plant is whose, what they can notice. */
 const SHARED = sha(
-	JSON.stringify([SCOUT.apart, SCOUT.tend, SCOUT.stand, NEIGHBORS, ATTENTION, CURIOUS])
+	JSON.stringify([SCOUT.apart, SCOUT.tend, SCOUT.stand, NEIGHBORS, ATTENTION, CURIOUS, COMPANY])
 ).slice(0, 16);
 
 /** `tell`, and the same run made again, the missing player missing from somewhere else: what that came to is its `again`. */
