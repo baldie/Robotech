@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KINDS as V1_KINDS, seedsOf as v1SeedsOf, SPLITS } from '../protocol';
 import v1Manifest from '../protocol.manifest.json';
+import kept from './scorecard.locked.json';
 import pinned from './scorecard.manifest.json';
 import {
 	lockHash,
@@ -150,6 +151,16 @@ describe('no protected town opens early (#4055)', () => {
 		expect(said({ scripts: copied })).toContain('one script under two names');
 		expect(said({ pins: { ...good.pins, game: null } })).toContain('game is not pinned');
 		expect(said({ stagings: {} })).toContain('cases not staged');
+	});
+
+	it('the lock that was made is whole, and opens nothing until a table is picked (#4297)', () => {
+		const manifest = kept as unknown as Manifest;
+		expect(manifestFaults(manifest, 'locked')).toEqual([]);
+		expect(lockHash(manifest)).toBe('cb5e6d91a08f3a04');
+		for (const split of SHUT)
+			expect(() => seedsOf(split, { purpose: 'play', manifest }, false)).toThrow(
+				'no table is picked'
+			);
 	});
 
 	it('takes the first towns that will do, and nobody’s pick of them', () => {

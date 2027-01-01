@@ -17,6 +17,7 @@ towns and turns them into these events; #4067 locks it.
 | `scorecard.axes.ts` | Facts to the five scores |
 | `scorecard.judge.ts` | One arm's card, two arms' verdict, `claims`, `parity`, `headroomFaults` |
 | `scorecard.manifest.ts`, `.json` | The 72 towns kept back, and what has to be pinned before one opens |
+| `scorecard.locked.json` | The lock, `cb5e6d91a08f3a04`: what a search and its final run go by (#4297) |
 | `scorecard.checks.ts` | Made-up colonies, sound and broken |
 
 ```
@@ -141,11 +142,11 @@ are simulation only and never judged. `claims` puts no word to emergence and cha
 
 The 72 kept back are drawn from one number, passing over every seed v1 drew for any split. v1's
 seeds are known here by their hashes, so none of its shut towns was opened to do it. Each split
-has a script of its own of every kind, none of them v1's. **No protected town has been laid out or
-played.**
+has a script of its own of every kind, none of them v1's. **No protected town
+has been played.** Their ground has been read, by the pilots.
 
-1. `reserved` (now): seeds as hashes, everything else empty.
-2. `locked` (#4067, before any search): each town's layout, each script, the game, tools, both
+1. `reserved` (`scorecard.manifest.json`): seeds as hashes, everything else empty.
+2. `locked` (now, `scorecard.locked.json`, #4297, before any search): each town's layout, each script, the game, tools, both
    hand-made tables and Node pinned by hash; sites whose ground will not do listed with the reason; every
    case staged. No layout may turn up twice, or be one already looked at. The towns played are
    the first that will do in the order drawn: `playedBy` works it out, and nobody picks.
