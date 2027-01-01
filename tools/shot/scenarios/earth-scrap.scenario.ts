@@ -157,6 +157,15 @@ export default {
 		frame: 18,
 		hud: true
 	}),
+	'earth-scrap-again': at('car', 'Let go half way and begun again, the ring from empty', BEHIND, {
+		steps: [
+			{ frame: 4, down: ['KeyF'] },
+			{ frame: 18, up: ['KeyF'] },
+			{ frame: 24, down: ['KeyF'] }
+		],
+		frame: 29,
+		hud: true
+	}),
 	'earth-scrap-out': at('car', 'The scrap coming out', 'pilot,2.6,~100,-14', {
 		steps: HOLDING,
 		frame: 31,

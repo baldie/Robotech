@@ -4680,7 +4680,8 @@ const keyedButtons = {
 function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null, armour = false) {
 	// The shared hold's ring (#1764): the repair's, the lift's or the beacon's, from core's one hold record,
 	// the lift's and the beacon's over the press too (#1842, #1868: the press's share before `held`).
-	const press = pressFill(run.presses?.exit, rules.useAtOnce);
+	// A Use still down from something else (earth/cells `deaf`) is no press toward a hold (#4332).
+	const press = run.cells?.deaf ? 0 : pressFill(run.presses?.exit, rules.useAtOnce);
 	const fill = holdProgress(pressHold(activeHold(run, rules), press));
 	const held = holdOffer(offer) && useHeld();
 	const device = hudDevice();

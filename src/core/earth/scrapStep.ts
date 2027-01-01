@@ -120,7 +120,7 @@ function offHouse(p: ScrapPlace, at: Vec3): number | null {
 const holds = ({ center }: Box, p: Vec3): boolean =>
 	Math.hypot(center.x - p.x, center.z - p.z) < 0.05;
 
-/** The shining place in the pilot's reach that they face, or are at already, on their feet. */
+/** The shining place in the pilot's reach that they face, on their feet; the one they are at already before any other. */
 export function salvageNow(run: Run, rules: RunRules): number | null {
 	const kit = rules.scrap;
 	const { scrap, foot: pilot } = run;
@@ -137,7 +137,8 @@ export function salvageNow(run: Run, rules: RunRules): number | null {
 		if (!p) continue;
 		const d = Math.hypot(p.x - at.x, p.z - at.z);
 		const up = p.y - at.y;
-		if (d > reach || up < -under || up > over || (best && best.d <= d)) continue;
+		if (d > reach || up < -under || up > over || (best && best.d <= d && scrap.at !== s.place))
+			continue;
 		// Once at it, they may look round (David's door): it is let go by letting go.
 		if (scrap.at !== s.place && !facesPlace(run, rules, p, half)) continue;
 		const eye = { ...at, y: at.y + 1.5 };
@@ -145,7 +146,10 @@ export function salvageNow(run: Run, rules: RunRules): number | null {
 		const solids = near.near((p.x + at.x) / 2, (p.z + at.z) / 2, d / 2 + 0.5, at.y, eye.y + 1);
 		// The wreck (./lastWreck) does not hide what is in the middle of it.
 		const others = p.kind === 'cyclone' ? solids.filter((b) => !holds(b, p)) : solids;
-		if (clearTo(others, eye, p)) best = { place: s.place, d };
+		if (!clearTo(others, eye, p)) continue;
+		// Looking round at another does not take them off it, and lose what is done (#4332).
+		if (scrap.at === s.place) return s.place;
+		best = { place: s.place, d };
 	}
 	return best?.place ?? null;
 }
@@ -177,25 +181,31 @@ export interface Salvaging {
 	readonly told: ScrapTold | null;
 }
 
-/** `scrap` with nobody at any of it. */
+/** `scrap` with nobody at any of it: what was done of the one they were at is lost (#4332). */
 function leftBe(scrap: Scrap): Scrap {
 	if (scrap.at === undefined) return scrap;
 	const { at, ...rest } = scrap;
-	void at;
-	return rest;
+	return { ...rest, spots: rest.spots.map((s) => (s.place === at ? { place: at } : s)) };
 }
 
-/** The Use on a shining part, one step: held, it is worked at; full, the pieces come out and it is empty. */
+/**
+ * The Use on a shining part, one step: held, it is worked at; full, the pieces come out and
+ * it is empty. Let go, or out of reach, it starts again from nothing (#4332).
+ */
 function holdSalvage(run: Run, rules: RunRules, holding: boolean, tapped: boolean): Salvaging {
 	const { scrap, cells } = run;
 	const place = salvageNow(run, rules);
 	const offered = place !== null;
 	const idle = { offered, taps: offered && tapped, working: false, told: null };
 	if (!scrap) return { ...idle, run };
+	/** Taken off the one they were at with the Use still down: that hold is over, and begins no other. */
+	const cut = holding && scrap.at !== undefined && scrap.at !== place;
 	// The Use still down from something else (./cells `deaf`) begins nothing here.
-	if (!offered || !holding || cells?.deaf) {
+	if (!offered || !holding || cut || cells?.deaf) {
 		const left = leftBe(scrap);
-		return { ...idle, run: left === scrap ? run : { ...run, scrap: left } };
+		if (left === scrap) return { ...idle, run };
+		const deaf = cut && cells ? { cells: withCells(cells, { deaf: 'held' }) } : {};
+		return { ...idle, run: { ...run, scrap: left, ...deaf } };
 	}
 	const { hold, done } = stepHold(
 		fromPress({ action: 'salvage', heldMs: heldAt(scrap, place) }),
