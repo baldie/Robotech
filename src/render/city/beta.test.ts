@@ -65,7 +65,7 @@ describe('the Beta Fighter’s model', () => {
 		];
 		expect(x[1] - x[0]).toBeCloseTo(19.5, 1);
 		expect(y[0]).toBeCloseTo(0, 2);
-		expect(y[1]).toBeCloseTo(4.86, 1);
+		expect(y[1]).toBeCloseTo(4.61, 1);
 		expect(z[1] - z[0]).toBeCloseTo(10.33, 1);
 		expect(x[0] + x[1]).toBeCloseTo(0, 2);
 		// The nose wheels ahead, and the main ones each side behind.

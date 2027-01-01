@@ -3,12 +3,12 @@
 		"id": "alpha-fighter",
 		"variant": "picked",
 		"source": "assets/source/alpha-fighter/alpha.glb",
-		"sourceHash": "9669a99e8c8b8dca",
+		"sourceHash": "f16d8592313b3c37",
 		"outputs": [
 			"alpha.glb",
 			"license.txt"
 		],
-		"bytes": 863332,
+		"bytes": 863668,
 		"sourceTriangles": 18278,
 		"triangles": 18278,
 		"primitives": 5,
@@ -59,14 +59,14 @@
 		"id": "beta-fighter",
 		"variant": "picked",
 		"source": "assets/source/beta-fighter/beta.glb",
-		"sourceHash": "49f0c8a5888c6945",
+		"sourceHash": "6f024ab839d1f4ef",
 		"outputs": [
 			"beta.glb",
 			"license.txt"
 		],
-		"bytes": 706948,
-		"sourceTriangles": 16602,
-		"triangles": 16602,
+		"bytes": 707000,
+		"sourceTriangles": 16688,
+		"triangles": 16688,
 		"primitives": 4,
 		"images": 3,
 		"settings": {

@@ -15,8 +15,15 @@ import type { Scene } from '@babylonjs/core/scene';
 export interface PreviewBody {
 	readonly root: TransformNode;
 	readonly meshes: readonly AbstractMesh[];
-	/** Holds it `k` (0 to 1) of the way through `act`; says where that has taken it: m ahead, and radians to its left. */
-	pose(act: string, k: number): { readonly ahead: number; readonly turned: number };
+	/** Holds it `k` (0 to 1) of the way through `act`; says where that has taken it: m ahead, radians to its left, and m off the ground if it flies. */
+	pose(
+		act: string,
+		k: number
+	): {
+		readonly ahead: number;
+		readonly turned: number;
+		readonly up?: number;
+	};
 	dispose(): void;
 }
 export interface PreviewFile {
