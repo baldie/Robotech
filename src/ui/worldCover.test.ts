@@ -9,6 +9,7 @@ import {
 	cardHolds,
 	cardOnEntry,
 	cardTuningOf,
+	defaultCardTuning,
 	loadingCovers,
 	startCard,
 	stepRunCard,
@@ -181,8 +182,8 @@ const LOADS: readonly Load[] = [
 	{ name: 'never in: the limit', readyAt: Infinity },
 	{ name: 'reduced motion', readyAt: 120, cut: true }
 ];
-/** Past the card's own limit (18 s) and its fade. */
-const MOST = 60 * 20;
+/** Past the card's own limit and its fade. */
+const MOST = (defaultCardTuning.capMs / 1000 + 2) * 60;
 
 /** A run's card from raised to gone; `from` is where it was raised. */
 function rideCard(page: Page, load: Load, card: BiomeCard = startCard('start', load.cut)) {
@@ -304,6 +305,12 @@ function waysIn(): Way[] {
 			shows = page.frame({ black: arrivalBlack(null, arrivalCover({ ms } as Arrival)) });
 		return shows;
 	};
+	for (const cut of [false, true])
+		add(`over a cutscene${cut ? ', reduced motion' : ''}`, '?intro=0', (page, load) => {
+			page.paint();
+			clearLeftoverTitle(page.page as never);
+			return rideCard(page, load, startCard('start', cut, true));
+		});
 	add('back in after a loss', '?intro=0', (page) => {
 		flying(page);
 		return descend(page);
@@ -402,6 +409,19 @@ describe('the one answer (#3304)', () => {
 		expect(body.dataset['covered']).toBe('leaving');
 		cover.frame(OPEN);
 		expect(cover.on).toBe(true);
+	});
+});
+
+describe('how long main.ts waits for the picture (#4500)', () => {
+	const main = read('../main.ts');
+	const wait = main.slice(main.indexOf('function awaitBiome('), main.indexOf('biomeIn = true;'));
+
+	it('is for as long as anything is coming in, its sound with it', () => {
+		expect(wait).toMatch(/progress: arrivals\.count/);
+		expect(wait).toMatch(/loads: \[engineSound\.loaded\(\), openingSounds\]/);
+		expect(main).toMatch(
+			/allSettled\(\[regisVoice\.ready\(run\), engineSound\.loaded\(\)\]\)\.then\(openingHeard\)/
+		);
 	});
 });
 

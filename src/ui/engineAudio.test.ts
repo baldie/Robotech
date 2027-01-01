@@ -1223,6 +1223,30 @@ describe('the MIA hush (#637)', () => {
 	});
 });
 
+describe('its files, for the loading card (#4500)', () => {
+	it('are in once every one has landed or failed', async () => {
+		const ends: (() => void)[] = [];
+		const { audio } = setup('', {
+			load: () =>
+				new Promise((resolve, reject) =>
+					ends.push(
+						ends.length ? () => resolve(new ArrayBuffer(8)) : () => reject(new Error('404'))
+					)
+				)
+		});
+		let loaded = false;
+		void audio.loaded().then(() => (loaded = true));
+		const last = ends.pop()!;
+		for (const end of ends) end();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(ends.length).toBeGreaterThan(0);
+		expect(loaded).toBe(false);
+		last();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(loaded).toBe(true);
+	});
+});
+
 describe('the world covered (#3304)', () => {
 	it('is silent from the first note where the graph is built under a cover, and back when it lifts', async () => {
 		const { audio, nodes } = setup();

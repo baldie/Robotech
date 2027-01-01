@@ -87,7 +87,8 @@ describe('the biome card on the arrival (#2006)', () => {
 			capped: false,
 			entry: 'arrival',
 			shown: false,
-			cut: false
+			cut: false,
+			plays: false
 		});
 		expect(cardCover(entered!.card)).toBe(1);
 		expect(biomeName('city').name).toBe('City Section 2');

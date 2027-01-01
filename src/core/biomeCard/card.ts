@@ -15,8 +15,12 @@
  * steps. Readiness (shaders compiled, meshes and textures in, frames drawn
  * behind the black) is the renderer's fact, sent once as the `shown` act
  * (render/biomeReady.ts) and kept on the card. The black holds at least
- * `minMs` so the name can be read, and at most `capMs` of sim time: a slow
- * phone fades in anyway rather than hang on black.
+ * `minMs` so the name can be read, and for as long as the load is coming in:
+ * the renderer says when it has stalled, and `capMs` of sim time is only the
+ * guard behind that.
+ *
+ * Over a cutscene (#4500) the black alone holds the run: the cutscene plays from
+ * the first step that shows it, under the fade, never a frozen picture first.
  *
  * Pure and stepped on fixed simulation steps; no clock of its own.
  */
@@ -43,6 +47,8 @@ export interface BiomeCard {
 	readonly shown: boolean;
 	/** Reduced motion (the player's): the card cuts instead of fading. */
 	readonly cut: boolean;
+	/** It is over a cutscene, which plays under the fade (#4500); else the fade holds the run too. */
+	readonly plays: boolean;
 }
 
 export interface CardTuning {
@@ -56,10 +62,11 @@ export interface CardTuning {
 
 /**
  * Scout's guesses on #1756 (about 1.5 s minimum, half a second to a second of fade). Tune by eye.
- * The cap is past the renderer's own (main.ts BIOME_READY_CAP_MS) so it is only the second guard:
- * the card holds until everything has drawn once (#2021), unless the load stalls.
+ * The cap is far past any load that still moves (main.ts BIOME_STALL_MS gives up on one that does
+ * not), so it is only the second guard: the card holds until everything has drawn once (#2021,
+ * #4500), unless the load stalls.
  */
-export const defaultCardTuning: CardTuning = { minMs: 1500, fadeMs: 700, capMs: 18_000 };
+export const defaultCardTuning: CardTuning = { minMs: 1500, fadeMs: 700, capMs: 180_000 };
 
 /** How many even steps the fade takes: "on twos", stepped, never eased (Decisions/0011). */
 export const FADE_STEPS = 8;
@@ -75,8 +82,8 @@ export function pickBiomeCard(search: string): boolean {
 }
 
 /** A card just raised: all black. */
-export function startCard(entry: CardEntry = 'start', cut = false): BiomeCard {
-	return { phase: 'black', phaseMs: 0, capped: false, entry, shown: false, cut };
+export function startCard(entry: CardEntry = 'start', cut = false, plays = false): BiomeCard {
+	return { phase: 'black', phaseMs: 0, capped: false, entry, shown: false, cut, plays };
 }
 
 /** The card's own tuning: the default, its fade cut for reduced motion. */
@@ -147,9 +154,9 @@ export function stepCard(
 	}
 }
 
-/** Whether the card holds the run: its clock does not move until the fade has ended. */
+/** Whether the card holds the run: its clock does not move until the fade has ended, or over a cutscene begun. */
 export function cardHolds(card: BiomeCard | null): boolean {
-	return !!card && card.phase !== 'open';
+	return !!card && (card.phase === 'black' || (card.phase === 'fade' && !card.plays));
 }
 
 /**
@@ -165,7 +172,9 @@ export function cardCover(card: BiomeCard | null, tuning: CardTuning = defaultCa
 	if (!card || card.phase === 'open') return 0;
 	if (card.phase === 'black') return 1;
 	const u = Math.min(1, card.phaseMs / Math.max(1, tuning.fadeMs));
-	return 1 - Math.floor(u * FADE_STEPS) / FADE_STEPS;
+	// A cutscene is playing: its first frame already shows, a step less black.
+	const gone = Math.floor(u * FADE_STEPS) + (card.plays ? 1 : 0);
+	return Math.max(0, 1 - gone / FADE_STEPS);
 }
 
 /** What the card says (David's names, #1756): the place, and a smaller line under it. */
