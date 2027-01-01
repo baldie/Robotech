@@ -258,6 +258,8 @@ export const DOME = {
 const SUNK = 1;
 /** Whoever gets about by it is no taller than this (m): what leans out higher up is not in their way. */
 const FOOT = 6;
+/** Two of its plates can meet where the one looks at least this far along the other (the cosine between them): at 0 not a piece of it is another shape than with all of them tried. */
+const BESIDE = 0;
 
 const flip = ({ normal: n, offset }: Cut, by = 0): Cut => ({
 	normal: { x: -n.x, y: -n.y, z: -n.z },
@@ -282,8 +284,18 @@ function outlineOf(points: readonly Spot[]): Spot[] {
 	return [...half(all), ...half([...all].reverse())];
 }
 
+/** How much ground is inside `plan` (m²). */
+const areaOf = (plan: readonly Spot[]): number =>
+	plan.reduce((sum, a, k) => {
+		const b = plan[(k + 1) % plan.length]!;
+		return sum + (a.x * b.z - b.x * a.z) / 2;
+	}, 0);
+
 /** The solid inside `planes`, in a box no bigger than it, with only those planes it has a face on; null for none. */
-function tight(at: Spot, planes: readonly Cut[]): { box: Box; plan: Spot[] } | null {
+function tight(
+	at: Spot,
+	planes: readonly Cut[]
+): { box: Box; plan: Spot[]; kept: readonly Cut[] } | null {
 	const faces = facesOf(planes);
 	const points = faces.flatMap((f) => f.ring);
 	if (faces.length < 4) return null;
@@ -297,12 +309,17 @@ function tight(at: Spot, planes: readonly Cut[]): { box: Box; plan: Spot[] } | n
 	const [z, hz] = span((p) => p.z);
 	if (Math.min(hx, hy, hz) < 0.01) return null;
 	// It leans in over the chamber: by the ground it is where its foot is.
-	const low = facesOf([...planes, { normal: { x: 0, y: 1, z: 0 }, offset: FOOT }]);
-	const foot = low.length > 3 ? low.flatMap((f) => f.ring) : points;
 	const kept = faces.map(({ normal, offset }) => ({ normal, offset }));
+	const low = facesOf([...kept, { normal: { x: 0, y: 1, z: 0 }, offset: FOOT }]);
+	const foot = low.length > 3 ? outlineOf(low.flatMap((f) => f.ring)) : [];
+	// One that hardly comes down that far has no outline there to speak of: it has all of its own.
+	const plan = areaOf(foot) > 0.05 ? foot : outlineOf(points);
+	// A sliver, thinner than a hair.
+	if (areaOf(plan) < 0.01) return null;
 	return {
 		box: solid(at, kept, { x, y, z }, { x: hx, y: hy, z: hz }),
-		plan: outlineOf(foot).map((p) => ({ x: at.x + p.x, z: at.z + p.z }))
+		plan: plan.map((p) => ({ x: at.x + p.x, z: at.z + p.z })),
+		kept
 	};
 }
 
@@ -356,22 +373,35 @@ function dome(at: Spot, seed: number, gaps: readonly number[]): Dome {
 			normal: { x: -Math.sin(way), y: 0, z: -Math.cos(way) },
 			offset: 0
 		};
-		return { sides: doorSides(way, outline), near, invid };
+		/** Whether a plate that looks along `n` could be anywhere by it. */
+		const faces = (n: Cut['normal']) => n.x * near.normal.x + n.z * near.normal.z < -BESIDE;
+		return { sides: doorSides(way, outline), near, invid, faces };
 	});
 	const pieces: WorldBox[] = [];
 	inner.forEach((back, i) => {
+		// Those that face anything like its way: no other comes near it, and to try them all takes ten times as long.
+		const beside = ({ normal: n }: Cut) =>
+			n.x * back.normal.x + n.y * back.normal.y + n.z * back.normal.z > BESIDE;
 		// What is out past its inner side and none before it's, so that no two share any of it.
-		const plate = [...planes, top, FLOOR, flip(back), ...inner.slice(0, i)];
+		const plate = [
+			...planes.filter(beside),
+			top,
+			FLOOR,
+			flip(back),
+			...inner.slice(0, i).filter(beside)
+		];
 		const one = tight(at, plate);
 		if (!one) return;
-		const door = doors.find((d) => tight(at, [...plate, ...d.sides, d.near]));
+		const door = doors.find(
+			(d) => d.faces(back.normal) && tight(at, [...one.kept, ...d.sides, d.near])
+		);
 		const add = (it: { box: Box; plan: Spot[] } | null) => {
 			if (it) pieces.push({ box: it.box, plan: it.plan, layers: LAYER.STRUCTURE });
 		};
 		if (!door) return add(one);
 		// What is past its first side, then what is past the next and not the first, and so on.
 		door.sides.forEach((side, j) => {
-			const cut = tight(at, [...plate, flip(side), ...door.sides.slice(0, j)]);
+			const cut = tight(at, [...one.kept, flip(side), ...door.sides.slice(0, j)]);
 			add(cut && !door.invid ? { box: cut.box, plan: one.plan } : cut);
 		});
 	});
