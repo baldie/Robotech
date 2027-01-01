@@ -25,6 +25,7 @@ import {
 	type RunStep
 } from '../run';
 import { fallenBox } from '../worldStep';
+import { ALPHA_FLIGHT } from './alphaFlight';
 import { CELLS, tankFull, withCells, type Cells } from './cells';
 import { beadsOf, BELT, fits, PICKUP, spent, strewn, type Droplet, type Flying } from './pickups';
 
@@ -124,10 +125,17 @@ interface Taker {
 	readonly feet: Vec3;
 	readonly reach: number;
 	readonly riding: boolean;
+	/** How far over or under it that may lie (m). Absent: `PICKUP.level`. */
+	readonly level?: number;
 }
 
 function takerOf(run: Run, rules: RunRules): Taker | null {
 	const { drive: d, foot } = run;
+	if (rules.alphaHangar?.flight.inAlpha(run) && !run.death.mia) {
+		const { position: to } = run.craft;
+		const { gathers: reach } = ALPHA_FLIGHT;
+		return { to, feet: to, reach, riding: true, level: reach };
+	}
 	if (!foot || run.death.mia || run.tramRide || run.lift) return null;
 	if (!d) {
 		const { x, y, z } = foot.position;
@@ -279,6 +287,10 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const { cells, tank, hand, clock } = run;
 	if (!cells || !tank || !hand) return step;
+	// In the Alpha Fighter (#4473) it is its tank's.
+	const jet = rules.alphaHangar?.flight;
+	const alpha = jet?.tankOf(run);
+	const store = alpha ?? tank;
 	const taker = takerOf(run, rules);
 	let seen: FootSurroundings | null = null;
 	const world = () => (seen ??= windowed(lyingWorld(run, rules, false), run, rules));
@@ -288,10 +300,10 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 	const cans = hand.dropped;
 	let dropped = cans;
 	let next = hand.next;
-	let level = tank.level;
+	let level = store.level;
 	let { belt, whole } = cells;
 	const riding = !!taker?.riding;
-	const room = () => (riding ? tank.max - level : BELT - belt);
+	const room = () => (riding ? store.max - level : BELT - belt);
 	const got = { cans: 0, beads: 0 };
 
 	// What is on its way.
@@ -337,7 +349,7 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 	const comes = (at: Vec3, ticks: number, can: boolean): boolean => {
 		if (!taker || !fits(ticks, can, free)) return false;
 		const { feet, reach, to } = taker;
-		if (Math.abs(at.y - feet.y) > PICKUP.level) return false;
+		if (Math.abs(at.y - feet.y) > (taker.level ?? PICKUP.level)) return false;
 		if (Math.hypot(at.x - feet.x, at.z - feet.z) > reach) return false;
 		if (!clearWay(world(), lifted(at), to)) return false;
 		free -= ticks;
@@ -370,7 +382,7 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 	const out: Run = {
 		...run,
 		cells: now,
-		...(level === tank.level ? {} : { tank: { ...tank, level } }),
+		...(alpha || level === tank.level ? {} : { tank: { ...tank, level } }),
 		...(stays.length === cans.length && dropped === cans
 			? {}
 			: { hand: { ...hand, dropped: stays, next } })
@@ -380,7 +392,11 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 		...(stays.length < dropped.length ? { lifted: true as const } : {})
 	};
 	const says = told.gathered || told.lifted ? { cells: { ...step.cells, ...told } } : {};
-	return { ...step, run: caught(out), ...says };
+	return {
+		...step,
+		run: alpha && level !== alpha.level ? jet!.withTank(out, level) : caught(out),
+		...says
+	};
 }
 
 /** Run dry and still rolling, the engine catches once there is enough in the tank for it to be worth it. */

@@ -148,6 +148,8 @@ export function useChips(
 		const hold = mendWord(offer === 'pickMend' ? 'mendAlpha' : 'uncover', price);
 		return [chip('Pick up', 'tap'), chip(hold, 'pressHold', { fill, held })];
 	}
+	// The Alpha Fighter over its hangar (#4473), for as long as it is held.
+	if (offer === 'landAlpha') return [chip('Land', 'hold', { fill, held })];
 	// Beside the Cyclone with something to pour (#3436): a tap gets on, or picks up what lies there.
 	if (offer === 'fill' || offer === 'pickFill') {
 		const pour = chip('Fill tank', 'hold', { fill, held });

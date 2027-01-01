@@ -47,6 +47,7 @@ import {
 	engineLit,
 	stepRun,
 	useOffer,
+	youOf,
 	driveOffer,
 	offersBike,
 	deathTuningOf,
@@ -370,7 +371,7 @@ import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
 import { wireSounds } from './ui/soundWires';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
-import { armourLoaded, cycloneBars } from './ui/hud/armourBars';
+import { alphaBars, armourLoaded, cycloneBars } from './ui/hud/armourBars';
 import type { GearAudio } from './ui/gearAudio';
 import { gearStepWarm } from './ui/gearWarm';
 import type { ShopAudio } from './ui/shopAudio';
@@ -382,6 +383,8 @@ import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { AirRushAudio } from './ui/airRushAudio';
 import type { NearMissAudio } from './ui/nearMissAudio';
 import type { Quat, Vec3 } from './core/math';
+import type { FlightState } from './core/flight/model';
+import type { FlownJet } from './render/city/hangarView';
 import type { Ear } from './core/audio/intruder';
 import { createMateEngines, hearMates, MATES_IDLE, type MateHeard } from './core/audio/mates';
 import { HULL_ECHO_IDLE, pickHullEcho, stepHullEcho, type Bang } from './core/audio/hullEcho';
@@ -714,7 +717,7 @@ import {
 import { collapseShot, type CollapseView } from './core/camera/collapseShot';
 import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
-import { length, multiply, rotateVector, sub } from './core/math';
+import { length, multiply, rotateVector, smoothstep, sub } from './core/math';
 import { headingOf as craftHeading } from './core/onfoot/shape';
 import { carriedCar, shownThrow, stoodAt, throwReach } from './core/guardian/carThrow';
 import { stretchedBy, wakeShiver } from './core/mission/slipstream';
@@ -1911,6 +1914,8 @@ const gasButton = bindGasButton(document.querySelector<HTMLButtonElement>('#gas'
 let guardianOffered = false;
 /** What the player is (#971 S5, core/playerMode): main.ts's copy, for the buttons. */
 let modeNow: PlayerMode = 'fighter';
+/** Whether that fighter is the Alpha (#4473), as the last frame had it. */
+let alphaNow = false;
 // The gun pod's trigger (#220): held, shown only while the gun is ready.
 const fireButton = document.querySelector<HTMLButtonElement>('#fire')!;
 const fire = bindFireButton(fireButton, input);
@@ -1933,7 +1938,8 @@ function showBattloidButton() {
 	const show =
 		guardianOffered &&
 		(chips ? !transformButton.hidden : isPhone() || input.device === 'touch') &&
-		modeShows(modeNow, 'battloid');
+		modeShows(modeNow, 'battloid') &&
+		!alphaNow;
 	if (battloidButton.hidden === show) battloidButton.hidden = !show;
 }
 // The arrival's city (#215): its code is fetched as the craft crosses the
@@ -4705,6 +4711,42 @@ const keyedButtons = {
 	drive: document.querySelector<HTMLButtonElement>('#drive')
 };
 /** What the Alpha Fighter's repair still asks for (#4362), for its prompt. */
+/** Whether the player is in the Alpha Fighter (#4473). */
+const inAlphaNow = () => !!rules.alphaHangar?.flight.inAlpha(run);
+/** The Alpha out of its stall, as it is drawn: the player's own where their frame has it, anybody else's or nobody's where it is. */
+function flownJet(pose: FlightState, thrust: number): FlownJet | null {
+	const flight = rules.alphaHangar?.flight;
+	if (!flight) return null;
+	if (flight.inAlpha(run)) {
+		const { position, orientation } = pose;
+		const burn = run.alphaFlight!.phase === 'stall' ? 0.42 : 0.6 + 0.4 * Math.min(1, thrust);
+		return { position, orientation, gear: run.gear?.extension ?? 1, burn };
+	}
+	const jet = flight.elsewhere(run.alphaHangar, youOf(run));
+	if (!jet || jet.home) return null;
+	const flies = jet.by !== undefined;
+	return { ...jet, gear: flies ? 0 : 1, burn: flies ? 0.9 : 0.1 };
+}
+/** What the Alpha's pilot has to be told (#4473): to turn back, or that its tank is dry. */
+function alphaWords(): string | null {
+	const flight = rules.alphaHangar?.flight;
+	const left = flight?.backIn(run) ?? null;
+	if (left !== null) return `Return to the area · ${Math.ceil(left)}`;
+	if (flight?.stormbound(run)) return 'No getting out in the storm';
+	return flight?.fuelOf(run) === 0 ? 'Protoculture empty · Land at the hangar' : null;
+}
+/** Over the storm (#4473): in the air there is none, so it is drawn for an eye that much nearer town. */
+function stormEye(eye: Vec3): Vec3 {
+	const up = inAlphaNow() ? smoothstep(25, 90, eye.y) : 0;
+	const out = Math.hypot(eye.x, eye.z);
+	if (!up || out < CLEAR_OF_STORM) return eye;
+	const k = 1 + (CLEAR_OF_STORM / out - 1) * up;
+	return { x: eye.x * k, y: eye.y, z: eye.z * k };
+}
+const CLEAR_OF_STORM = 500;
+const CLIPS_WITHIN = 900;
+/** How much further one sees from up there: as far as the town is to be read from. */
+const skyClear = (eye: Vec3): number => (inAlphaNow() ? 1 + Math.max(0, eye.y - 40) / 150 : 1);
 const mendPriceNow = () => rules.alphaHangar?.code.hangarOfferPrice(run.alphaHangar) ?? null;
 /**
  * The Use prompt (#920), each frame in the new scheme: the glyph, what a press
@@ -5951,6 +5993,14 @@ engine.runRenderLoop(() => {
 				document.body.dataset['spare'] = run.death.mia ? 'lost' : 'rising';
 			}
 		}
+		// The Alpha Fighter (#4473): lost, or hit.
+		if (step.alphaFlight?.lost) {
+			boom(step.alphaFlight.at, { size: BOOM_SIZE.kill });
+			engineSound.film.kill();
+		} else if (step.alphaFlight?.hurt) {
+			graze.spark(prev.craft.position, 4);
+			thud = kick(thud, 0.5);
+		}
 		// The pilot climbs out of the Veritech (#728).
 		if (step.foot?.exited) engineSound.film.exit();
 		if (step.foot?.exited || step.foot?.boarded) climbs = step.foot.exited ? 'out' : 'in';
@@ -6463,8 +6513,9 @@ engine.runRenderLoop(() => {
 	const playerMode = playerModeOf(run);
 	const caps = MODE_CAPS[playerMode];
 	input.setMode(playerMode);
-	if (modeNow !== playerMode) {
+	if (modeNow !== playerMode || alphaNow !== inAlphaNow()) {
 		modeNow = playerMode;
+		alphaNow = inAlphaNow();
 		showBattloidButton();
 	}
 	if (run.foot && cityNow && rules.foot)
@@ -7026,11 +7077,15 @@ engine.runRenderLoop(() => {
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
 	// On the Cyclone (#2915) it folds it into armour and back.
 	const live = ended === null && down === null && !paused;
-	const armed = gunPodArmed(run, rules, live);
+	// The Alpha Fighter's (#4473) are quiet on the ground, and with its tank dry.
+	const alphaQuiet = inAlphaNow() && !rules.alphaHangar!.flight.armed(run);
+	const armed = gunPodArmed(run, rules, live) && !alphaQuiet;
 	const rider = ridesArmour();
 	const armoured = !!rider && live && rules.drive!.code.standsArmoured(rider.drive);
 	const armourArmed = armoured && !disarmed;
 	const transformHidden =
+		// The Alpha Fighter has one form so far (#4473).
+		inAlphaNow() ||
 		(!modeShows(playerMode, 'transform') && !(rider && live)) ||
 		(!!rules.guardian?.space &&
 			['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? ''));
@@ -7167,13 +7222,16 @@ engine.runRenderLoop(() => {
 	const launchable =
 		!!missiles &&
 		missileReady(run) &&
+		!alphaQuiet &&
 		ended === null &&
 		down === null &&
 		!paused &&
 		!disarmed &&
 		canShootNow(run.places);
 	contact = contactMade(contact, run);
-	missileButton.show(armourArmed || (launchable && contact && modeShows(playerMode, 'missile')));
+	missileButton.show(
+		armourArmed || (launchable && (contact || alphaNow) && modeShows(playerMode, 'missile'))
+	);
 	if (rider) missileButton.name('Missiles');
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
 	const bayEmpty = !!run.meters && !salvoLoaded(run.meters);
@@ -7330,7 +7388,18 @@ engine.runRenderLoop(() => {
 	// The chase camera kept out of the city's walls, ceiling and decks (#864), in
 	// every form; not on the arrival's way down through the ceiling, nor on foot.
 	let view = shaken;
-	if (camClipOn && cityNow && arrivalOver(run.arrival) && !run.intro && caps.observer === 'chase') {
+	// The Alpha Fighter over the roofs, or out past the sand (#4473), has the whole sky: nothing to clip to.
+	const openSky =
+		inAlphaNow() &&
+		(pose.position.y > 70 || Math.hypot(pose.position.x, pose.position.z) > CLIPS_WITHIN);
+	if (
+		camClipOn &&
+		cityNow &&
+		arrivalOver(run.arrival) &&
+		!run.intro &&
+		!openSky &&
+		caps.observer === 'chase'
+	) {
 		const clip = clipBoom(shaken, pose.position, cityCast(cityNow), boomReach, fxDt);
 		// And never out of the hold (#954), whatever the boom's nearest reach or a seat asked.
 		view = keepInHull(clip.view, holdOf(cityNow), HOLD_CLEARANCE.craft);
@@ -7799,7 +7868,13 @@ engine.runRenderLoop(() => {
 		);
 	cityHere()?.gasStations?.frame(eyeNow);
 	// The hangar with the Alpha Fighter in it (#4362, Experimental).
-	cityHere()?.alphaHangar?.frame(run.alphaHangar, run.hangarHold, fxClock, eyeNow);
+	cityHere()?.alphaHangar?.frame(
+		run.alphaHangar,
+		run.hangarHold,
+		fxClock,
+		eyeNow,
+		flownJet(pose, thrust)
+	);
 	// The Earth town's garages (#2902, #3435), their opening sound played by earthDoorAudio (#3460),
 	// and their roadside repair kits (racks, carried in fist, and lying dropped).
 	const garageRepair = run.repair;
@@ -7866,7 +7941,7 @@ engine.runRenderLoop(() => {
 	const miaProgress = miaTurnOn ? miaTurnProgress(fxDown, prefersReducedMotion()) : 0;
 	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.
 	const miaHold =
-		camClipOn && miaProgress > 0 && !!cityNow && arrivalOver(run.arrival) && !run.intro;
+		camClipOn && !openSky && miaProgress > 0 && !!cityNow && arrivalOver(run.arrival) && !run.intro;
 	// And out of the buildings (#3090): each seat's swing keeps clear of what its own boom does.
 	const miaView = <V extends ChaseView>(v: V, seat: 'craft' | 'foot' | null): V => {
 		const mia = run.death.mia;
@@ -7917,6 +7992,7 @@ engine.runRenderLoop(() => {
 			freeEye === null &&
 			arrivalOver(run.arrival) &&
 			!run.intro &&
+			!openSky &&
 			// The opening's (#2913) are composed too, and lower than a machine's eye may go.
 			seen !== openingEye?.shot &&
 			seen !== regisEye
@@ -7964,7 +8040,7 @@ engine.runRenderLoop(() => {
 		game.sunDown?.frame(run.waves, run.clock);
 		// The sandstorm (#2899) round the eye that draws, and its wind.
 		if (stormView) {
-			stormView.frame(drawn.eye, frozen || paused ? 0 : fxDt);
+			stormView.frame(stormEye(drawn.eye), frozen || paused ? 0 : fxDt, skyClear(drawn.eye));
 			// The radar is lost in the thick of it (style.css).
 			const thick = stormView.thick ? 'thick' : '';
 			if ((document.body.dataset['storm'] ?? '') !== thick) document.body.dataset['storm'] = thick;
@@ -8327,7 +8403,7 @@ engine.runRenderLoop(() => {
 	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
 	const speaks = (sensors || !!run.opening) && ended === null;
 	missionLine.update(speaks ? (run.nudge?.line ?? null) : null, hudDevice());
-	tankWords.update(ended === null && !run.death.mia ? emptyWords(run) : null);
+	tankWords.update(ended === null && !run.death.mia ? (alphaWords() ?? emptyWords(run)) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
 	const marked = ended === null ? noted : [];
@@ -8402,12 +8478,15 @@ engine.runRenderLoop(() => {
 	const shopsShown = shopMarks(shopKit && shopSites ? run.cassette?.phase : null, {
 		flying: caps.body === 'machine' && !run.autopilot,
 		ended: ended !== null,
-		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null
+		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null,
+		hangar: inAlphaNow()
 	}).flatMap((kind) => {
 		const at =
-			kind === 'beacon'
-				? beaconPoint()
-				: shopPoint(kind, shopSites!, shopKit!.boards(), run.cassette, pose.position);
+			kind === 'alpha'
+				? { ...rules.alphaHangar!.at, y: 16 }
+				: kind === 'beacon'
+					? beaconPoint()
+					: shopPoint(kind, shopSites!, shopKit!.boards(), run.cassette, pose.position);
 		return at ? [{ kind, at: game.project(at) }] : [];
 	});
 	shopMarker.update(shopsShown);
@@ -8488,9 +8567,14 @@ engine.runRenderLoop(() => {
 						rider.armour,
 						armourSalvoOf(run.trucks, rider.armour.missiles.salvo, rules.trucks?.tuning)
 					)
-				: null,
+				: // The Alpha Fighter's hull (#4473).
+					ended === null
+					? alphaBars(rules.alphaHangar?.flight.hullOf(run) ?? null)
+					: null,
 		// What the Cyclone has left (#2897), on foot too: it is what the pilot plans by.
-		(ended === null && down === null && run.tank) || null,
+		// ...and in the Alpha Fighter its own (#4473).
+		(ended === null && down === null && (rules.alphaHangar?.flight.tankOf(run) ?? run.tank)) ||
+			null,
 		// ...and what they carry for it (#3436), in canisters.
 		run.cells ? { level: run.cells.belt / CELLS.cell, max: PICKUP.cans } : null
 	);
@@ -8514,7 +8598,7 @@ engine.runRenderLoop(() => {
 		gasButton: rules.drive?.tuning.gasButton ?? true,
 		reticle: reticleAt,
 		worldReticle: reticleHow === 'world',
-		guardian: !!rules.guardian,
+		guardian: !!rules.guardian && !alphaNow,
 		foot: !!run.foot,
 		machine: !run.noMachine,
 		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0,

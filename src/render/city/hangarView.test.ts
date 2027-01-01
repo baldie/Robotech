@@ -4,7 +4,7 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
 	ALPHA_BODY,
 	ALPHA_HANGAR,
@@ -147,5 +147,26 @@ describe('a cloth over a jet (#4362)', () => {
 				);
 				expect(gap).toBeGreaterThan(0.3);
 			}
+	});
+
+	it('draws the jet where it is flown, its cloth left on the floor, and back in its stall after (#4473)', () => {
+		const { scene, v } = view();
+		const stand = scene.getTransformNodeByName('Hangar: Alpha')!;
+		const home = stand.position.clone();
+		const out = { ...COVERED, uncoveredAt: -9000, stage: 3 };
+		const far = { x: 900, y: 200, z: 900 };
+		// Nothing to fetch in a test: the stand alone is looked at.
+		vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const level = { x: 0, y: 0, z: 0, w: 1 };
+		v.frame(out, undefined, 0, far, { position: far, orientation: level, gear: 1, burn: 1 });
+		expect(stand.isEnabled()).toBe(true);
+		expect([stand.position.x, stand.position.z]).toEqual([900, 900]);
+		// On its wheels its floor is the ground's.
+		expect(stand.position.y).toBeCloseTo(200 - 2.55);
+		expect(scene.getTransformNodeByName('Hangar: Alpha cloth stand')!.position.x).toBeCloseTo(
+			home.x
+		);
+		v.frame(out, undefined, 0, EYE);
+		expect(stand.position.equalsWithEpsilon(home)).toBe(true);
 	});
 });
