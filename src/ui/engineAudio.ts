@@ -55,6 +55,8 @@ export interface EngineAudio extends Sfx {
 	 * shut down, the note spooling to silence rather than to idle; default on.
 	 */
 	update(target: number, dtMs: number, lit?: boolean): void;
+	/** Every frame: whether the distant battle ambience loop should sound (#4395); default on. */
+	ambience(on: boolean): void;
 	/** Every frame: the intruder's flight sound (core/audio/intruder intruderVoice). */
 	intruder(voice: IntruderVoice): void;
 	/** Every frame in a shared world (#3034): the other players' engines that are heard, each by its seat. */
@@ -340,6 +342,7 @@ const silent: EngineAudio = {
 	resume() {},
 	setMuted() {},
 	update() {},
+	ambience() {},
 	intruder() {},
 	mates() {},
 	catapult() {},
@@ -977,6 +980,7 @@ export function createEngineAudio(
 			if (Math.abs(running - on) < SETTLED) running = on;
 			if (!(Math.abs(thrust - applied) < SETTLED) || running !== ran) apply(GLIDE);
 		},
+		ambience() {},
 		intruder(next) {
 			voice = next;
 			speak(INTRUDER_GLIDE);
