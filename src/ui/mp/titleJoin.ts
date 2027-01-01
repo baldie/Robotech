@@ -18,12 +18,14 @@ import { isRoomDown } from '../../core/net/mp/wire';
 import {
 	colourNotice,
 	fetchWorlds,
+	loadOwnSeat,
 	loadSavedName,
 	medianPing,
 	pickWorldParam,
 	refusalNotice,
 	rowStateFrom,
 	saveName,
+	saveOwnSeat,
 	worldsRowView,
 	type WorldInfo,
 	type WorldsRowState
@@ -367,6 +369,9 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			welcomed(seed) {
 				// Every welcome, not just the first: a page seated again after idling out has a new token (#3217).
 				if (client.token) saveSessionToken(globalThis.sessionStorage, client.token);
+				// And which seat it is for: a full world keeping it is open to this tab (#4429).
+				if (client.you !== null)
+					saveOwnSeat(globalThis.sessionStorage, { world: world.id, seat: client.you });
 				if (settled) return;
 				settled = true;
 				clearTimeout(wakeTimer);
@@ -391,7 +396,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 				// Lock the world's row immediately on the title (#2214).
 				if (lastReadyState) {
 					const lockedWorlds = lastReadyState.worlds.map((w) =>
-						w.id === world.id ? { ...w, playing: w.seats } : w
+						w.id === world.id ? { ...w, playing: w.seats, held: [] } : w
 					);
 					renderRow({ ...lastReadyState, worlds: lockedWorlds });
 				}
@@ -427,7 +432,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 
 	const renderRow = (state: WorldsRowState) => {
 		if (state.kind === 'ready') lastReadyState = state;
-		const view = worldsRowView(state);
+		const view = worldsRowView(state, loadOwnSeat(globalThis.sessionStorage));
 		row.hidden = view.hidden;
 		heading.textContent = view.heading;
 		list.replaceChildren();
