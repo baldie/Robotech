@@ -59,15 +59,15 @@ const did = (steps: readonly RunStep[]) => steps.flatMap((s) => (s.scouts ? [s.s
 const ROUSED = { roused: { ms: 5000, quietMs: 0 } } as const;
 
 describe('when it comes (#3432)', () => {
-	it('is first in the thirteenth wave with Scouts alone, then in every third from the nineteenth, one at a time', () => {
+	it('is first in the seventh wave with Scouts alone, then in the eighth and every third after it, one at a time (#4358)', () => {
 		const counts = Array.from({ length: 40 }, (_, k) => pinkCount(k));
 		expect(counts.flatMap((n, k) => (n ? [k + 1] : []))).toEqual([
-			13, 19, 22, 25, 28, 31, 34, 37, 40
+			7, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35, 38
 		]);
 		expect(Math.max(...counts)).toBe(1);
-		expect(soldierCount(12) + trooperCount(12)).toBe(0);
+		expect(soldierCount(6) + trooperCount(6)).toBe(0);
 		for (const k of counts.keys()) if (counts[k]) expect(soldierCount(k)).toBeLessThan(2);
-		for (const wave of [13, 14, 19]) {
+		for (const wave of [7, 9, 11]) {
 			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			expect(run.scouts).toHaveLength(invidCount(wave - 1));
 			expect(run.scouts!.filter(isRoyal), `wave ${wave}`).toHaveLength(
@@ -76,11 +76,11 @@ describe('when it comes (#3432)', () => {
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
 			expect(run.scouts!.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 		}
-		expect(begin(rulesFor('&at=chase&wave=13&bigger=off')).scouts!.some(isRoyal)).toBe(false);
+		expect(begin(rulesFor('&at=chase&wave=7&bigger=off')).scouts!.some(isRoyal)).toBe(false);
 	});
 
 	it('comes in over the others, in the air all the way', () => {
-		const r = rulesFor('&at=chase&wave=13');
+		const r = rulesFor('&at=chase&wave=7');
 		const start = begin(r);
 		const one = start.scouts!.find(isRoyal);
 		expect(one).toBeDefined();
@@ -90,13 +90,13 @@ describe('when it comes (#3432)', () => {
 		expect(apart(now.position, HERE)).toBeLessThan(apart(one!.position, HERE) - 100);
 	});
 
-	it('has the green one in the sixteenth with Scouts alone, then both together, one of each', () => {
+	it('has the green one join the pink in the eighth, the finale, and both together from there, one of each (#4358)', () => {
 		const counts = Array.from({ length: 30 }, (_, k) => greenCount(k));
-		expect(counts.flatMap((n, k) => (n ? [k + 1] : []))).toEqual([16, 19, 22, 25, 28]);
-		expect([soldierCount(15), trooperCount(15), pinkCount(15)]).toEqual([0, 0, 0]);
+		expect(counts.flatMap((n, k) => (n ? [k + 1] : []))).toEqual([8, 11, 14, 17, 20, 23, 26, 29]);
+		expect([soldierCount(7), trooperCount(7), pinkCount(7)]).toEqual([0, 0, 1]);
 		for (const [wave, hues] of [
-			[16, ['green']],
-			[19, ['green', 'pink']]
+			[8, ['green', 'pink']],
+			[11, ['green', 'pink']]
 		] as const) {
 			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			expect(run.scouts).toHaveLength(invidCount(wave - 1));

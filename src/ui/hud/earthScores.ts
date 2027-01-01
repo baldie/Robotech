@@ -52,7 +52,7 @@ function stored(key: string): string | null {
 export interface EarthScoresOptions {
 	/** Earth's board URL on the relay, or null when `?scores=off`. */
 	readonly scoresUrl: string | null;
-	/** Fastest runs board URL on the relay, or null when `?scores=off` (#3750). */
+	/** Fastest runs board URL on the relay (the eight-wave one, #4358), or null when `?scores=off` (#3750). */
 	readonly speedScoresUrl?: string | null;
 	readonly fetch: Fetch;
 	readonly buildLabel: () => string;
@@ -513,7 +513,7 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 				// Not knowing a board, the page may try (makesBoard, #4244): a late or failed
 				// answer must not hide the name entry, as on the city's offer (#2088).
 				makesEarth = !!earthUrl && over.score > 0 && makesBoard(over.score, fetchedEarth, 'earth');
-				makesSpeed = isSpeedrun && !!speedUrl && makesBoard(over.ms, fetchedSpeed, 'speed');
+				makesSpeed = isSpeedrun && !!speedUrl && makesBoard(over.ms, fetchedSpeed, 'speed8');
 				speedRank = isSpeedrun && fetchedSpeed ? projectedRank(over.ms, fetchedSpeed) : null;
 				renderSpeedSummary();
 				renderActiveBoard();

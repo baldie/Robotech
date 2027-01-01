@@ -28,12 +28,14 @@ export const SUN_DOWN = {
 	hurryMs: 4000
 } as const;
 
-/** The lights in the order the waves go through them, over and over: 1, 2, 3, 2, and 1 again. */
-const ROUND = [0, 1, 2, 1] as const;
+/** The light of each of the run's eight waves (#4358, Scout's pick): the afternoon, gold from the fourth, sunset for the last two. */
+const RUN = [0, 0, 0, 1, 1, 1, 2, 2] as const;
+/** ...and of the endless ones after them, back up out of the sunset and down again, over and over. */
+const ROUND = [1, 0, 1, 2] as const;
 
 /** The light wave `index` is fought in, 0 the first. */
 export const lightOfWave = (index: number): number =>
-	ROUND[Math.max(0, Math.floor(index)) % ROUND.length]!;
+	RUN[Math.max(0, Math.floor(index))] ?? ROUND[(Math.floor(index) - RUN.length) % ROUND.length]!;
 
 /** The light the waves' record asks for now: a wave's own all through it and after a win, and on its way to the next one's in the lull. */
 export function lightWanted(

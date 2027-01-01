@@ -64,7 +64,7 @@ describe('the sun goes down, drawn (#4264)', () => {
 		const { scene, view, wall, sky, read } = stage();
 		// A copy of the look, as the town's views hold (city/biome playerLook).
 		const held = { ...cityLookOf(scene) };
-		for (let ms = 0; ms <= SUN_DOWN.changeMs + 100; ms += 50) view.frame(waves(0, 'quiet', ms), ms);
+		for (let ms = 0; ms <= SUN_DOWN.changeMs + 100; ms += 50) view.frame(waves(2, 'quiet', ms), ms);
 		expect(view.stats()).toEqual({ light: 1, moves: SUN_STEPS });
 		const gold = TOWN_LIGHTS[1];
 		expect(held.haze).toEqual(gold.haze);
@@ -96,8 +96,8 @@ describe('the sun goes down, drawn (#4264)', () => {
 		const view = createSunDown(scene, look);
 		view.frame(waves(0, 'fighting'), 0);
 		expect(far()).toEqual(stood);
-		view.frame(waves(1, 'quiet', SUN_DOWN.changeMs), 60_000);
-		view.frame(waves(1, 'quiet', SUN_DOWN.changeMs), 120_000);
+		view.frame(waves(5, 'quiet', SUN_DOWN.changeMs), 60_000);
+		view.frame(waves(5, 'quiet', SUN_DOWN.changeMs), 120_000);
 		expect(far()).not.toEqual(stood);
 		expect(tone()).not.toEqual(shade);
 		expect(tone()).toEqual([...TOWN_LIGHTS[2].shade, TOWN_LIGHTS[2].keep]);
