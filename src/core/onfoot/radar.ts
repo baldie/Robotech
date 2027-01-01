@@ -392,7 +392,7 @@ export function createRadar(
 		plan(at, yaw, range) {
 			return planner ? planner(at, yaw, range) : null;
 		},
-		foot(at, yaw, dtMs, foes = [], spare = null, scope = RADAR.range, salvage = []) {
+		foot(at, yaw, dtMs, foes = [], spare = null, scope = RADAR.range, salvage = [], alpha = null) {
 			// Enlarged (#1236): the scope reaches `scope`, and the edge as much further.
 			const range = Math.max(RADAR.range, scope);
 			const grown = range - RADAR.range;
@@ -451,6 +451,11 @@ export function createRadar(
 						kind: 'salvage'
 					});
 			});
+			// The Alpha Fighter's hangar (#4362), once found.
+			if (alpha) {
+				const { x, y, z } = alpha;
+				listed.push({ id: 'alpha', building: -1, x, y, z, guess: false, kind: 'alpha' });
+			}
 			if (spare)
 				listed.push({
 					id: 'spare',

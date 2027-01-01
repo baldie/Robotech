@@ -19,6 +19,7 @@ import type { Box } from '../../core/collision/proxy';
 import { streetPavedAt, type CityLayout } from '../../core/city/layout';
 import { builtOn } from '../../core/city/ruin';
 import { atFlowers } from '../../core/earth/flowers';
+import { atHangar } from '../../core/earth/alphaHangar';
 import { atGarage, garagePlan, within } from '../../core/earth/garage';
 import { atTruck, truckPlan } from '../../core/earth/trucks';
 import { greenAt, landTop, RINGS, sandAt, type Mound } from '../../core/earth/land';
@@ -252,6 +253,7 @@ function stones(layout: CityLayout, tile: (x: number, z: number) => Geo, n: numb
 			built.some((l) => x > l.x0 - 1 && x < l.x1 + 1 && z > l.z0 - 1 && z < l.z1 + 1) ||
 			atGarage(layout.garages, x, z, 0.5) ||
 			atTruck(layout.trucks, x, z, 0.5) ||
+			atHangar(layout.hangar, x, z, 0.5) ||
 			atFlowers(layout.flowers, x, z, 0.3)
 		)
 			continue;
@@ -465,7 +467,8 @@ export function wildGrass(layout: CityLayout, lowPower: boolean): Blades[] {
 					(l) => x > l.x0 - 0.15 && x < l.x1 + 0.15 && z > l.z0 - 0.15 && z < l.z1 + 0.15
 				) ||
 				layout.garages?.some((g) => within(garagePlan(g), x, z, 0.15)) ||
-				layout.trucks?.some((t) => within(truckPlan(t), x, z, 0.15))
+				layout.trucks?.some((t) => within(truckPlan(t), x, z, 0.15)) ||
+				atHangar(layout.hangar, x, z, 0.15)
 			)
 				continue;
 			const key = `${Math.floor(x / PATCH)}:${Math.floor(z / PATCH)}`;

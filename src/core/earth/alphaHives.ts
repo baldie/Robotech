@@ -3,7 +3,5 @@
  * every Alpha and hive ticket shares (#4362, #4365), off until David has played
  * it. A `sim` switch: it lays a hangar in the Earth town (./alphaHangar).
  */
-export function pickAlphaHives(search: string): boolean {
-	void search;
-	return false;
-}
+export const pickAlphaHives = (search: string): boolean =>
+	new URLSearchParams(search).get('alphahives')?.trim().toLowerCase() === 'on';

@@ -132,6 +132,14 @@ export const SALVAGE_LOOK: { readonly colour: string; readonly shape: LootShape 
 	shape: 'nut'
 };
 
+/*
+ * Taste call (taste:ui, #4362; a guess, not yet seen by David): the hangar with the
+ * Alpha Fighter in it, once its cloth is off, is a jet from above in the spare
+ * Veritech's deep amber (#676): a machine of yours, waiting. Macross City's spare is
+ * never on the same scope, and Earth's spare garage is that colour in another shape.
+ */
+export const ALPHA_LOOK: { readonly colour: string; readonly shape: LootShape } = SPARE_LOOK;
+
 /**
  * Always shown on the radar (#998): the kinds the pilot must always be able to
  * find in a city this size, whatever the distance. On the scope each is held
@@ -139,7 +147,8 @@ export const SALVAGE_LOOK: { readonly colour: string; readonly shape: LootShape 
  * range is on the scope like any contact; steady (always lit, never blinking
  * with the ping) and never a blip. From the cockpit, where there is no scope,
  * each has a flight mark on screen (ui/hud/shopMark). The spare Veritech
- * (#676), Minmei's disc and the stereo (#690), the targeting beacon (#998).
+ * (#676), Minmei's disc and the stereo (#690), the targeting beacon (#998), and
+ * the Alpha Fighter's hangar on Earth (#4362).
  *
  * One property a kind, so a new kind is a decision here, not a special case
  * in the radar: every RadarKind must say yes or no.
@@ -154,7 +163,7 @@ export const ALWAYS_SHOWN: Readonly<Record<RadarKind, boolean>> = {
 	salvage: false,
 	spare: true,
 	beacon: true,
-	alpha: false
+	alpha: true
 };
 
 /** The kinds always shown on the radar (#998), in one list. */
@@ -175,7 +184,7 @@ export const radarLook = (
 				: kind === 'salvage'
 					? SALVAGE_LOOK
 					: kind === 'alpha'
-						? SALVAGE_LOOK
+						? ALPHA_LOOK
 						: LOOT_LOOK[kind];
 
 /** A kind's colour as sRGB, 0 to 1 a channel, for a shader. */

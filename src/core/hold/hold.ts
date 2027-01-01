@@ -109,7 +109,16 @@ export function holdProgress(h: Hold | null | undefined): number {
  * The holds timed from the press (#1842, #1868, #2901, #2900, #3227, #3438): their first `press` ms are
  * the press becoming a hold, before the input record's `held` is true.
  */
-const FROM_PRESS: readonly HoldAction[] = ['lift', 'beacon', 'mine', 'throw', 'pull', 'salvage'];
+const FROM_PRESS: readonly HoldAction[] = [
+	'lift',
+	'beacon',
+	'mine',
+	'throw',
+	'pull',
+	'salvage',
+	'uncover',
+	'mend'
+];
 
 /**
  * A hold timed from the press, with the press's share counted (#1842): the

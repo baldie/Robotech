@@ -77,7 +77,8 @@ function play(run: Run, ms: number, input: RunInput = STILL, r = rules): RunStep
 const end = (steps: readonly RunStep[]) => steps.at(-1)!.run;
 const told = (steps: readonly RunStep[]) => steps.flatMap((s) => s.alphaHangar ?? []);
 const onMap = (run: Run) => rules.alphaHangar!.code.hangarOnRadar(run, rules);
-const BARE = { uncoveredAt: 0 };
+/** Its cloth long off. */
+const BARE = { uncoveredAt: -60_000 };
 const LONG = Math.max(HOLDS.uncover, HOLDS.mend) + 400;
 
 describe('the Alpha Fighter’s hangar in a run (#4362)', () => {
@@ -137,6 +138,9 @@ describe('the Alpha Fighter’s hangar in a run (#4362)', () => {
 			expect(useOffer(run, rules)).toBe('mendAlpha');
 			const steps = play(run, LONG, HOLD());
 			expect(told(steps)).toMatchObject([{ stage, paid: ALPHA_HANGAR.stages[stage - 1] }]);
+			// Their hands are in it while they hold, and heard at it as at a salvage.
+			expect(steps[40]!.run.foot!.job).toMatchObject({ how: 'scrap' });
+			expect(steps[40]!.scrap?.working).toBeDefined();
 			run = end(play(end(steps), 100));
 			expect(run.alphaHangar).toMatchObject({ stage, paid: 0 });
 			have.push(run.scrap!.have);

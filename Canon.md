@@ -1074,10 +1074,16 @@ in the game it is only ever the **Alpha Fighter**. From the three official pages
 - **Paint:** the main colour over white, blue-grey intakes, yellow marks at the knees
   and shoulders, a white-in-black triangle on each arm (the Battloids' pictures). The
   pages have no colour picture of the fighter.
-- **In the game** (`alpha-fighter`, #3251) it is only a model in "Model preview":
+- **In the game** (`alpha-fighter`, #3251) it is a model in "Model preview", and the
+  jet in the hangar (#4362, below):
   10.25 m long, 7.72 across (the print's) and 3.78 high on short landing legs (#4336;
   4.6 before), which fold away in flight. No page mentions legs or wheels; the print is
   3.1 m high without them.
+- **The Alpha under a cloth (#4362) [ours]:** with Options > Experimental > Alpha and
+  hives, one stands in a hangar in the Earth town, to be found and repaired: the
+  standard green one. The hangar, its chequer and its windsock are ours, and so is a
+  Beta behind it under a cloth of its own, with its wings folded up over its back: no
+  page says the Beta's wings fold.
 - **Wrecked grey Alpha on Earth (#3444) [ours]:** one per Earth town, out in the
   ruins in a different place each run, back half only poking up out of a dirt and
   rock mound with the nose and cockpit buried and omitted (no pilot inside, per
