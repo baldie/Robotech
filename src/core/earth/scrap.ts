@@ -102,7 +102,7 @@ export type ScrapPlace =
 /** One that has shone: by its place in the town's list. */
 export interface ScrapSpot {
 	readonly place: number;
-	/** How long it has been worked at (ms): let go, it keeps this. */
+	/** How long it has been worked at (ms): gone once let go (#4332). */
 	readonly heldMs?: number;
 	/** The run's clock (ms) as it was emptied. Absent: it shines. */
 	readonly emptiedAt?: number;
