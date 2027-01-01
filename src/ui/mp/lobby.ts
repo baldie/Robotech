@@ -213,7 +213,8 @@ export function openLobby(options: LobbyOptions): LobbyPage {
 		if (to) all[to.row]![to.col]!.focus();
 	};
 	/** Somewhere that does nothing by itself: a phrase, or a colour with the chat off. */
-	const rest = () => (rows(false)[2]![0] ?? rows(false)[1]![0] ?? leave).focus();
+	const rest = () =>
+		(rows(false)[2]![0] ?? rows(false)[1]![0] ?? leave).focus({ preventScroll: true });
 
 	const chat: ChatPanel | null = options.chat
 		? mountChat({

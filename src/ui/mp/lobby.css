@@ -12,21 +12,23 @@
 	height: 100dvh;
 	max-height: none;
 	margin: 0;
+	/* None below: the foot has it, so nothing scrolls past under it. */
 	padding: max(var(--ui-space-4), env(safe-area-inset-top))
-		max(var(--ui-space-5), env(safe-area-inset-right))
-		max(var(--ui-space-4), env(safe-area-inset-bottom))
+		max(var(--ui-space-5), env(safe-area-inset-right)) 0
 		max(var(--ui-space-5), env(safe-area-inset-left));
 	border: 0;
 	background: var(--ui-backdrop);
 	color: var(--ui-paper);
 	font-family: var(--ui-font);
 	overflow: hidden auto;
+	scroll-padding-bottom: 5.5rem;
 }
 
 .mp-lobby[open] {
 	display: grid;
 	grid-template:
-		'head head' auto 'players you' auto 'talk talk' minmax(0, 1fr) 'foot foot' auto / minmax(0, 1fr)
+		'head head' auto 'players you' auto 'talk talk' minmax(max-content, 1fr)
+		'foot foot' auto / minmax(0, 1fr)
 		minmax(0, 1fr);
 	gap: var(--ui-space-4) var(--ui-space-5);
 	justify-content: center;
@@ -138,6 +140,7 @@
 
 .mp-lobby .mp-chat-docked {
 	position: static;
+	z-index: auto;
 	flex: 1;
 	min-width: 0;
 	pointer-events: auto;
@@ -145,7 +148,7 @@
 
 .mp-lobby .mp-chat-log {
 	max-width: none;
-	flex: 1;
+	flex: 1 0 auto;
 	box-sizing: border-box;
 	width: 100%;
 }
@@ -160,12 +163,13 @@
 	grid-area: foot;
 	position: sticky;
 	bottom: 0;
+	z-index: 1;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: flex-end;
 	gap: var(--ui-space-2) var(--ui-space-4);
-	padding-top: var(--ui-space-2);
+	padding-block: var(--ui-space-2) max(var(--ui-space-4), env(safe-area-inset-bottom));
 	background: var(--ui-backdrop);
 }
 
@@ -242,7 +246,7 @@
 
 	.mp-lobby[open] {
 		grid-template:
-			'head' auto 'players' auto 'you' auto 'talk' minmax(11rem, 1fr)
+			'head' auto 'players' auto 'you' auto 'talk' minmax(max-content, 1fr)
 			'foot' auto / minmax(0, 1fr);
 		gap: var(--ui-space-3);
 	}
