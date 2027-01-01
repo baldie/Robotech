@@ -19,10 +19,15 @@ beforeEach(() => {
 afterEach(() => engine.dispose());
 
 const make = (lowPower = false) => createTyreMarks(scene, TOWN, { lowPower });
-/** Slid `metres` along x from the road's middle, side on. */
-function slid(marks: TyreMarks, over: Partial<Drive> = {}, z = ROAD.at, metres = 8) {
+/** Slid `metres` along x from `from` (default: the paved road's middle), side on. */
+function slid(
+	marks: TyreMarks,
+	over: Partial<Drive> = {},
+	z = ROAD.at,
+	metres = 8,
+	from = (ROAD.from + ROAD.to) / 2
+) {
 	const drive = { cls: 'cyclone', vx: 20, vz: 0, slide: { side: 1, left: 1 }, ...over } as Drive;
-	const from = (ROAD.from + ROAD.to) / 2;
 	for (let m = 0; m <= metres; m += 0.2)
 		marks.frame(drive, { position: { x: from + m, y: 0, z }, facing: 0 });
 	return marks;
@@ -39,15 +44,16 @@ it('lies under both tyres on the road, one mesh, drawn over the paint and castin
 	expect(shadowOptOut(mesh!)?.reason).toBe('vfx');
 });
 
-it('is laid by a slide on the road alone: none riding, gripping again, in the air or on the sand', () => {
+it('is laid by a slide on a paved road alone: none riding, gripping again, in the air, on a dirt street or on the sand', () => {
 	expect(slid(make()).laid).toBeGreaterThan(0);
-	const none: [Partial<Drive>, number][] = [
+	const none: [Partial<Drive>, number, number?][] = [
 		[{ slide: undefined } as unknown as Partial<Drive>, ROAD.at],
 		[{ slide: { side: 1, left: 1, grips: true } }, ROAD.at],
 		[{ air: true }, ROAD.at],
+		[{}, ROAD.at, ROAD.from + 10],
 		[{}, ROAD.at + 400]
 	];
-	for (const [over, z] of none) expect(slid(make(), over, z).laid).toBe(0);
+	for (const [over, z, from] of none) expect(slid(make(), over, z, 8, from).laid).toBe(0);
 });
 
 it('never holds more than its pool, the oldest going first, and a new run has none', () => {

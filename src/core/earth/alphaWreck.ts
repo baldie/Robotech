@@ -15,6 +15,7 @@ import type { Placement } from '../city/dressing';
 import { groundTop } from '../city/ground';
 import { SIDEWALK, type CityLayout, type Rect } from '../city/layout';
 import { reachOf } from '../collision/reach';
+import { atHangar } from './alphaHangar';
 import { atFlowers } from './flowers';
 import { atGarage, toRect } from './garage';
 import { middleOf } from './homeBlocks';
@@ -78,6 +79,7 @@ export function layAlphaWreck(layout: CityLayout): AlphaWreck {
 		if (layout.buildings.some((b) => toRect(b.lot, x, z) < ALPHA.radius + 1.5)) return false;
 		if (atGarage(layout.garages, x, z, ALPHA.radius + 1.5)) return false;
 		if (atTruck(layout.trucks, x, z, ALPHA.radius + 2)) return false;
+		if (atHangar(layout.hangar, x, z, ALPHA.radius + 2)) return false;
 		if (atFlowers(layout.flowers, x, z, ALPHA.radius + 2)) return false;
 		if (atOfficeStair(layout.officeStair, x, z, ALPHA.radius + 1.5)) return false;
 		// The town's own trees, lamps and cars, but not what stands on a roof (#3991).

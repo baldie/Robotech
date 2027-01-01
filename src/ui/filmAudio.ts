@@ -177,8 +177,8 @@ export interface FilmOptions {
 
 /** What main.ts drives: every place a film clip plays (core/audio/film FILM_USES). */
 export interface FilmControls {
-	/** Every frame: whether boost is held, and the frame time. Boost's ignition, and the battle's distant fire. */
-	frame(boost: boolean, dtMs: number): void;
+	/** Every frame: whether boost is held, frame time, and whether distant battle fire should play (#4395). */
+	frame(boost: boolean, dtMs: number, battleOn?: boolean): void;
 	/** The SDF-1's alarm (core/audio/film alarmDue). */
 	alarm(): void;
 	/** A transform press: Guardian or Battloid, either way (core/audio/film formChanged). */
@@ -562,7 +562,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			}
 			startFootsteps();
 		},
-		frame(boost, dtMs) {
+		frame(boost, dtMs, battleOn = true) {
 			soundPendingAlarm();
 			const step = stepBurner(burner, boost, dtMs);
 			burner = step.state;
@@ -571,7 +571,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 				fade(ignition, BURNER_RELEASE_S);
 				ignition = null;
 			}
-			if (options.ambience === null || !ctx || ctx.state !== 'running') return;
+			if (!battleOn || options.ambience === null || !ctx || ctx.state !== 'running') return;
 			const next = scheduleBattle(battle, dtMs, random);
 			battle = next.state;
 			const shot = next.shot;

@@ -703,7 +703,9 @@ export interface RadarHud {
 		/** Their names over their dots while the scope is enlarged (#3004): the pilot on foot, not in a car. */
 		names?: boolean,
 		/** Salvage points still to take (#4098): Earth's scrap spots that shine. */
-		salvage?: readonly FoeAt[]
+		salvage?: readonly FoeAt[],
+		/** The Alpha Fighter's hangar on Earth, once found (#4362). */
+		alpha?: FoeAt | null
 	): void;
 }
 
@@ -850,7 +852,8 @@ export function createRadarHud(
 			spare = null,
 			others = [],
 			named = false,
-			salvage = []
+			salvage = [],
+			alpha = null
 		) {
 			const place = kit?.protoculture ?? (kit?.cells ? kit : null);
 			if (!kit || !place) {
@@ -871,7 +874,7 @@ export function createRadarHud(
 				enlarge(!!pilot.radar?.on, dtMs);
 				// Enlarged (#1236): the scope reaches further at the same metres to a pixel.
 				const range = radarRangeAt(scale);
-				const scoped = r.foot(pilot.position, pilot.yaw, dtMs, foes, spare, range, salvage);
+				const scoped = r.foot(pilot.position, pilot.yaw, dtMs, foes, spare, range, salvage, alpha);
 				// The other players (#1592): always on the scope or its edge.
 				const players = playersOnRadar(pilot.position, pilot.yaw, others, range);
 				const f = players.length ? { ...scoped, players } : scoped;

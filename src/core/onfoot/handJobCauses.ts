@@ -47,6 +47,9 @@ function jobOf(
 		const ms = scrap.spots.find((s) => s.place === scrap.at)?.heldMs ?? 0;
 		return part ? { how: 'scrap', ms, at: { x: part.x, y: part.y, z: part.z } } : undefined;
 	}
+	// At the Alpha Fighter in its hangar (#4362): both hands in it, as in a part.
+	const jet = run.hangarHold && rules.alphaHangar?.code.hangarAtHand(run, rules);
+	if (jet) return { how: 'scrap', ms: run.hangarHold.heldMs, at: jet };
 	// Only what goes on by itself is still being done with none of those.
 	const goes = was?.how === 'throw' || was?.how === 'mine' || was?.how === 'beacon';
 	return goes ? was : undefined;

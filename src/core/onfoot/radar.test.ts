@@ -394,6 +394,23 @@ describe('salvage points on the scope (#4098)', () => {
 	});
 });
 
+describe('the Alpha Fighter’s hangar on the scope (#4362)', () => {
+	it('is a jet, steady, held on the edge however far, and nowhere before it is found', () => {
+		const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
+		const at = { x: c.x, y: 0, z: c.z };
+		const marks = (alpha: { x: number; y: number; z: number } | null) =>
+			createRadar(nothing, world)
+				.foot(at, 0, 16, [], null, RADAR.range, [], alpha)
+				.contacts.filter((k) => k.kind === 'alpha');
+		expect(marks({ x: c.x, y: 0, z: c.z + 400 })).toMatchObject([
+			{ rim: true, lit: 1, held: true, level: 0 }
+		]);
+		expect(marks({ x: c.x, y: 0, z: c.z + 20 })).toMatchObject([{ rim: false, lit: 1 }]);
+		expect(marks(null)).toEqual([]);
+		expect(radarLook('alpha').shape).toBe('fighter');
+	});
+});
+
 describe('the spare Veritech on the scope (#676)', () => {
 	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
 	const at = { x: c.x, y: 0, z: c.z };
@@ -715,7 +732,9 @@ describe('every kind always shown, held on the edge at any distance (#998)', () 
 	});
 
 	it('names the spare, the disc, the stereo and the targeting beacon, and nothing else', () => {
-		expect([...ALWAYS_SHOWN_KINDS].sort()).toEqual(['beacon', 'cassette', 'spare', 'stereo']);
+		// ...but the Alpha Fighter's hangar on Earth, once found (#4362).
+		const kinds = ['alpha', 'beacon', 'cassette', 'spare', 'stereo'];
+		expect([...ALWAYS_SHOWN_KINDS].sort()).toEqual(kinds);
 	});
 
 	it('holds each on the edge in its direction, solid and steady, however far off', () => {

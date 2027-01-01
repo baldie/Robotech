@@ -52,6 +52,8 @@ export interface PumpState {
 	readonly goesAt?: number;
 	/** It has gone: blown, or buried with its station. */
 	readonly gone?: true;
+	/** Its station has come down on where it stood, blown or not (#4411). */
+	readonly buried?: true;
 }
 
 /** The pumps this run, by `pumpId`. */
@@ -63,7 +65,7 @@ export interface PumpsTold {
 	readonly blew?: readonly number[];
 	/** The buildings their last one brings down. */
 	readonly fells?: readonly number[];
-	/** Stations (by their place in the rules) that came down some other way, their pumps with them. */
+	/** Stations (by their place in the rules) that came down, whatever did it: all on their ground goes with them. */
 	readonly buried?: readonly number[];
 }
 

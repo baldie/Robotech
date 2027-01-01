@@ -81,7 +81,17 @@ it('raises it at the boots of an armour skidding on the sand, tails or none (#33
 	const view = ridden({}, [], false);
 	expect(view.meshes[0]!.isVisible).toBe(false);
 	const street = TOWN.streets.find((s) => s.axis === 'x')!;
+	const dirtSide = TOWN.streets.find((s) => s.paved === null)!;
 	expect(view.paved({ x: (street.from + street.to) / 2, y: 0, z: street.at })).toBe(true);
+	expect(view.paved({ x: street.from + 1, y: 0, z: street.at })).toBe(false);
+	expect(view.paved({ x: street.to - 1, y: 0, z: street.at })).toBe(false);
+	expect(
+		view.paved(
+			dirtSide.axis === 'x'
+				? { x: (dirtSide.from + dirtSide.to) / 2, y: 0, z: dirtSide.at }
+				: { x: dirtSide.at, y: 0, z: (dirtSide.from + dirtSide.to) / 2 }
+		)
+	).toBe(false);
 	expect(view.paved(EYE)).toBe(false);
 });
 

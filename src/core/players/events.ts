@@ -209,6 +209,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 		...(blew ? [{ whose: 'world' as const, at: blew[0] ?? null, said: { blew } }] : [])
 	],
 	pumps: worlds(),
+	alphaHangar: worlds((h) => h.at),
 	// Its zone is everybody's, but whether you stand in it is yours. The siren starts
 	// for everybody, in the step the beacon went down (#2429).
 	barrage: ({ siren, ...zone }, run) => [

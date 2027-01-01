@@ -177,8 +177,15 @@ describe('engine sound (#92)', () => {
 		expect(source).toContain('const sfx = chainSfx(engineSound, shieldSound);');
 		expect(source).toMatch(/startMusic\(music, soundMute, \{\s*onLaunch: intro,\s*sfx,/);
 		const loop = source.slice(source.indexOf('const thrust ='));
-		expect(loop.slice(0, loop.indexOf('game.render('))).toContain(
-			'engineSound.update(thrust, dt, enginesLit && !craftGone);'
+		const beforeRender = loop.slice(0, loop.indexOf('game.render('));
+		expect(beforeRender).toContain(
+			'engineSound.update(thrust, dt, engineSoundLit(run, rules, { enginesLit, craftGone }));'
+		);
+		// #4395: distant battle ambience and fire fall silent on wave endings only (not space flight-in).
+		expect(beforeRender).toContain('const waveEnded = waveSoundEnded(run, rules);');
+		expect(beforeRender).toContain('engineSound.ambience(!waveEnded);');
+		expect(beforeRender).toContain(
+			'engineSound.film.frame(run.boost && !waveEnded, dt, !waveEnded);'
 		);
 	});
 
@@ -641,6 +648,10 @@ describe('silences Earth loops, town bed, and soundtrack on Victory, credits, an
 		expect(source).toContain('cityAudio?.frame(cityClock, inCity, audioEnded);');
 		// #4189: ship hits stop under Victory and End run, not only the space mission's end.
 		expect(source).toMatch(/shipHitsArmed\(\{[^}]*ended: audioEnded,/s);
+		// #4395: co-op mates' jet loops also silence when audioEnded.
+		expect(source).toMatch(
+			/if \(sharedWorld\) \{\s*if \(audioEnded\) \{\s*mateHeard\.length = 0;\s*engineSound\.mates\(\[\]\);/s
+		);
 		expect(source).toContain('const hushed = miaHushed(miaHushOn, fxDown) || earthEnding.open;');
 		expect(source).toContain('!paused && !audioEnded && run.drive.cls !==');
 	});

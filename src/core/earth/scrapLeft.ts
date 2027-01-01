@@ -20,6 +20,7 @@ import { SIDEWALK, type Building, type CityLayout } from '../city/layout';
 import { placeRect } from '../city/prefabs';
 import { isLampItem } from '../city/streetProps';
 import { reachOf } from '../collision/reach';
+import { atHangar } from './alphaHangar';
 import { alphaPlacement, atAlphaWreck } from './alphaWreck';
 import { atFlowers } from './flowers';
 import { atGarage } from './garage';
@@ -178,6 +179,7 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 		}) &&
 		!atGarage(layout.garages, p.x, p.z, r) &&
 		!atTruck(layout.trucks, p.x, p.z, r) &&
+		!atHangar(layout.hangar, p.x, p.z, r) &&
 		!atFlowers(layout.flowers, p.x, p.z, r + 1) &&
 		!atOfficeStair(layout.officeStair, p.x, p.z, r + 0.8) &&
 		!atAlphaWreck(layout.alpha, p.x, p.z, r + 0.8) &&

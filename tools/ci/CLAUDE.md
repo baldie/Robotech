@@ -39,17 +39,9 @@ value exits 2. Plain `ci:fast` is unchanged. The slices are dealt by `QUICK_SECO
 `sweep-shards.ts` (files of 4 s or more; the rest count 1 s), and shard 1 starts
 `FIRST_SHARD_EXTRA_SECONDS` loaded for its extra checks. Re-measure when the halves drift apart.
 
-**`ci:fast --changed`** (#4310) is what builders run as they edit and before they push: the same
-checks, but of the quick tests only those whose imports reach a file changed since `origin/main`
-(uncommitted and untracked files count), plus every one that reads the disk, which no import shows.
-It finds those on each run by searching the quick test files for `readFile`, `readdir` (`Sync` or not),
-`globSync` and `ls-files`, so there is no list to keep. A test that reads the disk through a helper
-is missed; the PR's `ci` still runs every test. If `origin/main` cannot be compared it runs every
-quick test and says so. It exits 2 beside `--shard` or `--no-tests`.
-
 **`ci:fast --no-tests`** (#3805) runs the typechecks, prettier and eslint only, and exits 2 beside
 `--shard`. The merge sweep's refresh uses it, as its push starts the CI that runs the tests.
-Builders run `ci:fast -- --changed`.
+Builders run plain `ci:fast`.
 
 **The TDD gate** (#1557, `tools/ci/tdd-gate.ts`, multiplayer spec §11 rule 5).
 A PR changing multiplayer code (`src/core/net/`, `src/server/`, any

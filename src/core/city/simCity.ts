@@ -29,6 +29,7 @@ import { localeOf } from '../world/locale';
 import { brokenPanes } from '../earth/brokenPanes';
 import { pickSaddleGun } from '../earth/debris';
 import { pickFlowers } from '../earth/flowers';
+import { pickAlphaHives } from '../earth/alphaHives';
 import { pickGasPumps } from '../earth/gasPumps';
 import { pickMesaStart } from '../earth/mesa';
 import { townLayout, townSpawn } from '../earth/town';
@@ -115,7 +116,8 @@ export function cityLayout(search: string, seed: number): CityLayout {
 				mesa === 'opening' ? mesa : mesa !== null,
 				pickFlowers(search),
 				pickSaddleGun(search),
-				pickGasPumps(search)
+				pickGasPumps(search),
+				pickAlphaHives(search)
 			),
 			search
 		);
