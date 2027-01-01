@@ -492,7 +492,7 @@ export function createPilotView(
 			scene,
 			false
 		));
-	/** The hand blaster in each hand (#2896), made the first time one is held. */
+	/** The hand blaster in each hand (#2896): on Earth the right one with the model, the rest the first time one is held. */
 	const blasters: { L?: Mesh; R?: Mesh } = {};
 	let gun: GunFile | null = null;
 	let gunAsked = false;
@@ -569,37 +569,48 @@ export function createPilotView(
 		return { joint: bone.getIndex(), toHand, toBind: Matrix.Invert(toHand) };
 	}
 
+	/** Fetches the hand blaster, once; then `done`. */
+	function askGun(done: () => void) {
+		if (gunAsked) return;
+		gunAsked = true;
+		loadGallant(scene)
+			.then((file) => {
+				gun = file;
+				if (!disposed) done();
+			})
+			.catch((error: unknown) => console.error('The hand blaster could not load', error));
+	}
+
+	/** The hand blaster made for `side`'s fist, once its file and the rig are in. */
+	function makeBlaster(side: 'L' | 'R') {
+		const hand = gun && !blasters[side] ? handOf(side) : null;
+		if (!gun || !hand) return;
+		const out = side === 'R' ? -1 : 1;
+		const [part] = pilotParts(
+			blasterPrimitives(
+				gun,
+				[-out * GUN.x, GUN.y, GUN.z],
+				out,
+				hand.joint,
+				(p) => Vector3.TransformCoordinates(new Vector3(...p), hand.toBind).asArray() as Triple,
+				(d) => Vector3.TransformNormal(new Vector3(...d), hand.toBind).asArray() as Triple
+			)
+		);
+		let material = materials.get('blaster');
+		if (!material) {
+			// No livery on it: the red it would look for is the pilot's own.
+			material = pilotMaterial(scene, 'Pilot blaster', look, part!.tint, gun.map, 'red', helmet);
+			materials.set('blaster', material);
+		}
+		blasters[side] = skinned(`Pilot blaster ${side}`, part!, material);
+		blasters[side].setEnabled(false);
+	}
+
 	/** The hand blaster drawn in `side`'s fist (#2896), or in neither. */
 	function holdBlaster(side: 'L' | 'R' | undefined) {
-		if (side && !gunAsked) {
-			gunAsked = true;
-			loadGallant(scene)
-				.then((file) => {
-					gun = file;
-					if (!disposed) apply(wanted);
-				})
-				.catch((error: unknown) => console.error('The hand blaster could not load', error));
-		}
-		const hand = side && gun && !blasters[side] ? handOf(side) : null;
-		if (side && gun && hand) {
-			const out = side === 'R' ? -1 : 1;
-			const [part] = pilotParts(
-				blasterPrimitives(
-					gun,
-					[-out * GUN.x, GUN.y, GUN.z],
-					out,
-					hand.joint,
-					(p) => Vector3.TransformCoordinates(new Vector3(...p), hand.toBind).asArray() as Triple,
-					(d) => Vector3.TransformNormal(new Vector3(...d), hand.toBind).asArray() as Triple
-				)
-			);
-			let material = materials.get('blaster');
-			if (!material) {
-				// No livery on it: the red it would look for is the pilot's own.
-				material = pilotMaterial(scene, 'Pilot blaster', look, part!.tint, gun.map, 'red', helmet);
-				materials.set('blaster', material);
-			}
-			blasters[side] = skinned(`Pilot blaster ${side}`, part!, material);
+		if (side) {
+			askGun(() => apply(wanted));
+			makeBlaster(side);
 		}
 		blasters.L?.setEnabled(side === 'L');
 		blasters.R?.setEnabled(side === 'R');
@@ -647,6 +658,13 @@ export function createPilotView(
 		}
 		for (const name of PILOT_JOINTS)
 			if (!joints[name]) console.warn(`Pilot: the model has no joint ${name}`);
+		// On Earth they are armed from the start: the gun's shape and shader are made behind
+		// the card, not in the frame the rider first leaves the Cyclone (#4469).
+		if (model === 'cvr3' && !remote)
+			askGun(() => {
+				makeBlaster('R');
+				apply(wanted);
+			});
 		apply(wanted);
 	}
 
