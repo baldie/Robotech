@@ -156,23 +156,21 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 		}
 	],
 	over: worlds(),
-	// The disc taken or put on is the player's; the song cut off or played out is the world's.
+	// The disc taken is the player's; putting it on, cutting it off or playing it out is the world's.
 	cassette: (c, run) => {
-		const cut = c.silenced || !!c.ended;
-		const { taken, played, ...end } = c;
+		const world = c.played || c.silenced || !!c.ended;
+		const { taken, ...rest } = c;
 		return [
-			...(taken || played || !cut
+			...(taken || !world
 				? [
 						{
 							whose: 'player' as const,
 							at: bodyAt(run),
-							said: { taken, played, silenced: false }
+							said: { taken, played: false, silenced: false }
 						}
 					]
 				: []),
-			...(cut
-				? [{ whose: 'world' as const, at: null, said: { taken: false, played: false, ...end } }]
-				: [])
+			...(world ? [{ whose: 'world' as const, at: null, said: { taken: false, ...rest } }] : [])
 		];
 	},
 	// One who spent a kit on a teammate's Veritech (#3033): its own player hears it whole again.

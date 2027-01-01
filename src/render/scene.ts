@@ -388,7 +388,7 @@ export async function createScene(
 	const cityAir = pickCityAir(search, lowPower);
 	// Nobody lives in the Earth town (#2889): no window, lamp or shop is lit.
 	// It has a sun and an air of its own (#2890).
-	// The sun goes down (#4264): a light of its own, that a run changes.
+	// The sun goes down (#4264, standard since #4344; `?sundown=off` for the fixed afternoon): a light of its own, that a run changes.
 	const sinking = biome === 'earth' && pickSunDown(search) ? movingLight() : null;
 	if (biome === 'earth') setCityAir(scene, cityAir, null, sinking ?? TOWN_LIGHT);
 	else setCityAir(scene, cityAir, pickCityLights(search, lowPower));

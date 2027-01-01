@@ -1,6 +1,7 @@
 /**
- * The sun going down over the Earth town (#4264): takes the light core/earth/sunDown
- * asks for and gives it to everything drawn. Made only with the switch on.
+ * The sun going down over the Earth town (#4264, standard since #4344): takes the
+ * light core/earth/sunDown asks for and gives it to everything drawn. Omitted only
+ * with `?sundown=off`.
  *
  * The town's look (`movingLight`) is changed in place, so what is made later takes it as
  * it is by then; what is made already is told, its uniforms set again. The colours go in

@@ -1,7 +1,7 @@
 /**
- * Your last wreck (#4018, Experimental): lose a run on Earth and the next one has your
- * burnt-out Cyclone lying where you went down, with half of the scrap you had in it. It is
- * salvaged like any other spot (./scrapStep), and there is only ever one: lost again
+ * Your last wreck (#4018, standard since #4343): lose a run on Earth and the next one has
+ * your burnt-out Cyclone lying where you went down, with half of the scrap you had in it.
+ * It is salvaged like any other spot (./scrapStep), and there is only ever one: lost again
  * before it is reached, the new one is there instead.
  *
  * It is one more of the town's Cyclones, nowhere until a run starts with it and blown from
@@ -11,8 +11,7 @@
  *
  * Finding your own wreck is invented; salvaging them is David's rule for Earth (#3438).
  *
- * Engine-free. Every number is the card's or the builder's guess (taste:pacing), not yet
- * seen by David.
+ * Engine-free. Kept by David (#4319, #4343).
  */
 import { pickBiome } from '../city/pick';
 import { groundTop } from '../city/ground';
@@ -49,11 +48,6 @@ export const LAST_WRECK = {
 	/** What is worth having is this far up it (m): over it, lying on its side. */
 	up: 0.62
 } as const;
-
-/** `?lastwreck=on`, Options > Experimental > Your last wreck. `sim`. */
-export function pickLastWreck(search: string): boolean {
-	return new URLSearchParams(search).get('lastwreck')?.trim().toLowerCase() === 'on';
-}
 
 /** What one run leaves the next (net/start `RunStart.wreck`): plain data. */
 export interface LastWreck {
@@ -94,6 +88,12 @@ export const wreckPlace = ({ id, x, y, z }: ParkedCar): ScrapPlace => ({
 });
 const placeIn = (rules: RunRules): number =>
 	rules.scrap?.places.findIndex((p) => 'part' in p && p.wreck) ?? -1;
+
+/** True when `run` started with the last run's wreck in its town (#4343). */
+export function hasWreck(run: Run, rules: RunRules): boolean {
+	const id = rules.scrap?.wreck?.id;
+	return id !== undefined && (run.cars?.some((c) => c.id === id) ?? false);
+}
 
 /** What `run` leaves the next one: where it was lost, or, not lost, the wreck it had and what is left in that. Null for nothing. */
 export function lastWreck(run: Run, rules: RunRules): LastWreck | null {
@@ -212,9 +212,9 @@ export function keepWreck(store: Store | null, run: Run, rules: RunRules, seed: 
 	}
 }
 
-/** The wreck waiting for a page of `search`; null for none, off Earth, or with the switch off. */
+/** The wreck waiting for a page of `search`; null for none, or off Earth. */
 export function waitingWreck(store: Store | null, search: string): WaitingWreck | null {
-	if (!pickLastWreck(search) || pickBiome(search) !== 'earth') return null;
+	if (pickBiome(search) !== 'earth') return null;
 	try {
 		const read = JSON.parse(store?.getItem(WRECK_KEY) ?? 'null') as Partial<WaitingWreck> | null;
 		const { seed, wreck } = read ?? {};

@@ -13,6 +13,7 @@ import {
 	toggle,
 	type Experiment
 } from './experiments';
+import { cleanSpeedrunLink } from './score/speedrun';
 
 function memory(initial?: string) {
 	const data = new Map<string, string>();
@@ -82,6 +83,13 @@ describe('switches David has decided (#302)', () => {
 		expect(experimentSearch('', stored)).toBe('');
 		const params = EXPERIMENTS.map((e) => e.param);
 		for (const gone of Object.keys(stale)) expect(params).not.toContain(gone);
+	});
+	it('drops the Regis’s switch, hers in every Earth run since #4340: a stored pick does no harm', () => {
+		const stored = loadExperiments(memory(JSON.stringify({ regis: 'on' })));
+		expect(stored).toEqual({});
+		// No word of it reaches the link, so the run still counts for Fastest runs.
+		expect(cleanSpeedrunLink(experimentSearch('', stored))).toBe(true);
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('regis');
 	});
 	it('drops the switches decided on 2026-12-09, standard or removed, harmlessly', () => {
 		const stale = {
@@ -274,6 +282,15 @@ describe('switches David has decided (#302)', () => {
 		expect(experimentSearch('', stored)).toBe('');
 		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('armblade');
 	});
+	it('drops the sun goes down switch David kept on 2026-12-31 (#4318, #4344), harmlessly', () => {
+		for (const pick of ['on', 'off']) {
+			const stored = loadExperiments(memory(JSON.stringify({ sundown: pick })));
+			expect(stored).toEqual({});
+			// No word reaches the link: the sun goes down on Earth for everyone now.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('sundown');
+	});
 });
 
 describe('the experiment registry (#255)', () => {
@@ -372,6 +389,7 @@ describe('the experiment registry (#255)', () => {
 			'speedlines',
 			'sting',
 			'stray',
+			'sundown',
 			'wingtiptrails'
 		]) {
 			expect(params).not.toContain(decided);

@@ -640,6 +640,24 @@ describe('the hero swapped in on the arrival (#302, #332)', () => {
 	});
 });
 
+describe('the sun goes down on Earth (#4264, standard since #4344)', () => {
+	it('runs by default on Earth, off only with ?sundown=off, and never outside Earth', async () => {
+		const earth = await createScene(engine, undefined, { biome: 'earth', search: '' });
+		expect(earth.sunDown).not.toBeNull();
+		earth.scene.dispose();
+
+		const off = await createScene(engine, undefined, { biome: 'earth', search: '?sundown=off' });
+		expect(off.sunDown).toBeNull();
+		off.scene.dispose();
+
+		for (const biome of ['space', 'city'] as const) {
+			const other = await createScene(engine, undefined, { biome, search: '' });
+			expect(other.sunDown).toBeNull();
+			other.scene.dispose();
+		}
+	});
+});
+
 describe('intruderLoads (#2395): which pages load the foe models', () => {
 	it('always off the city; in it only with a foe to show', () => {
 		expect(intruderLoads('space', '')).toBe(true);
