@@ -39,7 +39,7 @@ export const REGIS_SHOT = {
 	aloneMs: 1600,
 	/** It ends early this long after she is cut short (ms). */
 	cutMs: 250,
-	/** How many that hear her are framed, at most, and how much of the picture they may fill (0 to 1): the film bars take a quarter of it. */
+	/** How many that hear her are framed, at most, and how much of the picture they may fill (0 to 1) (no film bars: she keeps the player in control, #4408). */
 	most: 5,
 	fill: 0.55,
 	/** How far back the wide eye may stand (m), the least and the most, and by what steps; and how high for how far back. */
