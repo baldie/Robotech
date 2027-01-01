@@ -313,11 +313,13 @@ const NEW_VERITECH: Graft = {
 			max: [0.6, 1, -2.9]
 		}
 	},
-	// The fist closed round the grip, as a Guardian and as a Battloid, and the body clear of the forearm.
+	// Off the wing as the arm comes round to it (#4386). Then the fist closed round the grip, as a Guardian and as
+	// a Battloid, and the body clear of the forearm.
 	grip: {
 		gun: /GUN_Bone/,
 		hand: /Wrist_STATIC\.R_/,
-		taken: [4.1, 4.8],
+		taken: [3.4, 3.9],
+		dip: 0.55,
 		rises: [6.6, 8.7],
 		at: [0.11, 1.336, 0.655]
 	}

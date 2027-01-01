@@ -1700,12 +1700,14 @@ export function worldHeld(run: Run, rules: RunRules): boolean {
 /**
  * Whether the run's clock holds with its world: under the victory stamp (#447),
  * which "Go for high score" lifts, so no time spent there is play (#3204): not
- * in the score, nor to a lit fuse or an item left lying. The stamp times itself
- * (`Waves.phaseMs`). MIA and the cutscenes hold the world and run the clock on:
- * their screens, and the trams, go by it.
+ * in the score, nor to a lit fuse or an item left lying. End run's "Run over"
+ * (#1590) holds it too, so no fuse, burning car or rumbling building goes off
+ * under it (#4466). Both screens time themselves (`Waves.phaseMs`). MIA and the
+ * cutscenes hold the world and run the clock on: their screens, and the trams,
+ * go by it.
  */
 export function clockHeld(run: Run, rules: RunRules): boolean {
-	return !run.death.mia && victorious(run.waves, rules.waves);
+	return !run.death.mia && (!!run.waves?.quit || victorious(run.waves, rules.waves));
 }
 
 /** Whether the world's part of this tick is done, so this step is its player's alone (#2429). */
@@ -2681,7 +2683,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
 	const felled = rules.ruins ? rules.ruins.step(run, shot, rules) : shot;
 	// ...on a Cyclone left against one, too (#2902).
-	const fallen = rules.garages?.code.cycloneCrushed(felled, rules) ?? felled;
+	const crushed = rules.garages?.code.cycloneCrushed(felled, rules) ?? felled;
+	// ...and on its rider, who takes it with them (#4467).
+	const fallen = rules.garages?.code.cycloneWithRider(run, crushed, rules) ?? crushed;
 	// ...and last the glass, from all of it (#363).
 	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 	// What all of that sets off next (#2901).
@@ -2863,7 +2867,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		run = rules.invid?.code.lastCounted(run) ?? run;
 		const over = overNow(run)!;
 		const ended = { ...run, waves: { ...run.waves!, over: over.why, phaseMs: 0 } };
-		return { run: frozen(ended, input), contact: null, hit: null, over };
+		const still = frozen(ended, input);
+		// End run's clock holds from its first step (#4466); MIA's runs on.
+		const held = clockHeld(ended, rules) ? { ...still, clock: run.clock } : still;
+		return { run: held, contact: null, hit: null, over };
 	}
 	// MIA (#441), the victory stamp down (#447), or End run (#1590): the world holds still.
 	if (run.death.mia || run.waves?.quit || victorious(run.waves, rules.waves)) {
