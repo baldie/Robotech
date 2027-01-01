@@ -18,7 +18,7 @@ import {
 	type ColonyScene
 } from '../../../../src/core/earth/colonyPose';
 import { REFERENCE } from '../../../../src/core/earth/instincts';
-import { openGroundOf } from '../../../../src/core/earth/openGround';
+import { openGroundOf, type Spot } from '../../../../src/core/earth/openGround';
 import { herless } from '../../../../src/core/earth/regis';
 import { scoutUp } from '../../../../src/core/earth/scout';
 import { pickSwarm, SWARM_TABLE } from '../../../../src/core/earth/swarmOption';
@@ -39,6 +39,7 @@ import { isRunStart, startRun, type RunStart } from '../../../../src/core/net/st
 import { createLoopback, createNetClient } from '../../../../src/core/net/transport';
 import { viewOf } from '../../../../src/core/net/view';
 import * as onFoot from '../../../../src/core/onfoot';
+import type { FootIntent } from '../../../../src/core/onfoot/pilot';
 import { SHOULDER } from '../../../../src/core/onfoot/camera';
 import { hands } from '../../../../src/core/players/hands.checks';
 import { createWorld, SOLO } from '../../../../src/core/players/world';
@@ -69,11 +70,13 @@ beforeAll(() => {
 	town5Sim = citySim(data.search, 5, { lowPower: false, graze: data.graze });
 });
 
-function playableRules(search: string, seed = 5, rng = 1): RunRules {
+/** `regis`: with her in it, as the game has her and the measured runs do not. */
+function playableRules(search: string, seed = 5, rng = 1, regis = false): RunRules {
 	const data = cityRulesData(search, { seed, lowPower: false, arrival: false, supplySeed: rng });
 	const sim =
 		seed === 5 ? town5Sim : citySim(data.search, seed, { lowPower: false, graze: data.graze });
-	return herless(buildCityRules(data, CODE, { sim }));
+	const rules = buildCityRules(data, CODE, { sim });
+	return regis ? rules : herless(rules);
 }
 
 describe('artifact eligibility, hand-set labeling, and drift (#4070)', () => {
@@ -267,10 +270,57 @@ describe('short play comparison links and v2 handoff index (#4070)', () => {
 		const stage = pickShotColony(link)!;
 		expect(stage).toEqual({ kind: 'swarm', scene, count });
 		expect(isRunStart({ from: 'deck', speed: 0, stages: [stage] })).toBe(true);
-		const rules = playableRules(`${link}&death=off`);
-		const run = startRun(rules, { from: 'deck', speed: 0, stages: [stage], opened: true });
+		// The link as it is opened (main.ts): nothing switched off for the test.
+		const rules = playableRules(link, 5, 1, true);
+		const run = startRun(rules, { from: 'deck', speed: 0, stages: [stage] });
 		return { rules, run };
 	}
+
+	/** A scene played by `input`, and what whoever watches it would see of its Scouts. */
+	function watch(
+		scene: ColonyScene,
+		colony: boolean,
+		ticks: number,
+		input: (t: number) => RunInput,
+		{ count = 5, pitch }: { readonly count?: number; readonly pitch?: number } = {}
+	) {
+		const { rules, run: first } = beginScene(scene, colony, count);
+		const rec = colony ? recorder(rules) : null;
+		let run: Run = pitch === undefined ? first : { ...first, foot: { ...first.foot!, pitch } };
+		/** The tick each first did something about a thing it noticed. */
+		const reacted = new Map<number, number>();
+		const where: Spot[][] = [];
+		let alerted: number | null = null;
+		let [broke, strikes, sensed] = [0, 0, 0];
+		for (let t = 0; t < ticks; t++) {
+			const step = stepRun(run, input(t), rules);
+			rec?.after(step);
+			run = step.run;
+			broke += step.glass?.broke.length ?? 0;
+			if (step.blaster?.shot?.lands === 'world') strikes++;
+			for (const s of run.scouts!) {
+				sensed += s.senses?.length ?? 0;
+				if (s.attention?.doing && !reacted.has(s.id)) reacted.set(s.id, t);
+				// Seeing the pilot is enough: curiosity gives way to that at once (colony/attend `holdOf`).
+				if (s.alert.state !== 'unaware' || s.alert.sees) alerted ??= t;
+			}
+			where.push(run.scouts!.map((s) => ({ x: s.position.x, z: s.position.z })));
+		}
+		const trace = rec?.trace();
+		const toldOf = (key: string) =>
+			(trace?.happened ?? [])
+				.filter((h) => h.key.startsWith(key))
+				.flatMap((h) => trace!.senses.filter((r) => r.of === h.id && r.sensed)).length;
+		return { run, alerted, reacted, where, broke, strikes, sensed, toldOf };
+	}
+	/** The furthest any Scout is from where it is in the other run, at one and the same time (m). */
+	const parted = (a: readonly Spot[][], b: readonly Spot[][]) =>
+		Math.max(
+			...a.flatMap((at, t) => at.map((p, k) => Math.hypot(p.x - b[t]![k]!.x, p.z - b[t]![k]!.z)))
+		);
+	const fireAt = (at: number) => (t: number) => hands({ shoot: () => t === at });
+	/** How long after the cue nobody may have found the pilot: time to watch all of the reaction. */
+	const WATCHED = 480;
 
 	it.each(COLONY_SCENES)(
 		'%s: stages cleanly on open ground, identically for Directed C and opt-in reference',
@@ -294,136 +344,97 @@ describe('short play comparison links and v2 handoff index (#4070)', () => {
 		}
 	);
 
-	it('glass: concealed shot breaks the window and is sensed only under colony reference; sky miss stays quiet', () => {
-		const fireAt1 = (colony: boolean, sky: boolean) => {
-			const { rules, run: first } = beginScene('glass', colony, 5);
-			const rec = colony ? recorder(rules) : null;
-			// Clear birds on the sky miss so rooftop flocks do not mask the zero-impact check.
-			let run: Run = sky ? { ...first, foot: { ...first.foot!, pitch: 1.1 }, birds: [] } : first;
-			let broke = 0;
-			let sensed = 0;
-			let spotted = false;
-			for (let t = 0; t < 45; t++) {
-				const step = stepRun(run, hands({ shoot: () => t === 1 }), rules);
-				rec?.after(step);
-				run = step.run;
-				broke += step.glass?.broke.length ?? 0;
-				for (const s of run.scouts!) {
-					sensed += s.senses?.length ?? 0;
-					if (s.alert.state !== 'unaware') spotted = true;
-				}
+	// At once, as a person would, and as one who looks round first (#4432's review: it was only ever at once).
+	it.each([
+		['glass', 1, 5],
+		['glass', 120, 5],
+		['glass', 900, 5],
+		['glass', 1, 15],
+		['glass', 55, 15],
+		['impact', 1, 5],
+		['impact', 120, 5],
+		['impact', 900, 5],
+		['impact', 120, 15]
+	] as const)(
+		'%s: a shot on tick %i has its %i Scouts look to it under colony reference alone, and finds nobody out',
+		(scene, at, count) => {
+			const ref = watch(scene, true, at + WATCHED, fireAt(at), { count });
+			const dir = watch(scene, false, at + WATCHED, fireAt(at), { count });
+			for (const [arm, { alerted, broke, strikes }] of Object.entries({ ref, dir })) {
+				expect(alerted, `${arm}: found out`).toBeNull();
+				expect(broke > 0, `${arm}: glass`).toBe(scene === 'glass');
+				expect(strikes, `${arm}: strikes`).toBe(1);
 			}
-			const trace = rec?.trace();
-			const impacts = trace ? trace.happened.filter((h) => h.source === 'impact').length : 0;
-			const impactIds = new Set(
-				trace ? trace.happened.filter((h) => h.source === 'impact').map((h) => h.id) : []
-			);
-			const sensedImpact = trace
-				? trace.senses.filter((r) => r.sensed && impactIds.has(r.of)).length
-				: 0;
-			return { broke, sensed, spotted, impacts, sensedImpact };
-		};
-		const hitRef = fireAt1(true, false);
-		const hitDir = fireAt1(false, false);
-		const missRef = fireAt1(true, true);
-		expect(hitRef.broke).toBeGreaterThan(0);
-		expect(hitRef.impacts).toBeGreaterThan(0);
-		expect(hitRef.sensedImpact).toBeGreaterThan(0);
-		expect(hitRef.spotted).toBe(false);
-		expect(hitDir.broke).toBeGreaterThan(0);
-		expect(hitDir.sensed).toBe(0);
-		expect(missRef.broke).toBe(0);
-		expect(missRef.impacts).toBe(0);
-		expect(missRef.sensedImpact).toBe(0);
-	});
+			expect(ref.toldOf('hand:muzzle')).toBe(0);
+			expect(ref.toldOf(scene === 'glass' ? 'pane:' : 'hand:strike')).toBeGreaterThanOrEqual(5);
+			const when = [...ref.reacted.values()];
+			expect(when.length).toBeGreaterThanOrEqual(5);
+			expect(Math.min(...when)).toBeGreaterThan(at);
+			expect(Math.min(...when)).toBeLessThan(at + 60);
+			expect(parted(ref.where, dir.where)).toBeGreaterThan(3);
+			expect(dir.sensed).toBe(0);
+			expect(dir.reacted.size).toBe(0);
+		},
+		60_000
+	);
 
-	it('impact: concealed wall shot lands hand:strike without breaking glass, sensed only under colony reference', () => {
-		const fire = (colony: boolean) => {
-			const { rules, run: first } = beginScene('impact', colony, 5);
-			let run = first;
-			let broke = 0;
-			let strikes = 0;
-			let sensed = 0;
-			let spotted = false;
-			for (let t = 0; t < 45; t++) {
-				const step = stepRun(run, hands({ shoot: () => t === 1 }), rules);
-				run = step.run;
-				broke += step.glass?.broke.length ?? 0;
-				if (step.blaster?.shot?.lands === 'world') strikes++;
-				for (const s of run.scouts!) {
-					sensed += s.senses?.length ?? 0;
-					if (s.alert.state !== 'unaware') spotted = true;
-				}
+	it.each(['glass', 'impact'] as const)(
+		'%s: nothing comes of no shot, nor of one into the open sky',
+		(scene) => {
+			for (const quiet of [
+				watch(scene, true, 1200, () => hands()),
+				watch(scene, true, 120 + WATCHED, fireAt(120), { pitch: 1.1 })
+			]) {
+				expect(quiet.alerted).toBeNull();
+				expect(quiet.broke + quiet.strikes).toBe(0);
+				expect(quiet.sensed).toBe(0);
+				expect(quiet.reacted.size).toBe(0);
 			}
-			return { broke, strikes, sensed, spotted };
-		};
-		const ref = fire(true);
-		const dir = fire(false);
-		expect(ref.broke).toBe(0);
-		expect(ref.strikes).toBe(1);
-		expect(ref.sensed).toBeGreaterThan(0);
-		expect(ref.spotted).toBe(false);
-		expect(dir.strikes).toBe(1);
-		expect(dir.sensed).toBe(0);
-	});
+		},
+		60_000
+	);
 
-	it('blast: armed mine blows at 1.2 s with spare mine in hand, sensed only under colony reference', () => {
-		const play = (colony: boolean) => {
-			const { rules, run: first } = beginScene('blast', colony, 5);
-			expect(first.mines?.held).toBe(true);
-			let run = first;
-			let blew = 0;
-			let sensed = 0;
-			for (let t = 0; t < 110; t++) {
-				const step = stepRun(run, hands(), rules);
-				run = step.run;
-				blew += step.mines?.blew?.length ?? 0;
-				for (const s of run.scouts!) sensed += s.senses?.length ?? 0;
-			}
-			return { blew, sensed };
-		};
-		const ref = play(true);
-		const dir = play(false);
-		expect(ref.blew).toBe(1);
-		expect(ref.sensed).toBeGreaterThan(0);
-		expect(dir.blew).toBe(1);
-		expect(dir.sensed).toBe(0);
-	});
+	it('blast: armed mine blows at 1.2 s with spare mine in hand, looked to only under colony reference', () => {
+		expect(beginScene('blast', true).run.mines?.held).toBe(true);
+		const [ref, dir] = [true, false].map((colony) => watch('blast', colony, 240, () => hands()));
+		expect(ref!.toldOf('mine:')).toBeGreaterThan(0);
+		expect(Math.min(...ref!.reacted.values())).toBeGreaterThanOrEqual(72);
+		expect(ref!.alerted).toBeNull();
+		expect(parted(ref!.where, dir!.where)).toBeGreaterThan(3);
+		expect(dir!.alerted).toBeNull();
+		expect(dir!.sensed + dir!.reacted.size).toBe(0);
+	}, 60_000);
 
-	it('trail: riding on sand raises lingering dust sensed under reference; staying still raises none', () => {
-		const ride = (colony: boolean, move: boolean) => {
-			const { rules, run: first } = beginScene('trail', colony, 5);
-			let run = first;
-			let maxDust = 0;
-			let sensed = 0;
-			for (let t = 0; t < 180; t++) {
-				const step = stepRun(
-					run,
-					hands({
-						foot: () =>
-							move && t < 120 ? { ...onFoot.STAND_STILL, gas: true } : onFoot.STAND_STILL,
-						exit: () => t === 125
-					}),
-					rules
-				);
-				run = step.run;
-				maxDust = Math.max(
-					maxDust,
-					run.colony?.patches.filter((p) => p.key.startsWith('dust:')).length ?? 0
-				);
-				for (const s of run.scouts!) sensed += s.senses?.length ?? 0;
-			}
-			return { maxDust, sensed };
-		};
-		const refMove = ride(true, true);
-		const refStill = ride(true, false);
-		const dirMove = ride(false, true);
-		expect(refMove.maxDust).toBeGreaterThan(0);
-		expect(refMove.sensed).toBeGreaterThan(0);
-		expect(refStill.maxDust).toBe(0);
-		expect(dirMove.maxDust).toBe(0);
-		expect(dirMove.sensed).toBe(0);
-	});
+	const held = (foot: Partial<FootIntent>) => () =>
+		hands({ foot: () => ({ ...onFoot.STAND_STILL, ...foot }) });
+	it.each([
+		['hands off', {}],
+		['the throttle down', { gas: true }]
+	] as const)(
+		'trail: the dust of a bike rolling dry, %s, stops the Scouts under colony reference alone',
+		(_, foot) => {
+			const ref = watch('trail', true, WATCHED, held(foot));
+			const dir = watch('trail', false, WATCHED, held(foot));
+			expect(ref.alerted).toBeNull();
+			expect(dir.alerted).toBeNull();
+			expect(ref.toldOf('dust:')).toBeGreaterThan(0);
+			expect(ref.reacted.size).toBeGreaterThanOrEqual(4);
+			expect(parted(ref.where, dir.where)).toBeGreaterThan(10);
+			expect(dir.sensed + dir.reacted.size).toBe(0);
+			// What was before them has settled, and they are about their rounds again: none of it led to the bike.
+			expect(ref.run.scouts!.every((s) => !s.attention?.doing)).toBe(true);
+		},
+		60_000
+	);
+
+	it('trail: braked to a stop instead, the pilot is seen, and that takes their mind off the dust', () => {
+		const ref = watch('trail', true, WATCHED, held({ forward: -1 }));
+		expect(ref.reacted.size).toBeGreaterThan(0);
+		expect(ref.alerted).toBeGreaterThan(Math.min(...ref.reacted.values()));
+		const after = ref.run.scouts!.filter((s) => s.alert.state !== 'unaware');
+		expect(after.length).toBeGreaterThan(0);
+		expect(after.every((s) => !s.attention?.doing)).toBe(true);
+	}, 60_000);
 
 	it('soldier and decoy: Soldier loss cuts orders cleanly and thrown cell draws via older path', () => {
 		// Soldier loss
