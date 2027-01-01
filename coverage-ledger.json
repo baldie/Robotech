@@ -50,10 +50,10 @@
 			"scans": 3
 		},
 		"audio": {
-			"at": "2026-12-29T10:20:32.508Z",
-			"sha": "4314641876fc83ff039e2a065d9c88a39f57c054",
-			"result": "5 filed (#3791, #3792, #3793, #3794, #3795), 3 dropped by verifier, 0 by gate",
-			"scans": 2
+			"at": "2027-01-01T06:14:47.168Z",
+			"sha": "8bc4040fbbee7390e9522e60770ac32b611383e3",
+			"result": "4 filed (#4392, #4393, #4394, #4395), 0 dropped by verifier, 3 by gate",
+			"scans": 3
 		},
 		"collision-and-floors": {
 			"at": "2026-12-27T12:13:51.066Z",
