@@ -2712,7 +2712,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 	// What all of that sets off next (#2901).
 	const mined = minesShaken(shattered, rules);
-	const shaken = rules.pumps?.code.pumpsStruck(mined, rules) ?? mined;
+	const podded = rules.hive?.code.struck(mined, rules) ?? mined;
+	const shaken = rules.pumps?.code.pumpsStruck(podded, rules) ?? podded;
 	// The doors swing off whoever is at one (#3366), everybody standing where the step leaves them.
 	const swung = rules.swingDoors?.code.swung(run, shaken, rules) ?? shaken;
 	// A Shock Trooper under the ground feels every mine and car that went off (#3425).
@@ -10678,9 +10679,11 @@ export function streetWorld(run: Run, rules: RunRules): FootSurroundings {
 		: world;
 }
 
-/** The world on foot without its cars, the Alpha Fighter where somebody left it (#4473). */
-const builtWorld = (run: Run, kit: NonNullable<RunRules['foot']>, rules: RunRules) =>
-	rules.alphaHangar?.flight.aroundIt(run, kit.world) ?? kit.world;
+/** The world on foot without its cars, the Alpha Fighter where somebody left it (#4473), and the hive's pods as they are (#4502). */
+function builtWorld(run: Run, kit: NonNullable<RunRules['foot']>, rules: RunRules) {
+	const world = rules.alphaHangar?.flight.aroundIt(run, kit.world) ?? kit.world;
+	return rules.hive?.code.aroundIt(run, rules, world) ?? world;
+}
 
 /** `world` with the run's broken windows open to go through (#2896), where the rules have it so. */
 export function windowed(world: FootSurroundings, run: Run, rules: RunRules): FootSurroundings {

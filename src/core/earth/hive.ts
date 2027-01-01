@@ -563,7 +563,7 @@ export function layHive(seed: number, at: Spot, off: readonly Rect[] = []): Laid
 		dome: egg.whole,
 		chamber: egg.chamber,
 		roots,
-		pods: podsOf(egg.chamber)
+		pods: podsOf(at, egg.chamber, gaps)
 	};
 	return { hive, land, flowers: flowersOf(at, gaps, rnd) };
 }

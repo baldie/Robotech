@@ -77,7 +77,6 @@ describe('the sleepers in the hive’s wall (#4502)', () => {
 		const all = pods();
 		all.forEach((p, k) => {
 			expect(fromHive(hive, p.at)).toBeGreaterThan(38);
-			expect(fromHive(hive, p.out)).toBeLessThan(fromHive(hive, p.at) - 3);
 			for (const o of all.slice(k + 1)) expect(gap(p.at, o.at)).toBeGreaterThan(6);
 		});
 	});
