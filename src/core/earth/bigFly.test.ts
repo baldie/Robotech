@@ -13,6 +13,8 @@ import { ENFORCER, enforcerAt, stepEnforcer } from './enforcer';
 import { enforcerGround } from './enforcerWay';
 import type { Scout, ScoutStep } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
+import { fromSky } from './skyfall';
+import { skyRules } from './skyfall.checks';
 import { SOLDIER, soldierAt, soldierGround, stepSoldier } from './soldier';
 
 const OPEN = '&saddlegun=off';
@@ -181,10 +183,10 @@ describe('in a run of the Earth town (#4163)', () => {
 		at(0, 0),
 		EAST
 	);
-	const play = (run: Run, seconds: number, until: (s: RunStep) => boolean) => {
+	const play = (run: Run, seconds: number, until: (s: RunStep) => boolean, by = rules) => {
 		const steps: RunStep[] = [];
 		for (let t = 0; t < seconds * 60; t++) {
-			const step = stepRun(run, hands(), rules);
+			const step = stepRun(run, hands(), by);
 			steps.push(step);
 			run = step.run;
 			if (until(step)) break;
@@ -202,6 +204,34 @@ describe('in a run of the Earth town (#4163)', () => {
 		expect(lands.who).toBe(kind);
 		// The jolt of a landing, and no footfall besides.
 		expect(steps.at(-1)!.scouts?.heavy?.steps).toBeUndefined();
+	});
+
+	/** Where an Enforcer's landings are heard and seen over `steps`, each with its jolt and no footfall. */
+	const thuds = (steps: readonly RunStep[]) =>
+		steps.flatMap((s) => {
+			const jolts = s.tremors?.filter((t) => t.kind === 'land') ?? [];
+			expect(s.scouts?.touched ?? []).toEqual(jolts.map((t) => t.at));
+			if (jolts.length) expect(s.scouts?.heavy?.steps).toBeUndefined();
+			return s.scouts?.touched ?? [];
+		});
+
+	it('an Enforcer coming down from a hop is heard as it is felt, once a landing (#4393)', () => {
+		let landed = 0;
+		const run = { ...begin, scouts: [KINDS.enforcer.stand(180)] };
+		// Two hops, and a while on its feet after the second.
+		const { run: after, steps } = play(run, 180, (s) => {
+			if (s.tremors?.some((t) => t.kind === 'land')) landed++;
+			return landed === 2;
+		});
+		expect(landed).toBe(2);
+		expect(thuds([...steps, ...play(after, 2, () => false).steps])).toHaveLength(2);
+	});
+
+	it('an Enforcer coming down with its wave still thuds once (#4393)', () => {
+		const run = { ...begin, scouts: [fromSky(KINDS.enforcer.stand(0, 470), 0)] };
+		const wave = skyRules(5, '&wave=1');
+		const { run: after, steps } = play(run, 60, (s) => !!s.scouts?.touched, wave);
+		expect(thuds([...steps, ...play(after, 2, () => false, wave).steps])).toHaveLength(1);
 	});
 
 	it('an Enforcer killed over the town comes down, once', () => {
