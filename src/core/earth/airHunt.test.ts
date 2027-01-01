@@ -5,17 +5,7 @@ import { STEP_MS } from '../loop';
 import { startRun } from '../net/start';
 import { hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunRules } from '../run';
-import {
-	besideJet,
-	end,
-	fly,
-	jetOf,
-	LEVEL,
-	phaseOf,
-	press,
-	rolledOut,
-	rulesOf
-} from './alphaFlight.checks';
+import { end, fly, jetOf, LEVEL, phaseOf, press, rolledOut, rulesOf } from './alphaFlight.checks';
 import {
 	aloft,
 	circling,
@@ -95,14 +85,17 @@ describe('with a jet up (#4364)', () => {
 		expect(sent).toBeGreaterThan(0);
 	}, 20_000);
 
-	it('a jet on its wheels sends nobody up, its engine running or not', () => {
+	it('nobody goes up after it till its wheels leave the ground, and then they do', () => {
 		const out = rolledOut(rules);
 		const { x, z } = out.craft.position;
 		const start = { ...out, scouts: [scout(1, { x: x + 90, z }), scout(2, { x: x - 90, z })] };
-		go(start, 6, undefined, (step) => {
+		const on = go(start, 6, undefined, (step) => {
 			for (const s of ups(step.run)) expect(s.wing).toBeUndefined();
 			return mended(step);
 		});
+		const flies = over({ x, y: 90, z: z - 60 }, on.scouts!);
+		const up = go(flies, 5, circling(150, 90, 0.5, { x, z }), mended);
+		expect(ups(up).every(isUp)).toBe(true);
 	}, 20_000);
 });
 
@@ -121,8 +114,9 @@ describe('in the air a Scout', () => {
 		expect(harm(run) > 0 || !run.alphaFlight).toBe(true);
 	}, 20_000);
 
-	it('is outrun by one that opens up', () => {
+	it('goes after one that opens up, and is outrun', () => {
 		const run = go(over(HIGH, behind(3), 0, 120), 8, straight(1));
+		for (const s of ups(run)) expect(plan(s.position, { x: 0, z: -380 })).toBeGreaterThan(350);
 		expect(harm(run)).toBe(0);
 		expect(Math.min(...ups(run).map((s) => gap(s.position, run.craft.position)))).toBeGreaterThan(
 			250
@@ -186,9 +180,13 @@ describe('in the air a Shock Trooper', () => {
 		expect(jinks.hurt).toBeLessThan(still.hurt / 2);
 	}, 30_000);
 
-	it('holds off from it, where a Scout closes in', () => {
+	it('keeps up with it and holds off from it, where a Scout closes in', () => {
 		const hovers = go(over(HIGH, pair, 0, 60), 12, circling(120, 160, 0), mended);
-		for (const s of ups(hovers)) expect(gap(s.position, hovers.craft.position)).toBeGreaterThan(45);
+		for (const s of ups(hovers)) {
+			expect(gap(s.position, hovers.craft.position)).toBeGreaterThan(45);
+			expect(gap(s.position, hovers.craft.position)).toBeLessThan(260);
+			expect(s.position.y).toBeGreaterThan(90);
+		}
 	}, 20_000);
 });
 
@@ -230,29 +228,35 @@ describe('a Royal Command Battloid', () => {
 });
 
 describe('the Enforcer', () => {
-	it('burns a jet that hangs about low over it, after its warning', () => {
+	it('follows a jet that drifts low over it, and burns it, after its warning', () => {
 		const e = enforcer(1, { x: 120, z: 0 });
-		const at = { x: e.position.x + 30, y: 32, z: e.position.z + 30 };
+		const from = { x: e.position.x + 30, y: 32, z: e.position.z + 30 };
 		let lit = -1;
 		let burnt = -1;
-		go(over(at, [e], 0, 0), 14, undefined, (step, t) => {
+		go(over(from, [e], 0, 0), 14, undefined, (step, t) => {
 			if (lit < 0 && step.scouts?.heavy?.lit) lit = t;
 			if (burnt < 0 && harm(step.run) > 0) burnt = t;
-			// Held there, as one coming down to land is.
-			return over(at, step.run.scouts!, 0, 0);
+			// Slowly along from the first light on: where it was then is no good.
+			const on = lit < 0 ? 0 : ((t - lit) * 14) / 60;
+			return over({ ...from, z: from.z - on }, step.run.scouts!, 0, 0);
 		});
 		expect(lit).toBeGreaterThanOrEqual(0);
 		expect(burnt - lit).toBeGreaterThan(100);
 	}, 20_000);
 
-	it('never catches one that goes over at speed', () => {
-		const e = enforcer(1, { x: 120, z: 0 });
+	it('sees one from far off, and never catches it going over at speed', () => {
+		// It faces the way the jet comes from.
+		const e = { ...enforcer(1, { x: 120, z: 0 }), heading: Math.PI };
 		const start = over({ x: 120, y: 45, z: -400 }, [e], 0, 150);
 		let hurt = 0;
+		let seen = 0;
 		go(start, 7, straight(0.7), (step) => {
 			hurt += harm(step.run);
+			const { alert, position } = one(step.run, 1);
+			if (alert.sees) seen = Math.max(seen, gap(position, step.run.craft.position));
 			return mended(step);
 		});
+		expect(seen).toBeGreaterThan(200);
 		expect(hurt).toBe(0);
 	}, 20_000);
 });
@@ -320,12 +324,13 @@ describe('when it lands', () => {
 		for (const s of ups(run)) expect(isUp(s) || !!s.wing, `${s.id} at ${s.position.y}`).toBe(false);
 	}, 30_000);
 
-	it('go back up after one that takes off again', () => {
+	it('go back up after one that takes off again, as fast as ever', () => {
 		const all = cloud(3).map((s, k) => aloft(s, { x: k * 14, y: 130, z: -380 }));
 		const up = over({ x: 20, y: 90, z: -400 }, all, 0, 60);
 		const run = go(landed(up, { x: 20, z: -430 }, { x: 20, z: 480 }), 10);
 		const again = go(over(HIGH, run.scouts!), 7, circling(200, 160), mended);
 		expect(ups(again).filter(isUp).length).toBe(3);
+		for (const s of ups(again)) expect(s.speed).toBeGreaterThan(SCOUT.speed.chase * 3);
 	}, 30_000);
 });
 
@@ -386,7 +391,7 @@ describe('with no jet up', () => {
 		expect([...kinds].sort()).toEqual(['royalCommand', 'scout', 'shockTrooper', 'soldier']);
 	}, 60_000);
 
-	it('nor with the jet on its wheels and its engine running', () => {
+	it('nor with it on its wheels, its engine running, where one in the air changes everything', () => {
 		const out = rolledOut(rules);
 		const { x, z } = out.craft.position;
 		const start: Run = {
@@ -404,10 +409,12 @@ describe('with no jet up', () => {
 		const shut = () => hands({ intent: () => LEVEL });
 		expect(phaseOf(end(start, fly(start, rules, 3000)))).toBe('wheels');
 		expect(told(rules, start, 12, shut)).toEqual(told(grounded(rules), start, 12, shut));
+		const up = over(HIGH, start.scouts!);
+		expect(told(rules, up, 3)).not.toEqual(told(grounded(rules), up, 3));
 	}, 60_000);
 
-	it('and with the switch off there is none of it', () => {
+	it('and only the switch brings any of it', () => {
 		expect(rulesOf(5, '').alphaHangar).toBeFalsy();
-		expect(besideJet(rules).scouts).toEqual([]);
+		expect(rules.alphaHangar!.air).toBeDefined();
 	});
 });

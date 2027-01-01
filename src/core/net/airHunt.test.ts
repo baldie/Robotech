@@ -123,9 +123,10 @@ describe('one in the jet and one on the ground (#4364)', () => {
 		expect(hurt).toBeGreaterThan(0);
 	}, 30_000);
 
-	it('all of it is plain data, the same after a round trip', () => {
+	it('one on the wing is plain data, the same after a round trip', () => {
 		const all = [...cloud(3), aloft(trooper(7, { x: 0, z: -420 }), { x: 40, y: 150, z: -250 })];
 		let world = play(two(all, 'ada'), 4, (_, w) => whole(w));
+		expect(world.scouts!.filter((s) => s.wing?.phase === 'hunt').length).toBeGreaterThan(1);
 		let wired = throughJson(world);
 		expect(jsonUnsafe(world.scouts)).toEqual([]);
 		expect(jsonUnsafe(world.discs)).toEqual([]);
