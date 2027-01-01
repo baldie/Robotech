@@ -1,5 +1,5 @@
 import type { InputDevice } from '../../core/input/intent';
-import { FLASHES, LINES, type LineId, type LineUp } from '../../core/nudge/lines';
+import { FLASHES, HOW, LINES, type LineUp } from '../../core/nudge/lines';
 import { useGlyph } from './usePrompt';
 
 /** A box on screen, px. */
@@ -20,14 +20,6 @@ export interface LineLook {
 	/** Blinks twice as it comes, the marker with it (unless motion is reduced). */
 	readonly flash: boolean;
 }
-
-/** How a line's errand is done, by the Use's `key`; on touch there is none, and the prompt is the button. */
-const HOW: Partial<Record<LineId, (key: string | null) => string>> = {
-	refuel: (key) =>
-		key
-			? `Stand beside it and hold ${key} to pour in a canister`
-			: 'Stand beside it and hold the Fill tank button to pour in a canister'
-};
 
 export function lineLook(line: LineUp | null, device: InputDevice): LineLook | null {
 	return (
