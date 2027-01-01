@@ -1433,7 +1433,7 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### E61 — The New Veritech builds shaders as it changes form (#4325)
 
 - **Status:** open until merged
-- **Commit:** `8afa18a12` · **PR:** see #4325
+- **Commit:** `8afa18a12` · **PR:** #4329
 - **Scenario:** `harness/jetGasSun.sh <build> jet on <rep>`: city 5, chase, Fighter to Guardian to Battloid.
 - **Prior attempts:** never tried on this craft. Family of E31, E40 (uneven scale) and E19 (warm behind the card).
 - **Hypothesis:** `partSwap` stretches a part unevenly only while it changes over, and Babylon builds a second shader for that. Keeping every part a hair uneven, known before the load asks, should build none in play.

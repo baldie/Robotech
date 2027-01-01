@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261231T1452Z",
-  "started": "2026-12-31T14:52:06Z",
-  "ended": "2026-12-31T15:38:26Z",
-  "commit": "47980f8cd",
-  "outcome": "First PC night read: the barrage is over target (p95 work 15.9 ms). E58: PR #4270 cuts falling glass's floor queries 4.2 -> 1.25 ms a frame, barrage p50 and p95 lower in 4 of 4 cloud pairs; waits to merge. E59: PR #4273, the nightly's fights play the loading card out, 11 shaders in play -> 1."
+  "run": "mach-20261231T2251Z",
+  "started": "2026-12-31T22:51:40Z",
+  "ended": "2027-01-01T00:06:09Z",
+  "commit": "8afa18a12",
+  "outcome": "E61: PR #4329 stops the New Veritech building shaders as it changes form (5 -> 0 in play, longest frame 132-142 -> 50-55 ms, 4 of 4 cloud pairs); waits on CI. E60: PR #4324, the sunset and the gas station blast timed, none a problem on cloud CPU. E62: the armour's first-salvo shader traced to the Cyclone missile panels."
 }
