@@ -100,4 +100,10 @@ describe('a shot that leaves the player in control (#4408)', () => {
 		box.frame(!keepsControl(raid, regis));
 		expect(b.values['scene']).toBe('raid');
 	});
+
+	it('is what main.ts asks of the letterbox each frame, so the Regis shot never sets the scene', () => {
+		const main = readFileSync(new URL('../../main.ts', import.meta.url), 'utf-8');
+		expect(main).toMatch(/letterbox\.frame\(cutPlaying && !keepsControl\(cutEye, regisEye\)\)/);
+		expect(main).not.toMatch(/letterbox\.frame\(cutPlaying\);/);
+	});
 });
