@@ -4,10 +4,19 @@ import { describe, expect, it } from 'vitest';
 import { box, type Box } from '../collision/proxy';
 import { CYCLONE_FLAT_OUT, lies, type MovedCar } from '../drive';
 import { STEP_MS } from '../loop';
+import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { hands, use } from '../players/hands.checks';
-import { applyHit, driveOffer, pilotInvincible, stepRun, type Run, type RunRules } from '../run';
-import { rulesOf } from './armourSkid.checks';
+import {
+	applyHit,
+	driveOffer,
+	pilotInvincible,
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules
+} from '../run';
+import { CHANGE, rulesOf } from './armourSkid.checks';
 import { SCOUT } from './scout';
 import {
 	bikeOf,
@@ -383,6 +392,139 @@ describe('the roll (#4093)', () => {
 		expect(t.after.at(-1)!.run.foot).not.toHaveProperty('tumble');
 		expect(t.after.at(-1)!.run.death.mia).toBeNull();
 		expect(aloft(20).at(-1)!.run.death.mia).not.toBeNull();
+	});
+
+	it('never strands the bike on a roof when a crash in the air hits its edge (#4448)', () => {
+		// End-to-end from the run's own start with no debug switches: jump onto a low flat roof
+		// in armour, fold in the air and hit the parapet.
+		const shipped = rulesOf(5);
+		const foot = (over: Partial<typeof onFoot.STAND_STILL>): RunInput =>
+			hands({ foot: () => ({ ...onFoot.STAND_STILL, ...over }) });
+		const inputs: readonly (readonly [number, RunInput])[] = [
+			[1, foot({ turn: 0.32175 })],
+			[42, foot({ forward: 1 })],
+			[1, foot({ turn: 0.02585 })],
+			[3, foot({ forward: 1 })],
+			[1, foot({ turn: 0.10106 })],
+			[3, foot({ forward: 1 })],
+			[1, use],
+			[1, CHANGE],
+			[60, STILL],
+			[1, foot({ turn: -0.64829 })],
+			[28, foot({ forward: 1, sprint: true })],
+			[1, foot({ turn: 1.47781 })],
+			[67, foot({ forward: 1, sprint: true })],
+			[1, foot({ turn: -2.80012 })],
+			[85, foot({ forward: 1, sprint: true })],
+			[1, foot({ turn: -2.80768 })],
+			[25, foot({ forward: 1, sprint: true })],
+			[1, foot({ forward: 1, sprint: true, jump: true, up: true })],
+			[21, foot({ forward: 1, sprint: true, up: true })],
+			[6, foot({ forward: 1, sprint: true })],
+			[1, CHANGE],
+			[330, STILL]
+		];
+		let run = startRun(shipped, { from: 'deck', speed: 0, stages: [] });
+		const seen: ReturnType<typeof play> = [];
+		for (const [ticks, input] of inputs) {
+			const batch = play(run, ticks, input, shipped);
+			seen.push(...batch);
+			run = batch.at(-1)!.run;
+		}
+		expect(
+			seen.some((s) => (s.drive?.step?.bump ?? 0) >= 15),
+			'hit the parapet'
+		).toBe(true);
+		expect(thrownFrom(seen), 'not thrown off on the roof').toBeNull();
+		expect(run.drive, 'stays on the Cyclone on the roof').not.toBeNull();
+		expect(run.drive!.y).toBeGreaterThan(3.5);
+		expect(driveOffer(run, shipped), 'Get off stays unavailable up there').toBeNull();
+
+		// Pitched roof chimney hit in the air: bike comes to rest on the roof, so rider stays on.
+		for (const vy of [-6, 0, 2]) {
+			const base = riding(rules, 182.2, -58.5, 1.77, 24.6);
+			const from = { ...base, drive: { ...base.drive!, y: 7, vy, air: true as const } };
+			const steps = play(from, 200, STILL, rules);
+			expect(thrownFrom(steps), `vy=${vy}: not thrown`).toBeNull();
+			expect(steps.at(-1)!.run.drive, `vy=${vy}: stays on the bike`).not.toBeNull();
+			expect(steps.at(-1)!.run.drive!.y, `vy=${vy}: up on the roof`).toBeGreaterThan(4);
+		}
+	});
+
+	it('does not throw the rider off a perched Cyclone by a Scout’s claw or a wheelie (#4448)', () => {
+		// Flat roof of building [-285..-266] x [-26..-10], top at y = 4.05.
+		const roofRun = (r: RunRules, speed: number) => {
+			const base = riding(r, -280, -18, EAST, speed);
+			return {
+				...base,
+				drive: { ...base.drive!, y: 4.05 },
+				foot: { ...base.foot!, position: { x: -280, y: 4.05, z: -18 } }
+			};
+		};
+		// Scout's claw on a roof hurts and shoves, never separates them from the perched bike.
+		const ridingRoof = roofRun(rules, 14);
+		const hit = applyHit(
+			ridingRoof,
+			{
+				victim: { kind: 'pilot' },
+				damage: 0.1,
+				source: { x: -280, y: 4.05, z: -20.4 },
+				invid: 'scout'
+			},
+			rules
+		).run;
+		expect(hit.drive, 'clawed on a roof: stays on the bike').not.toBeNull();
+		expect(hit.pilotHurt!.damage).toBeCloseTo(0.1, 6);
+
+		// Wheelie gone over on a roof, both with throwing on and with ?thrown=off (wipeout).
+		const PULL = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: -1, gas: true }) });
+		for (const [label, r] of [
+			['thrown on', rules],
+			['thrown off', OFF]
+		] as const) {
+			const base = roofRun(r, 12);
+			const near = {
+				...base,
+				drive: { ...base.drive!, wheelie: r.drive!.tuning.wheelie!.front.over - 0.02 }
+			};
+			const steps = play(near, 12, PULL, r);
+			expect(thrownFrom(steps), `${label}: not thrown`).toBeNull();
+			expect(steps.at(-1)!.run.drive, `${label}: stays on the bike`).not.toBeNull();
+		}
+	});
+
+	it('thrown in the air near a wide deck’s edge still keeps them off the drop (#4448)', () => {
+		// Wide 12 m deck (no building fence), low 1.1 m parapet at z = 1.2 with the edge at z = 4:
+		// the bike rests > 2 m from the edge (not perched), while a hop over the parapet goes off it.
+		const deck = box(
+			{ x: OPEN.x, y: 11.5, z: -46 },
+			{ x: 80, y: 0.5, z: 50 },
+			{ x: 0, y: 0, z: 0, w: 1 }
+		);
+		const parapet = box(
+			{ x: OPEN.x, y: 12.55, z: 1.2 },
+			{ x: 40, y: 0.55, z: 0.3 },
+			{ x: 0, y: 0, z: 0, w: 1 }
+		);
+		const r = standing(rules, [deck, parapet]);
+		const base = riding(r, OPEN.x, -3, 0, 24);
+		const from = {
+			...base,
+			drive: { ...base.drive!, y: 12.3, vy: -1, air: true as const },
+			foot: { ...base.foot!, position: { x: OPEN.x, y: 12.3, z: -3 } }
+		};
+		const seen = play(from, 160, STILL, r);
+		expect(
+			seen.some((s) => (s.drive?.step?.bump ?? 0) >= 15),
+			'hit the parapet'
+		).toBe(true);
+		const t = thrownFrom(seen);
+		expect(t, 'thrown back onto the deck, not over the edge').not.toBeNull();
+		for (const { run: now } of t!.after)
+			expect(now.foot!.position.y, 'never hopped over the parapet off the deck').toBeGreaterThan(
+				11.9
+			);
+		expect(t!.after.at(-1)!.run.foot!.position.y).toBeGreaterThan(11.9);
 	});
 
 	it('with no room to come off they stay on, and it plays as today', () => {
