@@ -32,16 +32,19 @@ export interface Graft {
 }
 
 /**
- * Where the hand holds the gun (#4386). Today's clip lays the gun through the hand that carries it,
- * and holds it by nothing; from `taken` on the gun goes where the hand has it instead. Its turn stays
- * the clip's but while the craft stands up, when the hand turns under it: then it goes with the hand.
- * Where it is stowed before then stays the clip's too.
+ * Where the gun is all through the clip (#4386). Today's clip flies it loose under the body, through
+ * the legs and both forearms, then lays it through the hand. Here it stays under the wing, as the
+ * Fighter has it, until the arm swings round beside it; it drops clear of the wing into the fist,
+ * and the hand carries it from there. Its turn in the hand changes only while the craft stands up;
+ * from then on its turn is the clip's own.
  */
 export interface Grip {
 	readonly gun: RegExp;
 	readonly hand: RegExp;
-	/** Seconds in the clip: the hand starts to close on the gun, and has it. */
+	/** Seconds in the clip: the gun leaves the wing, and the hand has it. */
 	readonly taken: readonly [number, number];
+	/** How far (metres) it dips on its way from the one to the other, to clear the wing. */
+	readonly dip: number;
 	/** Seconds in the clip between which the gun's turn is the hand's: from as a Guardian's, to as a Battloid's. */
 	readonly rises: readonly [number, number];
 	/** The gun's pivot off the hand's, in the hand's own frame (metres). */
@@ -149,9 +152,9 @@ const eased = ([from, to]: readonly [number, number], t: number) => {
 	return k * k * (3 - 2 * k);
 };
 
-/** Puts the gun in the hand, all through the clip. Returns how many of the clip's keys moved. */
+/** Keeps the gun under the wing, then in the hand, all through the clip. Returns how many keys the hand has it for. */
 export function holdGun(doc: Document, graft: Graft): number {
-	const { gun, hand, taken, rises, at: grip } = graft.grip;
+	const { gun, hand, taken, dip, rises, at: grip } = graft.grip;
 	const { scale } = rigOf(doc, graft);
 	const channels = doc
 		.getRoot()
@@ -180,23 +183,35 @@ export function holdGun(doc: Document, graft: Graft): number {
 	const keyAt = (t: number) => [...times.getArray()!].findIndex((x) => x >= t - 1e-3);
 	const [from, to] = [inHand(keyAt(rises[0])), inHand(keyAt(rises[1]))];
 	const off = Vector3.FromArray(grip).scaleInPlace(1 / scale);
-	let moved = 0;
+	/** Where the hand has the gun, and how it is turned there, at key `i`. */
+	const held = (i: number) => {
+		const wrist = quat(turn.getOutput()!, i);
+		return {
+			at: off.applyRotationQuaternion(wrist).add(vec(at.getOutput()!, i)),
+			way: wrist.multiply(Quaternion.Slerp(from, to, eased(rises, times.getScalar(i))))
+		};
+	};
+	const stowed = { at: vec(place, 0), way: quat(way, 0) };
+	const caught = held(keyAt(taken[1]));
+	let carried = 0;
 	for (let i = 0; i < times.getCount(); i++) {
 		const t = times.getScalar(i);
-		const has = eased(taken, t);
-		if (has === 0) continue;
-		const wrist = quat(turn.getOutput()!, i);
-		const held = off.applyRotationQuaternion(wrist).add(vec(at.getOutput()!, i));
-		place.setElement(i, Vector3.Lerp(vec(place, i), held, has).asArray());
-		if (t > rises[0] && t < rises[1]) {
-			const q = wrist.multiply(Quaternion.Slerp(from, to, eased(rises, t)));
-			way.setElement(i, q.normalize().asArray());
+		const k = eased(taken, t);
+		if (k === 1) {
+			const now = held(i);
+			place.setElement(i, now.at.asArray());
+			if (t < rises[1]) way.setElement(i, now.way.normalize().asArray());
+			carried++;
+			continue;
 		}
-		moved++;
+		const on = Vector3.Lerp(stowed.at, caught.at, k);
+		on.y -= (4 * k * (1 - k) * dip) / scale;
+		place.setElement(i, on.asArray());
+		way.setElement(i, Quaternion.Slerp(stowed.way, caught.way, k).normalize().asArray());
 	}
 	places.setOutput(place);
 	turns.setOutput(way);
-	return moved;
+	return carried;
 }
 
 /** Hangs the parts, and puts the cockpit in the new nose. Returns how many meshes went on. */

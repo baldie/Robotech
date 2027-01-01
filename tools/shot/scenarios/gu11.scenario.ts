@@ -5,8 +5,8 @@ export const order = 4386;
 
 /**
  * The Veritech's gun (#4386, SianavaIV's GU-11) from close by: its lettering on either side in a
- * parked Battloid's hand (a craft nobody is in does not fade before the eye), kneeling, and its
- * fire in Fighter and Guardian. `--query newveritech=off` is the old Veritech and its gun.
+ * parked Battloid's hand (a craft nobody is in does not fade before the eye), kneeling, its
+ * fire in Fighter and Guardian, and on its way from the one to the other. `--query newveritech=off` is the old Veritech and its gun.
  */
 const PARKED = `${SHOT_CITY}&at=backtohull&death=off`;
 const STREET = `${SHOT_CITY}&at=guardianstreet&death=off`;
@@ -61,5 +61,16 @@ export default {
 		steps: [{ frame: 4, down: ['KeyQ'] }],
 		frame: 12,
 		camera: 'craft,20,~-120,20'
+	},
+	'gun-transform': {
+		about: 'The GU-11 off the wing and into the fist, Fighter to Guardian (#4386), from its right',
+		query: FLYING,
+		frameMs: 50,
+		steps: [
+			{ frame: 4, down: ['KeyX'] },
+			{ frame: 5, up: ['KeyX'] }
+		],
+		frame: 23,
+		camera: 'craft,21,~-120,3'
 	}
 } satisfies Record<string, Scenario>;
