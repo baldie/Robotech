@@ -18,6 +18,7 @@ import { cityWorld } from '../world/city';
 import { LAYER, SOLID } from '../world/layers';
 import { localeOf } from '../world/locale';
 import { entries } from '../world/world';
+import { hangarSolids } from './alphaHangar';
 import { HOME_SCALE, RAIL } from './homePlans';
 import { isHomeId } from './homePrefabs';
 import { townDoors } from './swingDoorStep';
@@ -45,6 +46,11 @@ const isRail = ({ half: h }: Box) =>
  */
 export function markSolids(layout: CityLayout): { box: Box; garage: number | undefined }[] {
 	const land = new Set(layout.land?.map((m) => m.box));
+	// Nor the jets under their cloths (#4362), nor the hangar's round roof: their boxes only stand in for them.
+	if (layout.hangar) {
+		const { roof, alpha, beta } = hangarSolids(layout.hangar);
+		for (const b of [...roof, ...alpha, ...beta]) land.add(b);
+	}
 	return entries(cityWorld(layout), SOLID, LAYER.CAR)
 		.filter(({ box, building }) => {
 			const home = building !== undefined && layout.buildings[building]!.prefab;

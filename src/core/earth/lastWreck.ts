@@ -20,6 +20,7 @@ import type { Box } from '../collision/proxy';
 import type { ParkedCar } from '../drive';
 import { clamp, type Vec3 } from '../math';
 import type { Run, RunRules } from '../run';
+import { atHangar } from './alphaHangar';
 import { atAlphaWreck } from './alphaWreck';
 import { clearOf } from './cells';
 import { atFlowers } from './flowers';
@@ -155,6 +156,7 @@ export function clearGround(layout: CityLayout, solid: () => readonly Box[]): Wr
 			starts.every((s) => Math.hypot(s.x - x, s.z - z) >= start) &&
 			!atGarage(layout.garages, x, z, off) &&
 			!atTruck(layout.trucks, x, z, off) &&
+			!atHangar(layout.hangar, x, z, off) &&
 			!atFlowers(layout.flowers, x, z, off) &&
 			!atOfficeStair(layout.officeStair, x, z, off) &&
 			!atAlphaWreck(layout.alpha, x, z, off) &&

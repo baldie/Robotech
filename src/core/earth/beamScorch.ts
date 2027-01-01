@@ -25,6 +25,7 @@ import { RETIRE_SECONDS, SPREAD_SECONDS } from '../combat/wreckScorch';
 import { add, cross, dot, length, rotateVector, scale, smoothstep, sub, type Vec3 } from '../math';
 import { ENFORCER } from './enforcer';
 import { BEAM, type BeamLine } from './enforcerBeam';
+import { hangarPlan } from './alphaHangar';
 import { garagePlan } from './garage';
 import { landTop } from './land';
 
@@ -111,7 +112,8 @@ export function groundIn(layout: CityLayout, at: Vec3, half: number): Vec3[][] {
 	const { x0, x1, z0, z1 } = square;
 	const floors = [
 		...layout.buildings.map(footprintOf),
-		...(layout.garages ?? []).map(garagePlan)
+		...(layout.garages ?? []).map(garagePlan),
+		...(layout.hangar ? [hangarPlan(layout.hangar)] : [])
 	].filter((r) => overlap(r, square));
 	const level = landTop(layout, at.x, at.z) > 0 ? 0 : at.y;
 	const corners = [

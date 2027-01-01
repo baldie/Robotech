@@ -19,6 +19,7 @@ import {
 import { drivablePlacements, pickBrakeSlide } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
+import { createHangarView, type HangarView } from './hangarView';
 import { landTop } from '../../core/earth/land';
 import { officeOwners } from '../../core/earth/officeStair';
 import { createOfficeStairView, type OfficeStairView } from './officeStairView';
@@ -311,6 +312,8 @@ export interface CityBiome {
 	readonly drive: DriveView | null;
 	/** The Earth town's garages (#2902); null elsewhere. */
 	readonly garages: GarageView | null;
+	/** The Earth town's hangar with the Alpha Fighter in it (#4362, Experimental); null without one. */
+	readonly alphaHangar: HangarView | null;
 	/** The Earth town's corporate office exterior metal stair (#3444); null elsewhere. */
 	readonly officeStair: OfficeStairView | null;
 	/** The Earth town's gas stations that still stand whole (#4019). */
@@ -824,6 +827,7 @@ export function loadCityBiome(
 				})
 			: null;
 	const garages = createGarageView(scene, layout.garages ?? [], look, pickRepairKit(search));
+	const alphaHangar = createHangarView(scene, layout.hangar, look);
 	const officeStair = createOfficeStairView(scene, layout.officeStair, look);
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
 	if (garages) props.holdSettle?.(garages.ready);
@@ -874,6 +878,7 @@ export function loadCityBiome(
 			...(dust?.meshes ?? []),
 			...(thrust?.meshes ?? []),
 			...(garages?.meshes ?? []),
+			...(alphaHangar?.meshes ?? []),
 			...(officeStair ? [officeStair.mesh] : []),
 			...(gasStations?.meshes ?? []),
 			...(trucks?.meshes ?? []),
@@ -960,6 +965,7 @@ export function loadCityBiome(
 		acUnits,
 		drive,
 		garages,
+		alphaHangar,
 		officeStair,
 		gasStations,
 		trucks,

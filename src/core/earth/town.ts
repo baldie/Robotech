@@ -27,6 +27,7 @@ import { roofDressing, type RoofMemory } from '../city/roofs';
 import type { SpawnPose } from '../sdf1';
 import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
+import { atHangar, hangarApron, hangarPlan, layHangar } from './alphaHangar';
 import { layAlphaWreck } from './alphaWreck';
 import { atOfficeStair, pickOffice } from './officeStair';
 import { BLOCKS, downtownOf, homeZonesOf, lanesOf, layHomes } from './homeBlocks';
@@ -445,13 +446,14 @@ function propsOf(
 	return out;
 }
 
-/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there, or with the `opening` (#2913). `flowers` false: no Flower of Life in it (#3227); `barricades` false: none in its streets (#3270). `wholeGas`: its gas stations stand whole (#4019), for pumps that blow. */
+/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there, or with the `opening` (#2913). `flowers` false: no Flower of Life in it (#3227); `barricades` false: none in its streets (#3270). `wholeGas`: its gas stations stand whole (#4019), for pumps that blow. `alphaHives`: with the Alpha Fighter's hangar (#4362). */
 export function townLayout(
 	seed: number,
 	yard: boolean | 'opening' = false,
 	flowers = true,
 	barricades = true,
-	wholeGas = false
+	wholeGas = false,
+	alphaHives = false
 ): CityLayout {
 	const rnd = seeded((seed ^ 0x2889ea27) >>> 0);
 	const plan = streetsOf(rnd);
@@ -478,11 +480,19 @@ export function townLayout(
 				: roofDressing(seed, i, b, EARTH_TOWN.castTop, memory, PALETTE.length)
 		)
 		.filter((p) => ROOF_KINDS.has(p.kind));
-	const left = propsOf(seed, rnd, streets, buildings).filter(
-		(p) => !atOfficeStair(officeStair, p.x, p.z, 1.5)
-	);
 	const houses = buildings.map((b) => b.lot);
-	const occupied = [...houses, officeStair.rect];
+	// The hangar with the Alpha Fighter in it (#4362): off all that is built, and everything from here on off it.
+	const hangar = alphaHives
+		? layHangar({ seed, streets, roads, built: [...houses, officeStair.rect] })
+		: undefined;
+	const left = propsOf(seed, rnd, streets, buildings).filter(
+		(p) => !atOfficeStair(officeStair, p.x, p.z, 1.5) && !atHangar(hangar, p.x, p.z, 1.5)
+	);
+	const occupied = [
+		...houses,
+		officeStair.rect,
+		...(hangar ? [hangarPlan(hangar), hangarApron(hangar)] : [])
+	];
 	const land = townLand(seed, EARTH_TOWN.ground, roads, occupied, left).filter(
 		// No dune in the mesa, nor before its mouth (#2905).
 		({ kind, box: { center: c, half } }) => kind !== 'dune' || !atMesa(c.x, c.z, half.x)
@@ -509,6 +519,7 @@ export function townLayout(
 		garages,
 		trucks,
 		officeStair,
+		...(hangar ? { hangar } : {}),
 		...(flowers ? { flowers: grown } : {}),
 		...(barricades ? { barricades: true as const } : {}),
 		mesa: layMesa(!!yard, yard === 'opening'),

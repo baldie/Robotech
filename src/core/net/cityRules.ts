@@ -14,6 +14,8 @@
  */
 import { BOOST_WAKE, pickBoostWake } from '../city/boostWake';
 import { groundTop } from '../city/ground';
+import { ALPHA_HANGAR, atHangar } from '../earth/alphaHangar';
+import { ALPHA_HANGAR_CODE } from '../earth/alphaHangarStep';
 import { GAS_PUMPS, pickGasPumps } from '../earth/gasPumps';
 import { GAS_PUMP_CODE, gasStations } from '../earth/gasPumpStep';
 import { MINE, mineSpots, pickShotMines } from '../earth/mines';
@@ -450,6 +452,7 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 						(x, z) =>
 							atGarage(sim.layout.garages, x, z) ||
 							atTruck(sim.layout.trucks, x, z) ||
+							atHangar(sim.layout.hangar, x, z) ||
 							atFlowers(sim.layout.flowers, x, z, 1)
 					),
 					seed: draw
@@ -473,6 +476,10 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				// The gas stations' pumps (#4019, #4345): `?gaspumps=off`, nothing sets one off.
 				pumps: pickGasPumps(search)
 					? { tuning: GAS_PUMPS, code: GAS_PUMP_CODE, at: gasStations(sim) }
+					: null,
+				// The hangar with the Alpha Fighter in it (#4362, Experimental `?alphahives=on`): off, there is none.
+				alphaHangar: sim.layout.hangar
+					? { tuning: ALPHA_HANGAR, code: ALPHA_HANGAR_CODE, at: sim.layout.hangar }
 					: null,
 				mines: {
 					tuning: MINE,

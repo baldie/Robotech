@@ -16,6 +16,7 @@ import {
 	useChips,
 	type ChipView
 } from './chips';
+import { useView } from './usePrompt';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const brief = (chips: readonly ChipView[]) =>
@@ -86,6 +87,23 @@ describe('the centre’s chips: what you can press right now (#1480)', () => {
 
 	it('nothing to do, nothing shown', () => {
 		expect(useChips(null, null, 'mouse', false, 0)).toEqual([]);
+	});
+});
+
+describe('the Alpha Fighter’s repair (#4362)', () => {
+	it('pulls the cloth and repairs by a hold, and says what is still to pay', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			const chips = (offer: 'uncover' | 'mendAlpha' | 'mendShort', price: number | null) =>
+				useChips(offer, null, device, true, 0.4, null, false, price);
+			const held = { hold: true, fill: 0.4, held: true, role: 'pressHold' };
+			expect(chips('uncover', null)).toMatchObject([{ word: 'Pull the cloth', ...held }]);
+			expect(chips('mendAlpha', 8)).toMatchObject([{ word: 'Repair · 8 scrap', ...held }]);
+			expect(chips('mendShort', 3)).toMatchObject([{ word: 'Needs 3 scrap', dim: true }]);
+			const word = (offer: 'mendAlpha' | 'mendShort', price: number) =>
+				useView(offer, device, true, 0.4, null, price);
+			expect(word('mendAlpha', 8)).toMatchObject({ label: 'Hold: Repair · 8 scrap', ring: true });
+			expect(word('mendShort', 3)).toMatchObject({ label: 'Needs 3 scrap', ring: false });
+		}
 	});
 });
 
