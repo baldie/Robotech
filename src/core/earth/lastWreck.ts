@@ -24,6 +24,7 @@ import { atHangar } from './alphaHangar';
 import { atAlphaWreck } from './alphaWreck';
 import { clearOf } from './cells';
 import { atFlowers } from './flowers';
+import { atHive } from './hive';
 import { atGarage } from './garage';
 import { outwards, RINGS } from './land';
 import { atOfficeStair } from './officeStair';
@@ -158,6 +159,7 @@ export function clearGround(layout: CityLayout, solid: () => readonly Box[]): Wr
 			!atTruck(layout.trucks, x, z, off) &&
 			!atHangar(layout.hangar, x, z, off) &&
 			!atFlowers(layout.flowers, x, z, off) &&
+			!atHive(layout.hive, x, z, off) &&
 			!atOfficeStair(layout.officeStair, x, z, off) &&
 			!atAlphaWreck(layout.alpha, x, z, off) &&
 			stands({ x, y: groundTop(layout, x, z), z });

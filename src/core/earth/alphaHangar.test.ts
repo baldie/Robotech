@@ -20,8 +20,15 @@ describe('the Alpha Fighter’s hangar (#4362)', () => {
 	it('stands in the town with the switch, and without it the town is the one it was', () => {
 		expect(layoutOf(5).hangar).toBeDefined();
 		expect(townLayout(5).hangar).toBeUndefined();
-		// No house or ruin moves for it.
-		expect(layoutOf(5).buildings).toEqual(townLayout(5).buildings);
+		// No house or ruin moves for it: those that do stand on the hive's side of town (#4365), by its crater.
+		const [on, off] = [layoutOf(5), townLayout(5)];
+		const moved = on.buildings.filter((b, i) => b.lot.x0 !== off.buildings[i]!.lot.x0);
+		expect(on.buildings).toHaveLength(off.buildings.length);
+		for (const { lot } of moved) {
+			expect(lot.z0 * on.hive!.z).toBeGreaterThan(0);
+			expect(lot.z0 * on.hangar!.z).toBeLessThan(0);
+			expect(Math.hypot(lot.x0 - on.hive!.x, lot.z0 - on.hive!.z)).toBeLessThan(200);
+		}
 	});
 
 	it('stands clear among the ruins, facing a street, in ten towns', () => {
