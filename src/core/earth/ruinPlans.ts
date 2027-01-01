@@ -27,6 +27,8 @@ export const RUIN_IDS = [
 	'water-tower'
 ] as const;
 export type RuinId = (typeof RUIN_IDS)[number];
+/** The ruin whose far copy lost the most to see of it, its bricks and ivy (#4504): it has a middle copy (`<id>.mid`) between. */
+export const RUIN_MID_IDS: readonly RuinId[] = ['ruin-shell'];
 
 const IDS: ReadonlySet<string> = new Set(RUIN_IDS);
 /** Whether a pre-built building's `id` is a standing ruin's (#3405). */

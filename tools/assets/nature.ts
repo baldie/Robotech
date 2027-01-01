@@ -4,8 +4,8 @@
 // ruins and desert mesa palette (recolouring pink cactus flowers to desert
 // yellow so Flowers of Life stand out alone), centers symmetrical rocks/logs/
 // arches horizontally while keeping tree & saguaro trunk origins at (0, 0),
-// remodels the oaks, birches and dead trees finer near the eye (#4294,
-// finerTrees.ts; the pack's own model is baked as their far copy), and
+// remodels the oaks, birches, dead trees (#4294), bushes and desert shrubs (#4504)
+// finer near the eye (finerTrees.ts; the pack's own model is baked as their far copy), and
 // writes the source of the sealed `nature` kit to assets/private/eh98/EarthNature/.
 //
 //   npx tsx tools/assets/nature.ts
@@ -21,10 +21,11 @@ import {
 	NATURE_IDS,
 	NATURE_LEAFY_IDS,
 	NATURE_BARE_IDS,
+	NATURE_BUSH_IDS,
 	type NatureId
 } from '../../src/core/earth/naturePlans';
 import { EH98_PACKS } from './eh98';
-import { BARE, finerTree, MID, NEAR, type Tri, type V3 } from './finerTrees';
+import { BARE, BUSH_MID, BUSH_NEAR, finerTree, MID, NEAR, type Tri, type V3 } from './finerTrees';
 import { createIO } from './run';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -245,14 +246,17 @@ async function main() {
 		const source = await readTris(join(ROOT, EH98_PACKS.nature, NATURE_FILES[id]));
 		const prepped = CENTER_XZ.has(id) ? centerXZ(source) : source;
 		totalTris += prepped.length;
-		// The trees finer near the eye (#4294); the pack's own model is their far copy.
+		// The trees and bushes finer near the eye (#4294, #4504); the pack's own model is their far copy.
 		const leafy = (NATURE_LEAFY_IDS as readonly string[]).includes(id);
-		const finer = leafy || (NATURE_BARE_IDS as readonly string[]).includes(id);
+		const bush = (NATURE_BUSH_IDS as readonly string[]).includes(id);
+		const finer = leafy || bush || (NATURE_BARE_IDS as readonly string[]).includes(id);
 		const seed = NATURE_IDS.indexOf(id) + 1;
 		const models: [string, readonly Tri[]][] = finer
 			? [
-					[id, finerTree(prepped, leafy ? NEAR : BARE, seed)],
-					...(leafy ? [[`${id}.mid`, finerTree(prepped, MID, seed)] as [string, Tri[]]] : []),
+					[id, finerTree(prepped, bush ? BUSH_NEAR : leafy ? NEAR : BARE, seed)],
+					...(leafy || bush
+						? [[`${id}.mid`, finerTree(prepped, bush ? BUSH_MID : MID, seed)] as [string, Tri[]]]
+						: []),
 					[`${id}.far`, prepped]
 				]
 			: [[id, prepped]];
