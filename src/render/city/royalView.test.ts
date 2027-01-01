@@ -177,8 +177,8 @@ describe('drawn (#3432)', () => {
 			scene.transformNodes.filter((n) => n.name === 'Royal Command Battloid' && n.isEnabled(false));
 		expect(shown()).toHaveLength(0);
 		const waves = Array.from({ length: 60 }, (_, wave) => wave);
-		expect(Math.max(...waves.map(pinkCount))).toBe(1);
-		expect(Math.max(...waves.map(greenCount))).toBe(1);
+		expect(Math.max(...waves.map((w) => pinkCount(w)))).toBe(1);
+		expect(Math.max(...waves.map((w) => greenCount(w)))).toBe(1);
 		view.frame([one(), { ...one({ hue: 'green' }), id: 4 }], undefined, 1, 0);
 		expect(shown()).toHaveLength(2);
 		expect(scene.meshes.length).toBe(made);

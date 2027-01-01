@@ -231,8 +231,8 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 			CreateSphere('Invid Enforcer glare', { diameter: 2, segments: 10 }, scene),
 			pink
 		));
-	for (let k = 0; k < 6; k++) rod(k, k % 2 ? pink : white);
-	for (let k = 0; k < 7; k++) ball(k);
+	for (let k = 0; k < 12; k++) rod(k, k % 2 ? pink : white);
+	for (let k = 0; k < 10; k++) ball(k);
 	const [a, b] = [new Vector3(), new Vector3()];
 	const lay = (mesh: Mesh, p: Vec3, q: Vec3, thick: number) => {
 		a.set(p.x, p.y, p.z);
@@ -248,7 +248,15 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 		);
 	};
 	/** The beam of `d` along `line`, `k` (0 to 1) of its thickness; how many balls of light it took. */
-	const shines = (d: Drawn, line: BeamLine, k: number, clock: number, lit: number): number => {
+	const shines = (
+		d: Drawn,
+		line: BeamLine,
+		k: number,
+		clock: number,
+		lit: number,
+		beamIndex: number
+	): number => {
+		const base = beamIndex * 6;
 		const thick = 2 * BEAM.radius * k * (1 + 0.07 * Math.sin(clock * 0.09));
 		const [dx, dy, dz] = [
 			line.to.x - line.from.x,
@@ -258,11 +266,11 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 		const long = Math.hypot(dx, dy, dz) || 1;
 		const m = Math.min(LOOK.merge, long * 0.6) / long;
 		const merge = { x: line.from.x + dx * m, y: line.from.y + dy * m, z: line.from.z + dz * m };
-		lay(rod(0, white), merge, line.to, thick * LOOK.core);
-		lay(rod(1, pink), merge, line.to, thick * LOOK.halo);
+		lay(rod(base, white), merge, line.to, thick * LOOK.core);
+		lay(rod(base + 1, pink), merge, line.to, thick * LOOK.halo);
 		d.mouths().forEach((mouth, side) => {
-			lay(rod(2 + side * 2, white), mouth, merge, 2 * LOOK.thin * k);
-			lay(rod(3 + side * 2, pink), mouth, merge, 4 * LOOK.thin * k);
+			lay(rod(base + 2 + side * 2, white), mouth, merge, 2 * LOOK.thin * k);
+			lay(rod(base + 3 + side * 2, pink), mouth, merge, 4 * LOOK.thin * k);
 		});
 		const mesh = ball(lit++);
 		mesh.setEnabled(true);
@@ -289,10 +297,12 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 		(it) => {
 			if (disposed) return it.dispose();
 			from = it;
-			// Made now, as there is only ever one, and not as it comes out of its light.
-			const first = bodyFor(null, it);
-			first.model.root.setEnabled(false);
-			spare.push(first);
+			// Made now (up to two in waves 12..15, #4360), not as each comes out of its light.
+			for (let k = 0; k < 2; k++) {
+				const body = bodyFor(null, it);
+				body.model.root.setEnabled(false);
+				spare.push(body);
+			}
 		},
 		(error: unknown) => console.error('The Invid Enforcer could not load', error)
 	);
@@ -350,7 +360,7 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 					// Its beam leaves its own two mouths, wherever it is looked at from.
 					poses.settle(root);
 					const k = phase === 'beam' ? Math.min(1, 0.25 + on / LOOK.onMs) : d.dying / LOOK.offMs;
-					lit = shines(d, d.line, k, clock, lit);
+					lit = shines(d, d.line, k, clock, lit, beams);
 					beams++;
 				}
 				// The balls its discs come out of, under its chin (#3296).
@@ -362,7 +372,7 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 						mesh.scaling.setAll(LOOK.ball * swell(gun));
 					}
 			}
-			if (!beams) for (const mesh of rods) if (mesh.isEnabled(false)) mesh.setEnabled(false);
+			for (const mesh of rods.slice(beams * 6)) if (mesh.isEnabled(false)) mesh.setEnabled(false);
 			for (const mesh of balls.slice(lit)) if (mesh.isEnabled(false)) mesh.setEnabled(false);
 		},
 		dispose() {

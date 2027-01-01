@@ -16,7 +16,9 @@ import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { HUES, ROYAL, type RoyalHue } from '../../core/earth/royal';
 import { SWARM, type SwarmMissile } from '../../core/earth/royalSwarm';
 import { BODY_FALL, overBy } from '../../core/earth/bodyFall';
+import type { RegisLine } from '../../core/earth/regis';
 import { scoutUp, type Scout } from '../../core/earth/scout';
+import { CAP_ROYALS } from '../../core/earth/waveCounts';
 import { isSmoking } from '../../core/combat/damage';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
@@ -24,6 +26,7 @@ import { barrelsOf } from './barrels';
 import { createLatePoses, reachOf } from './latePose';
 import type { Ball } from './discView';
 import { followRegard, mindsNothing, regardOf, type Minding } from './regard';
+import { armsOf, followSays, saysNothing, type Says } from './regisGesture';
 import { liveAt, type RoyalLiving } from './royalLive';
 import { createRoyalModel, loadRoyal, type RoyalModel, type RoyalPaint } from './royalModel';
 import { createRoyalRig, FLIGHT, strike, type RoyalRig } from './royalMoves';
@@ -52,8 +55,10 @@ const MISSILE = {
 	body: [0.16, 0.12, 0.26],
 	hot: [1, 0.55, 0.78]
 } as const;
-/** Two swarms in the air at once, and some. */
-const SLOTS = SWARM.count * 3;
+/** Up to six Battloids' swarms in the air at once (#4360). */
+const SLOTS = SWARM.count * 6;
+/** Bodies pre-allocated at load by paint: 1 pink, 1 green, and up to `CAP_ROYALS` (4) black (#3716, #4360). */
+const WAITING: Readonly<Record<RoyalHue, number>> = { pink: 1, green: 1, black: CAP_ROYALS };
 
 /** What a body is still coming out of: eased here, never read by the rules. */
 interface Motion {
@@ -75,6 +80,7 @@ interface Motion {
 	/** Its arm up to call, how far down the place it points at is (radians), and what its eye is on (#4060). */
 	call: number;
 	down: number;
+	readonly says: Says;
 	readonly minds: Minding;
 }
 /** How much slower its eye is than a Soldier's. */
@@ -98,6 +104,7 @@ const settledOn = (s: Scout): Motion => ({
 	s: s.id * 1.7,
 	call: 0,
 	down: 0,
+	says: saysNothing(),
 	minds: mindsNothing()
 });
 
@@ -106,9 +113,10 @@ const toward = (v: number, to: number, by: number) =>
 const smooth = (k: number) => k * k * (3 - 2 * k);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** `m` `ms` on, after `s`, the colony at tick `mind`. */
-function follow(m: Motion, s: Scout, ms: number, mind?: number): void {
-	followRegard(m.minds, s, ms, mind, HEAVY);
+/** `m` `ms` on, after `s`, the Regis speaking `line`, the colony at tick `mind`. */
+function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null, mind?: number): void {
+	followRegard(m.minds, s, ms, line?.who === s.id ? undefined : mind, HEAVY);
+	followSays(m.says, line, s.id, ms);
 	m.s += ms / 1000;
 	m.health += (s.health.left - m.health) * (1 - Math.exp(-ms / EASE.hit));
 	if (!scoutUp(s)) {
@@ -178,6 +186,7 @@ function livingOf(m: Motion, s: Scout): RoyalLiving | null {
 		fallen: Math.min(1, m.fallen / EASE.down),
 		call: smooth(m.call),
 		down: m.down,
+		says: armsOf(m.says),
 		// Its gun, its shields, its pods, a blow and flat out flight come first.
 		regard: regardOf(m.minds, s.knocked ? 1 : Math.max(m.aim, m.guard, m.pods, m.point))
 	};
@@ -188,13 +197,15 @@ export interface RoyalView {
 	 * The Royal Command Battloids among `invid` as they are `alpha` of the way through the
 	 * step, and the `swarm` in the air. `clock`: the effects' own (ms), which stands still when the game does.
 	 * `mind`: the colony's tick, where they show what they notice and say (#4060).
+	 * `line`: what the Regis says through a black Battloid (#3916, #4360).
 	 */
 	frame(
 		invid: readonly Scout[],
 		swarm: readonly SwarmMissile[] | undefined,
 		alpha: number,
 		clock: number,
-		mind?: number
+		mind?: number,
+		line?: RegisLine | null
 	): void;
 	/** The balls at their guns' mouths, as last drawn. */
 	balls(): readonly Ball[];
@@ -234,6 +245,8 @@ export function createRoyalView(
 	let last: number | null = null;
 	let balls: Ball[] = [];
 	const drawn = new Map<number, Drawn>();
+	/** Dead Battloid ids that have finished fading out and returned their body to `spare` mid-wave (#4360). */
+	const retired = new Set<number>();
 	/** Bodies let go of, in each paint. */
 	const spare: Record<RoyalHue, Drawn[]> = { pink: [], green: [], black: [] };
 	const ready = Promise.all(
@@ -244,10 +257,12 @@ export function createRoyalView(
 					else
 						for (const hue of hues) {
 							from.set(hue, it);
-							// Copied now, and not in the frame it first flies in (#3716): one of each, all a wave has today.
-							const body = make(hue, it);
-							body.model.root.setEnabled(false);
-							spare[hue].push({ ...body, motion: null!, up: false });
+							// Copied now, and not in the frame each first flies in (#3716, #4360).
+							for (let k = 0; k < WAITING[hue]; k++) {
+								const body = make(hue, it);
+								body.model.root.setEnabled(false);
+								spare[hue].push({ ...body, motion: null!, up: false });
+							}
 						}
 				},
 				(error: unknown) => console.error('The Royal Command Battloid could not load', error)
@@ -274,12 +289,13 @@ export function createRoyalView(
 	return {
 		ready,
 		balls: () => balls,
-		frame(invid, swarm, alpha, clock, mind) {
+		frame(invid, swarm, alpha, clock, mind, said) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
 			missiles.frame(swarm ?? [], alpha);
 			balls = [];
 			const royals = invid.filter((s) => s.royal);
+			for (const id of retired) if (!royals.some((s) => s.id === id)) retired.delete(id);
 			for (const [id, d] of drawn)
 				if (!royals.some((s) => s.id === id)) {
 					d.model.root.setEnabled(false);
@@ -287,19 +303,30 @@ export function createRoyalView(
 					drawn.delete(id);
 				}
 			for (const s of royals) {
+				const up = scoutUp(s);
+				if (retired.has(s.id)) {
+					if (!up) continue;
+					retired.delete(s.id);
+				}
 				let d = drawn.get(s.id);
 				const file = from.get(s.royal!.hue);
 				if (!d && !file) continue;
 				if (!d) drawn.set(s.id, (d = bodyFor(s, file!)));
-				const up = scoutUp(s);
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
-				follow(d.motion, s, ms, mind);
+				follow(d.motion, s, ms, said, mind);
 				const { model, rig } = d;
 				const { root } = model;
 				const living = livingOf(d.motion, s);
 				if (root.isEnabled(false) !== !!living) root.setEnabled(!!living);
-				if (!living) continue;
+				if (!living) {
+					if (!up) {
+						spare[d.hue].push(d);
+						drawn.delete(s.id);
+						retired.add(s.id);
+					}
+					continue;
+				}
 				const { position: a, heading: h } = s.before;
 				const { position: b } = s;
 				// In the air the model hangs this far over its own middle; core has its feet.

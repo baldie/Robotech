@@ -6848,7 +6848,8 @@ function regisTold(
 		wave: {
 			index: waves?.index ?? -1,
 			fighting: waves?.phase === 'fighting',
-			seed: waves?.endless?.seed ?? waves?.seed ?? 0
+			seed: waves?.endless?.seed ?? waves?.seed ?? 0,
+			...(waves?.invidReserve ? { left: waves.invidReserve.queue.length } : {})
 		},
 		quarry: {
 			at,

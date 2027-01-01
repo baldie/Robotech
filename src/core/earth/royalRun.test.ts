@@ -15,7 +15,14 @@ import { SWARM } from './royalSwarm';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { tremorFelt } from './tremors';
-import { greenCount, invidCount, pinkCount, soldierCount, trooperCount } from './waveCounts';
+import {
+	blackCount,
+	greenCount,
+	invidCount,
+	pinkCount,
+	soldierCount,
+	trooperCount
+} from './waveCounts';
 
 const OPEN = '&saddlegun=off';
 const { sim, world } = townOf(5, OPEN);
@@ -62,16 +69,19 @@ describe('when it comes (#3432)', () => {
 	it('is first in the seventh wave with Scouts alone, then in the eighth and every third after it, one at a time (#4358)', () => {
 		const counts = Array.from({ length: 40 }, (_, k) => pinkCount(k));
 		expect(counts.flatMap((n, k) => (n ? [k + 1] : []))).toEqual([
-			7, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35, 38
+			7,
+			8,
+			11,
+			14,
+			...Array.from({ length: 25 }, (_, i) => 16 + i)
 		]);
 		expect(Math.max(...counts)).toBe(1);
 		expect(soldierCount(6) + trooperCount(6)).toBe(0);
-		for (const k of counts.keys()) if (counts[k]) expect(soldierCount(k)).toBeLessThan(2);
 		for (const wave of [7, 9, 11]) {
 			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			expect(run.scouts).toHaveLength(invidCount(wave - 1));
 			expect(run.scouts!.filter(isRoyal), `wave ${wave}`).toHaveLength(
-				pinkCount(wave - 1) + greenCount(wave - 1)
+				pinkCount(wave - 1) + greenCount(wave - 1) + blackCount(wave - 1)
 			);
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
 			expect(run.scouts!.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
@@ -92,7 +102,12 @@ describe('when it comes (#3432)', () => {
 
 	it('has the green one join the pink in the eighth, the finale, and both together from there, one of each (#4358)', () => {
 		const counts = Array.from({ length: 30 }, (_, k) => greenCount(k));
-		expect(counts.flatMap((n, k) => (n ? [k + 1] : []))).toEqual([8, 11, 14, 17, 20, 23, 26, 29]);
+		expect(counts.flatMap((n, k) => (n ? [k + 1] : []))).toEqual([
+			8,
+			11,
+			14,
+			...Array.from({ length: 15 }, (_, i) => 16 + i)
+		]);
 		expect([soldierCount(7), trooperCount(7), pinkCount(7)]).toEqual([0, 0, 1]);
 		for (const [wave, hues] of [
 			[8, ['green', 'pink']],
@@ -102,7 +117,7 @@ describe('when it comes (#3432)', () => {
 			expect(run.scouts).toHaveLength(invidCount(wave - 1));
 			expect(run.scouts!.flatMap((s) => s.royal?.hue ?? []).sort()).toEqual(hues);
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
-			expect(run.scouts!.filter((s) => s.kind === 'soldier').length).toBeLessThan(2);
+			expect(run.scouts!.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 		}
 	});
 

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TIERS } from '../core/combat/damage';
 import {
+	blackCount,
 	enforcerCount,
 	greenCount,
 	pinkCount,
@@ -107,7 +108,13 @@ describe("the relay's board (#1589)", () => {
 		const city = LINEUP.flat().length;
 		const bigger = Array.from(
 			{ length: 19 },
-			(_, k) => soldierCount(k) + trooperCount(k) + enforcerCount(k) + pinkCount(k) + greenCount(k)
+			(_, k) =>
+				soldierCount(k) +
+				trooperCount(k) +
+				enforcerCount(k) +
+				pinkCount(k) +
+				greenCount(k) +
+				blackCount(k)
 		).reduce((a, b) => a + b);
 		const kills = killsMost(19, 'earth');
 		const scouts = kills - city - bigger;
@@ -119,7 +126,8 @@ describe("the relay's board (#1589)", () => {
 					soldierCount(k) * TIERS.grunt +
 					trooperCount(k) * 2 * TIERS.grunt +
 					enforcerCount(k) * 1.3 * TIERS.leader +
-					(pinkCount(k) + greenCount(k)) * 5 * TIERS.grunt
+					(pinkCount(k) + greenCount(k)) * 10 * TIERS.grunt +
+					blackCount(k) * 40
 			).reduce((a, b) => a + b);
 		const run = post({ kills, scouts, worth, wave: 19, ms: kills * 5_000, build: '#3745' });
 		const res = earth.post(run, new Date(NOW));

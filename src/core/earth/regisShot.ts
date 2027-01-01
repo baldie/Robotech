@@ -26,7 +26,15 @@ import { inside, ray } from '../world/occlusion';
 import { ENFORCER_SIZE } from './enforcerBody';
 import { REGIS, type Regis, type RegisLine, type RegisSaid } from './regis';
 import { cueOf } from './regisLines';
-import { SCOUT, scoutUp, SOLDIER_SIZE, TROOPER_SIZE, type Scout, type ScoutWorld } from './scout';
+import {
+	ROYAL_SIZE,
+	SCOUT,
+	scoutUp,
+	SOLDIER_SIZE,
+	TROOPER_SIZE,
+	type Scout,
+	type ScoutWorld
+} from './scout';
 
 export const REGIS_SHOT = {
 	/** Close on the one she is in: this share of the line, but no less and no more (ms). */
@@ -68,13 +76,15 @@ export interface RegisShot {
 
 /** How high `s` stands (m). */
 const highOf = (s: Scout): number =>
-	s.kind === 'enforcer'
-		? ENFORCER_SIZE.y
-		: s.kind === 'shockTrooper'
-			? TROOPER_SIZE.y
-			: s.kind === 'soldier'
-				? SOLDIER_SIZE.y
-				: SCOUT.size.y;
+	s.kind === 'royalCommand'
+		? ROYAL_SIZE.y
+		: s.kind === 'enforcer'
+			? ENFORCER_SIZE.y
+			: s.kind === 'shockTrooper'
+				? TROOPER_SIZE.y
+				: s.kind === 'soldier'
+					? SOLDIER_SIZE.y
+					: SCOUT.size.y;
 const headOf = (s: Scout, p: Vec3 = s.position): Vec3 => ({ ...p, y: p.y + highOf(s) * 0.7 });
 
 const mix = (a: Vec3, b: Vec3, k: number): Vec3 => ({

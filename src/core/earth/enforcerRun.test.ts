@@ -17,6 +17,7 @@ import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { tremorFelt } from './tremors';
 import {
+	blackCount,
 	enforcerCount,
 	invidCount,
 	greenCount,
@@ -76,15 +77,17 @@ const SAND = at(0, 420);
 describe('when it comes (#3426)', () => {
 	it('is one, in wave 6 by default, with Scouts alone in that one, then in every endless wave; none with ?bigger=off (#4358)', () => {
 		const counts = Array.from({ length: 40 }, (_, k) => enforcerCount(k));
-		expect(counts.slice(0, 10)).toEqual([0, 0, 0, 0, 0, 1, 0, 0, 1, 1]);
-		expect(Math.max(...counts)).toBe(1);
+		expect(counts.slice(0, 16)).toEqual([0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 2, 2, 2, 2, 0]);
+		expect(Math.max(...counts)).toBe(2);
 		expect([soldierCount(5), trooperCount(5)]).toEqual([0, 0]);
-		// None in the seventh and eighth, the Royal Command Battloids' own; all three in the eleventh.
+		// None in the seventh and eighth, the Royal Command Battloids' own; all kinds together in the eleventh.
 		for (const wave of [5, 6, 7, 8, 9, 11]) {
 			const all = begin(rulesFor(`&at=chase&wave=${wave}`)).scouts!;
 			expect(all).toHaveLength(invidCount(wave - 1));
-			expect(all.filter(isOne), `wave ${wave}`).toHaveLength(wave === 6 || wave > 8 ? 1 : 0);
-			expect(all.filter((s) => s.royal)).toHaveLength(pinkCount(wave - 1) + greenCount(wave - 1));
+			expect(all.filter(isOne), `wave ${wave}`).toHaveLength(enforcerCount(wave - 1));
+			expect(all.filter((s) => s.royal)).toHaveLength(
+				pinkCount(wave - 1) + greenCount(wave - 1) + blackCount(wave - 1)
+			);
 			expect(all.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 			expect(all.filter((s) => s.trooper)).toHaveLength(trooperCount(wave - 1));
 		}

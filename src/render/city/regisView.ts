@@ -10,14 +10,22 @@ import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import type { Scene } from '@babylonjs/core/scene';
 import { ENFORCER_SIZE } from '../../core/earth/enforcerBody';
 import type { RegisLine } from '../../core/earth/regis';
-import { SCOUT, scoutUp, SOLDIER_SIZE, TROOPER_SIZE, type Scout } from '../../core/earth/scout';
+import {
+	ROYAL_SIZE,
+	SCOUT,
+	scoutUp,
+	SOLDIER_SIZE,
+	TROOPER_SIZE,
+	type Scout
+} from '../../core/earth/scout';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
+import { FLIGHT } from './royalMoves';
 
 const LOOK = {
 	/** Over its head, and across, by whose head it is (m): a Scout rears up under it. */
-	over: { scout: 1, soldier: 0.35, shockTrooper: 0.35, enforcer: 0.35 },
-	wide: { scout: 1.1, soldier: 0.8, shockTrooper: 2.2, enforcer: 2.8 },
+	over: { scout: 1, soldier: 0.35, shockTrooper: 0.35, enforcer: 0.35, royalCommand: 0.45 },
+	wide: { scout: 1.1, soldier: 0.8, shockTrooper: 2.2, enforcer: 2.8, royalCommand: 2.4 },
 	/** How thick, of how wide. */
 	thick: 0.07,
 	colour: [0.8, 0.62, 1],
@@ -31,7 +39,8 @@ const HIGH = {
 	scout: SCOUT.size.y,
 	soldier: SOLDIER_SIZE.y,
 	shockTrooper: TROOPER_SIZE.y,
-	enforcer: ENFORCER_SIZE.y
+	enforcer: ENFORCER_SIZE.y,
+	royalCommand: ROYAL_SIZE.y
 } as const;
 
 export interface RegisView {
@@ -80,9 +89,11 @@ export function createRegisView(scene: Scene): RegisView {
 				const kind = (s.kind ?? 'scout') as keyof typeof HIGH;
 				const { position: a } = s.before;
 				const { position: b } = s;
+				// A hovering Royal Command Battloid hangs `FLIGHT.high` under its core position (royalView).
+				const hangs = s.royal && s.flight ? FLIGHT.high : 0;
 				ring.position.set(
 					a.x + (b.x - a.x) * alpha,
-					a.y + (b.y - a.y) * alpha + HIGH[kind] + LOOK.over[kind],
+					a.y + (b.y - a.y) * alpha - hangs + HIGH[kind] + LOOK.over[kind],
 					a.z + (b.z - a.z) * alpha
 				);
 				const beat = 1 + LOOK.breath * Math.sin((clock / LOOK.breathMs) * 2 * Math.PI);

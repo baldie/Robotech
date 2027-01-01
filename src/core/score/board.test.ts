@@ -5,6 +5,7 @@ import { ARRIVAL } from '../arrival/arrival';
 import { DOORS } from '../arrival/doors';
 import { TIERS } from '../combat/damage';
 import {
+	blackCount,
 	EARTH_WAVES,
 	THREE_WAVES,
 	enforcerCount,
@@ -141,11 +142,19 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 	});
 
 	it('accepts the first endless wave (wave 9: Soldiers, Shock Troopers and Enforcer together) at its exact limits, and refuses one over (#3414, #4358)', () => {
-		expect([soldierCount(8), trooperCount(8), enforcerCount(8)]).toEqual([2, 3, 1]);
+		expect([soldierCount(8), trooperCount(8), enforcerCount(8), blackCount(8)]).toEqual([
+			1, 1, 1, 1
+		]);
 		const city = LINEUP.flat().length;
 		const bigger = Array.from(
 			{ length: 9 },
-			(_, k) => soldierCount(k) + trooperCount(k) + enforcerCount(k) + pinkCount(k) + greenCount(k)
+			(_, k) =>
+				soldierCount(k) +
+				trooperCount(k) +
+				enforcerCount(k) +
+				pinkCount(k) +
+				greenCount(k) +
+				blackCount(k)
 		).reduce((a, b) => a + b);
 		const total = killsMost(9, 'earth');
 		const scouts = total - city - bigger;
@@ -158,7 +167,8 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 					soldierCount(k) * TIERS.grunt +
 					trooperCount(k) * 2 * TIERS.grunt +
 					enforcerCount(k) * TIERS.leader +
-					(pinkCount(k) + greenCount(k)) * 5 * TIERS.grunt
+					(pinkCount(k) + greenCount(k)) * 10 * TIERS.grunt +
+					blackCount(k) * 40
 			).reduce((a, b) => a + b);
 		const full = post({ kills: total, scouts, worth, wave: 9, ms: total * 5_000 });
 		expect(postRefusal(full, 'earth')).toBeNull();

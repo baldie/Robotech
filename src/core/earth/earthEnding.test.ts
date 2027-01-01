@@ -9,6 +9,7 @@ import { applyHit, countdownLeft, endlessRun, quitRun, stepRun, wonOver, type Ru
 import { canGoAgain, canGoEndless, victorious, WAVES } from '../waves/waves';
 import { ENFORCER } from './enforcer';
 import { INVID_WAVES } from './invidWaves';
+import { royalHull } from './royal';
 import {
 	begin,
 	hidden,
@@ -193,13 +194,16 @@ describe('going endless from Earth Victory (#3411)', () => {
 
 describe('endless scaling past the cap (#3411, Decision 0021)', () => {
 	it('starts edge past the wave-count cap and climbs with no ceiling', () => {
-		// Waves 1..9 grow to 16 (indices 0..8); edge starts at wave 10 (index 9).
+		// Waves 1..9 grow to 16 (indices 0..8); in the #4360 climb Battloid edge starts at wave 17 (index 16).
 		expect(invidCount(7)).toBeLessThan(16);
 		expect(invidCount(8)).toBe(16);
-		for (let i = 0; i <= 8; i++) expect(invidEdge(i), `wave ${i + 1}`).toBe(0);
-		expect(invidEdge(9)).toBe(1);
-		expect(invidEdge(10)).toBe(2);
+		for (let i = 0; i <= 15; i++) expect(invidEdge(i), `wave ${i + 1}`).toBe(0);
+		expect(invidEdge(16)).toBe(1);
+		expect(invidEdge(17)).toBe(2);
 		expect(invidEdge(50)).toBeGreaterThan(invidEdge(20));
+		// Old endless schedule (`?earthendless=old`) still starts edge at wave 10.
+		for (let i = 0; i <= 8; i++) expect(invidEdge(i, 'old'), `old wave ${i + 1}`).toBe(0);
+		expect(invidEdge(9, 'old')).toBe(1);
 	});
 
 	it('sharpens notice, chase, and strike first (before hulls grow), then raises hulls with no ceiling', () => {
@@ -235,8 +239,9 @@ describe('endless scaling past the cap (#3411, Decision 0021)', () => {
 	});
 
 	it('spawns edged Invid past the cap and counts their tougher hulls in worth', () => {
+		// Under the #4360 climb, ground Invid stay base in wave 10 while Battloids scale from wave 17.
 		const w10 = begin(rulesFor('&at=chase&wave=10'));
-		expect(up(w10).every((s) => s.edge === 1)).toBe(true);
+		expect(up(w10).every((s) => !s.edge)).toBe(true);
 		const sizes = (kind?: Scout['kind']) =>
 			up(w10)
 				.filter((s) => s.kind === kind)
@@ -244,24 +249,21 @@ describe('endless scaling past the cap (#3411, Decision 0021)', () => {
 		expect(sizes('enforcer')).toEqual([ENFORCER.health]);
 		expect(new Set(sizes())).toEqual(new Set([TIERS.grunt]));
 
-		const w16 = begin(rulesFor('&at=chase&wave=16'));
-		const expectedEdge = invidEdge(15);
-		const expectedHull = invidHull(TIERS.grunt, expectedEdge);
-		expect(expectedHull).toBeGreaterThan(TIERS.grunt);
-		expect(
-			up(w16).every(
-				(s) =>
-					s.edge === expectedEdge && (s.kind ? s.health.max > 0 : s.health.max === expectedHull)
-			)
-		).toBe(true);
-		// Killing one tougher Scout adds its full health.max to waves.worth.
-		const target = up(w16).find((s) => !s.kind)!;
+		const w18 = begin(rulesFor('&at=chase&wave=18'));
+		const expectedEdge = invidEdge(17);
+		const expectedHull = royalHull('black', expectedEdge);
+		expect(expectedEdge).toBe(2);
+		expect(expectedHull).toBeGreaterThan(royalHull('black', 0));
+		const target = up(w18).find((s) => s.royal?.hue === 'black')!;
+		expect(target.edge).toBe(expectedEdge);
+		expect(target.health.max).toBe(expectedHull);
+		// Killing one tougher Battloid adds its full health.max to waves.worth.
 		const killed = applyHit(
-			w16,
+			w18,
 			{ victim: { kind: 'scout', id: target.id }, damage: expectedHull },
-			rulesFor('&at=chase&wave=16')
+			rulesFor('&at=chase&wave=18')
 		).run;
-		const stepped = stepRun(killed, STILL, rulesFor('&at=chase&wave=16')).run;
+		const stepped = stepRun(killed, STILL, rulesFor('&at=chase&wave=18')).run;
 		expect(stepped.waves!.worth).toBe(expectedHull);
 	});
 

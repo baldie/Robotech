@@ -11,11 +11,15 @@ import { killsMost, postRefusal, rankOnBoard, type ScorePost } from '../score/bo
 import { scoreOf } from '../score/score';
 import { LINEUP } from '../waves/waves';
 import { ENFORCER, enforcerAt } from './enforcer';
+import { HUES } from './royal';
 import { invidHull, SCOUT_EDGE, scoutAt, scoutUp, withEdge, type Scout } from './scout';
 import { dataOf, townOf } from './scout.checks';
 import { SOLDIER, soldierAt } from './soldier';
 import { TROOPER, trooperAt } from './trooper';
 import {
+	blackCount,
+	CAP_OUT,
+	CAP_ROYALS,
 	EARTH_WAVES,
 	enforcerCount,
 	greenCount,
@@ -39,21 +43,24 @@ const kindOf = (s: Scout) => s.kind ?? 'scout';
 
 function killWave(run: Run, r: RunRules): Run {
 	let now = run;
-	for (const s of now.scouts ?? []) {
-		if (!scoutUp(s)) continue;
-		// Hit with enough damage to drop even heavily scaled endless hulls in one blow.
-		now = applyHit(
-			now,
-			{
-				victim: { kind: 'scout', id: s.id },
-				damage: Math.max(TIERS.leader * 10, s.health.max * 4)
-			},
-			r
-		).run;
-	}
-	// Step until every wreck finishes falling from skyfall and the wave clears into quiet/won.
-	for (let t = 0; t < 60 * 15 && now.waves?.phase === 'fighting'; t++) {
-		now = stepRun(now, STILL, r).run;
+	for (let round = 0; round < 10 && now.waves?.phase === 'fighting'; round++) {
+		for (const s of now.scouts ?? []) {
+			if (!scoutUp(s)) continue;
+			// Hit with enough damage to drop even heavily scaled endless hulls in one blow.
+			now = applyHit(
+				now,
+				{
+					victim: { kind: 'scout', id: s.id },
+					damage: Math.max(TIERS.leader * 10, s.health.max * 4)
+				},
+				r
+			).run;
+		}
+		// Step until reserves drop in or every wreck finishes falling and the wave clears into quiet/won.
+		for (let t = 0; t < 60 * 15 && now.waves?.phase === 'fighting'; t++) {
+			now = stepRun(now, STILL, r).run;
+			if ((now.scouts ?? []).some((s) => !s.guest && scoutUp(s))) break;
+		}
 	}
 	return now;
 }
@@ -66,7 +73,13 @@ describe("Earth's endless waves with all bigger Invid (#3414)", () => {
 			const r = rulesFor(`&at=chase&wave=${wave}`);
 			const run = begin(r);
 			const all = run.scouts ?? [];
-			expect(all, `wave ${wave} count`).toHaveLength(invidCount(idx));
+			const queued = run.waves?.invidReserve?.queue.length ?? 0;
+			expect(all.length + queued, `wave ${wave} total count`).toBe(invidCount(idx));
+			expect(all.length, `wave ${wave} out at once`).toBeLessThanOrEqual(CAP_OUT);
+			expect(
+				all.filter((s) => s.kind === 'royalCommand').length,
+				`wave ${wave} royals out at once`
+			).toBeLessThanOrEqual(CAP_ROYALS);
 			expect(new Set(all.map((s) => s.id)).size, `wave ${wave} unique ids`).toBe(all.length);
 			expect(
 				all.filter((s) => s.kind === 'soldier'),
@@ -88,24 +101,21 @@ describe("Earth's endless waves with all bigger Invid (#3414)", () => {
 				all.filter((s) => s.royal?.hue === 'green'),
 				`wave ${wave} green`
 			).toHaveLength(greenCount(idx));
-			// Every spawned Invid — including Soldiers past hullFrom (waves 14-15) — spawns alive with scaled hull.
+			expect(
+				all.filter((s) => s.royal?.hue === 'black').length +
+					(run.waves?.invidReserve?.queue.filter((e) => e === 'black').length ?? 0),
+				`wave ${wave} black`
+			).toBe(blackCount(idx));
+			// Every spawned Invid spawns alive; Royal Command Battloids climb from wave 17 (#4360), ground Invid stay base.
 			const edge = invidEdge(idx);
 			for (const s of all) {
 				expect(scoutUp(s), `wave ${wave} ${kindOf(s)} alive`).toBe(true);
 				expect(s.health.max, `wave ${wave} ${kindOf(s)} max hp`).toBeGreaterThan(0);
 				expect(s.health.left, `wave ${wave} ${kindOf(s)} full hp`).toBe(s.health.max);
-				if (edge >= SCOUT_EDGE.hullFrom) {
-					const base =
-						s.kind === 'soldier'
-							? SOLDIER.health
-							: s.kind === 'shockTrooper'
-								? TROOPER.health
-								: s.kind === 'enforcer'
-									? ENFORCER.health
-									: s.kind === 'royalCommand'
-										? 5 * TIERS.grunt
-										: TIERS.grunt;
-					expect(s.health.max, `wave ${wave} ${kindOf(s)} scaled`).toBeGreaterThan(base);
+				if (edge > 0 && s.royal) {
+					expect(s.health.max, `wave ${wave} ${s.royal.hue} scaled`).toBeGreaterThan(
+						HUES[s.royal.hue].health
+					);
 				}
 				if (s.trooper) {
 					expect(s.trooper.health, `wave ${wave} trooper tracked hp`).toBe(s.health.left);
@@ -184,11 +194,10 @@ describe("Earth's endless waves with all bigger Invid (#3414)", () => {
 			expect(run.waves!.index, `wave ${wave} index`).toBe(wave - 1);
 			if (wave === 20) {
 				const kinds = new Set((run.scouts ?? []).map((s) => s.kind ?? 'scout'));
-				expect(kinds).toEqual(
-					new Set(['scout', 'soldier', 'shockTrooper', 'enforcer', 'royalCommand'])
-				);
+				expect(kinds).toEqual(new Set(['royalCommand']));
 				expect((run.scouts ?? []).filter((s) => s.royal?.hue === 'pink')).toHaveLength(1);
 				expect((run.scouts ?? []).filter((s) => s.royal?.hue === 'green')).toHaveLength(1);
+				expect((run.scouts ?? []).filter((s) => s.royal?.hue === 'black')).toHaveLength(2);
 			}
 			run = killWave(run, r);
 			if (wave === EARTH_WAVES) {

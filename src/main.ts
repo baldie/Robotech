@@ -7695,7 +7695,7 @@ engine.runRenderLoop(() => {
 		);
 		regisView?.frame(shapes, said, alpha, fxClock);
 		soldierView?.frame(shapes, alpha, fxClock, said, mind);
-		royalView?.frame(shapes, run.swarm, alpha, fxClock, mind);
+		royalView?.frame(shapes, run.swarm, alpha, fxClock, mind, said);
 		trooperView?.frame(
 			shapes,
 			run.discs,
