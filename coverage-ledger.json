@@ -8,10 +8,10 @@
 			"scans": 4
 		},
 		"run-loop": {
-			"at": "2026-12-30T06:19:55.935Z",
-			"sha": "51a24ddf00f8860301616ca9177c3c51c656d587",
-			"result": "8 filed (#3938, #3939, #3940, #3941, #3942, #3943, #3944, #3945), 0 dropped by verifier, 0 by gate",
-			"scans": 3
+			"at": "2027-01-01T14:57:01.076Z",
+			"sha": "2dfd4627ebd7e1db084c11acb4b0c0413dfb0045",
+			"result": "3 filed (#4466, #4467, #4468), 0 dropped by verifier, on Antigravity",
+			"scans": 4
 		},
 		"menu-settings-and-experiments": {
 			"at": "2026-12-31T10:16:01.666Z",
