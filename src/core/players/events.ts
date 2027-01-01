@@ -239,7 +239,13 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	ruins: worlds(),
 	glass: worlds(),
 	scouts: worlds(
-		(s) => s.down?.[0] ?? s.steps?.[0] ?? s.spotted?.[0] ?? s.bled?.[0]?.at ?? s.walks?.[0]
+		(s) =>
+			s.down?.[0] ??
+			s.steps?.[0] ??
+			s.spotted?.[0] ??
+			s.bled?.[0]?.at ??
+			s.walks?.[0] ??
+			s.crashes?.[0]?.at
 	),
 	regis: worlds((r) => r[0]?.at),
 	invidActs: worlds((a) => a[0]?.at),
@@ -254,6 +260,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	rocks: worlds((at) => at),
 	tremors: worlds((t) => t[0]?.at),
 	invidHits: worlds((h) => h[0]?.at),
+	invidStruck: worlds((s) => s[0]?.at),
 	// A tool's alone (#3507, #3509): no player is ever told what a Scout was thinking or the experiment's order log.
 	minds: () => [],
 	orders: () => [],
