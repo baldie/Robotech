@@ -20,13 +20,19 @@ import {
 import type { Pulse } from './feel';
 import type { Shelter } from './flowers';
 import type { InvidHit, Rumble } from './houseHarm';
+import { airborne } from './airborne';
+import type { AirTarget, InvidBlow } from './airHunt';
+import { AIR, meetsJet } from './airTuning';
 import { ROYAL, stepRoyal, type RoyalStep } from './royal';
 import { launched, stepSwarm, SWARM, type SwarmMissile } from './royalSwarm';
 import type { Scout, ScoutQuarry, ScoutWorld } from './scout';
 
 /** Where the player's guns were fired from this step, each a shot it may see or hear; a mine and a thrown cell are none. */
-function shotsOf({ run, blaster, armour }: RunStep): Vec3[] {
+function shotsOf({ run, blaster, armour, gun, missiles }: RunStep): Vec3[] {
 	const out: Vec3[] = [];
+	// A jet's own (#4364).
+	if (airborne(run.alphaFlight) && (gun?.shots.length || missiles?.launched))
+		out.push(run.craft.position);
 	if (blaster?.shot) out.push(blaster.shot.from);
 	if (armour?.shot) out.push(armour.shot.from);
 	if (armour?.launched && run.foot) out.push(run.foot.position);
@@ -116,33 +122,47 @@ export function swarming(
 	run: Run,
 	went: readonly RoyalStep[],
 	quarry: ScoutQuarry,
-	rules: RunRules
+	rules: RunRules,
+	/** Who else there is to be hit, with a jet up in a shared world (#4364, ./airHunt). */
+	others: readonly AirTarget[] = []
 ): {
 	readonly run: Run;
 	readonly landed: readonly DiscLanded[];
 	readonly harm: readonly InvidHit[];
+	readonly blows: readonly InvidBlow[];
 } {
 	const fresh = went.flatMap(({ launches, scout }) =>
 		launches ? [launched(launches, scout.id)] : []
 	);
 	const kit = rules.foot;
-	if (!kit || (!run.swarm?.length && !fresh.length)) return { run, landed: [], harm: [] };
+	if (!kit || (!run.swarm?.length && !fresh.length))
+		return { run, landed: [], harm: [], blows: [] };
 	const landed: DiscLanded[] = [];
 	const harm: InvidHit[] = [];
-	const from: Vec3[] = [];
+	const blows: InvidBlow[] = [];
+	const from: { readonly source: Vec3; readonly of: AirTarget }[] = [];
 	let left: readonly SwarmMissile[] = [];
 	if (run.swarm?.length) {
 		const world = streetWorld(run, rules);
 		const broken = run.broken?.length ? new Set(run.broken) : null;
-		const { x, y, z } = quarry.position;
-		const walks = quarry.afoot && !run.drive;
-		const half = (walks ? 0.35 : 0.55) + SWARM.radius;
-		const tall = walks ? heightAt(run.foot?.crouch ?? 0, kit.tuning) : 2;
-		const body = box({ x, y: y + tall / 2, z }, { x: half, y: tall / 2 + 0.15, z: half });
+		const marks: readonly AirTarget[] = [quarry, ...others];
+		const [jet] = marks.filter((m) => m.flying);
+		const onGround = marks.filter((m) => !m.flying);
+		const bodies = onGround.map((m) => {
+			const { x, y, z } = m.position;
+			const walks = m.afoot && !(m === quarry && run.drive);
+			const half = (walks ? 0.35 : 0.55) + SWARM.radius;
+			const crouch = m === quarry ? (run.foot?.crouch ?? 0) : 0;
+			const tall = walks ? heightAt(crouch, kit.tuning) : 2;
+			return box({ x, y: y + tall / 2, z }, { x: half, y: tall / 2 + 0.15, z: half });
+		});
+		/** Whom they all go for: the jet, if there is one up. */
+		const prey = jet ?? quarry;
+		const aim = jet ? prey.position : { ...prey.position, y: prey.position.y + 1 };
 		const seen = new Map(
 			(run.scouts ?? []).flatMap((s) =>
 				s.royal && s.health.left > 0 && s.alert.state === 'spotted' && s.alert.sees
-					? [[s.id, { x, y: y + 1, z }] as const]
+					? [[s.id, aim] as const]
 					: []
 			)
 		);
@@ -150,11 +170,17 @@ export function swarming(
 			run.swarm,
 			(by) => seen.get(by) ?? null,
 			(a, b, m) => {
+				if (jet && meetsJet(a, b, jet.position, SWARM.radius)) {
+					landed.push({ at: b, hit: true });
+					from.push({ source: m.from, of: jet });
+					return b;
+				}
 				const way = sub(b, a);
 				const far = length(way);
 				if (far < 1e-6) return null;
 				const { windows = null } = rules;
-				const met = kit.code.traceBeam(a, scale(way, 1 / far), far, world, windows, broken, [body]);
+				const dir = scale(way, 1 / far);
+				const met = kit.code.traceBeam(a, dir, far, world, windows, broken, bodies);
 				if (met.lands === 'none') return null;
 				const hit = met.body !== undefined;
 				landed.push({
@@ -162,21 +188,24 @@ export function swarming(
 					...(met.pane ? { pane: met.pane } : {}),
 					...(hit ? { hit: true as const } : {})
 				});
-				if (hit) from.push(m.from);
+				if (met.body !== undefined) from.push({ source: m.from, of: onGround[met.body]! });
 				else harm.push({ who: 'royalCommand', at: met.at, damage: ROYAL.harm.missile });
 				return met.at;
 			},
 			STEP_MS
 		).swarm;
-		// All that meet them in one step are one blow.
-		if (from[0] && !run.death.mia)
-			run = applyHit(
-				run,
-				{ victim: { kind: 'pilot' }, damage: 1, source: from[0], invid: 'royalCommand' },
-				rules
-			).run;
+		// All that meet one player in one step are one blow; of a jet each takes its own.
+		const struck = new Set<AirTarget>();
+		for (const { source, of } of from) {
+			if (struck.has(of) && !of.flying) continue;
+			struck.add(of);
+			const damage = of.flying ? AIR.harm.missile : 1;
+			const hit: Hit = { victim: { kind: 'pilot' }, damage, source, invid: 'royalCommand' };
+			if (of.id !== undefined) blows.push({ to: of.id, hit });
+			else if (!run.death.mia) run = applyHit(run, hit, rules).run;
+		}
 	}
-	return { run: { ...run, swarm: [...left, ...fresh] }, landed, harm };
+	return { run: { ...run, swarm: [...left, ...fresh] }, landed, harm, blows };
 }
 
 /** What `RunRules.scouts.royals` brings with it, where there are any. */
