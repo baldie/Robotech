@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ARMOUR, createArmour } from '../../core/drive/armour';
-import { armourBars, armourLoaded } from './armourBars';
+import { armourBars, armourLoaded, cycloneBars } from './armourBars';
 import { barState } from './meterBars';
 
 describe('the Cyclone’s bars in armour (#2915)', () => {
@@ -36,5 +36,24 @@ describe('the Cyclone’s bars in armour (#2915)', () => {
 			) => ReturnType<typeof armourBars>
 		)({ health: 3, armour }, 3, ARMOUR, 8)!;
 		expect(bars.missiles).toEqual({ level: 8, max: 8 });
+	});
+});
+
+describe('the Cyclone’s bars as a motorcycle (#4335)', () => {
+	const armour = createArmour();
+	it('are its hull alone, with nothing to show for missiles or gun', () => {
+		const bars = cycloneBars({ health: 2, armour }, 3, ARMOUR)!;
+		expect(bars.hull).toEqual({ level: 2, max: 3 });
+		expect(bars.missiles.max).toBe(0);
+		expect(bars.gun.max).toBe(0);
+		expect(bars.shield.max).toBe(0);
+	});
+	it('keep the same hull through the fold into armour', () => {
+		const folded = { health: 2, armour: { ...armour, k: 1, up: true } };
+		expect(cycloneBars(folded, 3, ARMOUR)!.hull).toEqual({ level: 2, max: 3 });
+		expect(cycloneBars(folded, 3, ARMOUR)!.missiles.max).toBe(4);
+	});
+	it('are none for a car', () => {
+		expect(cycloneBars({ health: 3 }, 3, ARMOUR)).toBeNull();
 	});
 });
