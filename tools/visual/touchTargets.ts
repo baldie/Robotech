@@ -19,7 +19,8 @@ export const SCREENS: readonly { name: string; width: number; height: number }[]
 	{ name: 'Pixel 7 upright', width: 412, height: 839 },
 	{ name: 'small sideways', width: 568, height: 320 },
 	{ name: 'common sideways', width: 640, height: 360 },
-	{ name: 'Pixel 7 sideways', width: 863, height: 360 }
+	{ name: 'Pixel 7 sideways', width: 863, height: 360 },
+	{ name: 'tall sideways', width: 844, height: 390 }
 ];
 
 export interface Moment {
@@ -28,6 +29,8 @@ export interface Moment {
 	shown: readonly string[];
 	/** body[data-foot]: 'in' is Battloid, as the game sets it. */
 	foot?: string;
+	/** Slots the game sets on buttons by script (ui/hud/exitButton.ts). */
+	slots?: Record<string, number>;
 	/** A world's chat button shown (#3364). */
 	chat?: boolean;
 	/** The Use prompt in the centre shown. */
@@ -44,8 +47,9 @@ export const MOMENTS: readonly Moment[] = [
 	},
 	{
 		name: 'Battloid',
-		shown: ['reset', 'menu', 'transform', 'battloid', 'fire', 'hop', 'crouch'],
+		shown: ['reset', 'menu', 'transform', 'battloid', 'fire', 'hop', 'crouch', 'exit'],
 		foot: 'in',
+		slots: { exit: 5 },
 		chat: true
 	},
 	{
@@ -71,12 +75,16 @@ export function hudPage(moment: Moment): string {
 	let html = readFileSync(resolve(ROOT, 'index.html'), 'utf8');
 	html = html.replace(/<script[\s\S]*?<\/script>/g, '');
 	html = html.replace('<head>', '<head><base href="/">');
+	const slots = Object.entries(moment.slots ?? {})
+		.map(([id, n]) => `document.querySelector('#${id}').style.setProperty('--thumb-slot', '${n}');`)
+		.join('');
 	const show = moment.shown.map((id) => `#${id}`).join(',');
 	const set = `
 		document.body.dataset.intro = 'flight';
 		delete document.body.dataset.covered;
 		document.body.dataset.prompts = 'plate';
 		document.body.dataset.usekey = 'new';
+		${slots}
 		${moment.foot ? `document.body.dataset.foot = ${JSON.stringify(moment.foot)};` : ''}
 		for (const el of document.querySelectorAll(${JSON.stringify(show)})) el.hidden = false;
 		const radar = document.querySelector('#radar'); if (radar) radar.hidden = false;

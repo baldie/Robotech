@@ -200,7 +200,7 @@ async function main(): Promise<number> {
 		// Tap targets (#4311): every phone button 48 px, 6 px apart, on screen, everywhere.
 		const faults = await touchTargetFaults(browser);
 		console.log(
-			`touch targets (phone buttons in every place, on six screens, turned): ${faults.length ? '' : 'clean'}`
+			`touch targets (phone buttons in every place, on seven screens, turned): ${faults.length ? '' : 'clean'}`
 		);
 		for (const fault of faults) console.log(`FAIL touch targets: ${fault}`);
 		fatal += faults.length;

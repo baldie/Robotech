@@ -1896,7 +1896,7 @@ body.ended #carried {
 /* On the narrowest upright phones (320 px) the centre's Use prompt would sit under the
    thumb column's chips, so it stands left of centre (#4311). */
 @media (pointer: coarse) and (max-width: 340px) and (orientation: portrait) {
-	#repair-radial:not(.corner) {
+	:is(#repair-radial, #use-hold):not(.corner) {
 		left: 40%;
 	}
 }
@@ -1913,6 +1913,14 @@ body.ended #carried {
 @media (pointer: coarse) and (max-height: 340px) {
 	:root:root nav {
 		right: calc(var(--hud-right) + 10.5rem);
+	}
+}
+/* Get out is a sixth button in Battloid: on a screen under 400 px tall it stands at the
+   foot, beside the column, rather than reach up to the top plates (#4311). */
+@media (pointer: coarse) and (max-height: 400px) {
+	:root:root #exit {
+		right: calc(var(--hud-right) + 10.5rem);
+		bottom: var(--hud-bottom);
 	}
 }
 
