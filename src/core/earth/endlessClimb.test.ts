@@ -25,6 +25,7 @@ import {
 	up,
 	world
 } from './invidWaves.checks';
+import { pickOpening } from './invidWaves';
 import { chosen, holds, QUIET, spoken, type Regis } from './regis';
 import { HIVE } from './hive';
 import { HUES, ROYAL, royalAt, type RoyalHue } from './royal';
@@ -35,6 +36,13 @@ import { skyRules, skyRun } from './skyfall.checks';
 import { SOLDIER } from './soldier';
 import { TROOPER } from './trooper';
 import { invidCount } from './waveCounts';
+
+const climbing = rulesFor('&at=chase&wave=9');
+/** The rules `?wave=` gives for `wave`, in one town for all of them: building a town each is most of a test's time. */
+const onWave = (wave: number): RunRules => ({
+	...climbing,
+	invid: { ...climbing.invid!, opening: pickOpening(`?wave=${wave}`) }
+});
 
 const kindKey = (s: Scout): string => s.royal?.hue ?? s.kind ?? 'scout';
 
@@ -94,7 +102,7 @@ describe('Earth endless climb table (#4360)', () => {
 	it('sends waves 9 to 17 as in the table when opened with Start on Wave # (?wave=N)', () => {
 		for (const [waveStr, expected] of Object.entries(ENDLESS_TABLE)) {
 			const wave = Number(waveStr);
-			const r = rulesFor(`&at=chase&wave=${wave}`);
+			const r = onWave(wave);
 			const start = placePilot(begin(r), r, { x: 0, y: 0, z: 560 }, 0);
 			const { run, seen } = clearWaveWithReserves(start, r);
 			expect(run.waves!.phase, `wave ${wave} cleared`).toBe('quiet');
@@ -205,7 +213,7 @@ describe('Battloid scaling from wave 17 and Scouts staying fodder (#4360)', () =
 
 	it('makes Battloids 10% tougher per wave from wave 17 on, with no ceiling', () => {
 		const hpOf = (wave: number, hue: RoyalHue) => {
-			const found = up(begin(rulesFor(`&at=chase&wave=${wave}`))).find((s) => s.royal?.hue === hue);
+			const found = up(begin(onWave(wave))).find((s) => s.royal?.hue === hue);
 			expect(found, `wave ${wave} ${hue}`).toBeDefined();
 			return found!.health.max;
 		};
@@ -219,9 +227,7 @@ describe('Battloid scaling from wave 17 and Scouts staying fodder (#4360)', () =
 	it('cuts wait between Battloid attacks by 5% per wave from wave 17 down to a 60% floor while keeping shot warnings unchanged', () => {
 		const HERE = at(0, 0);
 		const measureGun = (wave: number, hue: RoyalHue) => {
-			const spawned = up(begin(rulesFor(`&at=chase&wave=${wave}`))).find(
-				(s) => s.royal?.hue === hue
-			);
+			const spawned = up(begin(onWave(wave))).find((s) => s.royal?.hue === hue);
 			expect(spawned, `wave ${wave} ${hue}`).toBeDefined();
 			const placed: Scout = {
 				...royalAt(world, { x: -30, z: 0 }, Math.PI / 2, 7, 3, hue),
@@ -240,9 +246,7 @@ describe('Battloid scaling from wave 17 and Scouts staying fodder (#4360)', () =
 			return { warnMs, restMs };
 		};
 		const measurePods = (wave: number, hue: RoyalHue) => {
-			const spawned = up(begin(rulesFor(`&at=chase&wave=${wave}`))).find(
-				(s) => s.royal?.hue === hue
-			);
+			const spawned = up(begin(onWave(wave))).find((s) => s.royal?.hue === hue);
 			expect(spawned, `wave ${wave} ${hue}`).toBeDefined();
 			const placed: Scout = {
 				...royalAt(world, { x: -30, z: 0 }, Math.PI / 2, 7, 3, hue),
