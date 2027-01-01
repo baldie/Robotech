@@ -58,7 +58,7 @@ if (changed) {
 	if (files && fits) {
 		related = list;
 		console.log(
-			`ci:fast --changed: ${files.length} files changed since ${BASE}; running the tests that import them and the ${disk.length} that read the disk`
+			`ci:fast --changed: ${files.length} changed file${files.length === 1 ? '' : 's'} since ${BASE}; running the tests that import them and the ${disk.length} that read the disk`
 		);
 	} else {
 		const why = files ? `too many files changed since ${BASE}` : `cannot compare with ${BASE}`;

@@ -77,7 +77,7 @@ export function changedFiles(base, root = '.') {
 }
 
 /** How a test file reads the disk itself, which its imports do not show. */
-const READS_DISK = /\b(?:readFileSync|readdirSync|globSync|ls-files)\b/;
+const READS_DISK = /\b(?:readFile(?:Sync)?|readdir(?:Sync)?|globSync|ls-files)\b/;
 
 /**
  * The quick tests that read files from disk (#4310). No import leads from what

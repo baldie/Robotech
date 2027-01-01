@@ -42,7 +42,7 @@ value exits 2. Plain `ci:fast` is unchanged. The slices are dealt by `QUICK_SECO
 **`ci:fast --changed`** (#4310) is what builders run as they edit and before they push: the same
 checks, but of the quick tests only those whose imports reach a file changed since `origin/main`
 (uncommitted and untracked files count), plus every one that reads the disk, which no import shows.
-It finds those on each run by searching the quick test files for `readFileSync`, `readdirSync`,
+It finds those on each run by searching the quick test files for `readFile`, `readdir` (`Sync` or not),
 `globSync` and `ls-files`, so there is no list to keep. A test that reads the disk through a helper
 is missed; the PR's `ci` still runs every test. If `origin/main` cannot be compared it runs every
 quick test and says so. It exits 2 beside `--shard` or `--no-tests`.

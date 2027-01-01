@@ -190,6 +190,7 @@ describe('--changed in a small repo (#4310)', () => {
 		for (const f of ['src/label.ts', 'src/old.ts', 'src/same.ts']) write(f, `// ${f}\n`);
 		write('src/reads.test.ts', "readFileSync('style.css');\n");
 		write('src/lists.test.ts', "git(['ls-files']);\n");
+		write('src/awaits.test.ts', "await readFile('kit.glb');\n");
 		write('src/pure.test.ts', "import './same';\n");
 		write('src/reads.sweep.test.ts', "readFileSync('style.css');\n");
 		git('add', '.');
@@ -201,7 +202,11 @@ describe('--changed in a small repo (#4310)', () => {
 		git('update-ref', 'refs/remotes/origin/main', 'HEAD');
 		write('src/label.ts', '// new label\n');
 		expect(changedFiles('origin/main', repo)).toEqual(['src/label.ts']);
-		expect(diskTests(repo)).toEqual(['src/lists.test.ts', 'src/reads.test.ts']);
+		expect(diskTests(repo)).toEqual([
+			'src/awaits.test.ts',
+			'src/lists.test.ts',
+			'src/reads.test.ts'
+		]);
 	});
 
 	it('sees committed, staged, unstaged, untracked and moved files', () => {
