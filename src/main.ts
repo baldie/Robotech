@@ -180,7 +180,7 @@ import {
 	wispPuffs,
 	type AirRush
 } from './core/waves/airRush';
-import { createLetterbox } from './ui/hud/letterbox';
+import { createLetterbox, keepsControl } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
 import { joinSearch, pageCity } from './render/pageCity';
@@ -6662,7 +6662,8 @@ engine.runRenderLoop(() => {
 	}
 	cutPlaying = cutEye !== null && ended === null;
 	if (!cutPlaying) cutSkip = false;
-	letterbox.frame(cutPlaying);
+	// The bars and the hidden HUD only for a cut that holds the player (#849); the Regis's shot does not (#4408).
+	letterbox.frame(cutPlaying && !keepsControl(cutEye, regisEye));
 	// The shutters that started up or down this frame (#420).
 	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
 	// A lift opening on the pilot's floor (#867): David's chime, at its doors.

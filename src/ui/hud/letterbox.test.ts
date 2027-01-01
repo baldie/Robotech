@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createLetterbox } from './letterbox';
+import { createLetterbox, keepsControl } from './letterbox';
 
 /** A body's dataset that counts its writes. */
 function body() {
@@ -82,5 +82,22 @@ describe('the letterbox in the page and the stylesheet', () => {
 			'script'
 		])
 			expect(main, kept).toContain(kept);
+	});
+});
+
+describe('a shot that leaves the player in control (#4408)', () => {
+	it('keeps the bars and the hidden HUD off, so the thumb buttons stay', () => {
+		const regis = { eye: 1 };
+		const raid = { eye: 2 };
+		expect(keepsControl(regis, regis)).toBe(true);
+		expect(keepsControl(raid, regis)).toBe(false);
+		expect(keepsControl(null, null)).toBe(false);
+		expect(keepsControl(raid, null)).toBe(false);
+		const b = body();
+		const box = createLetterbox(b);
+		box.frame(!keepsControl(regis, regis));
+		expect(b.values['scene']).toBeUndefined();
+		box.frame(!keepsControl(raid, regis));
+		expect(b.values['scene']).toBe('raid');
 	});
 });
