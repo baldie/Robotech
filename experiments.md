@@ -88,10 +88,13 @@
 | `driveView` rebuilds the whole "Driven cars" set each time a car joins or leaves it → keep the groups, make only a new kind's | 0 | open, not tried: 4-13 ms for one car's first draw (E57) | E57 |
 | Every falling glass shard's floor query reads 69 long kerbs, on `floorIndex`'s always-list by length (#4268) → choose that list by area | 1 | kept (PR #4270, merged 2026-12-31): floor queries 4.2 -> 1.25 ms a frame, barrage p50 and p95 lower in 4 of 4 pairs, cloud | E58 |
 | The nightly PC set's longest Scout-fight frames are the game's → its fights ran with the loading card off, so they compiled 11 shaders a player gets behind the card (#4269) | 1 | kept (PR #4273, merged 2026-12-31): 11 -> 1 with the card waited out, cloud; the PC's own reading waits for the next night | E59 |
-| A shadow shader is built on the armour's first salvo even with the card on (E59) | 0 | open, cause found, not tried: the `Cyclone missile panels` (city/armourPanels.ts) carry colours and cast through the rig's plain hull material | E62 |
+| A shadow shader is built on the armour's first salvo even with the card on (E59): the `Cyclone missile panels` carry colours and cast through the rig's plain hull material → warm that material once with a coloured triangle behind the card (#4416) | 1 | PR open: links in play `1 -> 0` in 4 of 4, that frame `28-32 -> 23-28 ms` (4 of 4 pairs lower), pictures pixel for pixel the same | E62 |
 | The New Veritech's parts are stretched only while they change over, so 5 to 8 `NONUNIFORMSCALING` shaders are built mid-change (#4325) → keep them a hair uneven always, and warm the hidden parts' paint in the scene and the canopy's pass | 1 (3 steps) | open until merged: links `5 -> 0` in 4 of 4, longest frame `132-142 -> 50-55 ms` | E61 |
 | The Enforcer's scorch mark (PR #4324) slows Earth | 0 | closed on cloud CPU: within noise, 0 shaders in play; graphics card unmeasured | E60 |
 | The sunset's shadow steps (`?sundown=on`) or the gas station blast (`?gaspumps=on`) hitch | 0 | closed on cloud CPU: 7-11 ms a step; blast 22-42 ms at worst, +0.4 to 1.5 ms after; graphics card and phone unmeasured | E60 |
+| A black Royal Command Battloid (PR #4414) or the chips off a hit Invid (#4379) slow Earth | 0 | closed on cloud CPU: both as their base, no new shader in play; graphics card and several black ones at once untried | E63 |
+| Macross City runs at 22 ms a frame and freezes 2.5-3.1 s on entry on David's PC (sessions of 2026-12-31) | 0 | freezes closed: loading behind the card, counted as play by the recorder (#4417); slow frames not reproduced: the PC was building, and its quiet night draws still city views in 4.4-5.0 ms | E64 |
+| The window dolls' view is first made about 1.5 s into a plain city start: one shader and a 63-83 ms frame (cloud desktop, profiled) → ask for it behind the card, as a join does (#3221) | 0 | open, not tried | E65 |
 
 ## Experiments
 
@@ -1452,3 +1455,35 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Status:** open, cause found, nothing changed
 - **Cause:** 2 of 2 loads name it: the mesh `Cyclone missile panels` (parent `pack`), drawn into the fine shadow map with the rig's `City shadow hull` material. It carries vertex colours, so Babylon adds `VERTEXCOLOR` and builds that material again, in a 34-41 ms frame.
 - **Next action:** try the smallest of: a caster of its shape alone (E56's way), or warming the hull material once with a coloured mesh, which would cover every coloured caster to come.
+
+### E62, update — the salvo's shadow shader, fixed (#4416)
+
+- **Status:** open until merged · **Commit:** `052b06230` against `050a532fd`
+- **Hypothesis:** Babylon's `ShaderMaterial` adds `VERTEXCOLOR` for any mesh with colours, so one coloured triangle on `City shadow hull` (`warmShader`) makes that shader behind the card and covers every coloured caster to come.
+- **Rejection criterion (on #4416 first):** a shader built after the card in any changed load, the frame no shorter in any pair, or a changed picture.
+- **Before / after, 4 pairs, no profiler:** links 1 1 1 1 -> 0 0 0 0; frame 247 28 32 30 28 -> 24 28 23 24 ms; p50 19.2 19.1 18.8 18.8 -> 19.5 19.4 19.1 19.0 (level); p95 33.8 28.3 31.5 26.3 -> 31.6 28.1 31.0 28.0 (level). Shaders behind the card 72 and 72.
+- **Visual evidence:** `FROZEN=1`, frames 252 and 270, both builds side by side: 0 pixels differ. Two loads of main run at different times do differ, so compare only loads run together.
+- **Small gain:** the frame is still over 16.7 ms on cloud CPU. The salvo itself is the rest of it.
+- **Rollback:** revert the PR.
+
+### E63 — PR #4414 (black Battloid) and merged #4379 (chips off a hit Invid)
+
+- **Status:** no-change (measured only)
+- **Device / profile:** cloud, headless Chromium, phone page at DPR 0.5, GL draws skipped, readable builds, both sides of a pair together. Some of my own tests ran on the machine during these pairs; they hit both sides alike, but they widen the spread.
+- **#4414 at `b8d87c536`** against `3b3609b2c` (green in the same place), 4 pairs: p50 18.7 17.5 16.7 19.5 -> 18.5 16.1 16.4 19.7; p95 35.1 26.4 29.5 35.7 -> 31.8 25.5 25.0 34.3; draws 141 both; 0 links in play; 74 -> 75 behind the card. Posted on the PR.
+- **#4379**, `b9f20445b` against `1a20c219c`, 3 pairs with 16 Scouts and three salvos: p50 19.7 21.4 19.4 -> 19.2 22.1 19.5; p95 36.1 35.5 30.5 -> 36.3 38.2 30.9; most draws in a frame 144-148 -> 144-149; the one link in play is E62's, in both.
+- **Not covered:** a real graphics card; several black Battloids at once.
+
+### E64 — David's PC in Macross City, sessions of 2026-12-31
+
+- **Status:** closed for the freezes, not reproduced for the slow frames
+- **The freezes going into the city (3.1, 2.5, 2.0, 0.8 s)** all carry the run clock the join stopped at (36.3 and 28.4 s), and one session has a 582-frame stretch at that clock. That is the loading card. The Earth sessions' first-seconds freezes are at clock 0 up to 12 s in: the same. `timingsRecorder` left out only pause and title. Fixed in #4417 (covered frames are not play). My comment on #3864 was wrong and is corrected there.
+- **The slow frames (p50 17-23 ms, CPU p95 20-36 ms)** are real readings on a PC with two builds running. The same PC on its quiet night (`nightly/pc.jsonl`, 2026-12-31): still city views 4.4 to 5.0 ms, p95 9.0 to 9.5. No flight is in that set.
+- **Cloud desktop flight, one profiled load each, two at once:** roofs p50 27.2, p95 55.9; street p50 32.7, p95 62.4. No single function stands out; the two longest frames of the flight hold 44 and 17 ms of garbage collection. Trend only.
+- **Next action:** read the city stretches of David's next sessions once #4417 is live. Reopen only if they are slow with the PC quiet.
+
+### E65 — The window dolls' view is made in play on a plain city start (lead from E64)
+
+- **Status:** open, cause found, nothing changed
+- **Cause:** `windowGlint.wire.ts` makes `windowGlintView`, and `createPickupView` in it, in the first frame that asks, about 1.5 s after the card (`windowGlints=8`; frame 87 from the street, 94 over the roofs). One shader links, in a frame of 63 and 83 ms (cloud desktop, profiled). A join already asks for it behind the card (`ask()`, #3221).
+- **Next action:** have a plain city start ask behind its card too; four pairs, links in play must go `1 -> 0`.
