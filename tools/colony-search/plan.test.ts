@@ -5,7 +5,7 @@ import { readInstincts, REFERENCE } from '../../src/core/earth/instincts';
 import { SEARCHED } from '../invid/swarm/v2/pilot';
 import { fitCases, townNames } from '../invid/swarm/v2/scorecard.plan';
 import { HANDSET } from '../invid/swarm/v2/trial.play';
-import { lockFaults, readLock } from './lock';
+import { LOCK, lockFaults, readLock } from './lock';
 import {
 	barredBy,
 	drift,
@@ -24,6 +24,7 @@ import {
 	type Result,
 	type Scored
 } from './plan';
+import results from './results.json';
 
 const DEV = townNames('development');
 const result = (score: number | null, more: Partial<Result> = {}): Result => ({
@@ -164,4 +165,32 @@ it('refuses a lock that does not hold: every pin that moved is named', () => {
 	const moved = { ...(lock.pins as Record<keyof typeof lock.pins, string>), game: 'f'.repeat(64) };
 	expect(lockFaults(lock, moved)).toEqual(['game is not as it was locked']);
 	expect(lockFaults({ ...lock, earlier: [] }, moved).length).toBeGreaterThan(1);
+});
+
+describe('what was written down', () => {
+	const { search, validation } = results;
+	it('is a whole search by this plan, and every vector goes by its own name', () => {
+		expect(search.lock).toBe(LOCK);
+		expect(search.plan).toEqual(PLAN);
+		expect(search.spentMs).toBeLessThan(PLAN.wallMs);
+		expect(search.replay.same).toBe(true);
+		for (const { generations } of search.searches) {
+			expect(generations).toHaveLength(PLAN.generations);
+			for (const g of generations) for (const c of g.ranked) expect(keyOf(c.vector)).toBe(c.key);
+		}
+	});
+	it('was bred as the rules breed: the same vectors come of the same scores', () => {
+		search.searches.forEach(({ seed, generations }) => {
+			const first = populate(PLAN, [], seed!).population.map((c) => c.key);
+			expect(generations[0]!.ranked.map((c) => c.key).sort()).toEqual(first.sort());
+		});
+	});
+	it('claims nothing that validation did not show', () => {
+		expect(validation.key).toBe(search.runoff.pick);
+		const { table, curious } = validation.weights;
+		const picked = search.runoff.ranked.find((c) => c.key === validation.key)!;
+		expect(weightsFor(picked.vector)).toEqual({ table, curious });
+		expect(validation.verdicts.overall.outcome).toBe('rejected');
+		expect([validation.better, validation.learned]).toEqual([false, false]);
+	});
 });
