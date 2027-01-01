@@ -113,6 +113,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/city/signedFronts.sweep.test.ts': 23,
 	'src/core/onfoot/flights.sweep.test.ts': 23,
 	'src/core/onfoot/speed.sweep.test.ts': 23,
+	'src/core/earth/hiveRaid.sweep.test.ts': 23,
 	'src/core/camera/hull.sweep.test.ts': 21,
 	'src/core/camera/miaClear.sweep.test.ts': 21,
 	'src/core/city/bedReach.sweep.test.ts': 21,

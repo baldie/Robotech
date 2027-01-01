@@ -26,6 +26,29 @@ export default {
 		'The hive from a pilot’s own height, at a way in',
 		'shotcam=-225.9:1.7:-324.2,0,75,8'
 	),
+	// The raid (#4366). None looks at a guard.
+	'earth-hive-mouth': {
+		about: 'The big way into the hive, from the crater’s edge (#4366)',
+		query: `${ON}&shotcam=-192:3:-315,0,75,6`,
+		frame: 30
+	},
+	'earth-hive-low': {
+		about: 'The low way into the hive, which only a Cyclone fits through (#4366)',
+		query: `${ON}&shotcam=-90:1.8:-249,0,218,2`,
+		frame: 30
+	},
+	'earth-hive-chamber': {
+		about:
+			'The chamber, a stand-in, from its middle: two heaps of its canisters and the big way out (#4366)',
+		query: `${ON}&shotpilot=-112:0:-293.3:255`,
+		frame: 30
+	},
+	'earth-hive-thief': {
+		about: 'The pilot by a heap of the hive’s canisters (#4366)',
+		query: `${ON}&shotpilot=-142.5:0:-288.1:291`,
+		frame: 30,
+		hud: true
+	},
 	'earth-hive-rising': {
 		about: 'A wave setting out from the crown of the hive (#4365), from down the main street',
 		query: `${ON}&wave=7&shotcam=40:2.5:-60,0,216,9`,

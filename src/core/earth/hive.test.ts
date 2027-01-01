@@ -1,7 +1,8 @@
 // The Invid hive's place and its crater (#4365): two seeds here, ten in hive.sweep.test.ts.
 // What a run does with it is core/net/hive.test.ts's.
 import { describe, expect, it } from 'vitest';
-import { checkHive, checkSneak, checkWalks, hiveTown } from './hive.checks';
+import { checkChamber, checkHive, checkSneak, checkWalks, hiveTown } from './hive.checks';
+import { layHive } from './hive';
 import { townLayout } from './town';
 
 describe('the Invid hive, laid (#4365)', () => {
@@ -10,6 +11,21 @@ describe('the Invid hive, laid (#4365)', () => {
 	});
 
 	it('has a rim to climb or go in through, and a dome that stops you', () => checkWalks(5));
+
+	it('is one big chamber inside, with two ways in (#4366)', () => checkChamber(5));
+
+	it('gives every piece of it an outline on the ground, in sixty towns (#4366)', () => {
+		for (let seed = 1; seed <= 60; seed++)
+			for (const { box, plan } of layHive(seed, { x: -100, z: -280 }).hive.built) {
+				const where = `seed ${seed}: the piece at ${box.center.x.toFixed(1)}, ${box.center.y.toFixed(1)}`;
+				expect(plan!.length, where).toBeGreaterThan(2);
+				const area = plan!.reduce((sum, a, k) => {
+					const b = plan![(k + 1) % plan!.length]!;
+					return sum + (a.x * b.z - b.x * a.z) / 2;
+				}, 0);
+				expect(area, where).toBeGreaterThan(0.01);
+			}
+	});
 
 	it('lets you creep in through the flowers unseen, until a shot', () => checkSneak(5, 0));
 
