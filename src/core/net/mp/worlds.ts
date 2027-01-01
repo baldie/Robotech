@@ -4,7 +4,7 @@
  * `robotech.name` storage, and colour-fallback wording.
  */
 import { SEAT_COLOURS } from './colour';
-import type { Refusal } from './messages';
+import type { Refusal, SeatId } from './messages';
 
 export const NAME_STORAGE_KEY = 'robotech.name';
 export const WORLDS_TIMEOUT_MS = 2000;
@@ -127,7 +127,15 @@ export interface WorldInfo {
 	readonly playing: number;
 	readonly seats: number;
 	readonly taken: readonly string[];
+	/** Seats, counted in `playing`, kept for players whose connection is gone (#4429). */
+	readonly held?: readonly SeatId[];
 	readonly createdAt?: number;
+}
+
+/** The seat this tab last had, and the world it is in (#4429). */
+export interface OwnSeat {
+	readonly world: string;
+	readonly seat: SeatId;
 }
 
 export interface WorldsResponse {
@@ -162,15 +170,28 @@ export interface WorldsRowView {
 	readonly buttons: readonly WorldButtonView[];
 }
 
-/** Formats one world button: biome, wave, players `n/8`, and ping (or `full` and a lock). */
-export function formatWorldButton(world: WorldInfo, pingMs: number | null): string {
+/** Whether `world` is keeping this tab's own seat (#4429): its token gets it back, full or not. */
+function keepsSeat(world: WorldInfo, own: OwnSeat | null): boolean {
+	return own !== null && own.world === world.id && !!world.held?.includes(own.seat);
+}
+
+/**
+ * Formats one world button: biome, wave, players `n/8`, and ping (or `full` and
+ * a lock, or that the seat kept in a full world is this tab's own, #4429).
+ */
+export function formatWorldButton(
+	world: WorldInfo,
+	pingMs: number | null,
+	own: OwnSeat | null = null
+): string {
 	const base = `${world.biome} · wave ${world.wave} · ${world.playing}/${world.seats}`;
-	if (world.playing >= world.seats) return `${base} · full 🔒`;
+	if (world.playing >= world.seats)
+		return keepsSeat(world, own) ? `${base} · your seat is held` : `${base} · full 🔒`;
 	return pingMs === null ? base : `${base} · ${Math.round(pingMs)} ms`;
 }
 
 /** Derives the title row's concise heading and buttons for every state (§6.1). */
-export function worldsRowView(state: WorldsRowState): WorldsRowView {
+export function worldsRowView(state: WorldsRowState, own: OwnSeat | null = null): WorldsRowView {
 	switch (state.kind) {
 		case 'waking':
 			return { hidden: true, heading: 'MULTIPLAYER · waking up…', buttons: [] };
@@ -184,8 +205,8 @@ export function worldsRowView(state: WorldsRowState): WorldsRowView {
 				heading: `MULTIPLAYER · ${state.playing} playing`,
 				buttons: sortWorlds(state.worlds).map((world) => ({
 					world,
-					label: formatWorldButton(world, state.pingMs),
-					full: world.playing >= world.seats
+					label: formatWorldButton(world, state.pingMs, own),
+					full: world.playing >= world.seats && !keepsSeat(world, own)
 				}))
 			};
 	}
@@ -284,6 +305,9 @@ export async function fetchWorlds(
 			taken: Array.isArray(w.taken)
 				? w.taken.filter((c): c is string => typeof c === 'string')
 				: [],
+			...(Array.isArray(w.held)
+				? { held: w.held.filter((s): s is SeatId => typeof s === 'number') }
+				: {}),
 			...(typeof w.createdAt === 'number' && Number.isFinite(w.createdAt)
 				? { createdAt: w.createdAt }
 				: {})
@@ -297,6 +321,30 @@ export async function fetchWorlds(
 		return { ok: false, reason: timedOut ? 'timeout' : 'offline' };
 	} finally {
 		clearTimeout(timer);
+	}
+}
+
+/** `sessionStorage` key for the seat the reconnect token (./client) is for (#4429). */
+const SEAT_STORAGE_KEY = 'robotech.mp.seat';
+
+/** The seat this tab last had; null if none, or storage is blocked. */
+export function loadOwnSeat(store: NameStore | null | undefined): OwnSeat | null {
+	try {
+		const o = JSON.parse(store?.getItem(SEAT_STORAGE_KEY) ?? 'null') as Partial<OwnSeat> | null;
+		return typeof o?.world === 'string' && typeof o.seat === 'number'
+			? { world: o.world, seat: o.seat }
+			: null;
+	} catch {
+		return null;
+	}
+}
+
+/** Keeps the seat just given; storage that throws is ignored. */
+export function saveOwnSeat(store: NameStore | null | undefined, own: OwnSeat): void {
+	try {
+		store?.setItem(SEAT_STORAGE_KEY, JSON.stringify(own));
+	} catch {
+		// Private mode or blocked storage: ignore.
 	}
 }
 
