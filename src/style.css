@@ -1970,23 +1970,80 @@ body.ended #carried {
 /* On a screen up to 370 px tall (most phones on their side) the thumb column of five
    reaches up to the top plates, the more so over an iPhone's home bar (21 px), so they
    stand left of it instead (#4311). The wave pips, which were where the plates now
-   are, go to the left corner beside the frame rate, and the mission text under the plates. */
+   are, go to the left corner beside the frame rate. */
 @media (pointer: coarse) and (max-height: 370px) {
 	:root:root nav {
 		right: calc(var(--hud-right) + 10.5rem);
 	}
 	:root:root #waves {
-		left: calc(max(0.75rem, env(safe-area-inset-left)) + 5.8rem);
+		left: calc(max(0.75rem, env(safe-area-inset-left)) + 6.1rem);
 		transform: none;
 	}
+}
+/* The words at the top of a phone on its side (#4311) all stand in the middle under the
+   plates' row, --words-top, and step down for each other: the empty tank's words, always
+   one row, come first; the mission text, the countdown, the shut truck's hint or the
+   barrage's alert go under them, and the alert under the countdown too. They are a size
+   down, for three rows of mission text to stay over the middle of a short screen. */
+@media (pointer: coarse) and (max-height: 540px) {
+	:root:root body {
+		--words-row: calc(max(0.5rem, env(safe-area-inset-top)) + var(--ui-target) + 0.2rem);
+		--words-top: var(--words-row);
+	}
+	:root:root body:has(#tank-words:not([hidden])) {
+		--words-top: calc(var(--words-row) + 2rem);
+	}
+	:root:root #tank-words {
+		top: var(--words-row);
+		padding-block: var(--ui-space-1);
+		font-size: var(--ui-step-0);
+		white-space: nowrap;
+	}
+	:root:root :is(#mission-line, #barrage-alert, #economy .countdown, #economy .shut) {
+		top: var(--words-top);
+	}
 	:root:root #mission-line {
-		top: calc(max(0.5rem, env(safe-area-inset-top)) + var(--ui-target) + 0.2rem);
+		padding-block: var(--ui-space-1);
+		line-height: 1.2;
+	}
+	:root:root #mission-line strong {
+		font-size: var(--ui-step-0);
+	}
+	:root:root #mission-line span {
+		font-size: var(--ui-step--1);
+	}
+	/* Ready beside the clock, not under it, where it would reach the Use prompt; a
+	   button's space (6 px) under the plates. */
+	:root:root #economy .countdown {
+		top: calc(var(--words-top) + 0.25rem);
+		flex-direction: row;
+		width: max-content;
+	}
+	:root:root #barrage-alert {
+		width: max-content;
+		box-sizing: border-box;
+		max-width: 50vw;
+		padding-block: var(--ui-space-1);
+	}
+	:root:root #barrage-alert :is(strong, .arrow) {
+		font-size: var(--ui-step-0);
+	}
+	:root:root body:has(#economy:not([hidden]) .countdown:not([hidden])) #barrage-alert {
+		top: calc(var(--words-top) + var(--ui-target) + 0.4rem);
 	}
 }
-/* ...and on the narrowest (568 px) the endless counter is a step smaller, clear of Chat. */
+/* On the narrowest sideways (568 px) Chat leaves no room for both: the pips take the
+   frame rate's place, as they do upright with the store open. */
 @media (pointer: coarse) and (max-height: 370px) and (max-width: 600px) {
-	:root:root #waves .counter {
-		font-size: var(--ui-step-0);
+	:root:root body:has(.mp-chat-open:not([hidden])) #waves {
+		left: max(0.75rem, env(safe-area-inset-left));
+	}
+	:root:root body:has(.mp-chat-open:not([hidden])) #fps {
+		visibility: hidden;
+	}
+	/* The barrage's alert on one row there, clear of the fourth thumb button. */
+	:root:root #barrage-alert :is(strong, .arrow) {
+		font-size: var(--ui-step--1);
 	}
 }
 /* Get out is a sixth button in Battloid: on a screen up to 430 px tall (every phone on

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MIN_GAP, MIN_TARGET } from './touchLayout.ts';
-import { MOMENTS, SCREENS, hudPage } from './touchTargets.ts';
+import { MOMENTS, SCREENS, TOGETHER, TOP_TEXT, hudPage } from './touchTargets.ts';
 
 // #4311: the browser half (`touchTargetFaults`, every place on every screen,
 // turned) runs in `npm run a11y` (tools/a11y/a11y.ts), on CI's `ci build` job,
@@ -35,6 +35,14 @@ describe(`the phone button check's cases (#4311, ${MIN_TARGET} px, ${MIN_GAP} px
 		expect(barred.some((s) => s.height < 350)).toBe(true);
 		expect(barred.some((s) => s.height > 400)).toBe(true);
 		expect(barred.some((s) => s.insets?.left && s.insets.right)).toBe(true);
+	});
+
+	it('compares every one of the top words, the empty tank with the mission text', () => {
+		const used = new Set(TOGETHER.flatMap((t) => t.words));
+		expect([...used].sort()).toEqual(Object.keys(TOP_TEXT).sort());
+		expect(TOGETHER.some((t) => t.words.includes('mission') && t.words.includes('tank'))).toBe(
+			true
+		);
 	});
 
 	it('shows only real buttons of the page, in a page with no game script', () => {

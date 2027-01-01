@@ -8,7 +8,15 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { devices } from 'playwright';
-import { readTouchControls, touchLayoutProblems, touchTargetProblems } from './touchLayout.ts';
+import { HOW, LINES } from '../../src/core/nudge/lines.ts';
+import { SHUT_HINT } from '../../src/ui/hud/storeHud.ts';
+import {
+	MIN_GAP,
+	TOUCH_CONTROLS,
+	readTouchControls,
+	touchLayoutProblems,
+	touchTargetProblems
+} from './touchLayout.ts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 
@@ -99,27 +107,82 @@ export const MOMENTS: readonly Moment[] = [
 	}
 ];
 
-/** The top row's words, as the game's script makes them (ui/hud/waveHud.ts, missionLine.ts), at their longest. */
-const TOP_TEXT: readonly (readonly [id: string, inner: string])[] = [
-	['waves', '<span class="counter">Wave 12</span>'],
-	['mission-line', '<strong>Refuel the Cyclone</strong>']
+/**
+ * The words at the top of the screen, as the game's scripts make them, each at its
+ * longest (ui/hud: waveHud, missionLine, tankWords, storeHud, barrageAlert).
+ */
+export const TOP_TEXT = {
+	counter: ['waves', '<span class="counter">Wave 12</span>'],
+	pips: ['waves', '<span class="pip"></span>'.repeat(4) + '<span class="pip boss"></span>'],
+	mission: ['mission-line', `<strong>${LINES.refuel}</strong><span>${HOW.refuel!(null)}</span>`],
+	breach: ['mission-line', `<strong>${LINES.breach}</strong>`],
+	tank: ['tank-words', 'Protoculture fuel empty'],
+	countdown: [
+		'economy',
+		'<div class="countdown"><p class="clock">Next wave 0:45</p><button class="chip ready"><span class="say">Ready</span></button></div>'
+	],
+	shut: ['economy', `<p class="shut">${SHUT_HINT}</p>`],
+	barrage: [
+		'barrage-alert',
+		'<strong>Destroid barrage landing</strong><span class="arrow">↑</span>'
+	]
+} as const satisfies Record<string, readonly [id: string, inner: string]>;
+type TopText = keyof typeof TOP_TEXT;
+
+/** The words that can be up together; `riding` only on the Cyclone, whose tank it is. */
+export const TOGETHER: readonly { words: readonly TopText[]; riding?: true }[] = [
+	{ words: ['breach'] },
+	{ words: ['mission'] },
+	{ words: ['mission', 'tank'], riding: true },
+	{ words: ['counter', 'countdown'] },
+	{ words: ['pips', 'countdown'] },
+	{ words: ['pips', 'countdown', 'tank'], riding: true },
+	{ words: ['counter', 'shut'] },
+	{ words: ['pips', 'shut', 'tank'], riding: true },
+	{ words: ['pips', 'barrage'] },
+	{ words: ['counter', 'countdown', 'barrage'] }
 ];
 
-/** The top row's words a plate covers, on a screen on its side: there they share one row. */
-async function coveredText(page: Page): Promise<string[]> {
+/**
+ * On a screen on its side, every two things drawn over each other of which one at
+ * least is words: each of the words up against the others, the frame rate and every control.
+ */
+async function coveredText(page: Page, words: readonly TopText[]): Promise<string[]> {
 	return (await page.evaluate(`(() => {
 		if (innerWidth < innerHeight) return [];
-		const box = (q) => document.querySelector(q)?.getBoundingClientRect();
+		document.querySelectorAll('.top-text').forEach((el) => el.remove());
+		for (const [id, inner] of ${JSON.stringify(words.map((w) => TOP_TEXT[w]))}) {
+			const el = document.createElement('div');
+			el.id = id;
+			el.className = 'top-text';
+			el.innerHTML = inner;
+			document.body.append(el);
+		}
+		const shown = (q) => {
+			const el = document.querySelector(q);
+			if (!el || getComputedStyle(el).visibility !== 'visible') return [];
+			const r = el.getBoundingClientRect();
+			return r.width && r.height ? [[q, r]] : [];
+		};
+		const texts = ['#waves', '#mission-line', '#tank-words', '#economy .clock', '#economy .ready', '#economy .shut', '#barrage-alert'].flatMap(shown);
+		const rest = ${JSON.stringify(['#fps', ...TOUCH_CONTROLS])}.flatMap(shown);
 		const faults = [];
-		for (const plate of ['#reset', '#menu', '.mp-chat-open', '#fps'])
-			for (const text of ['#waves', '#mission-line']) {
-				const a = box(plate), b = box(text);
-				if (!a?.width || !b?.width) continue;
+		texts.forEach(([text, b], i) => {
+			if (b.left < -0.5 || b.right > innerWidth + 0.5) faults.push(text + ' runs off the screen');
+			for (const [other, a] of [...texts.slice(i + 1), ...rest]) {
+				// Known (#4311): with the countdown up too, a 320 px tall screen has no room left
+				// for the alert over the Use prompt; the alert clips the top of its ring.
+				if (innerHeight <= 320 && text === '#barrage-alert' && other === '#repair-radial') continue;
 				const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
 				const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+				// Ready is a button too: it keeps the buttons' clear space.
+				if (text.endsWith('.ready') && ${JSON.stringify(TOUCH_CONTROLS)}.includes(other) && !(w > 0.5 && h > 0.5) && Math.max(-w, -h) < ${MIN_GAP} - 0.5)
+					faults.push(text + ' is only ' + Math.round(Math.max(-w, -h)) + ' px from ' + other);
 				if (w > 0.5 && h > 0.5)
-					faults.push(plate + ' covers ' + text + ' by ' + Math.round(w) + '×' + Math.round(h) + ' px');
+					faults.push(other + ' and ' + text + ' overlap by ' + Math.round(w) + '×' + Math.round(h) + ' px');
 			}
+		});
+		document.querySelectorAll('.top-text').forEach((el) => el.remove());
 		return faults;
 	})()`)) as string[];
 }
@@ -145,12 +208,6 @@ export function hudPage(moment: Moment): string {
 		${slots}
 		${moment.foot ? `document.body.dataset.foot = ${JSON.stringify(moment.foot)};` : ''}
 		for (const el of document.querySelectorAll(${JSON.stringify(show)})) el.hidden = false;
-		for (const [id, inner] of ${JSON.stringify(TOP_TEXT)}) {
-			const el = document.createElement('div');
-			el.id = id;
-			el.innerHTML = inner;
-			document.body.append(el);
-		}
 		const radar = document.querySelector('#radar'); if (radar) radar.hidden = false;
 		${
 			moment.use
@@ -222,7 +279,11 @@ export async function touchTargetFaults(
 				const layout = await readTouchControls(page);
 				for (const p of [...touchLayoutProblems(layout), ...touchTargetProblems(layout)])
 					faults.push(`${moment.name}, ${label}: ${p}`);
-				for (const p of await coveredText(page)) faults.push(`${moment.name}, ${label}: ${p}`);
+				for (const { words, riding } of TOGETHER) {
+					if (riding && !moment.name.includes('Cyclone')) continue;
+					for (const p of await coveredText(page, words))
+						faults.push(`${moment.name} with ${words.join(' + ')}, ${label}: ${p}`);
+				}
 			};
 			for (const s of screens) {
 				await page.setViewportSize({ width: s.width, height: s.height });

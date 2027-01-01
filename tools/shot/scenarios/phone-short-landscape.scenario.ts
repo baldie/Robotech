@@ -25,5 +25,14 @@ export default {
 		frame: 60,
 		steps: LIFT,
 		...short
+	},
+	'countdown-phone-short-landscape': {
+		about:
+			'Between endless waves in a world on a short phone on its side (#4311): the countdown and Ready in one row under the plates, clear of Chat and Restart pass',
+		query: `${SHOT_CITY}&at=chase&death=off&shotpilot=-719.4:0:64.3:250&mpghosts=2&shotstore=45:20`,
+		frameMs: 48,
+		frame: 26,
+		steps: LIFT,
+		...short
 	}
 } satisfies Record<string, Scenario>;
