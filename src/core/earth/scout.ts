@@ -47,6 +47,7 @@ import type { Sensed } from './colony/evidence';
 import type { Shows } from './colony/shown';
 import type { Fall } from './bodyFall';
 import type { Chip } from './invidStruck';
+import type { Hatch } from './hivePods';
 import { isRuinId } from './ruinPlans';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, isSmoking, type Health } from '../combat/damage';
@@ -498,6 +499,10 @@ export interface Scout {
 	readonly guest?: true;
 	/** It guards the hive (#4365, ./hiveStep): a guest that keeps to the crater. */
 	readonly hive?: true;
+	/** It is on its way out of a pod in the hive's wall (#4502, ./hivePodStep). Absent: it is not. */
+	readonly hatch?: Hatch;
+	/** Dead, and the hive has counted it (#4502). */
+	readonly missed?: true;
 	/** Endless edge past the phone cap (#3411): sharper senses/chase/strike first, tougher hull later. Absent or 0: base. */
 	readonly edge?: number;
 	/** What it sensed of the last step (#4052, ./colony): its own to go by, and no other's. Absent: nothing, or a run without that. */

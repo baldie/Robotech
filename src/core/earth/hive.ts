@@ -33,6 +33,7 @@ import { hangarQuarter } from './alphaHangar';
 import { HIVE_REACH } from './hiveRing';
 import { outwards, type Mound } from './land';
 import { atMesa } from './mesa';
+import { podsOf, type Pod, type PodStates } from './hivePods';
 import type { Spot } from './openGround';
 
 export const HIVE = {
@@ -130,6 +131,8 @@ export interface Hive extends Spot {
 	readonly dome: Box;
 	readonly chamber: Box;
 	readonly roots: readonly Box[];
+	/** The pods in its chamber's wall, a Shock Trooper asleep in each (#4502). */
+	readonly pods: readonly Pod[];
 }
 
 /** What a run knows of it: where it was last set off, and how long ago; null while it is calm. */
@@ -146,6 +149,10 @@ export interface HiveRun {
 	readonly beaten?: number;
 	/** How long somebody has been inside (ms), and how many more guards that has brought. Absent: nobody is. */
 	readonly inside?: { readonly ms: number; readonly called: number };
+	/** Its pods, by their place in `Hive.pods` (#4502). Absent: nothing has happened to any. */
+	readonly pods?: PodStates;
+	/** This raid's sleepers: guards put down with somebody inside, how many woke for it, and the clock the next may from (ms). */
+	readonly wakes?: { readonly cleared: number; readonly woken: number; readonly nextAt: number };
 }
 
 export interface LaidHive {
@@ -548,7 +555,16 @@ export function layHive(seed: number, at: Spot, off: readonly Rect[] = []): Laid
 		roots.push(fin.box);
 		built.push({ ...fin, layers: LAYER.STRUCTURE });
 	}
-	const hive = { ...at, turn, gaps, built, dome: egg.whole, chamber: egg.chamber, roots };
+	const hive = {
+		...at,
+		turn,
+		gaps,
+		built,
+		dome: egg.whole,
+		chamber: egg.chamber,
+		roots,
+		pods: podsOf(egg.chamber)
+	};
 	return { hive, land, flowers: flowersOf(at, gaps, rnd) };
 }
 

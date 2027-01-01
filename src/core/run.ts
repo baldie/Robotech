@@ -325,6 +325,7 @@ import type { SwingDoorRules } from './earth/swingDoorStep';
 import type { FallenBox } from './worldStep';
 import type { Pumps, PumpsTold } from './earth/gasPumps';
 import type { HiveRun } from './earth/hive';
+import type { PodsTold } from './earth/hivePods';
 import type { HiveRules } from './earth/hiveStep';
 import type { GasPumpRules } from './earth/gasPumpStep';
 import type { AlphaHangar, HangarTold } from './earth/alphaHangar';
@@ -2146,6 +2147,8 @@ export interface RunStep {
 	};
 	/** The gas stations' pumps this step (#4019, earth/gasPumps): each blast is among `mines.blew` too. Absent: nothing. */
 	readonly pumps?: PumpsTold;
+	/** The pods in the Invid hive's wall this step (#4502, earth/hivePods). Absent: nothing. */
+	readonly pods?: PodsTold;
 	/** What happened at the Alpha Fighter's hangar this step (#4362, earth/alphaHangar). Absent: nothing. */
 	readonly alphaHangar?: HangarTold;
 	/** What the Alpha Fighter this pilot flies did this step (#4473, earth/alphaFlight). Absent: nothing. */
