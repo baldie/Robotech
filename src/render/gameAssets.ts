@@ -96,6 +96,11 @@ export const LOW_POWER_VARIANT = 'lite';
 export function transformVariant(lite: boolean): string {
 	return lite ? `${BATTLOID_VARIANT}-lite` : BATTLOID_VARIANT;
 }
+
+/** Which file of `model` is the player's own craft: whole where it changes form. */
+export function heroVariant(model: string, transforms: boolean, lite: boolean): string {
+	return transforms ? transformVariant(lite) : GAME_VARIANT;
+}
 /** Everything a player's browser can load: the scene's models, every craft's and the fleet's. */
 export const LOADED_MODELS: readonly string[] = [
 	...new Set([
