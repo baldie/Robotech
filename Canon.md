@@ -946,8 +946,9 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
 
 **In the game** (`src/core/earth/hive.ts`, Experimental, `?alphahives=on`): a dome 84 m
 across and 54 m tall in a crater 158 m across. **Invented:** those sizes, the violet
-plates, nine roots, two mouths closed by a skin, a rim broken in three places, its guards, its
-alarm, and waves leaving by its crown. The blue light in its seams is Reflex Point's.
+plates, nine roots, two open mouths, a rim broken in three places, its guards, its alarm, and
+waves leaving by its crown. Inside it (#4366) is one chamber about 80 m across, a plain stand-in
+until #4367 is made from David's pictures, with canisters of protoculture on its floor. The blue light in its seams is Reflex Point's.
 
 ### How armed Invid fire
 

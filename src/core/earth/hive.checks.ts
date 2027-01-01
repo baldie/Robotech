@@ -11,7 +11,8 @@ import { stepRun, type Run } from '../run';
 import { groundTop } from '../city/ground';
 import type { Rect } from '../city/layout';
 import { riding } from './armourSkid.checks';
-import { atHive, fromHive, HIVE, type Hive } from './hive';
+import { raycast, sweep } from '../collision/proxy';
+import { atHive, cansOf, fromHive, HIVE, type Hive } from './hive';
 import { landTop, outwards, RINGS } from './land';
 import { FLOWERS, PATCH, type Patch } from './flowers';
 import { toRect } from './garage';
@@ -139,6 +140,70 @@ export function walkIn(seed: number, a: number, sec: number): { run: Run; high: 
 	return { run, high };
 }
 
+/** The chamber (#4366): about 80 m across with nothing in it, shut all round and overhead but for its two ways in. */
+export function checkChamber(seed: number): void {
+	const { layout } = hiveTown(seed).sim;
+	const { hive } = layout;
+	if (!hive) return;
+	const boxes = hive.built.map((e) => e.box);
+	const shape = (u: number, y: number, o: (typeof HIVE.doors)[number]['outline']) => {
+		// Inside the outline, and clear of its edge either way.
+		const top = Math.max(
+			...o.slice(1).map(([u1, y1], i) => {
+				const [u0, y0] = o[i]!;
+				if (u1 === u0 || u < u0 || u > u1) return -Infinity;
+				return y0 + ((u - u0) / (u1 - u0)) * (y1 - y0);
+			})
+		);
+		return Math.abs(u) < o.at(-1)![0] ? top - y : -1;
+	};
+	const TURN = 2 * Math.PI;
+	let open = 0;
+	for (let k = 0; k < 360; k++)
+		for (const y of [0.6, 1.5, 4, 9, 13, 20]) {
+			const a = (k / 360) * TURN;
+			const from = { x: hive.x, y, z: hive.z };
+			const hit = raycast(boxes, from, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 70);
+			const where = `seed ${seed}: ${k} degrees, ${y} m up`;
+			const edge = HIVE.doors.map(({ gap: g, outline }) => {
+				const by = a - hive.gaps[g]!;
+				return Math.cos(by) > 0 ? shape(Math.sin(by) * 41, y, outline) : -1;
+			});
+			if (edge.some((e) => e > 0.5)) open++;
+			else if (edge.every((e) => e < -0.5)) {
+				expect(hit, where).not.toBeNull();
+				if (y < 10) expect(hit!, where).toBeGreaterThan(38);
+				expect(hit!, where).toBeLessThan(44);
+			}
+		}
+	expect(open).toBeGreaterThan(20);
+	// Overhead, and nothing standing in it.
+	for (let k = 0; k < 200; k++) {
+		const [a, r] = [(k * 2.4) % TURN, 36 * Math.sqrt(k / 200)];
+		const p = { x: hive.x + Math.sin(a) * r, y: 0.2, z: hive.z + Math.cos(a) * r };
+		const up = raycast(boxes, p, { x: 0, y: 1, z: 0 }, 80);
+		expect(up, `seed ${seed}: the roof`).not.toBeNull();
+		expect(up!).toBeGreaterThan(12);
+	}
+	// A jet on its feet has all of the big way: a ball as big as half of one, through the middle of it.
+	const a = hive.gaps[0]!;
+	const at = (r: number) => ({
+		x: hive.x + Math.sin(a) * r,
+		y: 6.5,
+		z: hive.z + Math.cos(a) * r
+	});
+	const all = hiveTown(seed).sim.world.boxes.map((e) => e.box);
+	const near = all.filter((b) => fromHive(hive, b.center) < 75 && b.center.y + b.half.y > 0.1);
+	const way = sweep(near, at(51), at(0), 6);
+	expect(way.normal, `seed ${seed}: a jet by the big way`).toBeNull();
+	// Every canister is out in the open, with a way to it from the big way in.
+	const { ground } = hiveTown(seed);
+	for (const c of cansOf(hive)) {
+		expect(gap(ground.free(c), c)).toBeLessThan(1e-6);
+		expect(gap(ground.way(at(52), c).at(-1)!, c)).toBeLessThan(1e-6);
+	}
+}
+
 /** The rim can be climbed anywhere, and walked through at a way in; the dome is solid. */
 export function checkWalks(seed: number): void {
 	const { hive } = hiveTown(seed).sim.layout;
@@ -147,11 +212,16 @@ export function checkWalks(seed: number): void {
 	const over = walkIn(seed, hive.gaps[0]! + (2 * 2 * Math.PI) / HIVE.lengths, 14);
 	expect(over.high, `seed ${seed}: over the rim`).toBeGreaterThan(HIVE.rim.tall * 0.7);
 	expect(fromHive(hive, over.run.foot!.position)).toBeLessThan(HIVE.rim.inner);
-	const through = walkIn(seed, hive.gaps[0]! + 0.04, 30);
-	expect(through.high, `seed ${seed}: in by the gap`).toBeLessThan(2);
-	const off = fromHive(hive, through.run.foot!.position);
+	const shut = walkIn(seed, hive.gaps[2]! + 0.04, 30);
+	expect(shut.high, `seed ${seed}: in by the gap`).toBeLessThan(2);
+	const off = fromHive(hive, shut.run.foot!.position);
 	expect(off).toBeLessThan(HIVE.rim.inner);
 	expect(off).toBeGreaterThan(HIVE.dome.half - 1);
+	// There is a way into the chamber behind the other two (#4366).
+	for (const k of [0, 1]) {
+		const { run } = walkIn(seed, hive.gaps[k]!, 18);
+		expect(fromHive(hive, run.foot!.position), `seed ${seed}: way ${k}`).toBeLessThan(36);
+	}
 
 	// The Cyclone goes up and over it too, and comes to the dome in one piece.
 	const r = hiveRulesOf(seed);

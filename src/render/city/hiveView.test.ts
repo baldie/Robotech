@@ -6,7 +6,7 @@ import { HIVE } from '../../core/earth/hive';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
 import { townLayout } from '../../core/earth/town';
 import type { Waves } from '../../core/waves/waves';
-import { createHiveView, domeShape, glowOf, HIVE_LOOK } from './hiveView';
+import { chamberShape, createHiveView, domeShape, glowOf, HIVE_LOOK } from './hiveView';
 import { CITY_LOOK } from './looks';
 
 const layout = townLayout(5, false, true, true, false, true);
@@ -27,11 +27,43 @@ describe('the Invid hive, drawn (#4365)', () => {
 			for (let i = 0; i < g.positions.length; i += 3) {
 				const [x, y, z] = [0, 1, 2].map((k) => g.positions[i + k]!) as [number, number, number];
 				expect(y).toBeLessThan(HIVE.dome.tall + HIVE_LOOK.swells + 0.01);
-				const { box: b } = hive.built[0]!;
+				const b = hive.dome;
 				const p = { x: x - b.center.x, y: y - b.center.y, z: z - b.center.z };
 				for (const { normal: n, offset } of b.cuts!)
 					expect(n.x * p.x + n.y * p.y + n.z * p.z - offset).toBeLessThan(HIVE_LOOK.swells + 0.01);
 			}
+		}
+	});
+
+	it('has its ways in open, and a chamber behind them no nearer its middle than what is met (#4366)', () => {
+		const { shell, seams } = domeShape(hive);
+		const inside = chamberShape(hive);
+		const at = (g: { positions: number[] }, i: number) => {
+			const [x, y, z] = [0, 1, 2].map((k) => g.positions[i + k]!) as [number, number, number];
+			return { x: x - hive.x, y, z: z - hive.z };
+		};
+		for (const { gap, outline } of HIVE.doors) {
+			const a = hive.gaps[gap]!;
+			const [half, tall] = [outline.at(-1)![0], Math.max(...outline.map(([, y]) => y))];
+			for (const g of [shell, seams, inside.wall, inside.seams])
+				for (let i = 0; i < g.positions.length; i += 9) {
+					const [p, q, r] = [at(g, i), at(g, i + 3), at(g, i + 6)];
+					const [x, y, z] = (['x', 'y', 'z'] as const).map((k) => (p[k] + q[k] + r[k]) / 3);
+					const along = x! * Math.sin(a) + z! * Math.cos(a);
+					const across = x! * Math.cos(a) - z! * Math.sin(a);
+					const shut = along > 0 && Math.abs(across) < half * 0.5 && y! < tall * 0.8;
+					expect(shut, `a face across way ${gap}`).toBe(false);
+				}
+		}
+		for (let i = 0; i < inside.wall.positions.length; i += 3) {
+			const p = at(inside.wall, i);
+			const b = hive.chamber;
+			const q = { x: p.x + hive.x - b.center.x, y: p.y - b.center.y, z: p.z + hive.z - b.center.z };
+			const out = Math.max(
+				...b.cuts!.map(({ normal: n, offset }) => n.x * q.x + n.y * q.y + n.z * q.z - offset)
+			);
+			expect(out).toBeGreaterThan(-0.3);
+			expect(out).toBeLessThan(0.01);
 		}
 	});
 
@@ -66,7 +98,7 @@ describe('the Invid hive, drawn (#4365)', () => {
 			0
 		);
 		expect(tris).toBeLessThan(70_000);
-		expect(drawn.length).toBeLessThanOrEqual(8);
+		expect(drawn.length).toBeLessThanOrEqual(9);
 		view.frame({ alarm: null }, null, 0, { ...near, x: hive.x + HIVE_LOOK.flowers.reach + 50 });
 		expect(on()).toEqual([]);
 		view.dispose();

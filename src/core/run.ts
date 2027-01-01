@@ -4565,7 +4565,9 @@ function cellsTurnUp(run: Run, rules: RunRules): Run {
 	const { spots, tuning } = rules.cells;
 	const fallen = rules.ruins?.fallen ?? (() => false);
 	const town = { spots, fallen, pilot: bodyAt(run), clock: run.clock };
-	return { ...run, ...stepCells(run.cells, run.hand, town, STEP_MS, tuning) };
+	// The Invid gather them for their hive (#4366), later on.
+	const pace = rules.hive?.code.cellPace(run) ?? 1;
+	return { ...run, ...stepCells(run.cells, run.hand, town, STEP_MS * pace, tuning) };
 }
 
 /** Where somebody getting off `d` would stand; on it, with no room to. */
@@ -10798,7 +10800,7 @@ function settleLying(step: RunStep, rules: RunRules): RunStep {
 	const t = rules.hand?.tuning;
 	const dropped = hand.dropped.map((d) => {
 		// A cell still where the town laid it (#2897) lies on the open ground.
-		if (d.item.kind === 'cell' && d.item.spot !== undefined) return d;
+		if (d.item.kind === 'cell' && (d.item.spot ?? d.item.hive) !== undefined) return d;
 		const at = settled(d.at, world, t, still);
 		return at === d.at ? d : { ...d, at };
 	});
