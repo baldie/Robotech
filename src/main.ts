@@ -5263,13 +5263,13 @@ function hullBoom(at: Vec3, atMs: number, always: boolean) {
 const HULL_BOOM_MS = 110;
 const HULL_BOOM_SPREAD = 3.5;
 /** Where the gun's barrels end as drawn: what the flash, the tracers and the sound leave. */
-function muzzleOf(now: Run): Vec3 | null {
+function muzzleOf(now: Run, craft = now.craft): Vec3 | null {
 	// In space (#905), with or without Guardian, the Fighter's line is space's gun.
 	const fighterLine =
 		!rules.guardian || rules.guardian.space ? rules.spaceGun : rules.guardian.fighterAim;
 	return playerModeOf(now) === 'fighter' && fighterLine
-		? fighterMuzzle(now.craft, FIGHTER_BARRELS)
-		: game.muzzle(now.craft.position);
+		? fighterMuzzle(craft, FIGHTER_BARRELS)
+		: game.muzzle(craft.position);
 }
 /** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
 function sightNow(): Sight | null {
@@ -7348,7 +7348,7 @@ engine.runRenderLoop(() => {
 		const t = DAMAGE_TRACERS[levelOf(run.wallet, 'damage')] ?? DAMAGE_TRACERS[0]!;
 		gunView.tint(t.rim, t.core);
 	}
-	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
+	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle(), muzzleOf(run, pose));
 	// In armour (#2915) the same sight reads its gun; shot colour follows the weapon's bought level (#3439).
 	const shotLevel = armoured
 		? truckLevel(run.trucks, 'gun')

@@ -600,6 +600,26 @@ describe('the hero swapped in on the arrival (#302, #332)', () => {
 		game.scene.dispose();
 	});
 
+	it('has the muzzle where the gun will be drawn, not a frame behind a moving craft (#4386)', async () => {
+		const game = await createScene(engine);
+		loader.fill = (container, scene) => {
+			const root = new Mesh('__root__', scene);
+			const gun = new TransformNode('Transform:GUN_Bone_8', scene);
+			gun.parent = root;
+			container.meshes.push(root);
+			container.transformNodes.push(gun);
+		};
+		(await game.loadCraft('battloid', createTransformView))();
+		game.render(pose, chase, 0);
+		const drawn = { ...game.muzzle()! };
+		const { x, y, z } = pose.position;
+		expect(game.muzzle(pose.position)).toEqual(drawn);
+		const moved = game.muzzle({ x: x + 3, y, z: z + 20 })!;
+		expect(moved.x - drawn.x).toBeCloseTo(3, 4);
+		expect(moved.z - drawn.z).toBeCloseTo(20, 4);
+		game.scene.dispose();
+	});
+
 	it('applies setCraftColour to yellow accents, persists across loadCraft, and keeps single player untouched (#3649)', async () => {
 		const game = await createScene(engine);
 		let yellowMat: PBRMaterial | null = null;

@@ -53,6 +53,13 @@ it('flies a tracer from the muzzle to where the round lands, flashing the muzzle
 	expect(extent('gun tracers')).toBeLessThan(300);
 });
 
+it('keeps the flash on a moving gun (#4386)', () => {
+	const view = createGunView(scene);
+	view.fire([shot(300)], muzzle);
+	view.frame(1, eye, pixel, { x: 500, y: 8, z: 0 });
+	expect(extent('gun flashes')).toBeGreaterThan(495);
+});
+
 it('pops a star where it lands, then clears everything', () => {
 	const view = createGunView(scene);
 	view.fire([shot(300)], muzzle);

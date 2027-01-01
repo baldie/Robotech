@@ -26,8 +26,8 @@ const side = (about: string, camera: string): Scenario => ({
 });
 
 export default {
-	'gun-right': side("The GU-11's right side in the Battloid's hand (#4386)", 'craft,10,~-90,0,3'),
-	'gun-left': side("The GU-11's left side in the Battloid's hand (#4386)", 'craft,10,~90,0,3'),
+	'gun-right': side("The GU-11's right side in the Battloid's hand (#4386)", 'craft,10,~-125,0,2.5'),
+	'gun-left': side("The GU-11's left side in the Battloid's hand (#4386)", 'craft,10,~120,0,2.5'),
 	'gun-kneel': {
 		about: 'The GU-11 in hand, the Battloid down on one knee (#4386)',
 		query: STREET,
