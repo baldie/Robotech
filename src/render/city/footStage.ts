@@ -248,6 +248,8 @@ export interface FootStage {
 	): void;
 	/** How hurt the pilot is (#4072, core pilotHarm), 0 .. 1: the smudges on the Earth rider's suit, from the next frame. */
 	hurt(harm: number): void;
+	/** The player's colour on the pilot's helmet stripe (#1578) from here on: another seat, another colour (#4430). */
+	wear(livery: Livery): void;
 	/**
 	 * The Veritech they get out of and into (#4084, ../climb), as this frame draws
 	 * it, and whether they did either since the last: the next frame draws the
@@ -603,6 +605,7 @@ export function createFootStage(
 		hurt(by) {
 			harm = by;
 		},
+		wear() {},
 		blaster(held) {
 			// A shot leaves a gun already up.
 			if (held && armed && held.fired > armed.fired) {

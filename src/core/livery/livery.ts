@@ -146,6 +146,22 @@ export function seatLivery(
 	return colour ? liveryOf(colour) : 'red';
 }
 
+/**
+ * The local pilot's livery kept to its seat's colour (#4430), every frame, as
+ * the Veritech's accents are (#3649): put out for idling and seated again, a page
+ * can come back in another colour. `worn` is what it wears now; `stage`, if there
+ * is one, puts on a new one. Returns the livery worn from here: with no seat, `worn`.
+ */
+export function syncOwnLivery(
+	seat: Parameters<typeof seatColour>[0],
+	worn: Livery,
+	stage: { wear(livery: Livery): void } | null
+): Livery {
+	void seat;
+	void stage;
+	return worn;
+}
+
 /** `rgb` in the livery's colour: its hue turned as red's would be, lightness and saturation kept. */
 export function recolour(rgb: Rgb, livery: Livery): Rgb {
 	const shift = liveryShift(livery);

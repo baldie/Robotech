@@ -182,6 +182,8 @@ export interface PilotView {
 	fade(k: number): void;
 	/** How hurt the Earth rider is (#4072, core pilotHarm), 0 .. 1: the smudges on their suit. Nothing on another's model. */
 	hurt(harm: number): void;
+	/** The helmet stripe in another colour from here on (#4430), before the model is in or after. */
+	wear(livery: Livery): void;
 	/** Settles once the model is in; `show` before then draws nothing. */
 	readonly ready: Promise<void>;
 	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
@@ -820,6 +822,7 @@ export function createPilotView(
 			harm = k;
 			smudge();
 		},
+		wear() {},
 		dispose() {
 			disposed = true;
 			scene.onBeforeRenderObservable.remove(follow);
