@@ -175,7 +175,8 @@ export function wireWaves(deps: WavesWireDeps) {
 		waveHud.update(
 			r.waves && rr.waves && ended === null && down === null && won === null && !r.waves.over
 				? {
-						count: rr.waves.lineup.length,
+						// On Earth, its own (#4358): its waves have the city's tuning, not its lineup.
+						count: rr.invid?.last ?? rr.waves.lineup.length,
 						index: r.waves.index,
 						phase: r.waves.phase,
 						endless: !!r.waves.endless

@@ -2168,8 +2168,9 @@ body[data-intro='title'] main > h1.visually-hidden {
 	/* Restart pass sits in the top row and Chat under Menu (#4229): upright, the wave pips
 	   and the countdown stand under the buttons' row, a little right of centre to clear
 	   the radar, the countdown under the pips. Always, so the pips stay put between waves. */
+	/* Clear of the buttons above: Earth's eight pips (#4358) reach under them. */
 	#waves {
-		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.4rem);
+		top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.9rem);
 		left: max(58%, min(15rem, 50% + 2.6rem));
 	}
 	#economy .countdown {
