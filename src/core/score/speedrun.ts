@@ -44,10 +44,13 @@ export function isSpeedrunEligible(input: {
 	readonly why: 'won' | 'mia' | 'quit';
 	readonly endless: boolean;
 	readonly wave: number;
+	/** True when this run started with the last run's wreck in the Earth town (#4343). */
+	readonly hasWreck?: boolean;
 }): boolean {
 	return (
 		input.fromNormalStart &&
 		!input.multiplayer &&
+		!input.hasWreck &&
 		input.why === 'won' &&
 		!input.endless &&
 		input.wave === EARTH_WAVES &&
