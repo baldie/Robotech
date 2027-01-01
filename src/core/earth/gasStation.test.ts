@@ -8,6 +8,7 @@ import { openGround } from './openGround';
 import { ruinPoint } from './ruins.checks';
 import { ruinPrefab } from './ruinPlans';
 import { apart, townOf } from './scout.checks';
+import { skyOf } from './scoutFly';
 import { townLayout } from './town';
 
 const ON = '&gaspumps=on';
@@ -129,6 +130,21 @@ describe('a gas station that has not blown (#4019)', () => {
 			}
 		}
 	);
+
+	it('has its canopy for an Invid to come down on, after somebody up there (#4345)', () => {
+		for (const seed of SEEDS) {
+			const { sim } = townOf(seed);
+			const sky = skyOf(sim.layout, sim.world);
+			for (const [id, b] of sim.layout.buildings.entries()) {
+				if (!isGas(b)) continue;
+				const roof = sky.roof(id);
+				expect(roof, `seed ${seed}, house ${id}`).not.toBeNull();
+				const over = ruinPoint(b, 0, 0, 0);
+				expect(apart(roof!.free(over), over)).toBeLessThan(0.5);
+				expect(roof!.surface(over.x, over.z)).toBeCloseTo(5.3);
+			}
+		}
+	});
 
 	it('keeps to the wreck’s own ground, so its lot still holds it', () => {
 		const { foot, parts } = ruinPrefab('ruin-gas', true);

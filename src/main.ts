@@ -4253,7 +4253,7 @@ if (onEarth && rules.scouts?.enforcers)
 	void import('./render/city/enforcerView')
 		.then(({ createEnforcerView }) => (enforcerView = createEnforcerView(game.scene)))
 		.catch((error: unknown) => console.error('The Enforcer could not be drawn', error));
-/** The sign over the one the Regis speaks through (#3916, Experimental). */
+/** The sign over the one the Regis speaks through (#3916). */
 let regisView: RegisView | null = null;
 if (onEarth && rules.scouts?.regis)
 	void import('./render/city/regisView')

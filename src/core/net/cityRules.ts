@@ -36,7 +36,7 @@ import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
 import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
-import { pickRegis, REGIS_CODE } from '../earth/regis';
+import { REGIS_CODE } from '../earth/regis';
 import { ARM_BLADE } from '../drive/armBlade';
 import { pickSaddleDrop, SADDLE_DROP } from '../drive/saddleDrop';
 import { BOOT_DROP, pickBootDrop } from '../drive/bootDrop';
@@ -472,7 +472,7 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				birds: pickBirds(search) ? birdRules(sim) : null,
 				// The houses' own doors (#3366), pushed open on foot.
 				swingDoors: { code: SWING_DOOR_CODE, at: townDoors(sim.layout) },
-				// The gas stations' pumps (#4019, Experimental `?gaspumps=on`): off, nothing sets one off.
+				// The gas stations' pumps (#4019, #4345): `?gaspumps=off`, nothing sets one off.
 				pumps: pickGasPumps(search)
 					? { tuning: GAS_PUMPS, code: GAS_PUMP_CODE, at: gasStations(sim) }
 					: null,
@@ -599,11 +599,11 @@ function scoutRules(
 				royals: ROYAL_CODE
 			}
 		: {};
-	// The Regis, speaking through one of them at a time (#3916, Experimental: `?regis=on`): off, she never does.
-	const regis = pickRegis(search) ? { regis: REGIS_CODE } : {};
 	// ...and the houses' insides, as the pilot meets them, for those to go in by.
 	const indoors = some ? { indoors: rooms } : {};
-	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers, ...regis };
+	// The Regis (#3916) speaks through one of them at a time.
+	const regis = REGIS_CODE;
+	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers, regis };
 }
 
 /** The insides of the Earth town's houses: as an Invid peeks in at them (#3237), and as somebody walks about in them (#3424, #3438). */

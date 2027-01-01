@@ -912,7 +912,7 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
   is able to control any of her offspring and speak through them". `not verified`: no
   page found says it.
 - **Invented for this game:** the ring of light over the one she is in, the gestures,
-  when she speaks, and her lines, which are David's own (#3917). Off by default, Options > Experimental > The Regis takes over.
+  when she speaks, and her lines, which are David's own (#3917).
 
 ### How armed Invid fire
 

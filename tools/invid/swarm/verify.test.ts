@@ -8,6 +8,7 @@ import { citySim } from '../../../src/core/city/simCity';
 import { TIERS } from '../../../src/core/combat/damage';
 import { BUNCH_MOST } from '../../../src/core/earth/bunchPose';
 import { REFERENCE } from '../../../src/core/earth/instincts';
+import { herless } from '../../../src/core/earth/regis';
 import { scoutUp } from '../../../src/core/earth/scout';
 import {
 	createSwarmProfile,
@@ -48,7 +49,7 @@ function devCase(kind: string, total: number, leaders: 0 | 1) {
 	return { c, site: site! };
 }
 
-/** Playable game rules from a page query string (`buildCityRules` + `SWARM_TABLE`). */
+/** Playable game rules from a page query string (`buildCityRules` + `SWARM_TABLE`), but for the Regis (#4340). */
 function playableRules(search: string, seed: number, rng: number): RunRules {
 	const data = cityRulesData(search, {
 		seed,
@@ -57,7 +58,7 @@ function playableRules(search: string, seed: number, rng: number): RunRules {
 		supplySeed: rng
 	});
 	const sim = citySim(data.search, seed, { lowPower: false, graze: data.graze });
-	return buildCityRules(data, CODE, { sim });
+	return herless(buildCityRules(data, CODE, { sim }));
 }
 
 /** Attach read-only telemetry to already-built playable rules without altering decisions. */
