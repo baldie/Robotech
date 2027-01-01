@@ -13,8 +13,8 @@
  *   flat everywhere on Earth. Its solids are `CityLayout.land`'s, so it is walked on, driven
  *   over and shot at as a dune is. The rim is broken through in three places.
  * - **The chamber** (#4366) is all of the dome's inside, one room about 80 m across, with two
- *   ways in: one a jet fits through, and one a Cyclone does and no Invid. Its look is a plain
- *   stand-in until #4367.
+ *   ways in: one a jet fits through, and one a Cyclone does and no Invid. How it looks is
+ *   render/city/hiveChamber's (#4367).
  * - **The flowers** run in through each of those and up to the dome, near enough to one
  *   another that somebody going from one to the next is never out of them, and more lie
  *   about. They are patches like the town's (./flowers), but with no pod.
