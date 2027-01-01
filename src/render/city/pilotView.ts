@@ -68,7 +68,7 @@ import { lampUniform, PILOT_LAMPS, PILOT_LIGHT_UNIFORMS, pilotFragment } from '.
 import { rigOf } from './shadowRig';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import { coverMaterial, coverOptions } from './cover';
-import { pilotLivery } from './pilotLivery';
+import { LIVERY_DEFINE, pilotLivery } from './pilotLivery';
 import { EARTH_HELMET_ATTR, earthHelmetParts } from './earthHelmet';
 import { CLEAN, SMUDGE_UNIFORM, smudgesAt, wearSmudges } from './riderSmudges';
 import { CVR3_SHELL, HELMET_STRIPE, type AtlasRegion, type Livery } from '../../core/livery/livery';
@@ -182,6 +182,8 @@ export interface PilotView {
 	fade(k: number): void;
 	/** How hurt the Earth rider is (#4072, core pilotHarm), 0 .. 1: the smudges on their suit. Nothing on another's model. */
 	hurt(harm: number): void;
+	/** The helmet stripe in another colour from here on (#4430), before the model is in or after. */
+	wear(livery: Livery): void;
 	/** Settles once the model is in; `show` before then draws nothing. */
 	readonly ready: Promise<void>;
 	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
@@ -294,6 +296,20 @@ function contactDisc(scene: Scene): { mesh: Mesh; material: ShaderMaterial } {
 	return { mesh, material };
 }
 
+function setPaint(m: ShaderMaterial, paint: ReturnType<typeof pilotLivery>) {
+	m.setFloat('liveryShift', paint.shift);
+	m.setVector4('liveryRegion', new Vector4(...paint.region));
+}
+
+/** A pilot material already made, in another colour (#4430): its shader changes only to or from red. */
+function repaint(m: ShaderMaterial, livery: Livery, helmet: AtlasRegion) {
+	const paint = pilotLivery(livery, helmet);
+	const on = paint.defines.length > 0;
+	if (m.options.defines.some((d) => d.startsWith(LIVERY_DEFINE)) !== on)
+		m.setDefine(LIVERY_DEFINE, on);
+	if (on) setPaint(m, paint);
+}
+
 function pilotMaterial(
 	scene: Scene,
 	name: string,
@@ -359,10 +375,7 @@ function pilotMaterial(
 	m.setFloat('openAir', 1);
 	m.setVector3('roomTone', Vector3.One());
 	m.setArray4('lampAt', new Array<number>(PILOT_LAMPS * 4).fill(0));
-	if (paint.uniforms.length) {
-		m.setFloat('liveryShift', paint.shift);
-		m.setVector4('liveryRegion', new Vector4(...paint.region));
-	}
+	if (paint.uniforms.length) setPaint(m, paint);
 	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
 	m.setColor3('tint', new Color3(...tint));
@@ -819,6 +832,10 @@ export function createPilotView(
 			if (k === harm) return;
 			harm = k;
 			smudge();
+		},
+		wear(next) {
+			livery = next;
+			for (const [slot, m] of materials) if (slot !== 'blaster') repaint(m, next, helmet);
 		},
 		dispose() {
 			disposed = true;
