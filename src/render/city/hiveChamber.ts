@@ -461,7 +461,7 @@ function wallShape(hive: Hive): Lit {
 			fan(0.95, 0.25, mid, paint(scaleRGB(hue, bright * 1.15), 1), () => paint(edge, 1));
 			if (up > 0.3 && chance(i, 8) < 0.17) {
 				disc(
-					[mid[0] + 0.004, mid[1] - 0.011],
+					[mid[0] + 0.0015, mid[1] - 0.005],
 					0.006,
 					0.007,
 					7,
@@ -545,7 +545,7 @@ function wallShape(hive: Hive): Lit {
 				-0.5
 			);
 			band(0.93, 0.84, -0.25, 0, (k) => lid(k), all(L.line), 0.8);
-			band(0.84, 0.5, 0.5, 0.7, all(scaleRGB(L.egg, 0.16), 1), all(scaleRGB(L.egg, 0.6), 1));
+			band(0.89, 0.5, 0.12, 0.7, all(scaleRGB(L.egg, 0.16), 1), all(scaleRGB(L.egg, 0.6), 1));
 			// Its eggs, in two rings, the inner one brighter for being nearer the globe.
 			for (const [many, r, size, light] of [
 				[22, 0.75, 0.088, 0.55],
@@ -558,7 +558,7 @@ function wallShape(hive: Hive): Lit {
 						size * site.r,
 						size * site.r,
 						8,
-						r > 0.7 ? 0.45 : 0.35,
+						r > 0.7 ? 0.2 : 0.35,
 						paint(scaleRGB(L.egg, light), 1),
 						paint(scaleRGB(L.egg, light * 0.4), 1)
 					);

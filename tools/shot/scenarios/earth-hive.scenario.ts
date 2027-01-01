@@ -62,7 +62,7 @@ export default {
 	},
 	'earth-hive-out': {
 		about: 'The low way out of the hive, from inside (#4367)',
-		query: `${ON}&shotcam=-112:2.2:-282,0,38,6`,
+		query: `${ON}&shotcam=-102.6:2.2:-277.2,0,22,6`,
 		frame: 30
 	},
 	'earth-hive-rising': {

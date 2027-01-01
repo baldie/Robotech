@@ -947,8 +947,40 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
 **In the game** (`src/core/earth/hive.ts`, Experimental, `?alphahives=on`): a dome 84 m
 across and 54 m tall in a crater 158 m across. **Invented:** those sizes, the violet
 plates, nine roots, two open mouths, a rim broken in three places, its guards, its alarm, and
-waves leaving by its crown. Inside it (#4366) is one chamber about 80 m across, a plain stand-in
-until #4367 is made from David's pictures, with canisters of protoculture on its floor. The blue light in its seams is Reflex Point's.
+waves leaving by its crown. Inside it (#4366) is one chamber about 80 m across, with canisters
+of protoculture on its floor; its look is the next section's. The blue light in its seams is Reflex Point's.
+
+### Inside a hive (#4367)
+
+> From nine frames of the show that David supplied (2026-12-31, his answer on #4376; episodes
+> not known). They are on his PC only: `Reference/README.md`, "hives", has a row for each.
+
+- **Walls: skin in a web.** Rounded, uneven patches with light behind them, held in a dark
+  web of ribs that thicken where they meet. Round the core they are hot pink and red low
+  down and violet to deep blue above. In the great hall they are dark hollows in a blue-green web.
+- **Sparks.** Small blue-white stars sit where the ribs meet and run a little way along
+  them. Some patches hold one bright, pearl-like drop.
+- **Trunks.** Great ribbed limbs, mauve with a pink edge of light, lean together into arches
+  and meet the floor in mist. They are ringed and grooved like a windpipe.
+- **Floor.** Dark violet, with large round pools of flat, glowing magenta and smaller dark holes.
+- **The way in: a round shaft.** Red skin paling to pink far down, in a net of purple ribs,
+  with big oval eyes in its sides: a comb of cyan cells in a heavy purple lid.
+- **The core.** A great dark globe with a pale blue, veined cap, covered in fine lines and
+  small lights (amber, white, pink, teal). One frame sets it over a heap of glowing orange
+  eggs with thin stalks; another hangs it on purple arms that spark against it. An upright
+  oval panel in its side, glowing orange and white, is its weak spot (David's name for the picture).
+- **The great hall.** Rows of blue-violet pods stand round a pale blue floor, and in its
+  middle a low dome glows from orange to blue-white inside a ring of small gold stalks. Each
+  pod is an upright oval shell with a clear front, and an Invid asleep in it.
+- **From outside:** a dome on bare red-brown earth, its skin a net of orange-lit cells round
+  one white-hot spot, with grey jointed pipes running out of it and tall dark bulbs on stalks.
+- `not verified`: how protoculture is kept. None of the nine shows a canister.
+
+**In the game** (`src/render/city/hiveChamber.ts`): the skin, web, sparks, trunks, pools, cyan eyes,
+pods and core are the show's. **Invented:** all of it in one chamber; the eyes only beside the two
+ways out, to mark them; the pods set in the foot of the wall, and empty; the trunks lying on the wall,
+because nothing may stand in the chamber; the core sunk in the crown, so that only its underside and
+its ring of eggs show. The outside does not follow the picture of one: it is #4365's.
 
 ### How armed Invid fire
 
