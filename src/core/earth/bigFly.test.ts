@@ -163,6 +163,24 @@ describe.each(both)('a %s about the town (#4163)', (kind) => {
 		expect(now.position.y).toBeLessThan(s.position.y);
 		expect(KINDS[kind].step(now, null).scout.position).toEqual(now.position);
 	});
+
+	it.each(['swell', 'out'] as const)(
+		'killed on its feet in its %s, leaves no flight on the body (#4409)',
+		(phase) => {
+			const { s } = rounds(kind, 180, (o) => o.scout.flight?.phase === phase);
+			expect(s.flight?.phase).toBe(phase);
+			let now: Scout = { ...s, health: { ...s.health, left: 0 } };
+			const downs: ScoutStep[] = [];
+			for (let t = 0; t < 60; t++) {
+				const o = KINDS[kind].step(now, null);
+				if (o.down) downs.push(o);
+				now = o.scout;
+				expect(now.flight).toBeUndefined();
+			}
+			expect(downs).toHaveLength(1);
+			expect(now.position).toEqual(s.position);
+		}
+	);
 });
 
 it('stays down, its ball swelling to go elsewhere, once it hears where somebody is', () => {
@@ -233,6 +251,21 @@ describe('in a run of the Earth town (#4163)', () => {
 		const { run: after, steps } = play(run, 60, (s) => !!s.scouts?.touched, wave);
 		expect(thuds([...steps, ...play(after, 2, () => false, wave).steps])).toHaveLength(1);
 	});
+
+	it.each(['swell', 'out'] as const)(
+		'a Soldier shot in its %s goes down clean (#4409)',
+		(phase) => {
+			const run = { ...begin, scouts: [KINDS.soldier.stand(180)] };
+			const { run: now } = play(run, 90, (s) => s.run.scouts![0]!.flight?.phase === phase);
+			const { id, health, flight } = now.scouts![0]!;
+			expect(flight?.phase).toBe(phase);
+			const hit = { victim: { kind: 'scout' as const, id }, damage: health.max * 4 };
+			const { steps } = play(applyHit(now, hit, rules).run, 1, () => false);
+				const body = steps.at(-1)!.run.scouts![0]!;
+			expect(body.fell).toBe(true);
+			expect(body.flight).toBeUndefined();
+		}
+	);
 
 	it('an Enforcer killed over the town comes down, once', () => {
 		const run = { ...begin, scouts: [KINDS.enforcer.stand(180)] };
