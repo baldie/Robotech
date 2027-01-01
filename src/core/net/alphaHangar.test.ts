@@ -3,8 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { ALPHA_HANGAR, type AlphaHangar } from '../earth/alphaHangar';
 import { pickShotHangar } from '../earth/alphaHangarPose';
+import { CELLS } from '../earth/cells';
 import { spotFrom } from '../earth/garage';
 import { dataOf, townOf } from '../earth/scout.checks';
+import { drop, type Item } from '../hand/hand';
 import { HOLDS } from '../hold/hold';
 import { STEP_MS } from '../loop';
 import * as onFoot from '../onfoot';
@@ -14,6 +16,7 @@ import { code, hands } from '../players/hands.checks';
 import { createWorld, joinWorld, SOLO, stepWorld, type World } from '../players/world';
 import {
 	activeHold,
+	driveOffer,
 	stepRun,
 	useOffer,
 	type Run,
@@ -228,5 +231,68 @@ describe('the Alpha Fighter’s hangar in a run (#4362)', () => {
 		expect(useOffer(posed('cloth'), rules)).toBe('uncover');
 		expect(useOffer(posed('mend1'), rules)).toBe('mendAlpha');
 		expect(posed('ready').alphaHangar).toMatchObject({ stage: 3 });
+	});
+});
+
+describe('at the jet with no scrap (#4437)', () => {
+	const TAP = hands({ exit: () => true, exitTap: () => true });
+	/** ...with the Cyclone parked beside them, `health` left in it, `belt` ticks on them and half a tank. */
+	function withBike(belt = 0, health?: number): Run {
+		const run = atJet(0, BARE);
+		const bike = rules.drive!.cars.find((c) => c.cls === 'cyclone')!;
+		const { at: h } = kit();
+		const { x, z } = spotFrom(h, 1.3, ALPHA_HANGAR.alpha + 5.1 + 0.4);
+		const full = rules.drive!.tuning.classes.cyclone.health;
+		const stood = { id: bike.id, x, y: 0, z, heading: h.yaw, health: health ?? full, dead: false };
+		return {
+			...run,
+			cars: [...(run.cars ?? []).filter((c) => c.id !== bike.id), stood],
+			tank: { ...run.tank!, level: CELLS.tank / 2 },
+			cells: { ...run.cells!, belt, whole: belt, nextMs: 1e9 }
+		};
+	}
+	/** `run` with `item` lying at the pilot's feet. */
+	function lying(run: Run, item: Item): Run {
+		const { at: h } = kit();
+		const { x, z } = spotFrom(h, -0.3, ALPHA_HANGAR.alpha + 5.1 + 0.5);
+		return { ...run, hand: drop(run.hand!, item, { x, y: 0, z }, 0) };
+	}
+
+	it('fills the Cyclone’s tank by a hold, and gets on by a tap', () => {
+		const run = withBike(CELLS.cell);
+		expect([useOffer(run, rules), driveOffer(run, rules)]).toEqual(['fill', 'in']);
+		const filled = end(play(run, 1500, HOLD()));
+		expect(filled.tank!.level).toBeCloseTo(CELLS.tank / 2 + CELLS.cell);
+		expect(filled.cells!.belt).toBe(0);
+		expect(filled.drive ?? null).toBeNull();
+		expect(end(play(run, STEP_MS, TAP)).drive?.cls).toBe('cyclone');
+		// With nothing to pour there is only the getting on, at a press.
+		expect(driveOffer(withBike(), rules)).toBe('in');
+		expect(end(play(withBike(), STEP_MS, TAP)).drive?.cls).toBe('cyclone');
+	});
+
+	it('mends a hurt Cyclone with the kit in hand', () => {
+		const hurt = withBike(0, 1);
+		const run: Run = { ...hurt, repair: { ...hurt.repair!, toolkit: true } };
+		expect(useOffer(run, rules)).toBe('repair');
+		expect(activeHold(run, rules)).toMatchObject({ action: 'repair' });
+	});
+
+	it('picks up what lies there', () => {
+		const run = lying(atJet(0, BARE), { kind: 'kit', heldMs: 0 } as Item);
+		expect(useOffer(run, rules)).toBe('pick');
+		expect(useOffer(atJet(0, BARE), rules)).toBe('mendShort');
+		expect(end(play(run, STEP_MS, TAP)).repair!.toolkit).toBe(true);
+	});
+
+	it('with scrap on them, the repair still has the Use before all of it', () => {
+		const run = withBike(CELLS.cell);
+		const rich: Run = { ...run, scrap: { ...run.scrap!, have: 8 } };
+		expect(useOffer(rich, rules)).toBe('mendAlpha');
+		const paid = end(play(rich, LONG, HOLD()));
+		expect(paid.alphaHangar).toMatchObject({ stage: 1 });
+		// The same press pours nothing once the scrap is gone.
+		expect(paid.cells!.belt).toBe(CELLS.cell);
+		expect(useOffer(end(play(paid, 100)), rules)).toBe('fill');
 	});
 });
