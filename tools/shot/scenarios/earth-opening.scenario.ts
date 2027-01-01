@@ -26,8 +26,15 @@ const FETCH = [
 ];
 /** ...and started: the ride (#2914) begins 49 frames on. */
 const START = [...FETCH, { frame: 78, down: ['KeyF'] }, { frame: 79, up: ['KeyF'] }];
+/** ...and, in the close shot of the engine, the menu's Skip opening, then up the street into a dead car: on foot by it (#4331). */
+const TO_TOWN = [
+	...START,
+	{ frame: 95, press: ['Escape'] },
+	{ frame: 97, click: '#skip-opening' },
+	{ frame: 101, down: ['ShiftLeft'] }
+];
 const RIDES = 128;
-const fetched = { query: `${EARTH}&at=opening&shotpilot=-722.73:0:-644.02:189.9` };
+const fetched = { query: `${EARTH}&at=opening&shotpilot=-914.73:0:-834.02:189.9` };
 
 export default {
 	'earth-opening-land': opening('One comes down past the crates (#2913), its shadow first', 14),
@@ -89,6 +96,21 @@ export default {
 		steps: START,
 		hud: true
 	}),
+	'earth-opening-foot': opening(
+		'On foot in the town after the close shot of the engine (#4331): the pilot whole, beside a dead car',
+		190,
+		{ ...fetched, steps: TO_TOWN, camera: 'pilot,2.2,~35,-20', hud: true }
+	),
+	'earth-opening-foot-down': opening(
+		'...the eye close in and looking down (#4331): the ground whole to the bottom of the screen',
+		190,
+		{ ...fetched, steps: TO_TOWN, camera: 'pilot,0.9,~18,-30', hud: true }
+	),
+	'earth-opening-foot-low': opening(
+		'...and low over the ground (#4331): the same, and the grass by the eye',
+		190,
+		{ ...fetched, steps: TO_TOWN, camera: 'pilot,2.2,~15,-12,0.3', hud: true }
+	),
 	'earth-opening-phone': opening('The yard (#2913) on a phone held sideways', 14, {
 		steps: SKIP,
 		hud: true,

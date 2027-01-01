@@ -4,8 +4,8 @@
 // lobbies of the buildings round them with their street doors standing open
 // (#410), those doors cut open in the facade, the shutters in the street doors
 // that go up as the pilot comes to them (#420), the lifts in the tall
-// buildings and their rides (#465), the car riding its shaft with the pilot
-// in it, seen through their eyes (#634), and a near clip at human scale.
+// buildings and their rides (#465), and the car riding its shaft with the
+// pilot in it, seen through their eyes (#634).
 // The insides are streamed round the pilot (core/city/stream) and laid out a
 // slice at a time inside FRAME_MS, so walking down a street never hitches.
 import { BIKE_CAMERA, DRIVE_CAMERA, driveCamera, driveReach } from '../../core/drive/camera';
@@ -431,7 +431,8 @@ export function createFootStage(
 	const up = new Vector3();
 	const eye = new Vector3();
 	let camera: FootView | null = null;
-	let near: number | null = null;
+	/** The pilot is out: what is round them is on show. */
+	let out = false;
 	let building = -1;
 	// The shutters (#420): their state, and one mesh of them, made with the stage.
 	const shutterMax = lowPower ? SHUTTERS.maxLowPower : SHUTTERS.max;
@@ -544,9 +545,7 @@ export function createFootStage(
 		liftView?.frame([], '');
 		indicator = '';
 		camera = null;
-		const cam = scene.activeCamera;
-		if (cam && near !== null) cam.minZ = near;
-		near = null;
+		out = false;
 	}
 
 	return {
@@ -658,7 +657,7 @@ export function createFootStage(
 			if (!pilot) {
 				// In the machine a doll's burst is not drawn (#2425): the hand's take has its word.
 				bursts.length = 0;
-				if (near !== null || building >= 0) putAway();
+				if (out || building >= 0) putAway();
 				// In it already, and drawn on the way up (#4084).
 				const up = climber.step(machine, null, dtMs);
 				const seen = up && onFeet && !(zoom?.firstPerson && ownEyes);
@@ -668,10 +667,7 @@ export function createFootStage(
 				return null;
 			}
 			const cam = scene.activeCamera;
-			if (cam && near === null) {
-				near = cam.minZ;
-				cam.minZ = NEAR;
-			}
+			out = true;
 			pilotView ??= createPilotView(scene, cityLookOf(scene), pilotModel, {
 				shadow: pilotShadow,
 				bigBoots,
