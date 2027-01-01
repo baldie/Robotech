@@ -11,7 +11,15 @@
  * only). Now the client sends what happened, as plain data, and core applies
  * it on both sides the same way: `applyAct` is the one place each rule lives.
  */
-import { endlessRun, quitRun, sharedCars, suspendRun, type Run, type RunRules } from '../run';
+import {
+	endlessRun,
+	inCutscene,
+	quitRun,
+	sharedCars,
+	suspendRun,
+	type Run,
+	type RunRules
+} from '../run';
 import { startCard, type CardEntry } from '../biomeCard/card';
 
 const CARD_ENTRIES: readonly CardEntry[] = ['start', 'arrival'];
@@ -92,7 +100,7 @@ export function strandRun<R extends Run>(run: R): R {
 export function applyAct(run: Run, rules: RunRules, act: RunAct): Run {
 	switch (act.kind) {
 		case 'card':
-			return { ...run, card: startCard(act.entry, act.cut) };
+			return { ...run, card: startCard(act.entry, act.cut, inCutscene(run)) };
 		case 'shown':
 			return run.card ? { ...run, card: { ...run.card, shown: true } } : run;
 		case 'suspend':

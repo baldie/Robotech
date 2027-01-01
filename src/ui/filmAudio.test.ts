@@ -152,6 +152,19 @@ describe('createFilmAudio (#310)', () => {
 		expect(old.ctx.sources[0]!.started![1]).toBe(FOOTSTEP_OFFSET);
 	});
 
+	it('has a footstep asked for before the press in by then, so the first is heard (#4500)', async () => {
+		const run = setup({ ambience: null });
+		run.film.wantFootsteps('mech_footstep');
+		expect(run.loaded).toContain('mech_footstep');
+		await run.attach();
+		run.film.foes(
+			[{ kind: 'step', clip: 'mech_footstep', gain: 0.5, rate: 1, pan: 0, from: 0 } as never],
+			false
+		);
+		expect(run.played()).toEqual(['mech_footstep']);
+		expect(run.loaded.filter((c) => c === 'mech_footstep')).toHaveLength(1);
+	});
+
 	it('fetches the footstep when Guardian arrives mid-run, and a step asked while it loads is not lost for the next (#323)', async () => {
 		const run = setup({ ambience: null });
 		await run.attach();

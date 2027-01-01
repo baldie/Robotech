@@ -131,6 +131,8 @@ export interface EngineAudio extends Sfx {
 	 * here, the killing blow's own fader too, until the picture shows.
 	 */
 	cover(covered: boolean): void;
+	/** Settles once every file asked for so far is in, or has failed (#4500): the loading card waits on it. */
+	loaded(): Promise<void>;
 	/**
 	 * Every frame (#719, core/audio/muffle): the pilot on foot under a roof.
 	 * True glides the outside bus behind the walls; false brings the street
@@ -358,6 +360,7 @@ const silent: EngineAudio = {
 	bus: () => null,
 	hush() {},
 	cover() {},
+	loaded: () => Promise.resolve(),
 	duck() {},
 	muffle() {},
 	tunnel() {}
@@ -436,7 +439,16 @@ export function createEngineAudio(
 	) {
 		return silent;
 	}
-	const { createContext, load, ogg, doc } = deps;
+	const { createContext, ogg, doc } = deps;
+	/** Files on their way (#4500). */
+	const coming = new Set<Promise<unknown>>();
+	const load = (url: string) => {
+		const file = deps.load(url);
+		const gone = () => void coming.delete(file);
+		coming.add(file);
+		file.then(gone, gone);
+		return file;
+	};
 	const film =
 		filmLevel === null
 			? null
@@ -978,6 +990,9 @@ export function createEngineAudio(
 			if (value === covered) return;
 			covered = value;
 			levels(MIA_HUSH_TAU);
+		},
+		async loaded() {
+			await Promise.allSettled(coming);
 		},
 		update(target, dtMs, lit = true) {
 			thrust = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);

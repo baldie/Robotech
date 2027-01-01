@@ -220,6 +220,7 @@ import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/
 import {
 	FOE_SOUND_IDLE,
 	hearFoes,
+	ONFOOT_STEP,
 	pickFoeSound,
 	pickPodStep,
 	type FoeHeard
@@ -1611,16 +1612,14 @@ let cardArmed = cardOn && !!intro;
 /** The renderer's word that the biome is in, or gave up waiting (#1756): sent to the card as `shown`. */
 let biomeIn = false;
 /**
- * Wall-clock ms the readiness wait may take before the card fades in anyway: long enough
- * for a slow machine to draw everything once (#2021), short of stranding it in the black.
+ * Ms with nothing at all coming in before the readiness wait gives up, and the card fades in
+ * anyway. A place that is only slow is waited out, in a multiplayer join (#3010) and everywhere
+ * else (#4500): let go at 15 s all told, the card lifted on one still loading.
  */
-const BIOME_READY_CAP_MS = 15_000;
-/**
- * A multiplayer join's (#3010): ms with nothing at all coming in before it gives up. The
- * world does not wait for the player there, so a city that is only slow is waited out:
- * let go at 15 s, it finished building, and froze, under a player already flying.
- */
-const JOIN_STALL_MS = 30_000;
+const BIOME_STALL_MS = 30_000;
+/** What only the opening on Earth sounds, in (#4500): told once the sounds are wired, below. */
+let openingHeard!: () => void;
+const openingSounds = new Promise<void>((resolve) => (openingHeard = resolve));
 /** What a join's wait adds to the city's own. */
 interface JoinWait {
 	readonly loads: readonly (Promise<unknown> | undefined)[];
@@ -1634,13 +1633,18 @@ function awaitBiome(inCity: boolean, join: JoinWait | null = null): Promise<void
 	biomeIn = false;
 	delete document.body.dataset['biomeReady'];
 	if (inCity) warmCityFoes();
+	const arrivals = join ? null : countArrivals();
 	return biomeReady(game.scene, {
 		city: inCity,
 		precompile: pickPrecompile(search),
 		arm: game.armCraftFade,
-		capMs: join ? JOIN_STALL_MS : BIOME_READY_CAP_MS,
+		capMs: BIOME_STALL_MS,
+		// With its sound, so the two begin together (#4500).
+		loads: [engineSound.loaded(), openingSounds],
+		...(arrivals ? { progress: arrivals.count } : {}),
 		...join
 	}).then((inTime) => {
+		arrivals?.stop();
 		if (wait !== biomeWait) return;
 		biomeIn = true;
 		// For a headless check and the load-time measure: whether it was ready or the cap came first.
@@ -3195,6 +3199,9 @@ const earthSounds = wireSounds(earthSoundDeps, [
 	pilotDown,
 	regisVoice
 ]);
+// The opening's own, behind its card (#4500): her line, and the patrol's feet.
+if (run.opening?.phase === 'land') engineSound.film.wantFootsteps(ONFOOT_STEP.take.clip);
+void Promise.allSettled([regisVoice.ready(run), engineSound.loaded()]).then(openingHeard);
 /** The driven car's sounds (#810, ui/driveAudio): loaded the first time the toggle's rules are on. */
 let driveAudio: DriveAudio | null = null;
 let driveAudioAsked = false;

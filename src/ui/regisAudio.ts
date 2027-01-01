@@ -49,8 +49,12 @@ const EVERY = REGIS_WORDS.map((w) => w.clip as RegisClip).reverse();
 const AT_ONCE = 3;
 
 export interface RegisAudio {
-	/** Fetches the lines, or the opening's `order` alone (#4330), once there is a bus: from the first press to play. */
-	warm(order?: boolean): void;
+	/**
+	 * Fetches the lines once there is a bus: from the first press to play. The opening's `order`
+	 * alone (#4330) needs none: it is fetched behind the loading card (#4500). Settles when
+	 * what it asked for is in, or has failed.
+	 */
+	warm(order?: boolean): Promise<void>;
 	/** What a step had her start, end and cut short. */
 	step(said: readonly RegisSaid[], ear: Ear | null): void;
 	/** Follows the Invid she is in; `paused` holds the line where it is. */
@@ -207,15 +211,15 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 	}
 
 	return {
-		warm(order = false) {
-			if (!engine.bus()) return;
+		async warm(order = false) {
+			if (!order && !engine.bus()) return;
 			// The most pressing first: on a slow line the rest may not be here in time.
 			const left = (order ? [SEARCH_ORDER.clip as RegisClip] : EVERY).filter(
 				(clip) => !asked.has(clip)
 			);
 			if (!left.length) return;
 			for (const clip of left) asked.add(clip);
-			void fetchThese(left);
+			await fetchThese(left);
 		},
 		step(said, ear) {
 			for (const it of said) {

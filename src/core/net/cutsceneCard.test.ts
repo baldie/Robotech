@@ -28,7 +28,11 @@ const input: RunInput = {
 	launch: () => false,
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
 };
-const plain: Run = startRun(rules, { from: 'chase', speed: 0, stages: [] });
+/** In the player's hands: past the title and the launch. */
+const plain: Run = {
+	...startRun(rules, { from: 'chase', speed: 0, stages: [] }),
+	intro: null
+};
 const opening = (phase: 'land' | 'yard'): Run => ({
 	...plain,
 	opening: { phase, ms: 0, walkMs: 0, seed: 1 }

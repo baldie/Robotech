@@ -197,9 +197,10 @@ export interface FilmControls {
 	gear(): void;
 	/**
 	 * Guardian is in the run now (the city's arrival, #302): fetch the footstep
-	 * if it is not yet. Called again, it does nothing; a footfall asks too.
+	 * if it is not yet, with no press to play needed (#4500). Called again, it does nothing;
+	 * a footfall asks too. `clip`: another's footstep than the set's own.
 	 */
-	wantFootsteps(): void;
+	wantFootsteps(clip?: FilmClip): void;
 	/** A Guardian or Battloid foot comes down at `strength` (0..1), or it lands. */
 	footfall(strength: number, landing: boolean): void;
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): not wired until there is one to hear. */
@@ -544,6 +545,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	function wantFootsteps(clip: FilmClip = footstep) {
 		footClips.add(clip);
 		footstepsWanted = true;
+		void fetchClip(clip);
 		startFootsteps();
 	}
 

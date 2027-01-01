@@ -2623,6 +2623,9 @@ function nextGear(
 }
 
 const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight';
+/** Whether a cutscene has the player as they are now: what a card raised over it uncovers playing (#4500). */
+export const inCutscene = (run: Run): boolean =>
+	arriving(run) || (!!run.opening && run.opening.phase !== 'yard');
 /** Flight and collision freeze with the run, so a craft on the hull cannot shake through the ending. */
 export const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
@@ -2666,8 +2669,12 @@ export function stepReads(run: Run, rules: RunRules): { stick: boolean; skip: bo
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// The biome card (#1756, #2426): the player's black, then its fade. Only the card
 	// steps: the clock, the waves and every foe wait, and no input is read.
-	if (run.card && cardHolds(run.card))
-		return { run: { ...run, card: stepRunCard(run.card) }, contact: null, hit: null, held: 'card' };
+	// Over a cutscene the fade does not hold it (#4500): the card steps, and the run with it.
+	if (run.card && run.card.phase !== 'open') {
+		const carded = { ...run, card: stepRunCard(run.card) };
+		if (cardHolds(run.card)) return { run: carded, contact: null, hit: null, held: 'card' };
+		run = carded;
+	}
 	// The city as this run left it (#2425): the boxes gone from it, the posts down.
 	rules.street?.stand(run.street, run.clock);
 	rules.ruins?.stand(run.ruins, run.clock);
