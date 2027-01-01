@@ -66,8 +66,8 @@ const withPump = (pumps: Pumps | undefined, id: number, change: Partial<PumpStat
 
 /**
  * The pumps due go up, each as a mine would, and its neighbour is set going; a
- * station's last brings it down. A station something else brought down takes its
- * pumps with it, unblown.
+ * station's last brings it down. A station coming down, whatever did it, takes
+ * all on its ground with it, and any pump left unblown.
  */
 function pumpsGo(step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.pumps;
@@ -81,13 +81,14 @@ function pumpsGo(step: RunStep, rules: RunRules): RunStep {
 	const buried: number[] = [];
 	kit.at.forEach((s, station) => {
 		const ids = s.pumps.map((_, k) => pumpId(station, k));
-		const left = ids.filter((id) => !pumps?.[id]?.gone);
-		if (!left.length) return;
 		if (rules.ruins?.fallen(s.building)) {
-			for (const id of left) pumps = withPump(pumps, id, { gone: true });
+			// Its own pumps' doing or not (#4411), and told once.
+			if (ids.every((id) => pumps?.[id]?.buried)) return;
+			for (const id of ids) pumps = withPump(pumps, id, { gone: true, buried: true });
 			buried.push(station);
 			return;
 		}
+		const left = ids.filter((id) => !pumps?.[id]?.gone);
 		const due = left.filter((id) => (pumps?.[id]?.goesAt ?? Infinity) <= clock);
 		if (!due.length) return;
 		for (const id of due) {
