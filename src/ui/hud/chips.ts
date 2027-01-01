@@ -119,6 +119,8 @@ export function useChips(
 	if (offer === 'plant') return [chip('Plant beacon', 'pressHold', { fill, held })];
 	// A mine in hand (#2901), the same.
 	if (offer === 'mine') return [chip('Plant mine', 'pressHold', { fill, held })];
+	// ...and dropped off the back of the Cyclone (#4017), under Get off's own button.
+	if (offer === 'dropMine') return [chip('Drop mine', 'pressHold', { fill, held })];
 	// The car beside a hold that leaves the tap over (#3343): a dead one is got into too.
 	const ride = drive === 'in' || drive === 'dead' ? [chip(driveLabel(drive, bike), 'tap')] : [];
 	// A canister to throw (#2900), the same, under a tap's pick-up when something lies there, or the car's.
