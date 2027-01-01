@@ -1,6 +1,6 @@
 // The soft pink light of raw Protoculture: round a cracked cell (#2900,
 // ./cellView), and at the heart of a Flower of Life (#3227, ./flowerView); and, in red,
-// round an armed mine's light (#3823, ./mineView).
+// round an armed mine's display (#4482, ./mineView).
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { Quaternion } from '@babylonjs/core/Maths/math';
 import { Color3 } from '@babylonjs/core/Maths/math.color';

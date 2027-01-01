@@ -9,7 +9,7 @@ const PICKED: Step[] = [
 ];
 const hand = (about: string, steps: Step[]): Scenario => ({
 	about,
-	query: `${EARTH}&scout=off&shotmines=on&shotpilot=-184.2:0:1.9:90`,
+	query: `${EARTH}&scout=off&shotmines=on&shotpilot=-292.8:0:1.9:90`,
 	frameMs: 50,
 	steps: [...PICKED, ...steps],
 	frame: 24,
@@ -17,11 +17,14 @@ const hand = (about: string, steps: Step[]): Scenario => ({
 });
 
 export default {
-	'earth-mine-hand': hand('A mine (#3823) hung by its loop from the fist, the pilot standing', []),
-	'earth-mine-walk': hand('A mine (#3823) in the hand of a pilot on the move', [
+	'earth-mine-hand': hand(
+		'A mine (#4482) under the fist, closed over its display’s frame, the pilot standing',
+		[]
+	),
+	'earth-mine-walk': hand('A mine (#4482) in the hand of a pilot on the move', [
 		{ frame: 10, down: ['KeyW'] }
 	]),
-	'earth-mine-run': hand('A mine (#3823) in the hand of a pilot at a sprint', [
+	'earth-mine-run': hand('A mine (#4482) in the hand of a pilot at a sprint', [
 		{ frame: 10, down: ['KeyW', 'ShiftLeft'] }
 	])
 } satisfies Record<string, Scenario>;

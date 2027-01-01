@@ -440,14 +440,14 @@
 		"id": "mine",
 		"variant": "slice",
 		"source": "assets/source/mine/mine.glb",
-		"sourceHash": "f8d82ab8f276d7c3",
+		"sourceHash": "a93c9d3525c3fd29",
 		"outputs": [
 			"license.txt",
 			"mine.glb"
 		],
-		"bytes": 31944,
-		"sourceTriangles": 1176,
-		"triangles": 1176,
+		"bytes": 30085,
+		"sourceTriangles": 1405,
+		"triangles": 1405,
 		"primitives": 1,
 		"images": 1,
 		"settings": {

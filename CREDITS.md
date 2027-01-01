@@ -7,10 +7,10 @@ contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
 Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
-must be credited. Eleven are not. The large Zentraedi warships, the three
+must be credited. Twelve are not. The large Zentraedi warships, the three
 other riders in Cyclone armour and the white and red Battloid are **CC-BY-NC-SA**: credited,
-never used commercially, and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
-copies shared under the same licence. The Invid Shock Trooper's guns, the Invid
+never used commercially, and changed copies shared under the same licence. Lunk's truck and
+the proximity mine are **CC-BY-SA**: credited, and changed copies shared under the same licence. The Invid Shock Trooper's guns, the Invid
 Enforcer, the Invid Soldier and the Alpha Fighter are **MIT**: their copyright line and licence text,
 both below, travel with every copy. The Royal Command Battloid is used **with its
 maker's permission**, given for this game only: anyone else should ask the maker.
@@ -401,18 +401,18 @@ version** of that 3D-printing file: turned from a print file of a four-canister
 pack into a game model, one canister cut out of the pack, its hidden sides
 rebuilt and closed all the way round, slimmed down, and painted.
 
-### Proximity mine on Earth (#3823)
+### Proximity mine on Earth (#4482)
 
-`assets/source/mine` — CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+`assets/source/mine` — CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
 
-> This work is based on "Time Bomb" (https://sketchfab.com/3d-models/time-bomb-9e9ba3bbf1d24cd5a728541f63d8af94) by digitalsocietyschool (https://sketchfab.com/digitalsocietyschool) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+> This work is based on a bomb from *Genesis Climber MOSPEADA* (`mospeadaBomb.stl`) by Oim (https://cults3d.com/en/users/Oim), from Cults (https://cults3d.com), licensed under CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/)
 
-Designed by Mariana Pinheiro at Digital Society School, as its page says.
-`raw/time_bomb.glb` is the maker's own file; `mine.glb` and the game's
-(`public/assets/mine/`) are a **modified version**: sized, joined into one mesh, its
-flat colours faded and scuffed on one painted sheet, its display raised a hair, and two
-things added: a loop of tape to carry it by, and a small dark seat for the game's red
-light.
+`raw/mospeadaBomb.stl` is the maker's own file; `mine.glb` and the game's
+(`public/assets/mine/`) are a **modified version** of that 3D-printing file: the
+countdown's digits taken off its display and the display made a pane of dark glass,
+sized to 30 cm, slimmed from 11,212 triangles to about 1,400, joined into one mesh and
+painted. That modified version is shared under the same licence, **CC-BY-SA-4.0**
+(ShareAlike). This covers the mine's model, not the game's code.
 
 ### Lunk's truck, the shop on Earth (#3151)
 
