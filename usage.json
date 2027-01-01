@@ -1,17 +1,17 @@
 {
   "source": "tower-local status line on David's PC",
-  "updated_at": "2027-01-01T08:19:52.930Z",
+  "updated_at": "2027-01-01T08:44:26.370Z",
   "five_hour": null,
   "seven_day": {
-    "used_percentage": 58,
+    "used_percentage": 59,
     "resets_at": "2027-01-03T21:00:00.000Z"
   },
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2027-01-01T07:48:20.995Z",
+    "updated_at": "2027-01-01T08:19:53.815Z",
     "five_hour": {
-      "remaining_percentage": 90,
+      "remaining_percentage": 89,
       "resets_at": "2027-01-01T11:24:29Z"
     },
     "seven_day": {
@@ -34,14 +34,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-31T08:19:53.261Z",
+      "since": "2026-12-31T08:44:26.912Z",
       "by_agent": {
         "tower": {
-          "input": 2201,
-          "output": 669888,
-          "cache_write": 7446136,
-          "cache_read": 128506374,
-          "messages": 949
+          "input": 2205,
+          "output": 670424,
+          "cache_write": 7446378,
+          "cache_read": 128783789,
+          "messages": 950
         }
       }
     },
@@ -50,11 +50,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 9065,
-          "output": 3368288,
-          "cache_write": 32761498,
-          "cache_read": 583203427,
-          "messages": 4010
+          "input": 9069,
+          "output": 3368824,
+          "cache_write": 32761740,
+          "cache_read": 583480842,
+          "messages": 4011
         }
       }
     }
