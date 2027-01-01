@@ -1,9 +1,12 @@
 // The Regis (#3916) in a run's rules, on the wire, and in a shared world: what core/net
 // wires up. Whom she takes and what it does is core/earth/regis's tests.
 import { describe, expect, it } from 'vitest';
-import { play, regisRules, stageOf, start, STILL, talks } from '../earth/regis.checks';
+import { RINGS } from '../earth/land';
+import { play, regisRules, stageOf, start, STILL, talks, world } from '../earth/regis.checks';
 import { pickRegis, REGIS_CODE } from '../earth/regis';
 import { pickShotRegis } from '../earth/regisPose';
+import { scoutAt } from '../earth/scout';
+import { TROOPER, trooperAt } from '../earth/trooper';
 import { EXPERIMENTS } from '../experiments';
 import { heardBy } from '../players/events';
 import { createWorld, joinWorld, seatOf, stepWorld } from '../players/world';
@@ -103,5 +106,31 @@ describe('the Regis in a shared world (#3916)', () => {
 		const chief = near.scouts!.find((s) => s.kind === 'soldier')!.id;
 		expect(speaks(near, far)).toBe(chief);
 		expect(speaks(far, near)).toBe(chief);
+	});
+
+	it('brings its buried Shock Troopers up on “Rise from below!”, the same for everybody (#4338)', () => {
+		const z = RINGS.sand[1] + 50;
+		const pilot = { kind: 'pilot', at: { x: 0, y: 0, z }, yaw: 0 };
+		const first = trooperAt(world, { x: -30, z }, 0, 1);
+		const due = { ms: TROOPER.burrow.underRoamMs, run: TROOPER.ridge + 1 };
+		const scouts = [
+			{ ...first, trooper: { ...first.trooper!, ...due } },
+			trooperAt(world, { x: 30, z: z + 10 }, 0, 2),
+			trooperAt(world, { x: 0, z: z + 40 }, 0, 3),
+			scoutAt(world, { x: 20, z: z - 20 }, 0, 9)
+		];
+		const staged = (): Run => ({ ...talks(start(shared, [pilot])), scouts });
+		let both = joinWorld(createWorld(staged(), 'ada'), 'ben', staged());
+		let told = 0;
+		for (let t = 0; t < 240; t++) {
+			const out = stepWorld(both, { ada: STILL, ben: STILL }, shared);
+			both = plain(out.world) as typeof both;
+			told += out.events.filter((e) => e.kind === 'regis').length;
+			const [ada, ben] = [seatOf(both, 'ada'), seatOf(both, 'ben')];
+			expect(ada.scouts, `tick ${t}`).toEqual(ben.scouts);
+		}
+		expect(told).toBeGreaterThan(0);
+		const phases = both.scouts!.flatMap((s) => s.trooper?.phase ?? []);
+		expect(phases).toEqual(['up', 'up', 'up']);
 	});
 });

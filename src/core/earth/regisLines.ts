@@ -148,7 +148,7 @@ export const CUES = {
 	pink: { tone: 'urgent', freshMs: 4000, to: true, lines: say('pink', { 1: 2266, 2: 1506 }) },
 	// "Leave nothing standing, my son." "Control your rage."
 	green: { tone: 'urgent', freshMs: 4000, to: true, lines: say('green', { 1: 2806, 2: 2275 }) },
-	// "Rise from below!"
+	// "Rise from below!" The one line that is an order: see ./regis `obeyed` (#4338).
 	trooper: { tone: 'urgent', freshMs: 3000, to: true, lines: say('trooper', { 1: 1635 }) },
 	// "Burn it down!" "Bring down those walls!"
 	enforcer: {
