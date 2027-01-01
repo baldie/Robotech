@@ -138,7 +138,7 @@ import type { MineShown, MineView } from './render/city/mineView';
 import { floorUnder, ROYAL_SIZE } from './core/earth/scout';
 import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
-import { keepWreck, waitingWreck } from './core/earth/lastWreck';
+import { hasWreck, keepWreck, waitingWreck } from './core/earth/lastWreck';
 import { pickShotScrap } from './core/earth/scrapPose';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
@@ -1324,7 +1324,7 @@ let skyTilt: number | null = null;
 /** The tilt the battle holds (#1234, #1511, core/city/skyBattle cityTilt); null on a cut, which takes it afresh. */
 let skyHeld: SkyHold | null = null;
 let skyInCity = false;
-/** Your last wreck (#4018, Experimental), and the town it waits in. */
+/** Your last wreck (#4018, #4343), and the town it waits in. */
 const waiting = waitingWreck(sessionStore(), search);
 // A `let`: a multiplayer join (#2213) builds its city after boot and hands it here, so
 // the frame (`cityNow`) draws the pilot on foot in it (#2238).
@@ -2723,7 +2723,8 @@ const waves = wireWaves({
 			multiplayer: sharedWorld || !!joinedCity,
 			why: over.why,
 			endless: over.endless,
-			wave: over.wave
+			wave: over.wave,
+			hasWreck: hasWreck(run, rules)
 		});
 		earthEnding.startFinish(over, hudDevice(), speedrun);
 	},
@@ -2803,7 +2804,8 @@ const opening: RunStart = {
 // ...and this one's, kept for the next page: every way out of a run on Earth is a reload.
 window.addEventListener('pagehide', () => {
 	const seed = cityHere()?.seed;
-	if (seed !== undefined) keepWreck(sessionStore(), run, rules, seed);
+	if (seed !== undefined && !sharedWorld && !joinedCity)
+		keepWreck(sessionStore(), run, rules, seed);
 });
 // With the score of the level before, when this one was continued to (#2907).
 let run = begin(continued ? { ...opening, carried: continued } : opening);
@@ -4768,7 +4770,7 @@ function replayStart(back: boolean): RunStart {
 	const draw = run.draw ?? 0;
 	// Earth's opening (#2913) once a visit: past it, a new run starts where it left off.
 	const opened = rules.opening && !run.opening ? { opened: true as const } : {};
-	// Your last wreck (#4018, earth/lastWreck, Experimental): what this run leaves the next.
+	// Your last wreck (#4018, #4343, earth/lastWreck): what this run leaves the next.
 	const wreck = rules.scrap?.code.lastWreck(run, rules);
 	const left = wreck ? { wreck } : {};
 	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage(), draw };

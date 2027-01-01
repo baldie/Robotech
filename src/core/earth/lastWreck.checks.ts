@@ -13,7 +13,7 @@ import { before, begin, rulesFor, walkedTo } from './scrap.checks';
 import { partNow, salvageNow } from './scrapStep';
 import { atTruck } from './trucks';
 
-export const WORD = '&scout=off&lastwreck=on';
+export const WORD = '&scout=off';
 /** The town's place that is the last run's Cyclone; -1 with none. */
 export const wreckPlace = (r: RunRules): number =>
 	(r.scrap?.places ?? []).findIndex((p) => 'part' in p && p.wreck);

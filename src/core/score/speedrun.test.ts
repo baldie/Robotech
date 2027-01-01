@@ -12,6 +12,7 @@ import {
 	markContinue
 } from '../continue/continue';
 import { EARTH_WAVES } from '../earth/waveCounts';
+import { hasWreck } from '../earth/lastWreck';
 import { EXPERIMENTS, experimentSearch, toggle } from '../experiments';
 import { STEP_MS } from '../loop';
 import { cityRulesData } from '../net';
@@ -290,5 +291,41 @@ describe('speedrun eligibility (#3750)', () => {
 		expect(cleanSpeedrunLink('?looks=on', registry)).toBe(true);
 		expect(cleanSpeedrunLink('?rules=on', registry)).toBe(false);
 		expect(cleanSpeedrunLink('?looks=on&rules=on', registry)).toBe(false);
+	});
+
+	it('keeps a clean Earth run without a wreck on the Fastest runs board, and disqualifies one that starts with a wreck (#4343)', () => {
+		const earthRules = buildRules('?biome=earth&at=opening&scout=off', false);
+		const base = {
+			fromNormalStart: true,
+			search: '?toearth=on',
+			multiplayer: false,
+			why: 'won' as const,
+			endless: false,
+			wave: EARTH_WAVES
+		};
+		const first = startRun(earthRules, { from: 'deck', speed: 0, stages: [] });
+		expect(hasWreck(first, earthRules)).toBe(false);
+		expect(isSpeedrunEligible({ ...base, hasWreck: hasWreck(first, earthRules) })).toBe(true);
+
+		const withScrap = startRun(earthRules, {
+			from: 'deck',
+			speed: 0,
+			stages: [],
+			wreck: { x: -60, z: 0, heading: 1, scrap: 7 }
+		});
+		expect(hasWreck(withScrap, earthRules)).toBe(true);
+		expect(isSpeedrunEligible({ ...base, hasWreck: hasWreck(withScrap, earthRules) })).toBe(false);
+
+		const emptyWreck = startRun(earthRules, {
+			from: 'deck',
+			speed: 0,
+			stages: [],
+			wreck: { x: -60, z: 0, heading: 1, scrap: 0 }
+		});
+		expect(hasWreck(emptyWreck, earthRules)).toBe(true);
+		expect(isSpeedrunEligible({ ...base, hasWreck: hasWreck(emptyWreck, earthRules) })).toBe(false);
+
+		expect(isSpeedrunEligible({ ...base, hasWreck: false })).toBe(true);
+		expect(isSpeedrunEligible({ ...base, hasWreck: true })).toBe(false);
 	});
 });
