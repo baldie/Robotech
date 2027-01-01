@@ -13,7 +13,7 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
-import { ROYAL, type RoyalHue } from '../../core/earth/royal';
+import { HUES, ROYAL, type RoyalHue } from '../../core/earth/royal';
 import { SWARM, type SwarmMissile } from '../../core/earth/royalSwarm';
 import { BODY_FALL, overBy } from '../../core/earth/bodyFall';
 import { scoutUp, type Scout } from '../../core/earth/scout';
@@ -142,7 +142,7 @@ function follow(m: Motion, s: Scout, ms: number, mind?: number): void {
 	m.guard = on(m.guard, act?.kind === 'guard', EASE.guard);
 	const opens =
 		act?.kind === 'pods' &&
-		act.ms < ROYAL.missiles.openMs + SWARM.count * ROYAL.missiles.everyMs + 100;
+		act.ms < ROYAL.missiles.openMs + HUES[s.royal!.hue].missiles * ROYAL.missiles.everyMs + 100;
 	m.pods = on(m.pods, opens, EASE.pods);
 	// Waiting with them in its eye: up it comes, half way, and sinks again.
 	const waits = !roused && s.alert.state === 'spotted' && s.alert.sees && !act;
@@ -157,8 +157,8 @@ function follow(m: Motion, s: Scout, ms: number, mind?: number): void {
 /** `m` and `s` as a body to pose; null once it is gone. */
 function livingOf(m: Motion, s: Scout): RoyalLiving | null {
 	if (m.fallen >= EASE.gone) return null;
-	const { act, lean } = s.royal!;
-	const warms = act?.kind === 'gun' && !act.fired ? act.ms / ROYAL.gun.warnMs : 0;
+	const { act, lean, hue } = s.royal!;
+	const warms = act?.kind === 'gun' && !act.fired ? act.ms / HUES[hue].warnMs : 0;
 	const kick = Math.max(0, 1 - m.since / EASE.kick) ** 2;
 	return {
 		air: m.air,
@@ -173,7 +173,7 @@ function livingOf(m: Motion, s: Scout): RoyalLiving | null {
 		pods: smooth(m.pods),
 		kick,
 		lit: act?.kind === 'gun' ? Math.max(0.7 * warms, kick) : 0,
-		struck: Math.min(1, ((m.health - s.health.left) / ROYAL.health) * 6),
+		struck: Math.min(1, ((m.health - s.health.left) / HUES[hue].health) * 6),
 		hurt: isSmoking(s.health) || !scoutUp(s) ? 1 : 0,
 		fallen: Math.min(1, m.fallen / EASE.down),
 		call: smooth(m.call),
@@ -214,7 +214,15 @@ interface Drawn {
 	up: boolean;
 }
 /** Whose paint each is in. */
-const PAINT = { pink: 'Sera', green: 'Corg' } as const satisfies Record<RoyalHue, RoyalPaint>;
+const PAINT = { pink: 'Sera', green: 'Corg', black: 'Black' } as const satisfies Record<
+	RoyalHue,
+	RoyalPaint
+>;
+/** The files read, and which are drawn from each: the black ones (#4359) from Sera's, whose sheet is theirs. */
+const FILES = [
+	['Sera', ['pink', 'black']],
+	['Corg', ['green']]
+] as const satisfies readonly (readonly [RoyalPaint, readonly RoyalHue[]])[];
 
 /** `load` is a test's; the game fetches them. */
 export function createRoyalView(
@@ -227,19 +235,20 @@ export function createRoyalView(
 	let balls: Ball[] = [];
 	const drawn = new Map<number, Drawn>();
 	/** Bodies let go of, in each paint. */
-	const spare: Record<RoyalHue, Drawn[]> = { pink: [], green: [] };
+	const spare: Record<RoyalHue, Drawn[]> = { pink: [], green: [], black: [] };
 	const ready = Promise.all(
-		(['pink', 'green'] as const).map((hue) =>
-			load(PAINT[hue]).then(
+		FILES.map(([paint, hues]) =>
+			load(paint).then(
 				(it) => {
 					if (disposed) it.dispose();
-					else {
-						from.set(hue, it);
-						// Copied now, and not in the frame it first flies in (#3716): a wave never has two of a colour.
-						const body = make(hue, it);
-						body.model.root.setEnabled(false);
-						spare[hue].push({ ...body, motion: null!, up: false });
-					}
+					else
+						for (const hue of hues) {
+							from.set(hue, it);
+							// Copied now, and not in the frame it first flies in (#3716): one of each, all a wave has today.
+							const body = make(hue, it);
+							body.model.root.setEnabled(false);
+							spare[hue].push({ ...body, motion: null!, up: false });
+						}
 				},
 				(error: unknown) => console.error('The Royal Command Battloid could not load', error)
 			)
@@ -248,7 +257,7 @@ export function createRoyalView(
 	const missiles = createMissiles(scene);
 	const poses = createLatePoses(scene);
 	const make = (hue: RoyalHue, container: AssetContainer) => {
-		const model = createRoyalModel(scene, container);
+		const model = createRoyalModel(scene, container, PAINT[hue]);
 		return {
 			hue,
 			model,
@@ -306,7 +315,9 @@ export function createRoyalView(
 				if (up && act?.kind === 'gun' && !act.fired) {
 					poses.settle(root);
 					balls.push(
-						...d.mouth().map((at) => ({ at, swell: Math.min(1, act.ms / ROYAL.gun.warnMs) }))
+						...d
+							.mouth()
+							.map((at) => ({ at, swell: Math.min(1, act.ms / HUES[s.royal!.hue].warnMs) }))
 					);
 				}
 			}
@@ -314,9 +325,9 @@ export function createRoyalView(
 		dispose() {
 			disposed = true;
 			poses.dispose();
-			for (const { model } of [...drawn.values(), ...spare.pink, ...spare.green]) model.dispose();
+			for (const { model } of [...drawn.values(), ...Object.values(spare).flat()]) model.dispose();
 			drawn.clear();
-			spare.pink.length = spare.green.length = 0;
+			for (const bodies of Object.values(spare)) bodies.length = 0;
 			missiles.dispose();
 			for (const it of from.values()) it.dispose();
 		}
