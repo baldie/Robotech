@@ -54,6 +54,8 @@ function storedOn(store: TimingsStore | null): boolean {
 export interface TimingsRecorder {
 	/** True while nothing is being played: paused, or on the title. */
 	idle: boolean;
+	/** True while something hides the world, such as the loading card: a wait, not play. */
+	covered: boolean;
 	/** Once a frame, what stands between the player and the place: times the waits. */
 	frame(frame: LoadFrame): void;
 	step(clockMs: number, step: object): void;

@@ -33,8 +33,8 @@ export interface AlphaHangarRules {
 	readonly at: HangarPlace;
 }
 
-/** What the Use would do at the Alpha: pull its cloth off, put scrap into it, or nothing for want of any. */
-export type HangarOffer = 'uncover' | 'mendAlpha' | 'mendShort';
+/** What the Use would do at the Alpha: pull its cloth off, or put scrap into it. */
+export type HangarOffer = 'uncover' | 'mendAlpha';
 
 /** The player's own hold there (`Run.hangarHold`): on which, and how long so far. */
 export interface HangarHold {
@@ -77,10 +77,11 @@ function hangarAtHand({ foot: pilot }: Run, { alphaHangar: kit }: RunRules): Vec
 const WIDE = 0.8;
 
 /**
- * What the Use would do at the jet now: the pilot on their feet beside it, facing it.
- * Once at it they may look round, as at a salvage (./scrapStep).
+ * What there is to do at the jet now, `short` with no scrap to do it with: the pilot
+ * on their feet beside it, facing it. Once at it they may look round, as at a salvage
+ * (./scrapStep).
  */
-function hangarOffer(run: Run, rules: RunRules): HangarOffer | null {
+function atAlpha(run: Run, rules: RunRules): HangarOffer | 'short' | null {
 	const kit = rules.alphaHangar;
 	const { alphaHangar: h, foot: pilot } = run;
 	if (!kit || !h || !pilot?.grounded) return null;
@@ -95,15 +96,24 @@ function hangarOffer(run: Run, rules: RunRules): HangarOffer | null {
 	if (covered) return 'uncover';
 	// The cloth is still coming off it.
 	if (run.clock < h.uncoveredAt + kit.tuning.clothMs) return null;
-	return (run.scrap?.have ?? 0) > 0 ? 'mendAlpha' : 'mendShort';
+	return (run.scrap?.have ?? 0) > 0 ? 'mendAlpha' : 'short';
 }
+
+/** What the Use would do at the jet now. */
+function hangarOffer(run: Run, rules: RunRules): HangarOffer | null {
+	const on = atAlpha(run, rules);
+	return on === 'short' ? null : on;
+}
+
+/** Whether the pilot is at the jet with no scrap for it (#4437): a hint, which takes the Use from nothing. */
+const hangarShort = (run: Run, rules: RunRules): boolean => atAlpha(run, rules) === 'short';
 
 const ACTION = { uncover: 'uncover', mendAlpha: 'mend' } as const;
 
 /** The hold there (core/hold), while there is one to do. */
 function hangarHold(run: Run, rules: RunRules): Hold | null {
 	const on = hangarOffer(run, rules);
-	if (!on || on === 'mendShort') return null;
+	if (!on) return null;
 	return { action: ACTION[on], heldMs: run.hangarHold?.on === on ? run.hangarHold.heldMs : 0 };
 }
 
@@ -125,11 +135,10 @@ const jetAt = ({ at }: AlphaHangarRules): Vec3 => ({
 function holdHangar(run: Run, rules: RunRules, holding: boolean, tapped: boolean): AtHangar {
 	const kit = rules.alphaHangar;
 	const on = hangarOffer(run, rules);
-	const offered = on !== null && on !== 'mendShort';
-	const idle = { offered, taps: offered && tapped, working: false, told: null };
+	const idle = { offered: !!on, taps: !!on && tapped, working: false, told: null };
 	if (!kit || !run.alphaHangar) return { ...idle, run };
 	// The Use still down from something else (./cells `deaf`) begins nothing here.
-	if (!offered || !holding || run.cells?.deaf) return { ...idle, run: leftBe(run) };
+	if (!on || !holding || run.cells?.deaf) return { ...idle, run: leftBe(run) };
 	const was = run.hangarHold?.on === on ? run.hangarHold.heldMs : 0;
 	const { hold, done } = stepHold(fromPress({ action: ACTION[on], heldMs: was }), true, STEP_MS);
 	const at = jetAt(kit);
@@ -201,6 +210,7 @@ export const ALPHA_HANGAR_CODE = {
 	coveredHangar,
 	hangarOfferPrice,
 	hangarOffer,
+	hangarShort,
 	hangarHold,
 	holdHangar,
 	hangarStep,
