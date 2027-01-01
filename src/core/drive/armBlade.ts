@@ -7,9 +7,9 @@
  *
  * Every number is a guess (taste:pacing), to change by playing it.
  */
-import type { Box } from '../collision/proxy';
+import { nearestOn } from '../collision/proxy';
 import { scoutShapes, scoutUp, type Scout } from '../earth/scout';
-import { add, clamp, length, rotateVector, sub, type Vec3 } from '../math';
+import { length, sub, type Vec3 } from '../math';
 
 export interface ArmBladeTuning {
 	/** From its chest to the nearest of the Invid's body (m). The one number for how far it cuts: the slash is drawn out to it. */
@@ -54,19 +54,6 @@ export interface Slash {
 export interface BladeTarget {
 	readonly scout: Scout;
 	readonly at: Vec3;
-}
-
-/** The nearest point of `b` to `p`. */
-function nearestOn(b: Box, p: Vec3): Vec3 {
-	const { x, y, z, w } = b.orientation;
-	const off = rotateVector({ x: -x, y: -y, z: -z, w }, sub(p, b.center));
-	const { half } = b;
-	const on = {
-		x: clamp(off.x, -half.x, half.x),
-		y: clamp(off.y, -half.y, half.y),
-		z: clamp(off.z, -half.z, half.z)
-	};
-	return add(b.center, rotateVector(b.orientation, on));
 }
 
 /** The nearest Invid the blade reaches from `feet`, in front of `yaw`, with nothing between (`open`); null for none. */

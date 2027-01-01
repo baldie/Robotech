@@ -411,6 +411,8 @@ import {
 } from './earth/invidWeaponEvents';
 import { noticing } from './earth/noticed';
 import type { Bled } from './earth/bleed';
+import type { InvidCrash } from './earth/bodyFall';
+import type { InvidStruck } from './earth/invidStruck';
 import type { RoyalStep } from './earth/royal';
 import type { ROYAL_CODE } from './earth/royalStep';
 import type { SwarmMissile } from './earth/royalSwarm';
@@ -2131,6 +2133,8 @@ export interface RunStep {
 		readonly lifts?: readonly Vec3[];
 		/** Where any of a wave touched down out of the sky (#3431, earth/skyfall): its dust, and its thud. */
 		readonly touched?: readonly Vec3[];
+		/** Whose body hit the ground, and where (#4333, earth/bodyFall): once a fall. An Enforcer's is in `heavy`. */
+		readonly crashes?: readonly InvidCrash[];
 		/** What they bled, and where (#3236, earth/bleed). */
 		readonly bled?: readonly Bled[];
 		/** A Soldier's feet (#3424, earth/soldier): slow and even, heard and never felt. */
@@ -2188,6 +2192,8 @@ export interface RunStep {
 	readonly tremors?: readonly Tremor[];
 	/** What of any Invid's landed this step, but on somebody (#3418, earth/houseHarm): what it hurts of a house is by which of them it was. */
 	readonly invidHits?: readonly InvidHit[];
+	/** Every blow that hurt an Invid this step, and where on it (#4333, earth/invidStruck), for the debris off it. */
+	readonly invidStruck?: readonly InvidStruck[];
 	/**
 	 * The sandstorm turned the player round this step (#2899, core/earth/storm):
 	 * where to, and by how much. They could see nothing, and are told nothing.
@@ -6093,6 +6099,8 @@ export interface Hit {
 	readonly invid?: InvidKind;
 	/** On the pilot: a Scout's disc (#3895), too light to knock them back, to make them safe after it, or to mark a car or the Cyclone's armour. */
 	readonly light?: true;
+	/** On an Invid: one tick of a beam it stands in (#4333), which chips nothing off it till it kills it. */
+	readonly burns?: true;
 }
 
 /** What a hit did. */

@@ -55,6 +55,18 @@ describe('which sound each event picks (#225)', () => {
 		expect(heard('giantFalls', 600)).toBeDefined();
 	});
 
+	it('any smaller Invid is the same, quieter and quicker, and a salvo of them a few (#4333)', () => {
+		const heard = (event: CityEvent) =>
+			stepCity(CITY_IDLE, 0, [{ event, distance: 20 }], flat).plays;
+		const [[small], [giant]] = [heard('invidFalls'), heard('giantFalls')];
+		expect(small!.clip).toBe('heavy_concrete_damage');
+		expect(small!.gain).toBeLessThan(giant!.gain / 1.5);
+		expect(small!.rate).toBeGreaterThan(giant!.rate);
+		expect(small!.from).toBeGreaterThan(0.1);
+		const six = Array.from({ length: 6 }, () => ({ event: 'invidFalls' as const, distance: 20 }));
+		expect(stepCity(CITY_IDLE, 0, six, flat).plays).toHaveLength(1);
+	});
+
 	it('plays small_generic_damage for the poles, signs, bins and the rest', () => {
 		expect(run('prop', 1, 0)[0]).toMatch(/generic_damage/);
 	});

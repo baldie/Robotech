@@ -45,6 +45,8 @@ import type { CityLayout, Rect } from '../city/layout';
 import type { Attention } from './colony/attention';
 import type { Sensed } from './colony/evidence';
 import type { Shows } from './colony/shown';
+import type { Fall } from './bodyFall';
+import type { Chip } from './invidStruck';
 import { isRuinId } from './ruinPlans';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, isSmoking, type Health } from '../combat/damage';
@@ -464,6 +466,10 @@ export interface Scout {
 	readonly mind: ScoutMind;
 	/** Down, and said so (`ScoutStep.down`). */
 	readonly fell?: true;
+	/** Killed: how far over it is, and whether its body has hit the ground (#4333, ./bodyFall). An Enforcer's is its own. */
+	readonly fall?: Fall;
+	/** The blows that hurt it in this step (#4333, ./invidStruck): told and gone as the step ends. */
+	readonly chips?: readonly Chip[];
 	/** What it has bled (#3236); absent where the Invid do not. */
 	readonly bleed?: Bleeding;
 	/** It is flying (#3301, ./scoutFly), or about to, or just down. */
