@@ -32,14 +32,14 @@ the link to what is on the screen. The blue post is whoever they are after.
 | `soldier` | `patrol point windup flinch duck down` |
 | `trooper` | `patrol chase rise windup flinch land down` |
 | `enforcer` | `patrol look turn windup chin flinch down` |
-| `royal`, `royalgreen` | `patrol watch point windup pods guard land flinch down` |
+| `royal`, `royalgreen`, `royalblack` | `patrol watch point windup pods guard land flinch down` |
 
 **An order, and a thing noticed** (#4060), which the game draws only where the colony keeps a
 mind (`?colony=reference`, #4065). The Scout's are #4061's.
 
 | Caste | Poses |
 |---|---|
-| `soldier`, `royal`, `royalgreen` | `orders`: calls, then points at the place |
+| `soldier`, `royal`, `royalgreen`, `royalblack` | `orders`: calls, then points at the place |
 | `soldier`, `trooper`, `enforcer` | `heed`: called from its left, sent to its right. `lost`: its leader falls |
 | all but `scout` | `wonder`: something it cannot make out. `start`: something strong, all at once |
 

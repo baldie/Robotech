@@ -147,7 +147,7 @@ function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.cha
 		: first;
 }
 
-/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there; or an Enforcer (#3426) in the road; or either Royal Command Battloid (#3432) in the air over them. The score takes no notice of them. */
+/** "Meet one now" (#3424): a Soldier in the middle of town and a few Scouts for it to lead, on their rounds; or a Shock Trooper (#3425) under the nearest yard to there; or an Enforcer (#3426) in the road; or any of the Royal Command Battloids (#3432, #4359) in the air over them. The score takes no notice of them. */
 function guests(
 	world: ScoutWorld,
 	run: Run,

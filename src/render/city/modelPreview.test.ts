@@ -65,8 +65,14 @@ describe('Model preview (#3246)', () => {
 		expect(pickPreviewOn('?previewon=11,-3')).toEqual({ ahead: 11, right: -3 });
 		expect(pickPreviewOn('?previewon=11')).toEqual({ ahead: 11, right: 0 });
 		expect(['', '?previewon=x,1'].map(pickPreviewOn)).toEqual([null, null]);
-		expect(pickPreviewWith('?previewwith=enforcer,1,-11')).toMatchObject({ ahead: 1, right: -11 });
-		expect(['', '?previewwith=nobody,1'].map(pickPreviewWith)).toEqual([null, null]);
+		expect(pickPreviewWith('?previewwith=enforcer,1,-11')).toMatchObject([
+			{ ahead: 1, right: -11 }
+		]);
+		expect(pickPreviewWith('?previewwith=royalblack,0,8;royalgreen,0,16')).toMatchObject([
+			{ ahead: 0, right: 8 },
+			{ ahead: 0, right: 16 }
+		]);
+		expect(['', '?previewwith=nobody,1'].map(pickPreviewWith)).toEqual([[], []]);
 		expect(['', '?previews=6', '?previews=999', '?previews=a'].map(pickPreviews)).toEqual([
 			1, 6, 24, 1
 		]);

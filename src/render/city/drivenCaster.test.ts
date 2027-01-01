@@ -8,12 +8,16 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from '../../core/city/layout';
 import type { Placement } from '../../core/city/dressing';
 import { addRemoteCaster, carCaster, setCarCaster, setPlayerFocus } from '../casters';
+import { precompile } from '../precompile';
 import { castShadow } from '../shadowPolicy';
+import { createArmourPanels } from './armourPanels';
+import type { SalvoPose } from './armourSalvo';
 import { carSquare } from './carSquare';
 import { createDrivenCaster } from './drivenCaster';
 import { instanceMatrix, InstanceSet, type KitItems } from './kitView';
@@ -105,6 +109,32 @@ describe('the driven car’s own shadow map (#2766)', () => {
 			);
 		const made = shaders();
 		caster.frame(kit, placement, pose);
+		scene.render();
+		scene.render();
+		expect(rig.stats().car.passes).toBeGreaterThan(0);
+		expect(shaders().filter((s) => !made.includes(s))).toEqual([]);
+		rig.dispose();
+		scene.dispose();
+	});
+
+	it('casts the armour’s missile panels in a shader made behind the card, painted as they are (#4416)', async () => {
+		const { scene, rig, at } = setup(true);
+		const pack = new TransformNode('pack', scene);
+		pack.position.set(at.x, 1, at.z);
+		// Shut until the first salvo, as in play, when the card readies the shaders.
+		const panels = createArmourPanels(scene, pack, { x: 0, y: 1, z: 0 });
+		expect(panels.mesh.isVerticesDataPresent('color')).toBe(true);
+		precompile(scene);
+		scene.render();
+		scene.render();
+		const shaders = () =>
+			Object.keys(
+				(scene.getEngine() as unknown as { _compiledEffects: Record<string, unknown> })
+					._compiledEffects
+			);
+		const made = shaders();
+		panels.frame({ open: 1, left: 4 } as SalvoPose);
+		setCarCaster(scene, { meshes: [panels.mesh], x: at.x, y: 1, z: at.z, radius: 2 });
 		scene.render();
 		scene.render();
 		expect(rig.stats().car.passes).toBeGreaterThan(0);

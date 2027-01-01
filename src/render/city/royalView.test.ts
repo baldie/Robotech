@@ -10,9 +10,12 @@ import { launched } from '../../core/earth/royalSwarm';
 import { scoutAt, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import { greenCount, pinkCount } from '../../core/earth/waveCounts';
+import { isCraftCel } from '../craftCel';
 import { auditShadows } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
+import { isCityHazed } from './hazePlugin';
 import { amiss, royal, type Royal } from './royal.checks';
+import { isRoyalBlack } from './royalBlack';
 import { liveAt, type RoyalLiving } from './royalLive';
 import { loadRoyal, ROYAL_URL } from './royalModel';
 import { createRoyalRig, FLIGHT, strike } from './royalMoves';
@@ -126,6 +129,41 @@ describe('drawn (#3432)', () => {
 		view.frame([green, { ...green, id: 5 }], undefined, 1, 300);
 		expect(sheets()).toEqual([both[1], both[1]]);
 		view.dispose();
+		scene.getEngine().dispose();
+	});
+
+	it('the black ones (#4359), several at once, on Sera’s very sheet, and hers never black', async () => {
+		const scene = new Scene(new NullEngine());
+		const url = `data:;base64,${readFileSync(`public${ROYAL_URL}`).toString('base64')}`;
+		const read: string[] = [];
+		const view = createRoyalView(
+			scene,
+			(paint) => (read.push(paint), loadRoyal(scene, paint, url))
+		);
+		await view.ready;
+		expect(read).toEqual(['Sera', 'Corg']);
+		const textures = scene.textures.length;
+		const shells = () =>
+			scene.transformNodes
+				.filter((n) => n.name === 'Royal Command Battloid' && n.isEnabled(false))
+				.map((n) => n.getChildMeshes(false).find((m) => m.name.endsWith('shell'))!.material!);
+		const black = one({ hue: 'black' });
+		const all = [one(), { ...black, id: 4 }, { ...one({ hue: 'green' }), id: 5 }];
+		view.frame([...all, { ...black, id: 6 }], undefined, 1, 100);
+		const made = shells();
+		expect(made.map(isRoyalBlack).sort()).toEqual([false, false, true, true]);
+		for (const paint of made) expect(isCraftCel(paint) && isCityHazed(paint)).toBe(true);
+		expect(new Set(made.map((m) => m.getActiveTextures()[0])).size).toBe(2);
+		expect(scene.textures.length).toBe(textures);
+		expect(auditShadows(scene)).toEqual([]);
+		// Hers let go, a black one does not take it up, nor she a black one's.
+		view.frame([{ ...black, id: 7 }], undefined, 1, 200);
+		expect(shells().map(isRoyalBlack)).toEqual([true]);
+		view.frame([{ ...one(), id: 8 }], undefined, 1, 300);
+		expect(shells().map(isRoyalBlack)).toEqual([false]);
+		view.dispose();
+		expect(scene.meshes).toEqual([]);
+		expect(scene.materials.filter((m) => m.name.startsWith('RoyalCommand'))).toEqual([]);
 		scene.getEngine().dispose();
 	});
 

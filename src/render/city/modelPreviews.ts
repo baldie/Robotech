@@ -105,6 +105,11 @@ export const PREVIEWS: readonly Preview[] = [
 		load: async (scene) => (await import('./royalPreview')).default('Corg')(scene)
 	},
 	{
+		word: 'royalblack',
+		label: 'Royal Command Battloid, black',
+		load: async (scene) => (await import('./royalPreview')).default('Black')(scene)
+	},
+	{
 		word: 'soldier',
 		label: 'Invid Soldier',
 		load: async (scene) => (await import('./soldierPreview')).default(scene)
