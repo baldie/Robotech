@@ -238,6 +238,8 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 			if (recorder.covered) {
 				// The next frame's interval is this one's length: that goes too, and no more.
 				settle = Math.max(settle, 1);
+				// What it uncovers may be another place: look again at the first frame counted.
+				nextLook = playedMs;
 				roll();
 				return false;
 			}
