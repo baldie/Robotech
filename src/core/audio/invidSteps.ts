@@ -56,9 +56,9 @@ export interface InvidStepSpec {
  * Loudness and carry distance by canon size (Canon.md):
  * - Soldier: 2.28 m high, 0.23 t (armour the size of a person — smallest Invid)
  * - Scout: 2.50 m high, 4.5 t
- * - Shock Trooper: 4.80 m high, 11.5 t. On foot most of the time (#3732), and landing
- *   from a flight; nothing here while it flies or is under the ground. Its strides are 236 ms
- *   apart as it chases and 155 ms on bare sand, and it comes in threes at most, so its own gap
+ * - Shock Trooper: 6.40 m high here (canon 4.80, #4289), 11.5 t. On foot most of the time (#3732), and landing
+ *   from a flight; nothing here while it flies or is under the ground. Its strides are 347 ms
+ *   apart as it chases and 227 ms on bare sand, and it comes in threes at most, so its own gap
  *   lets one walking alone sound every step
  * - Enforcer: 9.70 m high, 28 t (heaviest Invid, full Zentraedi battle pod weight)
  */

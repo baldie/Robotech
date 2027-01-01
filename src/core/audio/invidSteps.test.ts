@@ -201,7 +201,7 @@ describe('Earth Invid footsteps (#3746)', () => {
 					state = out.state;
 					played += out.plays.length;
 				}
-				expect(steps).toBeGreaterThan(20);
+				expect(steps).toBeGreaterThan(15);
 				expect(played, pace).toBe(steps);
 			}
 	});

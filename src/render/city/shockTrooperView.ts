@@ -7,7 +7,7 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { Scene } from '@babylonjs/core/scene';
 import { swell, type Disc } from '../../core/earth/invidDiscs';
 import type { RegisLine } from '../../core/earth/regis';
-import { buried, scoutUp, type Scout } from '../../core/earth/scout';
+import { buried, scoutUp, TROOPER_SCALE, type Scout } from '../../core/earth/scout';
 import { TROOPER } from '../../core/earth/trooper';
 import { STEP_MS } from '../../core/loop';
 import { barrelsOf } from './barrels';
@@ -20,6 +20,7 @@ import { clamp } from './jointedMoves';
 import { liveAt, type TrooperLiving } from './shockTrooperLive';
 import { createTrooperModel, loadShockTrooper, type TrooperModel } from './shockTrooperModel';
 import { poseAt, strike } from './shockTrooperMoves';
+import { feetUnder, footPlaces, tread, type Feet, type Stance } from './trooperFeet';
 
 /** Its guns' way down and up, a pair's kick, walk/air easing, how long it feels a blow (ms); down: how long it slumps, and lies before it sinks away. */
 const EASE = {
@@ -53,11 +54,15 @@ interface Motion {
 	/** Since its last pair went (ms), and how many had. */
 	sincePair: number;
 	pairs: number;
+	/** Its feet on the ground, and where its body was over them as last drawn (#4289, ./trooperFeet). */
+	feet: Feet;
+	over: Stance;
 	/** The Regis speaking through it (#3916). */
 	readonly says: Says;
 	/** What its eye is on, and what it was told (#4060). */
 	readonly minds: Minding;
 }
+const stanceOf = ({ position: { x, z }, heading }: Scout): Stance => ({ x, z, heading });
 const settledOn = (s: Scout): Motion => ({
 	aim: 0,
 	grip: 0,
@@ -67,6 +72,8 @@ const settledOn = (s: Scout): Motion => ({
 	fallen: scoutUp(s) || s.drop ? 0 : EASE.gone,
 	sincePair: Infinity,
 	pairs: 0,
+	over: stanceOf(s),
+	feet: feetUnder(stanceOf(s)),
 	says: saysNothing(),
 	minds: mindsNothing()
 });
@@ -137,6 +144,14 @@ export function livingOf(m: Motion, s: Scout, sunk: number, alpha = 1): TrooperL
 			phase !== 'up' || s.knocked ? 1 : Math.max(m.aim, m.air, m.grip, gun.heldMs === null ? 0 : 1)
 		)
 	};
+}
+
+/** Its feet under it at `body`, `ms` on: in step with its strides, and with it wherever it is off the ground or not yet out of it. */
+export function treadOn(m: Motion, s: Scout, body: Stance, steps: number, ms: number): void {
+	const stands = scoutUp(s) && s.trooper!.phase === 'up' && s.flight?.phase !== 'air';
+	if (!stands) m.feet = feetUnder(body);
+	else tread(m.feet, m.over, body, { steps, stride: TROOPER.stride, speed: s.speed }, ms);
+	m.over = body;
 }
 
 export interface ShockTrooperView {
@@ -251,7 +266,10 @@ export function createShockTrooperView(
 				);
 				const turn = s.heading - h;
 				root.rotation.y = h + Math.atan2(Math.sin(turn), Math.cos(turn)) * alpha;
-				const living = livingOf(d.motion, s, deep, alpha);
+				const under = livingOf(d.motion, s, deep, alpha);
+				const body = { x: root.position.x, z: root.position.z, heading: root.rotation.y };
+				if (up) treadOn(d.motion, s, body, under.steps!, ms);
+				const living = { ...under, feet: footPlaces(d.motion.feet, body, TROOPER_SCALE) };
 				// Killed stood on the ground, on its way down out of the sky or from flight, it falls as the model does.
 				const falls = !up && sunk < 1;
 				poses.hold(root, d.reach, () =>

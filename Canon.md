@@ -779,7 +779,9 @@ says 5.4 m). 3.6 m wide and 3.6 m deep; first seen in episode 62.
 <https://robotech.com/roboverse/mecha/invid-trooper> (official). Both are deep
 violet with darker panels, a pale lilac face, grey-green claws and one round red
 eye (the official drawings on those pages). In the game: `invid-shock-trooper`
-(#3246), 4.80 m tall, 3.31 wide and 3.25 deep with its guns, 4.40 m without.
+(#4289), 6.40 m tall, 4.83 wide and 4.87 deep with its guns, 5.74 m without.
+**That is bigger than canon on purpose**: David found the 4.8 m one too small beside
+the player (2026-12-31). `TROOPER_TALL` in `src/core/earth/scout.ts` is its height.
 
 In the game's waves (#3425, `src/core/earth/trooper.ts`, Experimental) it **burrows**
 under grass and sand and comes up in ambush. That is David's idea (2026-12-27); none

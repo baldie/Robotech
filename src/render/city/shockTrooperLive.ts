@@ -3,8 +3,9 @@
 // digging in, and slumped over where it was killed. The model preview's acts
 // (./shockTrooperMoves) stay as they are; this is the game's own, worked out from what core
 // says it is doing. Every number is a guess (taste: pacing, silhouettes), not yet seen by David.
-import { clamp, mix, smooth, step, type FootPlace } from './jointedMoves';
+import { clamp, mix, step, type FootPlace } from './jointedMoves';
 import { NO_REGARD, type Regard } from './regard';
+import type { Side } from './shockTrooperModel';
 import type { ArmPose, TrooperPose } from './shockTrooperMoves';
 
 export interface TrooperLiving {
@@ -14,6 +15,8 @@ export interface TrooperLiving {
 	/** Strides walked so far (0 when standing/buried), and how fast it walks (0 to 1). */
 	readonly steps?: number;
 	readonly walk?: number;
+	/** Where its feet are (./trooperFeet), in the model's own metres. Absent: under it. */
+	readonly feet?: Readonly<Record<Side, FootPlace>>;
 	/** How far into its flight pose it is, 0 on its feet to 1 in the air (#3732). */
 	readonly air?: number;
 	/** Its guns: 0 as they ride, 1 level; the kick of a pair, 1 to 0; and the light in their mouths. */
@@ -46,17 +49,19 @@ const arm = (a: ArmPose, b: ArmPose, k: number): ArmPose => ({
 });
 
 /** Up ahead of it, claws wide: what comes out of the ground first. */
-const REACHES: ArmPose = { arm: [-1.1, 0, -0.1], fore: [-0.6, 0.3, 0], claws: -0.3 };
+const REACHES: ArmPose = { arm: [-0.75, 0, 0.18], fore: [-0.05, 0.15, 0], claws: -0.3 };
 /** Down either side of it, its weight on them as it heaves itself up. */
 const HEAVES: ArmPose = { arm: [-0.3, 0, 0.16], fore: [0.25, 0, 0.12], claws: 0.2 };
 /** Standing easy: claws slightly bowed, ready to stride or raise guns. */
-const RESTS: ArmPose = { arm: [-0.12, 0, 0.1], fore: [-0.1, 0, 0.15], claws: 0.08 };
+const RESTS: ArmPose = { arm: [-0.14, 0, 0.16], fore: [-0.1, 0, 0.08], claws: 0.08 };
 /** Drawn in under its guns as they come down past its shoulders. */
-const BRACED: ArmPose = { arm: [0.05, 0, -0.08], fore: [-0.15, 0, 0.2], claws: 0.12 };
+const BRACED: ArmPose = { arm: [-0.14, 0, 0.12], fore: [-0.12, 0, 0.06], claws: 0.12 };
 /** Swept back slightly in flight (#3732). */
-const FLOWN: ArmPose = { arm: [0.16, 0, 0.14], fore: [-0.15, 0, 0.12], claws: 0.15 };
+const FLOWN: ArmPose = { arm: [0.02, 0, 0.16], fore: [-0.15, 0, 0.12], claws: 0.15 };
 /** Held out before it, claws open, as the Regis speaks through it (#3916). */
-const OFFERS: ArmPose = { arm: [-0.75, 0, 0.02], fore: [-0.45, 0.1, 0.1], claws: -0.3 };
+const OFFERS: ArmPose = { arm: [-0.56, 0, 0.1], fore: [-0.1, 0.1, 0.04], claws: -0.3 };
+/** Its left hand turned round to the front, whoever it has hold of between the ends of its claws and clear of the shell (#4073). */
+const GRIPS: ArmPose = { arm: [-0.7, -0.3, 0.1], fore: [-0.1, 0.8, 0.04], claws: -0.3 };
 /** With nobody to lead it its claws hang; startled, they are drawn up and shut. */
 const DROOPS: ArmPose = { arm: [0.06, 0, 0.06], fore: [0.08, 0, 0.1], claws: -0.12 };
 const SHIES: ArmPose = { arm: [-0.3, 0, 0.04], fore: [-0.35, 0, 0.15], claws: 0.2 };
@@ -66,23 +71,14 @@ const LIMP: ArmPose = { arm: [-0.18, 0, -0.04], fore: [-0.15, 0, 0.38], claws: 0
 /** The guns brought down level, radians (./shockTrooperMoves `fire`). */
 const LEVEL = 0.31;
 
-/** Walking gait parameters kept within TrooperLegs reach (clash/gap checked by shockTrooperView.test). */
-const STANCE = 0.56;
-const STRIDE_Z = 0.52;
-const LIFT_Y = 0.28;
-
-function walkFoot(steps: number, walk: number, air: number, late: 0 | 1): FootPlace {
-	if (walk <= 1e-4 && air <= 1e-4) return {};
-	const u = ((((steps + late) / 2) % 1) + 1) % 1;
-	const over = clamp((u - STANCE) / (1 - STANCE));
-	const at = u < STANCE ? 0.5 - u / STANCE : smooth(over) - 0.5;
-	const up = Math.sin(Math.PI * over) * walk;
-	return {
-		z: mix(at * STRIDE_Z * walk, -0.16, air),
-		up: mix(LIFT_Y * up, 0.12, air),
-		hang: mix(0.2 * up * up, 0.3, air)
-	};
-}
+/** A foot in flight: back under it, its toe and spur hanging. */
+const flownFoot = ({ x = 0, z = 0, yaw = 0, up = 0, hang = 0 }: FootPlace, air: number) => ({
+	x: mix(x, 0, air),
+	z: mix(z, -0.21, air),
+	yaw: mix(yaw, 0, air),
+	up: mix(up, 0.16, air),
+	hang: mix(hang, 0.3, air)
+});
 
 export function liveAt(now: TrooperLiving): TrooperPose {
 	const { out, climbs, aim, kick, lit, struck, fallen } = now;
@@ -110,10 +106,9 @@ export function liveAt(now: TrooperLiving): TrooperPose {
 		};
 		const carried = arm(arm(striding, FLOWN, air), BRACED, aim * (1 - air));
 		const said = now.says?.[side === 1 ? 'L' : 'R'] ?? 0;
-		// Its left claw out for somebody (#4073): the same way.
-		const out = side === 1 ? Math.max(said, now.grip ?? 0) : said;
 		const told = arm(arm(carried, BRACED, 0.8 * g.heed), DROOPS, g.lost);
-		return arm(arm(arm(told, SHIES, g.start), OFFERS, out), LIMP, fallen);
+		const offered = arm(arm(told, SHIES, g.start), OFFERS, said);
+		return arm(arm(offered, GRIPS, side === 1 ? (now.grip ?? 0) : 0), LIMP, fallen);
 	};
 
 	const live = 1 - fallen;
@@ -122,19 +117,20 @@ export function liveAt(now: TrooperLiving): TrooperPose {
 		turned: 0,
 		body: {
 			up:
-				(-0.08 * walk +
-					0.04 * bob +
-					0.04 * air -
-					0.14 * aim * (1 - air) -
+				(-0.04 * walk +
+					0.03 * bob +
+					0.05 * air -
+					0.1 * aim * (1 - air) -
 					0.05 * kick -
 					0.06 * struck -
-					0.07 * g.lost -
-					0.06 * g.start) *
+					0.06 * g.lost -
+					0.05 * g.start) *
 					live -
-				0.25 * fallen,
-			side: 0.1 * sway * live,
+				0.22 * fallen,
+			side: 0.13 * sway * live,
 			ahead:
-				(0.06 * walk + 0.08 * air + 0.05 * aim - 0.16 * kick - 0.12 * struck) * live + 0.1 * fallen,
+				(0.08 * walk + 0.11 * air + 0.07 * aim - 0.21 * kick - 0.16 * struck) * live +
+				0.13 * fallen,
 			pitch:
 				(0.06 * walk -
 					0.02 * bob +
@@ -151,8 +147,8 @@ export function liveAt(now: TrooperLiving): TrooperPose {
 			roll: (0.04 * sway + 0.06 * struck) * live + 0.05 * fallen
 		},
 		feet: {
-			L: walkFoot(steps, walk, air * live, 0),
-			R: walkFoot(steps, walk, air * live, 1)
+			L: flownFoot(now.feet?.L ?? {}, air * live),
+			R: flownFoot(now.feet?.R ?? {}, air * live)
 		},
 		arms: { L: armFor(1), R: armFor(-1) },
 		guns: (0.04 * bob + LEVEL * aim * (1 - air) - 0.13 * kick) * live + 0.28 * fallen,

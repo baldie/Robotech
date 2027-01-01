@@ -326,15 +326,15 @@
 		"id": "invid-shock-trooper",
 		"variant": "picked",
 		"source": "assets/source/invid-shock-trooper/trooper.glb",
-		"sourceHash": "a7e7776856247893",
+		"sourceHash": "9b904ad17073a176",
 		"outputs": [
 			"license.txt",
 			"trooper.glb"
 		],
-		"bytes": 306246,
+		"bytes": 239597,
 		"sourceTriangles": 15964,
 		"triangles": 15964,
-		"primitives": 5,
+		"primitives": 4,
 		"images": 1,
 		"settings": {
 			"targetTriangles": null,

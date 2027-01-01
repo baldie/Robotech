@@ -179,22 +179,24 @@ To make the GLB again:
 3. If its width changed, the script prints it: put it in `tools/assets/config.ts`.
 4. `npm run assets`, then `npm run assets:verify`.
 
-## The Invid Shock Trooper (#3246)
+## The Invid Shock Trooper (#4289)
 
-**MIT** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`, with the licence
-text). The download is 15 STLs, about 2.5 million triangles, so it stays here;
+Its body is IronBob's (**CC-BY**, Cults), its two shoulder guns
+BrunoJavierLorenzaLE3's (**MIT**, Cults); both are credited in `CREDITS.md`. The
+downloads are a rigged Blender file and 15 STLs, about 3 million triangles, so they stay here;
 the slimmed-down `assets/source/invid-shock-trooper/trooper.glb` is committed and
 is what `npm run assets` bakes.
 
 | Model | Folder | Files | Source |
 |---|---|---|---|
-| `invid-shock-trooper` | `assets/private/invid_shock_trooper/raw/` | the maker's 15 `.stl` files, as named | https://cults3d.com (the maker's page is not known) |
+| its body | `assets/private/invid_shock_trooper/raw/` | `InvidTrooper2STL_Rigged1.blend` | https://cults3d.com/:583490 |
+| its guns | the same | the maker's 15 `.stl` files, as named (only the gun and its mount are read) | https://cults3d.com (the maker's page is not known) |
 
 To make the GLB again:
 
-1. Copy the STLs into the folder, all in one place, names unchanged.
+1. Copy the Blender file and the STLs into the folder, all in one place, names unchanged.
 2. With Blender 5.3:
-   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/shock_trooper.py -- assets/private/invid_shock_trooper/raw <out folder>`
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/shock_trooper.py -- assets/private/invid_shock_trooper/raw/InvidTrooper2STL_Rigged1.blend assets/private/invid_shock_trooper/raw <out folder>`
    (about a minute; a last word `draft` paints a quarter as much), then copy
    `trooper.glb` into its source folder.
 3. `npx tsx tools/assets/bake-one-model.ts invid-shock-trooper` bakes it alone in
