@@ -421,7 +421,7 @@ Decided, with the row (phase 2's `mpjoin` switch on, then standard when the phas
 ```
 
 - **Single player is unchanged.** Click or Space launches, as today, with no delay from the list. Enter and a pad button launch as they do today. A click on a world button is a click on that button, not a launch.
-- **Each world is its own button**: biome, wave, players `n/8`, ping, in that order. Lowest wave first (section 5, already decided). A full world shows `8/8 · full` with the lock (the word since #3023), and cannot be pressed.
+- **Each world is its own button**: biome, wave, players `n/8`, ping, in that order. Lowest wave first (section 5, already decided). A full world shows `8/8 · full` with the lock (the word since #3023), and cannot be pressed, except by a page whose own seat it is keeping (6.3): that one reads `8/8 · your seat is held` and opens (#4429).
 - **Choosing a world** opens the name and colour window (6.2) for that world, pre-filled from `robotech.name`; its Join joins that world.
 - **The heading** "MULTIPLAYER · N playing" sits over the row: N is the sum of seated players across worlds (section 5). There is no separate Multiplayer button (assumption 16).
 - **The list is fetched once the page is loaded and idle**, with a 2 s limit, and never delays anything; after the first answer it refreshes every 3 s while the title shows. This is new: a single-player visit now contacts the game server (and, on a host that sleeps, wakes it). No name, no id, nothing stored. His answer decides this: a row that shows players, wave and ping on the first screen has to ask before anything is pressed. It is assumption 13.

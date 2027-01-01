@@ -835,7 +835,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 			return roster();
 		},
 		get dropped() {
-			return [];
+			return [...seatsById.values()].filter((s) => s.conn === null).map((s) => s.id);
 		},
 		get seed() {
 			return seed;
