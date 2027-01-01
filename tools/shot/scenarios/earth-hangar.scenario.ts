@@ -10,6 +10,12 @@ const at = (state: string, about: string, more: Partial<Scenario> = {}): Scenari
 	frame: 40,
 	...more
 });
+/** ...on the wave whose light it is (#4264), its Invid undrawn. */
+const light = (state: string, wave: number, about: string, more: Partial<Scenario> = {}) =>
+	at(state, about, {
+		query: `${EARTH}&alphahives=on&at=chase&wave=${wave}&shotinvid=off&shothangar=${state}`,
+		...more
+	});
 /** Past the pilot at the jet, from by the doorway and a little to one side. */
 const JET = 'pilot,5.5,~-32,-14';
 const HOLDING = [{ frame: 6, down: ['KeyF'] }];
@@ -65,5 +71,25 @@ export default {
 	'earth-hangar-phone': at('cloth', 'The shape under the cloth on a phone', {
 		device: 'phone',
 		hud: true
-	})
+	}),
+	'earth-alpha-apron': at('apron', 'In the Alpha, out before its doorway, waiting (#4473)', {
+		hud: true
+	}),
+	'earth-alpha-home': at('flown', 'Coming home, low over the ruins: Land offered (#4473)', {
+		hud: true,
+		steps: [{ frame: 2, down: ['ArrowDown'] }],
+		frame: 30
+	}),
+	'earth-alpha-over': at('over', 'Over the town in the afternoon (#4473)', {
+		hud: true,
+		frame: 36
+	}),
+	'earth-alpha-over-gold': light('over', 4, '...in gold light', { hud: true, frame: 36 }),
+	'earth-alpha-over-sunset': light('over', 7, '...at sunset', { hud: true, frame: 36 }),
+	'earth-alpha-high': at('high', 'As high as the climb goes, the whole town under it (#4473)', {
+		hud: true,
+		frame: 36
+	}),
+	'earth-alpha-far': at('far', 'Too far out: told to return (#4473)', { hud: true, frame: 36 }),
+	'earth-alpha-high-phone': at('high', '...on a phone', { device: 'phone', hud: true, frame: 36 })
 } satisfies Record<string, Scenario>;

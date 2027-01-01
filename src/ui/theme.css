@@ -1042,6 +1042,10 @@ body[data-lock='locked'] #target > i::after {
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 7l18 18M25 7L7 25' fill='none' stroke='%23000' stroke-width='9' stroke-linecap='round'/%3E%3Cpath d='M7 7l18 18M25 7L7 25' fill='none' stroke='%233dffc8' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
+.shop-mark.alpha {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 27V15a12 11 0 0 1 24 0v12h-6V17H10v10z' fill='%23ffb35c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
 .shop-mark.arrow::after {
 	content: '';
 	position: absolute;

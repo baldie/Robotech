@@ -76,7 +76,13 @@ export function toward({ craft }: Run, to: Vec3): Stick {
 	const d = rotateVector({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, off);
 	const far = Math.hypot(d.x, d.y, d.z) || 1;
 	const round = Math.atan2(d.x, d.z);
-	return { yaw: clamp(round * 2, -1, 1), pitch: clamp((d.y / far) * 3, -1, 1) };
+	// Its wings kept level.
+	const wing = rotateVector(q, { x: 1, y: 0, z: 0 }).y;
+	return {
+		yaw: clamp(round * 2, -1, 1),
+		pitch: clamp((d.y / far) * 3, -1, 1),
+		roll: clamp(wing * 3, -1, 1)
+	};
 }
 
 /** In it, out of its hangar and standing before the doorway. */
@@ -106,6 +112,15 @@ export function inAir(run: Run, at: Vec3, yaw = 0, speed = 90): Run {
 	const craft = { position: at, orientation, speed };
 	return { ...run, craft, craftBefore: craft, alphaFlight: { phase: 'fly' } };
 }
+
+/** Round the town, well over its roofs. */
+const round: Plan = (run) => {
+	const { x, z } = run.craft.position;
+	const a = Math.atan2(x, z) + 0.6;
+	return {
+		stick: { ...toward(run, { x: Math.sin(a) * 330, y: 170, z: Math.cos(a) * 330 }), throttle: 0.5 }
+	};
+};
 
 /** The place before the doorway, and the way home from wherever `run` is: round to it, slow, and the Use held once it is offered. */
 export function homeward(rules: RunRules): Plan {
@@ -139,12 +154,7 @@ export function checkTrip(seed: number): string[] {
 	const air = end(before, up);
 	if (phaseOf(air) !== 'fly') return bad(`never flew: ${phaseOf(air)}`);
 	if (jetOf(air)!.harm > 0) return bad('hit something on its way up');
-	const away = end(
-		air,
-		fly(air, rules, 12_000, (r) => ({
-			stick: { ...toward(r, { x: 0, y: 160, z: 0 }), throttle: 0.5 }
-		}))
-	);
+	const away = end(air, fly(air, rules, 12_000, round));
 	if (phaseOf(away) !== 'fly') return bad(`fell out of the sky: ${phaseOf(away)}`);
 	const back = fly(
 		away,

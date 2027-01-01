@@ -157,9 +157,10 @@ export const holdOffer = (offer: ExitOffer) =>
 /**
  * The offers that move the prompt out of the screen's centre (#3820): a canister
  * to throw covered the aiming reticle there. Its cap, ring and word go together
- * to the bottom right; every other offer stays in the centre.
+ * to the bottom right, as does the Alpha Fighter's landing (#4473), which covered the jet; every other offer stays in the centre.
  */
-export const cornerOffer = (offer: ExitOffer) => offer === 'throw' || offer === 'pickThrow';
+export const cornerOffer = (offer: ExitOffer) =>
+	offer === 'throw' || offer === 'pickThrow' || offer === 'landAlpha';
 
 /** What the Use does at the Alpha Fighter (#4362), without the hold's own word: `price` is the scrap still to pay. */
 export function mendWord(offer: 'uncover' | 'mendAlpha' | 'mendShort', price: number | null) {

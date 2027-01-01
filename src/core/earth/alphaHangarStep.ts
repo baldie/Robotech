@@ -197,6 +197,10 @@ function holdHangar(run: Run, rules: RunRules, holding: boolean, tapped: boolean
 /** The Beta's cloth stirs as the pilot, on their feet, comes up against it: no more than that. */
 function hangarStep(step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.alphaHangar;
+	if (kit) {
+		const run = kit.flight.filled(step.run);
+		if (run !== step.run) step = { ...step, run };
+	}
 	const { alphaHangar: h, foot: pilot, clock } = step.run;
 	if (!kit || !h || !pilot || step.run.drive || step.run.death.mia) return step;
 	const { beta } = hangarSolids(kit.at);

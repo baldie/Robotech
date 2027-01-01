@@ -606,7 +606,7 @@ function targetsOf(
 }
 
 /** One that is up, and out where a missile can find it: not under the ground (#3425). */
-const scoutOut = (s: Scout) => scoutUp(s) && !buried(s);
+export const scoutOut = (s: Scout) => scoutUp(s) && !buried(s);
 
 /** What the Cyclone's missiles meet, `id` its own: that never stops them. */
 function missilesMeet(run: Run, rules: RunRules, id: number) {
@@ -674,7 +674,15 @@ function bootDropped(was: Run, run: Run, landed: number | undefined, rules: RunR
 }
 
 /** `run` with every Scout those `bursts` met hurt, and those their blasts reach (#3417). */
-function struckBy(run: Run, bursts: readonly Burst[], t: ArmourTuning, rules: RunRules): Run {
+export function struckBy(
+	run: Run,
+	bursts: readonly Burst[],
+	t: {
+		readonly missileDamage: number;
+		readonly blast: { readonly full: number; readonly reach: number };
+	},
+	rules: RunRules
+): Run {
 	if (!bursts.length) return run;
 	const shooter = (run.foot ?? run.craft).position;
 	const occluders = occludersOf(rules);

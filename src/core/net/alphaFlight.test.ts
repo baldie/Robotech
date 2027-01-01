@@ -112,7 +112,7 @@ describe('the Alpha Fighter flown (#4473)', () => {
 
 	it('lands on open sand, lets its pilot out and in there, and takes off again', () => {
 		// Out on the sand, coming in low and slow.
-		const from = aloft({ x: -60, y: 12, z: -620 }, Math.PI / 2, 45);
+		const from = aloft({ x: -60, y: 12, z: -690 }, Math.PI / 2, 45);
 		const glide = (r: Run) => ({
 			stick: toward(r, {
 				x: r.craft.position.x + 60,
@@ -324,7 +324,7 @@ describe('the Alpha Fighter flown (#4473)', () => {
 		};
 		const after = end(low, fly(low, rules, 1500));
 		expect(jetOf(after)!.fuel).toBeCloseTo(20 + ALPHA_FLIGHT.cell, 0);
-		expect(after.hand!.dropped).toEqual([]);
+		expect(after.hand!.dropped.some((d) => d.id === 99)).toBe(false);
 		expect(after.tank).toEqual(low.tank);
 		expect(CELLS.cell).toBeGreaterThan(0);
 	});

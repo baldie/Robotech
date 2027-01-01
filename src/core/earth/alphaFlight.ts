@@ -34,6 +34,8 @@ export const ALPHA_FLIGHT = {
 	away: { accel: 26, flies: 85 },
 	/** Its wings and its thruster carry it from this speed on (m/s): under the flight model's 40 floor, so it never falls out of the sky. */
 	liftSpeed: 38,
+	/** ...and on its side or on its back it sinks no faster than this (m/s). */
+	sinks: 12,
 	/** The climb begins to fade at the first height (m), and is gone by the second, which it only ever nears. */
 	climb: [350, 750],
 	/** How soon its nose comes round to the way it is really going as the climb fades (s). */
@@ -62,8 +64,8 @@ export const ALPHA_FLIGHT = {
 	crash: { from: 14, each: 45, gapMs: 700 },
 	/** What the repair stage it comes down with costs (scrap). */
 	downPrice: 10,
-	/** Bailed out: from no higher than this over the ground (m), and how fast down (m/s). */
-	bail: { high: 45, sink: 9, off: 4 },
+	/** Bailed out: from no higher than this over the ground (m), how fast down (m/s), and how long nothing more hurts them (ms). */
+	bail: { high: 45, sink: 9, safeMs: 6500 },
 	/** The Invid feel it from here (m): the whole map (Canon.md: a transforming fighter, from kilometres away). */
 	felt: 6000,
 	/** Its gun: a round's worth on an Invid, and how wide of one the help still has it hit (degrees). */
@@ -114,6 +116,9 @@ export interface AlphaFlight {
 	readonly outMs?: number;
 	/** The run's clock (ms) as it last flew into something. */
 	readonly struckAt?: number;
+	/** What happened to it that the end of this step is to tell, and where it was lost. */
+	readonly news?: 'hurt' | 'lost';
+	readonly lostAt?: Vec3;
 }
 
 /** What it did this step, and where. */
