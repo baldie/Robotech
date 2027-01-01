@@ -43,7 +43,7 @@ export function cycloneBars(
 	salvo = t.missiles.salvo
 ): MeterBars | null {
 	if (inArmour(d)) return armourBars(d, health, t, salvo);
-	if (!d.armour) return null;
+	// `armour` is made at the first fold: a motorcycle that never folded has none yet.
 	return {
 		missiles: { level: 0, max: 0 },
 		bay: 'salvo',

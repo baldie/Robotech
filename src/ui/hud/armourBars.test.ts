@@ -53,7 +53,7 @@ describe('the Cyclone’s bars as a motorcycle (#4335)', () => {
 		expect(cycloneBars(folded, 3, ARMOUR)!.hull).toEqual({ level: 2, max: 3 });
 		expect(cycloneBars(folded, 3, ARMOUR)!.missiles.max).toBe(4);
 	});
-	it('are none for a car', () => {
-		expect(cycloneBars({ health: 3 }, 3, ARMOUR)).toBeNull();
+	it('show the hull before it ever folded', () => {
+		expect(cycloneBars({ health: 3 }, 3, ARMOUR)!.hull).toEqual({ level: 3, max: 3 });
 	});
 });

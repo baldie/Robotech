@@ -2390,8 +2390,11 @@ function chaseStages(): StartStage[] {
 		if (spot) return [...lost, { kind: 'pilot', at: spot.at, yaw: spot.yaw }, ...hurt];
 		if (lost.length) return [...lost, ...hurt];
 		// `?shotdrive=whole` (#2894, capture only; `view`): in the saddle of the Cyclone beside the start.
-		const riding = new URLSearchParams(search).get('shotdrive') === 'whole';
-		return riding ? [{ kind: 'drive', dying: false }, ...hurt] : hurt;
+		// `hit` and `last` (#4335): the Cyclone one hit in, or down to its last.
+		const ride = new URLSearchParams(search).get('shotdrive');
+		if (ride === 'hit' || ride === 'last')
+			return [{ kind: 'drive', dying: false, hurt: ride === 'hit' ? 'one' : 'last' }, ...hurt];
+		return ride === 'whole' ? [{ kind: 'drive', dying: false }, ...hurt] : hurt;
 	}
 	if (!startChase) return carSideStage();
 	const stages: StartStage[] = [];

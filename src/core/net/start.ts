@@ -492,7 +492,12 @@ function seatInCar(r: Run, rules: RunRules, dying: boolean, hurt?: 'one' | 'last
 	const boarded = kit.code.boardCar({ car, runs: true }, out.cars, kit.tuning);
 	// Hurt (#1497): one foe's round in, or every one but the last.
 	const hits = hurt === 'one' ? 1 : hurt === 'last' ? Math.max(0, boarded.health - 1) : 0;
-	const d = dying ? { ...boarded, health: 0 } : kit.code.hitCar(boarded, hits).drive;
+	// A bike takes no hit ridden (`takesHarm`), so a capture of the Cyclone hurt (#4335) sets it.
+	const d = dying
+		? { ...boarded, health: 0 }
+		: boarded.cls === 'cyclone'
+			? { ...boarded, health: Math.max(1, boarded.health - hits) }
+			: kit.code.hitCar(boarded, hits).drive;
 	const pilot = kit.code.seatedPilot(
 		{ ...out.foot, yaw: d.heading, facing: d.heading },
 		d,
