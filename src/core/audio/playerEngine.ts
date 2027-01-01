@@ -7,18 +7,25 @@
  * darkening the visual exhaust plumes on the frozen Victory / Run over frame.
  */
 import type { Run, RunRules } from '../run';
+import { victorious, WAVES } from '../waves/waves';
 
 /**
  * Whether the run's wave ending has frozen the world for a choice screen
  * (Victory stamp landed or End run in endless) (#4395).
+ *
+ * Distinct from `runSoundEnded` (`ui/soundWire.ts`): deliberately excludes
+ * `run.mission.phase === 'ended'`, so the space mission's autopilot flight in
+ * through the SDF-1 doors keeps its jet engine and battle ambience running.
  */
 export function waveSoundEnded(
 	run: Pick<Run, 'waves'>,
 	rules?: Pick<RunRules, 'waves'> | null
 ): boolean {
-	void run;
-	void rules;
-	return false;
+	return (
+		run.waves?.over === 'quit' ||
+		!!run.waves?.quit ||
+		victorious(run.waves ?? null, rules?.waves ?? WAVES)
+	);
 }
 
 /**
@@ -34,7 +41,5 @@ export function engineSoundLit(
 		readonly craftGone: boolean;
 	}
 ): boolean {
-	void run;
-	void rules;
-	return state.enginesLit && !state.craftGone;
+	return state.enginesLit && !state.craftGone && !waveSoundEnded(run, rules);
 }

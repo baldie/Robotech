@@ -562,7 +562,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			}
 			startFootsteps();
 		},
-		frame(boost, dtMs) {
+		frame(boost, dtMs, battleOn = true) {
 			soundPendingAlarm();
 			const step = stepBurner(burner, boost, dtMs);
 			burner = step.state;
@@ -571,7 +571,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 				fade(ignition, BURNER_RELEASE_S);
 				ignition = null;
 			}
-			if (options.ambience === null || !ctx || ctx.state !== 'running') return;
+			if (!battleOn || options.ambience === null || !ctx || ctx.state !== 'running') return;
 			const next = scheduleBattle(battle, dtMs, random);
 			battle = next.state;
 			const shot = next.shot;
