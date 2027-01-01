@@ -1,15 +1,20 @@
 // The Victory stamp holds the world still, so it holds the run's clock too
 // (#3204): however long the player waits there, the run goes on into endless
-// waves, or on to the next level, as if they had not. The MIA screen and the
+// waves, or on to the next level, as if they had not. End run's screen holds it
+// too (#4466): nothing blows or falls on the player under it. The MIA screen and the
 // cutscenes run the clock on, on purpose (drive/cutFuse.test).
 import { describe, expect, it } from 'vitest';
 import { carriedOf } from '../continue/continue';
-import { CAR_FUSE } from '../drive/fuse';
-import { rules, seated, still } from '../drive/lostWithCar.checks';
+import { CAR_FUSE, lightFuse } from '../drive/fuse';
+import { RUIN } from '../city/ruin';
+import type { RuinSim } from '../city/ruinSim';
+import { rules, seated, sim, still } from '../drive/lostWithCar.checks';
 import { HAND } from '../hand/hand';
 import { STEP_MS } from '../loop';
 import { applyAct } from '../net/acts';
-import { stepRun, type Run, type RunOver } from '../run';
+import { startRun } from '../net/start';
+import { placePilot } from '../onfoot/placePilot';
+import { clockHeld, stepRun, type Run, type RunOver } from '../run';
 import { canGoAgain, msSinceVictory, victorious, WAVES } from './waves';
 
 const stepsIn = (ms: number) => Math.ceil(ms / STEP_MS);
@@ -75,6 +80,77 @@ describe('waiting on the Victory screen (#3204)', () => {
 		const waited = idle(won, WAVES.promptMs + STEP_MS);
 		expect(canGoAgain(waited.waves, rules.waves)).toBe(true);
 		expect(msSinceVictory(waited.waves, rules.waves)).toBeGreaterThanOrEqual(WAVES.promptMs);
+	});
+});
+
+describe('the Run over screen End run puts up (#4466)', () => {
+	const quit = (run: Run) => stepRun(applyAct(run, rules, { kind: 'quit' }), still, rules);
+
+	it('holds the clock from its first step, and still times its own prompt', () => {
+		const run = endless(stamped(seated('driver')));
+		const over = quit(run);
+		expect(over.over?.why).toBe('quit');
+		expect(over.run.clock).toBe(run.clock);
+		expect(clockHeld(over.run, rules)).toBe(true);
+		expect(canGoAgain(over.run.waves, rules.waves)).toBe(false);
+		const waited = idle(over.run, WAVES.promptMs + STEP_MS);
+		expect(waited.clock).toBe(run.clock);
+		expect(canGoAgain(waited.waves, rules.waves)).toBe(true);
+	});
+
+	it('blows no burning street car behind it', () => {
+		const base = endless(stamped(seated('driver')));
+		const { damage } = base.street!;
+		const key = rules.street!.start.damage.fuses[0]!.key;
+		// Half a second of its fuse left.
+		const fuses = [{ key, fuse: lightFuse(base.clock, 500) }];
+		const run: Run = { ...base, street: { ...base.street!, damage: { ...damage, fuses } } };
+		const burns = (r: Run) => r.street!.damage.fuses.some((f) => f.key === key);
+		expect(burns(idle(quit(run).run, 2000))).toBe(true);
+		// It was about to: played on, it blows.
+		expect(burns(idle(run, 2000))).toBe(false);
+	});
+
+	it('brings no rumbling building down on the player in it', () => {
+		const id = sim.layout.buildings.findIndex((b) => b.parts.length > 0 && !b.depot);
+		const part = sim.layout.buildings[id]!.parts[0]!;
+		const inside = { x: (part.x0 + part.x1) / 2, y: part.y0, z: (part.z0 + part.z1) / 2 };
+		const start = startRun(rules, { from: 'chase', speed: 150, stages: [] });
+		const clock = 10_000;
+		// Half a second of its rumble left.
+		const rumbleAt = clock / 1000 - (RUIN.rumbleS - 0.5);
+		const ruins = rules.ruins as RuinSim;
+		ruins.stand(undefined, rumbleAt * 1000);
+		ruins.ruins.finish(id, rumbleAt, inside, null);
+		ruins.ruins.step(rumbleAt);
+		const run: Run = {
+			...placePilot(start, rules, inside, 0),
+			clock,
+			ruins: ruins.state,
+			waves: {
+				...start.waves!,
+				index: 3,
+				phase: 'fighting',
+				phaseMs: 0,
+				escorts: [],
+				endless: { seed: 1 }
+			}
+		};
+		/** Two seconds on from `from`: where it ends, and whether the building fell. */
+		const on = (from: Run) => {
+			let [at, fell] = [from, false];
+			for (let i = stepsIn(2000); i > 0; i--) {
+				const step = stepRun(at, still, rules);
+				fell ||= !!step.ruins?.events?.some((e) => e.building === id && e.kind === 'fall');
+				at = step.run;
+			}
+			return { at, fell };
+		};
+		const over = on(applyAct(run, rules, { kind: 'quit' }));
+		expect(over.at.death.mia).toBeNull();
+		expect(over.fell).toBe(false);
+		// It was coming down: played on, it does.
+		expect(on(run).fell).toBe(true);
 	});
 });
 
