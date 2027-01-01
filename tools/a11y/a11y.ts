@@ -2,7 +2,7 @@
 // pause menu (the settings dialog) and a HUD frame in flight. Fails on serious
 // or critical violations only (judge.ts); lesser ones are printed. Contrast is
 // not checked (#1494); Tab reach is. Then the phone's buttons (#4311,
-// visual/touchTargets.ts): each 48 px, 6 px apart, on screen.
+// visual/touchTargets.ts): each 48 px, 6 px apart, on screen, in a narrow font too.
 //
 //   npm run build && npm run a11y
 //
@@ -200,7 +200,7 @@ async function main(): Promise<number> {
 		// Tap targets (#4311): every phone button 48 px, 6 px apart, on screen, everywhere.
 		const faults = await touchTargetFaults(browser);
 		console.log(
-			`touch targets (phone buttons in every place, on ${TOUCH_SCREENS.length} screens, turned): ${faults.length ? '' : 'clean'}`
+			`touch targets (phone buttons in every place, on ${TOUCH_SCREENS.length} screens, turned, in two fonts): ${faults.length ? '' : 'clean'}`
 		);
 		for (const fault of faults) console.log(`FAIL touch targets: ${fault}`);
 		fatal += faults.length;

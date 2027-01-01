@@ -514,7 +514,7 @@ body:not([data-foot='in']) #transform:not([hidden]) ~ #fire:not([hidden]) ~ #dri
 	right: max(1rem, env(safe-area-inset-right));
 	bottom: calc(
 		max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) *
-			(56px + var(--thumb-extra, 0px) + 0.6rem)
+			(var(--hud-thumb, 56px) + var(--thumb-extra, 0px) + var(--thumb-gap, 0.6rem))
 	);
 	min-height: 56px;
 	min-width: 6.5rem;
@@ -1966,6 +1966,22 @@ body.ended #carried {
 		/* A chip is its cap plus its 2 px border both sides: the column's stride counts it. */
 		--thumb-extra: 4px;
 	}
+	/* As wide as that too: a short word (Chat, Ready) in a condensed face is under it. */
+	:root:root :is(nav button, #economy .chip) {
+		min-width: var(--ui-target);
+	}
+	:root:root #economy .ready {
+		justify-content: center;
+		padding-inline: 0.6rem;
+	}
+}
+/* The shortest upright phones (568 px): the thumb column at its sideways size, or its top
+   buttons reach Ready and the open store. */
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 600px) {
+	:root:root {
+		--hud-thumb: 48px;
+		--thumb-gap: 0.4rem;
+	}
 }
 /* On a screen up to 370 px tall (most phones on their side) the thumb column of five
    reaches up to the top plates, the more so over an iPhone's home bar (21 px), so they
@@ -2275,6 +2291,91 @@ body[data-intro='title'] main > h1.visually-hidden {
 	}
 	body:has(#economy[data-store='open']:not([hidden])) #fps {
 		visibility: hidden;
+	}
+}
+/* The open store on touch (#4311): 6 px between its chips and round the Use cap, as
+   between every two buttons, and the whole list on the screen, clear of the rest. */
+@media (pointer: coarse) {
+	#economy .store {
+		--store-gap: max(6px, 0.4rem);
+		gap: var(--store-gap);
+		top: calc(50% + var(--use-cap) / 2 + var(--store-gap));
+	}
+}
+@media (pointer: coarse) and (orientation: portrait) {
+	#economy .store {
+		top: auto;
+		bottom: calc(50% + var(--use-cap) / 2 + var(--store-gap));
+	}
+}
+/* A short upright phone: three to a row, or the list runs up under Restart pass and Menu. */
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 680px) {
+	#economy .store {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	#economy .store .chip {
+		padding-right: 0.35rem;
+		font-size: 0.66rem;
+	}
+}
+/* Upright, Chat hangs under Menu, where a depot's open list reaches: it takes the empty
+   cell after the seventh line instead. */
+@media (pointer: coarse) and (orientation: portrait) {
+	body:has(#economy[data-store='open']:not([hidden], [data-money='scrap'])) nav > .mp-chat-open {
+		position: fixed;
+		top: auto;
+		right: max(0.75rem, env(safe-area-inset-right));
+		bottom: calc(50% + clamp(4.75rem, 13vmin, 6.5rem) / 2 + max(6px, 0.4rem));
+	}
+}
+/* The narrowest upright phones, where the Use cap stands at 40%. */
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 340px) {
+	#economy[data-store='open'] .countdown {
+		width: calc(40% - var(--use-cap) / 2 - 1.15rem);
+	}
+}
+/* A phone on its side: two rows under the Use cap, all the height there is, so the depot's
+   seven lines go four to a row. Centred, and no wider than the thumb column leaves. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 30rem) {
+	#economy .store {
+		--column: 8.2rem;
+		--beside: calc(var(--hud-right, 1rem) + var(--column));
+		grid-template-columns: repeat(4, minmax(0, max-content));
+		max-width: calc(100vw - 2 * var(--beside));
+	}
+	/* The Cyclone's buttons, whose words are longer, can be up at a truck. */
+	#economy[data-money='scrap'] .store {
+		--column: 13.4rem;
+		grid-template-columns: repeat(3, minmax(0, max-content));
+	}
+	/* Its title takes no row: it stands at the list's top left, where a depot's wallet is. */
+	#economy[data-money='scrap'] .store .title {
+		position: absolute;
+		left: 0;
+		bottom: calc(100% + 0.2rem);
+		white-space: nowrap;
+	}
+}
+/* The narrow ones have no room to centre it: it fills the space left of the column. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 30rem) and (max-width: 700px) {
+	#economy .store {
+		left: var(--hud-x, 0.85rem);
+		right: var(--beside);
+		transform: none;
+		width: auto;
+		max-width: none;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+/* A truck's, with the longer words beside it, sooner. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 30rem) and (max-width: 900px) {
+	#economy[data-money='scrap'] .store {
+		left: var(--hud-x, 0.85rem);
+		right: var(--beside);
+		transform: none;
+		width: auto;
+		max-width: none;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
 #economy .store .title {

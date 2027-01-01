@@ -1,20 +1,25 @@
 // The phone's buttons measured in every state and on every screen (#4311):
 // the real index.html and style sheets in Chromium as a touch phone, with the
 // controls each moment shows un-hidden, at small and large screens in both
-// holds and after turning from one to the other. No game boots (no build, no
-// GPU): the layout is CSS alone, so this takes seconds.
+// holds and after turning from one to the other. No game boots (no GPU): the
+// layout is CSS alone, so this takes seconds. Every control found on the page is
+// measured, not a list of them, and all of it twice: in the font this machine falls
+// back to and in one as narrow as the condensed faces phones and Windows have.
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { devices } from 'playwright';
+import { build } from 'vite';
+import { STORE_ITEMS, TRUCK_ITEMS } from '../../src/core/economy/economy.ts';
 import { HOW, LINES } from '../../src/core/nudge/lines.ts';
 import {
 	MIN_GAP,
 	TOUCH_CONTROLS,
-	readTouchControls,
 	touchLayoutProblems,
-	touchTargetProblems
+	touchTargetProblems,
+	type Box,
+	type TouchLayout
 } from './touchLayout.ts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -91,6 +96,7 @@ export const MOMENTS: readonly Moment[] = [
 	{
 		name: 'on foot',
 		shown: ['reset', 'menu', 'hop', 'crouch', 'drop', 'drive', 'fire'],
+		chat: true,
 		use: true
 	},
 	{ name: 'in a car', shown: ['reset', 'menu', 'drive', 'gas'] },
@@ -108,7 +114,7 @@ export const MOMENTS: readonly Moment[] = [
 
 /**
  * The words at the top of the screen, as the game's scripts make them, each at its
- * longest (ui/hud: waveHud, missionLine, tankWords, storeHud, barrageAlert).
+ * longest (ui/hud: waveHud, missionLine, tankWords, barrageAlert).
  */
 export const TOP_TEXT = {
 	counter: ['waves', '<span class="counter">Wave 12</span>'],
@@ -116,11 +122,6 @@ export const TOP_TEXT = {
 	mission: ['mission-line', `<strong>${LINES.refuel}</strong><span>${HOW.refuel!(null)}</span>`],
 	breach: ['mission-line', `<strong>${LINES.breach}</strong>`],
 	tank: ['tank-words', 'Protoculture fuel empty'],
-	countdown: [
-		'economy',
-		'<div class="countdown"><p class="clock">Next wave 0:45</p><button class="chip ready"><span class="say">Ready</span></button></div>'
-	],
-	shut: ['economy', '<p class="shut">Come back between waves.</p>'],
 	barrage: [
 		'barrage-alert',
 		'<strong>Destroid barrage landing</strong><span class="arrow">↑</span>'
@@ -128,27 +129,121 @@ export const TOP_TEXT = {
 } as const satisfies Record<string, readonly [id: string, inner: string]>;
 type TopText = keyof typeof TOP_TEXT;
 
-/** The words that can be up together; `riding` only on the Cyclone, whose tank it is. */
-export const TOGETHER: readonly { words: readonly TopText[]; riding?: true }[] = [
+/** A depot's chips with every level, note and price on them, as `storeChips` takes them. */
+const WALLET = {
+	dolls: 99,
+	levels: { rate: 1, capacity: 1, damage: 1, armour: 1 },
+	beacon: 'owed'
+};
+const TRUCK_LINES = TRUCK_ITEMS.map((item) => ({ item, level: { now: 1, of: 3 }, price: 99 }));
+
+/**
+ * What the economy's HUD shows, as the script's text that makes each view (StoreHudView).
+ * The real ui/hud/storeHud.ts draws it, so its buttons here are the game's own.
+ */
+export const ECONOMY_VIEWS = {
+	countdown: `{ dolls: 99, left: 45, readyKey: StoreHud.readyKey('touch'), store: null }`,
+	shut: `{ dolls: null, scrap: 99, left: null, readyKey: null, store: null, shut: true }`,
+	depot: `{ dolls: 99, left: 45, readyKey: StoreHud.readyKey('touch'), store: StoreHud.storeChips(${JSON.stringify(WALLET)}, { kind: 'salvo', level: 4 }, () => null, 'touch') }`,
+	truck: `{ dolls: null, scrap: 99, left: 45, readyKey: StoreHud.readyKey('touch'), store: StoreHud.truckChips(${JSON.stringify(TRUCK_LINES)}, () => null, 'touch') }`
+} as const;
+type EconomyView = keyof typeof ECONOMY_VIEWS;
+/** The buttons each of those views must put on the page, or the check measured nothing. */
+const ECONOMY_BUTTONS: Record<EconomyView, number> = {
+	countdown: 1,
+	shut: 0,
+	depot: 1 + STORE_ITEMS.length,
+	truck: 1 + TRUCK_ITEMS.length
+};
+
+/** The words that can be up together; `places`, where a moment's name must hold one of them. */
+export const TOGETHER: readonly {
+	words: readonly TopText[];
+	economy?: EconomyView;
+	places?: readonly string[];
+}[] = [
 	{ words: ['breach'] },
 	{ words: ['mission'] },
-	{ words: ['mission', 'tank'], riding: true },
-	{ words: ['counter', 'countdown'] },
-	{ words: ['pips', 'countdown'] },
-	{ words: ['pips', 'countdown', 'tank'], riding: true },
-	{ words: ['counter', 'shut'] },
-	{ words: ['pips', 'shut', 'tank'], riding: true },
+	{ words: ['mission', 'tank'], places: ['Cyclone'] },
+	{ words: ['counter'], economy: 'countdown' },
+	{ words: ['pips'], economy: 'countdown' },
+	{ words: ['pips', 'tank'], economy: 'countdown', places: ['Cyclone'] },
+	{ words: ['counter'], economy: 'shut' },
+	{ words: ['pips', 'tank'], economy: 'shut', places: ['Cyclone'] },
 	{ words: ['pips', 'barrage'] },
-	{ words: ['counter', 'countdown', 'barrage'] }
+	{ words: ['counter', 'barrage'], economy: 'countdown' },
+	{ words: ['counter'], economy: 'depot', places: ['on foot'] },
+	{ words: ['pips'], economy: 'truck', places: ['on foot', 'Cyclone'] }
 ];
 
 /**
- * On a screen on its side, every two things drawn over each other of which one at
- * least is words: each of the words up against the others, the frame rate and every control.
+ * The fonts every screen is measured in. `--ui-font` names condensed system faces
+ * a Linux machine has none of, so a word-wide button passed there and was under size
+ * on Windows and phones. The narrow one is Arial (or Liberation Sans, the same
+ * widths) drawn 82% wide at full height: Arial Narrow, the narrowest in `--ui-font`.
  */
-async function coveredText(page: Page, words: readonly TopText[]): Promise<string[]> {
-	return (await page.evaluate(`(() => {
-		if (innerWidth < innerHeight) return [];
+export const FONTS = ['fallback', 'narrow'] as const;
+const NARROW = 'Touch Check Narrow';
+const NARROW_CSS = `
+	@font-face {
+		font-family: '${NARROW}';
+		src: local('Arial'), local('Liberation Sans'), local('LiberationSans');
+		font-weight: 100 900;
+		size-adjust: 82%;
+		ascent-override: 110%;
+		descent-override: 26%;
+	}
+	html[data-font='narrow']:root:root { --ui-font: '${NARROW}'; }`;
+/** How wide "CHAT" may be in the narrow font, in em: 2.23 is right, Arial is 2.72. */
+const NARROW_CHAT = 2.4;
+
+/** Turns the page to `font`; throws when this machine cannot draw the narrow one, never passes over it. */
+async function useFont(page: Page, font: (typeof FONTS)[number]): Promise<void> {
+	const em = (await page.evaluate(`(async () => {
+		document.documentElement.dataset.font = '${font}';
+		if ('${font}' !== 'narrow') return 0;
+		await document.fonts.load("600 100px '${NARROW}'");
+		const el = document.createElement('span');
+		el.style.cssText = "position:fixed;white-space:nowrap;letter-spacing:0;font:600 100px '${NARROW}',monospace";
+		el.textContent = 'CHAT';
+		document.body.append(el);
+		const em = el.getBoundingClientRect().width / 100;
+		el.remove();
+		return em;
+	})()`)) as number;
+	if (em > NARROW_CHAT)
+		throw new Error(
+			`touch targets: no narrow font to check with ("CHAT" is ${em.toFixed(2)} em wide); install Arial or Liberation Sans`
+		);
+}
+
+/** ui/hud/storeHud.ts as one script, its exports on `StoreHud`. */
+async function storeHudScript(): Promise<string> {
+	const result = await build({
+		configFile: false,
+		root: ROOT,
+		publicDir: false,
+		logLevel: 'warn',
+		build: {
+			write: false,
+			lib: { entry: join(ROOT, 'src/ui/hud/storeHud.ts'), formats: ['iife'], name: 'StoreHud' }
+		}
+	});
+	const outputs = (Array.isArray(result) ? result : [result]) as {
+		output: { type: string; code?: string }[];
+	}[];
+	const code = outputs.flatMap((r) => r.output).find((o) => o.type === 'chunk')?.code;
+	if (!code) throw new Error('touch targets: storeHud.ts built to nothing');
+	return code;
+}
+
+/** Puts up these words and this economy view, in place of the last ones. */
+async function showWords(
+	page: Page,
+	words: readonly TopText[],
+	economy?: EconomyView
+): Promise<void> {
+	await page.evaluate(`(() => {
 		document.querySelectorAll('.top-text').forEach((el) => el.remove());
 		for (const [id, inner] of ${JSON.stringify(words.map((w) => TOP_TEXT[w]))}) {
 			const el = document.createElement('div');
@@ -157,38 +252,88 @@ async function coveredText(page: Page, words: readonly TopText[]): Promise<strin
 			el.innerHTML = inner;
 			document.body.append(el);
 		}
-		const shown = (q) => {
-			const el = document.querySelector(q);
-			if (!el || getComputedStyle(el).visibility !== 'visible') return [];
+		globalThis.storeHud ??= StoreHud.createStoreHud(document.body, { buy() {}, ready() {} });
+		storeHud.update(${economy ? ECONOMY_VIEWS[economy] : 'null'});
+	})()`);
+}
+
+/** Anything a finger can press, whatever its name: a new button is measured with no list to add it to. */
+const PRESSABLE = [
+	...TOUCH_CONTROLS,
+	'button',
+	'a[href]',
+	'input',
+	'select',
+	'textarea',
+	'[role="button"]'
+].join(',');
+const TEXTS = [
+	'#waves',
+	'#mission-line',
+	'#tank-words',
+	'#economy .clock',
+	'#economy .shut',
+	'#economy .title',
+	'#barrage-alert'
+];
+
+/** Every control and every piece of words drawn now, in CSS px. */
+async function readScreen(page: Page): Promise<TouchLayout & { texts: Box[] }> {
+	return (await page.evaluate(`(() => {
+		const listed = ${JSON.stringify(TOUCH_CONTROLS)};
+		const box = (el, id) => {
+			const style = getComputedStyle(el);
 			const r = el.getBoundingClientRect();
-			return r.width && r.height ? [[q, r]] : [];
+			if (style.visibility !== 'visible' || r.width < 1 || r.height < 1) return [];
+			return [{ id, left: r.left, top: r.top, right: r.right, bottom: r.bottom }];
 		};
-		const texts = ['#waves', '#mission-line', '#tank-words', '#economy .clock', '#economy .ready', '#economy .shut', '#barrage-alert'].flatMap(shown);
-		const rest = ${JSON.stringify(['#fps', ...TOUCH_CONTROLS])}.flatMap(shown);
-		const faults = [];
-		texts.forEach(([text, b], i) => {
-			if (b.left < -0.5 || b.right > innerWidth + 0.5) faults.push(text + ' runs off the screen');
-			for (const [other, a] of [...texts.slice(i + 1), ...rest]) {
-				// Known (#4311): with the countdown up too, a 320 px tall screen has no room left
-				// for the alert over the Use prompt; the alert clips the top of its ring.
-				if (innerHeight <= 320 && text === '#barrage-alert' && other === '#repair-radial') continue;
-				const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-				const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-				// Ready is a button too: it keeps the buttons' clear space.
-				if (text.endsWith('.ready') && ${JSON.stringify(TOUCH_CONTROLS)}.includes(other) && !(w > 0.5 && h > 0.5) && Math.max(-w, -h) < ${MIN_GAP} - 0.5)
-					faults.push(text + ' is only ' + Math.round(Math.max(-w, -h)) + ' px from ' + other);
-				if (w > 0.5 && h > 0.5)
-					faults.push(other + ' and ' + text + ' overlap by ' + Math.round(w) + '×' + Math.round(h) + ' px');
-			}
+		const controls = [...document.querySelectorAll(${JSON.stringify(PRESSABLE)})].flatMap((el) => {
+			const known = listed.find((q) => el.matches(q));
+			if (!known && getComputedStyle(el).pointerEvents === 'none') return [];
+			return box(el, known ?? (el.id ? '#' + el.id : '"' + el.textContent.trim() + '"'));
 		});
-		document.querySelectorAll('.top-text').forEach((el) => el.remove());
-		return faults;
-	})()`)) as string[];
+		const texts = ${JSON.stringify(['#fps', ...TEXTS])}.flatMap((q) => {
+			const el = document.querySelector(q);
+			return el ? box(el, q) : [];
+		});
+		return { viewport: { width: innerWidth, height: innerHeight }, controls, texts };
+	})()`)) as TouchLayout & { texts: Box[] };
+}
+
+/**
+ * Every two things drawn over each other of which one at least is words: each of the words
+ * up against the others, the frame rate and every control. On an upright screen only the
+ * economy's words are judged: the rest have their old places there, which #4311 left alone.
+ */
+export function coveredText({
+	viewport: { width, height },
+	controls,
+	texts
+}: TouchLayout & { texts: readonly Box[] }): string[] {
+	const faults: string[] = [];
+	const upright = width < height;
+	const words = texts.filter((t) => t.id !== '#fps' && (!upright || t.id.startsWith('#economy')));
+	const rest = [...texts.filter((t) => t.id === '#fps'), ...controls];
+	words.forEach((b, i) => {
+		if (b.left < -0.5 || b.right > width + 0.5) faults.push(`${b.id} runs off the screen`);
+		for (const a of [...words.slice(i + 1), ...rest]) {
+			// Known (#4311): with the countdown up too, a 320 px tall screen has no room left
+			// for the alert over the Use prompt; the alert clips the top of its ring.
+			if (height <= 320 && b.id === '#barrage-alert' && a.id === '#repair-radial') continue;
+			const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+			const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+			if (w > 0.5 && h > 0.5)
+				faults.push(`${a.id} and ${b.id} overlap by ${Math.round(w)}×${Math.round(h)} px`);
+		}
+	});
+	return faults;
 }
 
 /** index.html with the game's scripts cut out: the markup and the style sheet, nothing that runs. */
 export function hudPage(moment: Moment): string {
 	let html = readFileSync(resolve(ROOT, 'index.html'), 'utf8');
+	// The title is taken off the page before flight (ui/intro.ts).
+	html = html.replace(/<section id="intro"[\s\S]*?<\/section>/, '');
 	html = html.replace(/<script[\s\S]*?<\/script>/g, '');
 	html = html.replace(
 		'<head>',
@@ -260,8 +405,10 @@ export async function touchTargetFaults(
 	moments: readonly Moment[] = MOMENTS,
 	screens: readonly Screen[] = SCREENS
 ): Promise<string[]> {
-	const faults: string[] = [];
-	for (const moment of moments) {
+	const storeHud = await storeHudScript();
+	// Every moment at once, each on its own page.
+	const all = moments.map(async (moment) => {
+		const faults: string[] = [];
 		const served = await serveHud(hudPage(moment));
 		const context = await browser.newContext({
 			...devices['Pixel 7']!,
@@ -274,14 +421,35 @@ export async function touchTargetFaults(
 			const inset = (insets: Insets = {}) =>
 				cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...insets } });
 			await page.goto(served.url, { waitUntil: 'load' });
+			await page.addScriptTag({ content: storeHud });
+			await page.addStyleTag({ content: NARROW_CSS });
 			const look = async (label: string) => {
-				const layout = await readTouchControls(page);
-				for (const p of [...touchLayoutProblems(layout), ...touchTargetProblems(layout)])
-					faults.push(`${moment.name}, ${label}: ${p}`);
-				for (const { words, riding } of TOGETHER) {
-					if (riding && !moment.name.includes('Cyclone')) continue;
-					for (const p of await coveredText(page, words))
-						faults.push(`${moment.name} with ${words.join(' + ')}, ${label}: ${p}`);
+				for (const font of FONTS) {
+					await useFont(page, font);
+					const where = `${label}, ${font} font`;
+					await showWords(page, []);
+					const bare = await readScreen(page);
+					const buttons = bare.controls.length;
+					for (const p of [...touchLayoutProblems(bare), ...touchTargetProblems(bare)])
+						faults.push(`${moment.name}, ${where}: ${p}`);
+					for (const id of moment.shown)
+						if (!bare.controls.some((c) => c.id === `#${id}`))
+							faults.push(`${moment.name}, ${where}: #${id} is not drawn, so not measured`);
+					for (const { words, economy, places } of TOGETHER) {
+						if (places && !places.some((p) => moment.name.includes(p))) continue;
+						await showWords(page, words, economy);
+						const screen = await readScreen(page);
+						const found = [
+							...touchLayoutProblems(screen),
+							...touchTargetProblems(screen),
+							...coveredText(screen)
+						];
+						const more = economy ? ECONOMY_BUTTONS[economy] : 0;
+						if (screen.controls.length !== buttons + more)
+							found.push(`${screen.controls.length - buttons} more buttons drawn, not ${more}`);
+						const up = [...words, ...(economy ? [economy] : [])].join(' + ');
+						for (const p of found) faults.push(`${moment.name} with ${up}, ${where}: ${p}`);
+					}
 				}
 			};
 			for (const s of screens) {
@@ -304,6 +472,7 @@ export async function touchTargetFaults(
 			await context.close();
 			await served.close();
 		}
-	}
-	return faults;
+		return faults;
+	});
+	return (await Promise.all(all)).flat();
 }
