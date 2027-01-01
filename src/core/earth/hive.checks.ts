@@ -10,9 +10,9 @@ import { code, driving, hands } from '../players/hands.checks';
 import { stepRun, type Run } from '../run';
 import { groundTop } from '../city/ground';
 import { riding } from './armourSkid.checks';
-import { atHive, fromHive, HIVE, UNBROKEN, type Hive } from './hive';
+import { atHive, fromHive, HIVE, type Hive } from './hive';
 import { landTop, outwards, RINGS } from './land';
-import type { Patch } from './flowers';
+import { FLOWERS, type Patch } from './flowers';
 import { dataOf, townOf } from './scout.checks';
 import { townSpawn } from './town';
 
@@ -83,7 +83,9 @@ export function checkHive(seed: number): void {
 		const lane = laneOf(hive, layout.flowers!, k);
 		expect(fromHive(hive, lane[0]!)).toBeGreaterThan(HIVE.reach + 15);
 		expect(fromHive(hive, lane.at(-1)!)).toBeLessThan(HIVE.dome.half + 5);
-		lane.slice(1).forEach((p, i) => expect(gap(p, lane[i]!)).toBeLessThan(UNBROKEN));
+		lane
+			.slice(1)
+			.forEach((p, i) => expect(gap(p, lane[i]!)).toBeLessThan(2 * FLOWERS.shelterRadius));
 		for (const p of lane) {
 			expect(landTop(layout, p.x, p.z), `seed ${seed}: a flower up on the rim`).toBe(0);
 			// The dome itself is no nearer than an Invid's own width.

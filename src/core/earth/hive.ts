@@ -25,14 +25,15 @@ import type { Cut } from '../collision/cuts';
 import type { Box } from '../collision/proxy';
 import { LAYER } from '../world/layers';
 import type { WorldBox } from '../world/world';
-import { FLOWERS, PATCH, stalksOf, type Patch } from './flowers';
-import { CRATER, outwards, type Mound } from './land';
+import { PATCH, stalksOf, type Patch } from './flowers';
+import { HIVE_REACH } from './hiveRing';
+import { outwards, type Mound } from './land';
 import { atMesa } from './mesa';
 import type { Spot } from './openGround';
 
 export const HIVE = {
 	/** From its middle to the foot of the crater's outer slope (m). */
-	reach: CRATER,
+	reach: HIVE_REACH,
 	/** The dome: across its foot by half, and how tall (m). Twice the tallest house downtown, so it shows over them. */
 	dome: { half: 42, tall: 54 },
 	/** The rim: the foot of its inner slope, its crest from and to, the foot of its outer slope, all from the middle, and how high (m). */
@@ -367,6 +368,3 @@ function flowersOf(at: Spot, gaps: readonly number[], rnd: () => number): Patch[
 	}
 	return out;
 }
-
-/** The furthest apart two of a line of flowers may stand and still hide whoever goes from one to the other (m). */
-export const UNBROKEN = 2 * FLOWERS.shelterRadius;

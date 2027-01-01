@@ -17,6 +17,7 @@ import { cutTop, type Cut } from '../collision/cuts';
 import type { Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { streetPavedAt, type CityLayout, type Prop, type Rect } from '../city/layout';
+import { HIVE_REACH } from './hiveRing';
 import { STORM, stormOut } from './stormRing';
 
 /** How far out each ring runs, by `outwards` (m). Expanded to ~2.5x settlement ground area (#3815). */
@@ -319,9 +320,6 @@ export function landTop(layout: Pick<CityLayout, 'land'>, x: number, z: number):
 	return here ? topOf(here, x, z) : 0;
 }
 
-/** How far the hive's crater runs from its middle (m): ./hive `HIVE.reach`, which reads this file. */
-export const CRATER = 80;
-
 /**
  * What a foot or a round meets on the open land: soft (the grass's sounds and
  * scuffs) in the green and on the sand, which has none of its own; hard on the
@@ -333,7 +331,7 @@ export function landSurface(
 	z: number
 ): 'grass' | 'concrete' {
 	// What the hive's crater (#4365) threw up is loose earth.
-	if (layout.hive && Math.hypot(layout.hive.x - x, layout.hive.z - z) < CRATER) return 'grass';
+	if (layout.hive && Math.hypot(layout.hive.x - x, layout.hive.z - z) < HIVE_REACH) return 'grass';
 	let onRoad = false;
 	for (const s of layout.streets) {
 		const [along, across] = s.axis === 'x' ? [x, z] : [z, x];
