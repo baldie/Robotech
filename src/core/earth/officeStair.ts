@@ -420,24 +420,9 @@ export function officeAcPlacement(layout: CityLayout): Placement | null {
 		yaw,
 		scale: 1,
 		prop: -1,
-		solid: true
+		solid: true,
+		hungOn: stair.building
 	};
-}
-
-/**
- * What among `placements` stands on the corporate office, with its building: the
- * rooftop AC cluster. It comes down with the office, its box (core/world/city) and
- * its mesh (render/city/props) alike.
- */
-export function officeOwners(
-	layout: CityLayout,
-	placements: readonly Placement[]
-): Map<Placement, number> {
-	const out = new Map<Placement, number>();
-	const stair = layout.officeStair;
-	if (stair)
-		for (const p of placements) if (p.item === 'salvage/ac-group') out.set(p, stair.building);
-	return out;
 }
 
 /** Footprint of the office's rooftop AC cluster (for Invid Scout roof obstacle avoidance). */

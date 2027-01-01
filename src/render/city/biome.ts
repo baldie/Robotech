@@ -21,7 +21,6 @@ import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
 import { createHangarView, type HangarView } from './hangarView';
 import { landTop } from '../../core/earth/land';
-import { officeOwners } from '../../core/earth/officeStair';
 import { createOfficeStairView, type OfficeStairView } from './officeStairView';
 import { createBirdView, type BirdView } from './birdView';
 import { createFlowerView, type FlowerView } from './flowerView';
@@ -601,8 +600,7 @@ export function loadCityBiome(
 		],
 		// The same props the world's boxes were made from (core/city/simCity): one object each.
 		dressing: sim.dressing,
-		// And the office's rooftop AC cluster (#3444), which goes with the office.
-		owners: new Map([...alleyOwners(cityAlleys), ...officeOwners(layout, sim.dressing)])
+		owners: alleyOwners(cityAlleys)
 	});
 	// `?smoketime=<s>` (capture only, #402): the smoke's clock starts that far on, so two
 	// shots from the same pose show how far it moves.

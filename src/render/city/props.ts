@@ -96,7 +96,7 @@ export interface CityProps {
 	 */
 	rubbleOf(car: Placement): ItemRef | null;
 	refresh(items: ReadonlySet<ItemRef>): void;
-	/** What hangs on a building's walls (`Placement.hungOn`, #3407: a ruin's vines), which goes down with it. */
+	/** What hangs on a building or stands in it (`Placement.hungOn`: a ruin's vines, #3407, its forklift, #4410), which goes down with it. */
 	readonly hung: {
 		/** Building `id` starts down: what hangs on it sinks with it, by `move`. */
 		fell(id: number): void;
@@ -169,8 +169,9 @@ export function createCityProps(
 	for (const p of placements)
 		if (p.item.startsWith('rivercars/') && isCar(p.item))
 			carOf.set({ ...p, item: rubbleFor(p.x, p.z) }, p);
-	// What hangs on a building (#3407, a ruin's vines): the items on each, the
-	// buildings sinking now with how far, and those that are rubble.
+	// What hangs on a building or stands in it (#3407, a ruin's vines; #4410, its
+	// forklift): the items on each, the buildings sinking now with how far, and
+	// those that are rubble.
 	const hangers = new Map<number, Set<ItemRef>>();
 	for (const p of placements)
 		if (p.hungOn !== undefined)

@@ -75,7 +75,7 @@ it('draws what stands in a building only while that stands: an office AC (#3444)
 		);
 		if (!on.length) continue;
 		camera.position.set((x0 + x1) / 2, 12, z1 + 4);
-		camera.computeWorldMatrix(true);
+		camera.computeWorldMatrix();
 		scene.onBeforeRenderObservable.notifyObservers(scene);
 		for (const p of on) expect(drawn(p), `${p.item} while ${id} stands`).toBe(true);
 		const hurt: Hurt = {

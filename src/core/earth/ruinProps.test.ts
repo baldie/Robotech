@@ -6,7 +6,7 @@ import { NO_TEARS } from '../city/reliefRuin';
 import { RUIN, type Hurt } from '../city/ruin';
 import { RuinSim } from '../city/ruinSim';
 import type { Box } from '../collision/proxy';
-import { RUIN_IDS } from './ruinPlans';
+import { isRuinId, RUIN_IDS } from './ruinPlans';
 import { townOf } from './scout.checks';
 
 const SEEDS = [1, 5, 9, 42] as const;
@@ -70,6 +70,8 @@ describe('what stands in a building of the Earth town (#4410)', () => {
 			for (const { id, kind, props } of furnished(seed, more).all) {
 				kinds.add(kind);
 				for (const p of props) {
+					// A bush can stand in a home's garden, which is on its lot and outlives it.
+					if (!p.solid && !isRuinId(kind)) continue;
 					expect(p.hungOn, `seed ${seed}: ${p.item} in ${kind} ${id}`).toBe(id);
 					if (p.solid) solid.add(`${kind}: ${p.item}`);
 				}
