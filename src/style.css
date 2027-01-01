@@ -1958,6 +1958,10 @@ body.ended #carried {
 	:is(#repair-radial, #use-hold):not(.corner) {
 		left: 40%;
 	}
+	/* Restart pass clear of the radar. */
+	:root:root nav button {
+		padding-inline: 0.4rem;
+	}
 }
 /* Every touch target is 48 px at least (#4311), Android's minimum, not 44. */
 @media (pointer: coarse) {
@@ -2298,6 +2302,8 @@ body[data-intro='title'] main > h1.visually-hidden {
 @media (pointer: coarse) {
 	#economy .store {
 		--store-gap: max(6px, 0.4rem);
+		/* Over the radar, which an upright phone's list reaches. */
+		z-index: 2;
 		gap: var(--store-gap);
 		top: calc(50% + var(--use-cap) / 2 + var(--store-gap));
 	}

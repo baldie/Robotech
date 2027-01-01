@@ -14,7 +14,6 @@ import { build } from 'vite';
 import { STORE_ITEMS, TRUCK_ITEMS } from '../../src/core/economy/economy.ts';
 import { HOW, LINES } from '../../src/core/nudge/lines.ts';
 import {
-	MIN_GAP,
 	TOUCH_CONTROLS,
 	touchLayoutProblems,
 	touchTargetProblems,
@@ -352,7 +351,8 @@ export function hudPage(moment: Moment): string {
 		${slots}
 		${moment.foot ? `document.body.dataset.foot = ${JSON.stringify(moment.foot)};` : ''}
 		for (const el of document.querySelectorAll(${JSON.stringify(show)})) el.hidden = false;
-		const radar = document.querySelector('#radar'); if (radar) radar.hidden = false;
+		// The game's script makes the radar (ui/hud/radar.ts).
+		const radar = document.createElement('canvas'); radar.id = 'radar'; document.body.append(radar);
 		${
 			moment.use
 				? `const use = document.querySelector('#repair-radial'); if (use) use.hidden = false;`
@@ -439,14 +439,19 @@ export async function touchTargetFaults(
 						if (places && !places.some((p) => moment.name.includes(p))) continue;
 						await showWords(page, words, economy);
 						const screen = await readScreen(page);
+						const drawn = screen.controls.length;
+						// Known: an open store is drawn over the radar where it reaches it. The radar takes
+						// no press itself (the scene reads it), so a chip there gets the tap.
+						if (economy === 'depot' || economy === 'truck')
+							screen.controls = screen.controls.filter((c) => c.id !== '#radar');
 						const found = [
 							...touchLayoutProblems(screen),
 							...touchTargetProblems(screen),
 							...coveredText(screen)
 						];
 						const more = economy ? ECONOMY_BUTTONS[economy] : 0;
-						if (screen.controls.length !== buttons + more)
-							found.push(`${screen.controls.length - buttons} more buttons drawn, not ${more}`);
+						if (drawn !== buttons + more)
+							found.push(`${drawn - buttons} more buttons drawn, not ${more}`);
 						const up = [...words, ...(economy ? [economy] : [])].join(' + ');
 						for (const p of found) faults.push(`${moment.name} with ${up}, ${where}: ${p}`);
 					}
