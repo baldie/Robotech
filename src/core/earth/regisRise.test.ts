@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Run } from '../run';
 import { RINGS } from './land';
 import { REGIS_CODE, type RegisSaid } from './regis';
-import { handRules, play, regisRules, start, talks, world } from './regis.checks';
+import { handRules, herless, play, start, talks, world } from './regis.checks';
 import { scoutAt, type Scout } from './scout';
 import { soldierAt } from './soldier';
 import { trooperAt, TROOPER, type TrooperPhase } from './trooper';
@@ -52,7 +52,7 @@ describe('“Rise from below!” (#4338)', () => {
 	});
 
 	it('leaves them under the ground while she says nothing', () => {
-		const off = regisRules('');
+		const off = herless(rules);
 		const { run } = play(off, field([...FOUR, scout], off), 200);
 		expect(phases(run)).toEqual(['up', 'under', 'under', 'under']);
 	});

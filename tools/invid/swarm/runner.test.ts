@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../../../src/core/city/simCity';
 import { REFERENCE } from '../../../src/core/earth/instincts';
+import { herless } from '../../../src/core/earth/regis';
 import { invidCount } from '../../../src/core/earth/waveCounts';
 import { stepGuardian } from '../../../src/core/guardian/guardian';
 import { gunAim } from '../../../src/core/guardian/view';
@@ -45,14 +46,14 @@ describe('beside the game itself', () => {
 		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
 		foot: () => onFoot.STAND_STILL
 	};
-	/** The page's own rules and start for one of its stages: none of the runner's code. */
+	/** The page's own rules, but for the Regis (#4340), and start for one of its stages: none of the runner's code. */
 	function own(stage: StartStage, more: string) {
 		const search = `?biome=earth&cityseed=5&death=off${more}${WORDS}`;
 		const city = { seed: 5, lowPower: false, arrival: false, supplySeed: 7 };
 		const data = cityRulesData(search, city);
 		const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
 		const code = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
-		const rules = buildCityRules(data, code, { sim });
+		const rules = herless(buildCityRules(data, code, { sim }));
 		return { rules, run: startRun(rules, { from: 'deck', speed: 0, stages: [stage] }) };
 	}
 	it.each([

@@ -1,5 +1,5 @@
 /**
- * The gas stations' pumps on Earth (#4019, Experimental `?gaspumps=on`): shoot
+ * The gas stations' pumps on Earth (#4019, for everyone since #4345): shoot
  * one and it goes up as a mine does, the other follows, and the station comes
  * down on whatever is under its roof.
  *
@@ -7,7 +7,8 @@
  * 2026-12-31: "the gas station shouldn't already look broken though, otherwise
  * its not clear to the player that it an still be destroyed".
  *
- * Only what the pilot does sets one off. What it does to a run is ./gasPumpStep's.
+ * The pilot's fire and the Invid's both set one off, by one set of numbers (David,
+ * #4345). What it does to a run is ./gasPumpStep's.
  *
  * Engine-free, nothing random. Every number is a guess (taste:pacing), not yet seen by David.
  */
@@ -15,7 +16,7 @@ import type { Placement } from '../city/dressing';
 import type { Box } from '../collision/proxy';
 
 export const GAS_PUMPS = {
-	/** Rounds to set one off, whichever of the pilot's guns they are from. */
+	/** Hits to set one off: a round, a laser, a disc, or a step under an Enforcer's beam. */
 	hits: 4,
 	/** A round this near one (m) is on it. */
 	pad: 0.12,
@@ -74,6 +75,12 @@ export const pumpOf = (id: number) => ({
 	pump: id % PER_STATION
 });
 
-/** `?gaspumps=on` (#4019, Experimental): off, today's wrecked stations, which nothing sets off. A `sim` switch. */
-export const pickGasPumps = (search: string): boolean =>
-	new URLSearchParams(search).get('gaspumps')?.trim().toLowerCase() === 'on';
+/**
+ * Whether the gas stations stand whole, and blow (#4019): standard (#4345).
+ * `?gaspumps=off` is the debug kill switch, `sim`: the wrecked stations (#3405), which
+ * nothing sets off. Kept until a real phone has been timed.
+ */
+export function pickGasPumps(search: string): boolean {
+	const raw = new URLSearchParams(search).get('gaspumps')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}

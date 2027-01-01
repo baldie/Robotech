@@ -38,6 +38,7 @@ import { LAYER } from '../../../src/core/world/layers';
 import type { WorldBox } from '../../../src/core/world/world';
 import { CELLS } from '../../../src/core/earth/cellTuning';
 import { FEEL } from '../../../src/core/earth/feel';
+import { herless } from '../../../src/core/earth/regis';
 import { royalAt } from '../../../src/core/earth/royal';
 import { SCOUT, scoutAt, scoutUp, type Scout } from '../../../src/core/earth/scout';
 import { soldierAt } from '../../../src/core/earth/soldier';
@@ -79,7 +80,8 @@ export function rulesFor(
 		supplySeed: c.rng
 	});
 	const sim = lay(data.search, seed, { lowPower: false, graze: data.graze });
-	const rules = buildCityRules(data, CODE, { sim });
+	// Without the Regis, who would stop one to speak through it (#4340).
+	const rules = herless(buildCityRules(data, CODE, { sim }));
 	// A twin's one difference (#3504): how long a thrown cell calls, or how far a shot is felt.
 	const { decoy, blaster } = rules;
 	if (c.cue === 'sealed' && decoy)
