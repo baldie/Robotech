@@ -1,5 +1,6 @@
-// The sun goes down (#4264): which light a wave is fought in, and when it changes.
+// The sun goes down (#4264, standard since #4344): which light a wave is fought in, and when it changes.
 import { describe, expect, it } from 'vitest';
+import { EXPERIMENTS, experimentSearch } from '../experiments';
 import type { Waves } from '../waves/waves';
 import { INVID_WAVES } from './invidWaves';
 import { SKYFALL } from './skyfall';
@@ -12,10 +13,20 @@ const waves = (index: number, phase: Waves['phase'], phaseMs = 0): Waves => ({
 	escorts: []
 });
 
-describe('the sun goes down (#4264)', () => {
-	it('is off unless asked for', () => {
-		expect(pickSunDown('?biome=earth')).toBe(false);
+describe('the sun goes down (#4264, standard since #4344)', () => {
+	it('is on for everyone, and only the link’s off holds the afternoon', () => {
+		expect(pickSunDown('')).toBe(true);
+		expect(pickSunDown('?biome=earth')).toBe(true);
 		expect(pickSunDown('?sundown=on')).toBe(true);
+		expect(pickSunDown('?sundown=')).toBe(true);
+		expect(pickSunDown('?sundown=off')).toBe(false);
+		expect(pickSunDown('?sundown=%20OFF')).toBe(false);
+	});
+
+	it('is in no menu, and a pick stored from when it was does nothing (#4344)', () => {
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('sundown');
+		for (const pick of ['on', 'off'])
+			expect(experimentSearch('?biome=earth', { sundown: pick })).toBe('?biome=earth');
 	});
 
 	it('goes 1, 2, 3, 2, 1 and on, and no light is fought in twice running (David)', () => {
