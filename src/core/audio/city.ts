@@ -88,7 +88,9 @@ export type CityEvent =
 	| 'homeRoof'
 	| 'homeWeight'
 	/** An Enforcer's body hitting the ground on Earth (#4167). */
-	| 'giantFalls';
+	| 'giantFalls'
+	/** ...and any smaller Invid's (#4333). */
+	| 'invidFalls';
 
 /**
  * How an event sounds: its clips, its level at the ear (LUFS, before
@@ -218,7 +220,9 @@ export const CITY_USES = {
 		from: 0.14,
 		halfAt: 120,
 		farthest: 900
-	}
+	},
+	/** Any smaller Invid's body (#4333): the same, quicker and a good deal quieter. Taste call (audio), a guess. */
+	invidFalls: { clips: ['heavy_concrete_damage'], lufs: -25, rate: 1.2, from: 0.14 }
 } as const satisfies Record<CityEvent, CityUse>;
 
 /**
@@ -243,7 +247,8 @@ export type CityClass =
 	| 'timber'
 	| 'homeGroan'
 	| 'homeFall'
-	| 'giant';
+	| 'giant'
+	| 'invid';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
 	carHit: 'carHit',
@@ -268,7 +273,8 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	homeBoards: 'homeFall',
 	homeRoof: 'homeFall',
 	homeWeight: 'homeFall',
-	giantFalls: 'giant'
+	giantFalls: 'giant',
+	invidFalls: 'invid'
 };
 export const CITY_LIMITS: Readonly<
 	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
@@ -299,7 +305,9 @@ export const CITY_LIMITS: Readonly<
 	// One home's parts come further apart than the gap, up to four sounding at once; two homes' overlap.
 	homeFall: { gapMs: 100, voices: { desktop: 8, lowPower: 4 } },
 	// Two going down one after the other are both heard.
-	giant: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } }
+	giant: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } },
+	// A salvo drops several at once: a clatter, not a wall of it.
+	invid: { gapMs: 120, voices: { desktop: 3, lowPower: 2 } }
 };
 /** Voices sounding at once, across every class. */
 export const CITY_VOICES = { desktop: 10, lowPower: 5 } as const;
