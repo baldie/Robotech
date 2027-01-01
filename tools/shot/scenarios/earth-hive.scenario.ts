@@ -4,14 +4,14 @@ export const order = 1910;
 
 /** City 5's hive (#4365, Experimental `?alphahives=on`): its middle is at (-131, -296), the town to the north of it. */
 const ON = `${EARTH}&at=chase&alphahives=on`;
-/** In the three lights the town is fought in (#4264): wave 1's afternoon, wave 2's gold, wave 3's sunset. */
+/** In the three lights the town is fought in (#4264): wave 1's afternoon, wave 4's gold, wave 7's sunset. */
 const lights = (name: string, about: string, rest: string): Record<string, Scenario> =>
 	Object.fromEntries(
 		['', '-gold', '-sunset'].map((word, k) => [
 			`earth-hive-${name}${word}`,
 			{
 				about: `${about}, in ${['the afternoon', 'gold light', 'the sunset'][k]} (#4365)`,
-				query: `${ON}${k ? `&wave=${k + 1}` : ''}&${rest}`,
+				query: `${ON}${k ? `&wave=${[1, 4, 7][k]}` : ''}&${rest}`,
 				frame: 30
 			}
 		])
@@ -28,7 +28,7 @@ export default {
 	),
 	'earth-hive-rising': {
 		about: 'A wave setting out from the crown of the hive (#4365), from down the main street',
-		query: `${ON}&wave=3&shotcam=40:2.5:-60,0,216,9`,
+		query: `${ON}&wave=7&shotcam=40:2.5:-60,0,216,9`,
 		frame: 60,
 		frameMs: 100
 	},
