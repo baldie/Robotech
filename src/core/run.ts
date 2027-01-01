@@ -6448,14 +6448,15 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 							thrownOff(run, run.cars, drive, { way: { x: v.vx, z: v.vz }, speed }, rules, false);
 						if (off)
 							return {
-								run: {
+								// What its armour had in the air flies on without them (#4449, as getting off does: #3298).
+								run: rules.drive!.code.leftAloft(run, {
 									...run,
 									pilotHurt,
 									drive: null,
 									foot: off.pilot,
 									footBefore: off.pilot,
 									cars: rules.drive!.code.withMoved(run.cars, off.car)
-								},
+								}),
 								events: [],
 								at,
 								hull: false,
