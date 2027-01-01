@@ -108,15 +108,15 @@ describe('the run it opens (#4045)', () => {
 
 	it('has that wave’s own Invid, none of the earlier ones played, and goes on to the next', () => {
 		for (const start of ['chase', 'yard'] as const) {
-			const r = rulesFor(words(start, 7));
+			const r = rulesFor(words(start, 9));
 			const run = begin(r);
-			expect(run.waves).toMatchObject({ index: 6, phase: 'fighting' });
+			expect(run.waves).toMatchObject({ index: 8, phase: 'fighting' });
 			expect(run.waves!.endless).toBeDefined();
 			expect(run.waves!.kills ?? 0).toBe(0);
-			expect(up(run)).toHaveLength(invidCount(6));
-			expect(up(run).filter((s) => s.kind === 'shockTrooper')).toHaveLength(trooperCount(6));
+			expect(up(run)).toHaveLength(invidCount(8));
+			expect(up(run).filter((s) => s.kind === 'shockTrooper')).toHaveLength(trooperCount(8));
 			const lull = play(killAll(run), 0.1, undefined, undefined, r);
-			expect(lull.waves).toMatchObject({ index: 6, phase: 'quiet', kills: invidCount(6) });
+			expect(lull.waves).toMatchObject({ index: 8, phase: 'quiet', kills: invidCount(8) });
 			const next = play(
 				{ ...lull, waves: { ...lull.waves!, phaseMs: INVID_WAVES.quietMs - 50 } },
 				0.1,
@@ -124,15 +124,15 @@ describe('the run it opens (#4045)', () => {
 				undefined,
 				r
 			);
-			expect(next.waves).toMatchObject({ index: 7, phase: 'fighting' });
-			expect(up(next)).toHaveLength(invidCount(7));
+			expect(next.waves).toMatchObject({ index: 9, phase: 'fighting' });
+			expect(up(next)).toHaveLength(invidCount(9));
 		}
 	}, 20_000);
 
-	it('opened on wave 3 is won by it, as a run that got there is', () => {
-		const r = rulesFor(words('chase', 3));
+	it('opened on wave 8 is won by it, as a run that got there is (#4358)', () => {
+		const r = rulesFor(words('chase', 8));
 		const run = begin(r);
-		expect(run.waves).toMatchObject({ index: 2 });
+		expect(run.waves).toMatchObject({ index: 7 });
 		expect(run.waves!.endless).toBeUndefined();
 		expect(play(killAll(run), 0.1, undefined, undefined, r).waves!.phase).toBe('won');
 	}, 20_000);

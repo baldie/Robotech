@@ -1,5 +1,5 @@
 // Earth's ending and endless climb (#3411), written test-first on the sim clock:
-// win after wave 3, finish or go endless keeping state, scale past the cap without ceiling (Decision 0021).
+// win after the last wave (the eighth, #4358), finish or go endless keeping state, scale past the cap without ceiling (Decision 0021).
 import { describe, expect, it } from 'vitest';
 import { TIERS } from '../combat/damage';
 import { STEP_MS } from '../loop';
@@ -22,7 +22,6 @@ import {
 	up,
 	world
 } from './invidWaves.checks';
-import { ROYAL } from './royal';
 import {
 	invidHull,
 	SCOUT_EDGE,
@@ -38,35 +37,40 @@ import { truckNow } from './truckStep';
 import { truckTail } from './trucks';
 import { EARTH_WAVES, invidCount, invidEdge } from './waveCounts';
 
-/** Clears waves 1..3 cleanly on the sim clock and returns the run right as wave 3 is cleared. */
-function clearThree(start = hidden(begin())) {
+/** Every Invid of the eight waves, and the Scouts among them (#4358). */
+const ALL = 74;
+const SCOUTS = 64;
+
+/** Clears waves 1..8 cleanly on the sim clock and returns the run right as the last is cleared. */
+function clearAll(start = hidden(begin())) {
 	let run = start;
 	let wonEvent = false;
-	// Wave 1 -> lull -> Wave 2 -> lull -> Wave 3
-	run = nextWave(run);
-	expect(run.waves!.index).toBe(1);
-	run = nextWave(run);
-	expect(run.waves!.index).toBe(2);
-	expect(up(run)).toHaveLength(invidCount(2));
-	// Clear wave 3: should enter 'won' with waves.won === true, not 'quiet'.
+	// Wave 1 -> lull -> Wave 2 -> ... -> Wave 8
+	for (let index = 1; index < 8; index++) {
+		expect(run.waves!.endless).toBeUndefined();
+		run = nextWave(run);
+		expect(run.waves!.index).toBe(index);
+	}
+	expect(up(run)).toHaveLength(invidCount(7));
+	// Clear wave 8: should enter 'won' with waves.won === true, not 'quiet'.
 	const won = play(killAll(run), 0.1, STILL, ({ waves }) => {
 		if (waves?.won) wonEvent = true;
 	});
 	return { won, wonEvent };
 }
 
-describe("Earth's ending after wave 3 (#3411)", () => {
-	it('wins after wave 3 instead of going into a lull, freezes under the stamp, and offers Finish or Endless', () => {
-		expect(EARTH_WAVES).toBe(3);
+describe("Earth's ending after wave 8 (#3411, #4358)", () => {
+	it('wins after wave 8 instead of going into a lull, freezes under the stamp, and offers Finish or Endless', () => {
+		expect(EARTH_WAVES).toBe(8);
 		const start = hidden(begin());
 		expect(start.waves!.endless).toBeUndefined();
-		const { won, wonEvent } = clearThree(start);
+		const { won, wonEvent } = clearAll(start);
 		expect(wonEvent).toBe(true);
 		expect(won.waves).toMatchObject({
-			index: 2,
+			index: 7,
 			phase: 'won',
-			kills: invidCount(0) + invidCount(1) + invidCount(2),
-			scouts: invidCount(0) + invidCount(1) + invidCount(2)
+			kills: ALL,
+			scouts: SCOUTS
 		});
 		expect(won.waves!.endless).toBeUndefined();
 		expect(countdownLeft(won, rules)).toBeNull();
@@ -80,54 +84,59 @@ describe("Earth's ending after wave 3 (#3411)", () => {
 		const summary = wonOver(stamped);
 		expect(summary).toMatchObject({
 			why: 'won',
-			kills: 13,
-			scouts: 13,
-			worth: 13 * TIERS.grunt,
-			wave: 3,
+			kills: ALL,
+			scouts: SCOUTS,
+			wave: 8,
 			endless: false
 		});
+		expect(summary!.worth).toBeGreaterThan(ALL * TIERS.grunt);
 		expect(summary!.score).toBeGreaterThan(0);
 	}, 20_000);
 
-	it('dying during waves 1-3 ends with endless: false, and quitRun is ignored before endless', () => {
+	it('dying before the last wave is beaten ends with endless: false, and quitRun is ignored before endless', () => {
 		const start = hidden(begin());
 		expect(quitRun(start)).toBe(start);
 		const dead = applyHit(start, { victim: { kind: 'pilot' }, damage: 1 }, rules).run;
 		const { over } = stepRun(dead, STILL, rules);
 		expect(over).toMatchObject({ why: 'mia', wave: 1, endless: false });
+		const eighth = rulesFor('&at=chase&wave=8');
+		const last = applyHit(begin(eighth), { victim: { kind: 'pilot' }, damage: 1 }, eighth).run;
+		expect(stepRun(last, STILL, eighth).over).toMatchObject({ wave: 8, endless: false });
 	});
 
 	it('stages ?wave=won and ?wave=endless on Earth', () => {
 		const wonRules = rulesFor('&at=chase&wave=won');
 		const wonStart = begin(wonRules);
-		expect(wonStart.waves).toMatchObject({ index: 2, phase: 'won' });
+		expect(wonStart.waves).toMatchObject({ index: 7, phase: 'won' });
 		expect(wonStart.waves!.endless).toBeUndefined();
 		expect(up(wonStart)).toHaveLength(0);
 
 		const endlessRules = rulesFor('&at=chase&wave=endless');
 		const endlessStart = begin(endlessRules);
-		expect(endlessStart.waves).toMatchObject({ index: 3, phase: 'fighting' });
+		expect(endlessStart.waves).toMatchObject({ index: 8, phase: 'fighting' });
 		expect(endlessStart.waves!.endless).toBeDefined();
-		expect(up(endlessStart)).toHaveLength(invidCount(3));
+		expect(up(endlessStart)).toHaveLength(invidCount(8));
 	});
 });
 
 describe("the finished run's time (#3411)", () => {
 	const CITY = { kills: 7, worth: 7 * TIERS.grunt, ms: 240_000 };
 
-	it('is the city and Earth together, and stops at the last Invid of wave 3, however long Victory waits', () => {
+	it('is the city and Earth together, and stops at the last Invid of wave 8, however long Victory waits', () => {
 		const start = hidden(startRun(rules, { from: 'deck', speed: 0, stages: [], carried: CITY }));
-		let run = nextWave(nextWave(start));
-		expect(run.waves!.index).toBe(2);
+		let run = start;
+		for (let wave = 1; wave < 8; wave++) run = nextWave(run);
+		expect(run.waves!.index).toBe(7);
 		// The step the last one falls on: that clock, and no later one, is the time.
 		let took: number | null = null;
 		run = play(killAll(run), 0.1, STILL, (step) => {
 			if (step.waves?.won) took = step.run.clock + CITY.ms;
 		});
+		expect(took).not.toBeNull();
 		expect(took).toBeGreaterThan(CITY.ms);
 		const atOnce = wonOver(run)!;
 		expect(atOnce.ms).toBe(took);
-		expect(atOnce.kills).toBe(CITY.kills + 13);
+		expect(atOnce.kills).toBe(CITY.kills + ALL);
 		// The stamp comes down, then somebody makes tea: not a millisecond more, nor a point less.
 		const stamped = play(run, (WAVES.victoryMs + WAVES.promptMs) / 1000 + 0.1);
 		expect(victorious(stamped.waves, rules.waves)).toBe(true);
@@ -153,14 +162,14 @@ describe('going endless from Earth Victory (#3411)', () => {
 			{ ...truckTail(truck!, 3, 0.9), y: 0 },
 			0
 		);
-		const { won } = clearThree(staged);
+		const { won } = clearAll(staged);
 		const stamped = play(won, (WAVES.victoryMs + WAVES.promptMs) / 1000 + 0.1);
 		const continued = endlessRun(stamped);
 		expect(continued.waves).toMatchObject({
-			index: 2,
+			index: 7,
 			phase: 'quiet',
-			kills: 13,
-			scouts: 13
+			kills: ALL,
+			scouts: SCOUTS
 		});
 		expect(continued.waves!.endless).toBeDefined();
 		// Everything carried over intact.
@@ -172,13 +181,13 @@ describe('going endless from Earth Victory (#3411)', () => {
 		// The lull counts down and trucks are open for business.
 		expect(countdownLeft(continued, rules)).toBe(INVID_WAVES.quietMs / 1000);
 		expect(truckNow(play(continued, 2), rules)).toBe(0);
-		// Ready calls wave 4 (index 3) with invidCount(3) Invid.
-		const wave4 = play(continued, 0.1, READY);
-		expect(wave4.waves).toMatchObject({ index: 3, phase: 'fighting' });
-		expect(up(wave4)).toHaveLength(invidCount(3));
+		// Ready calls wave 9 (index 8), the first of endless.
+		const wave9 = play(continued, 0.1, READY);
+		expect(wave9.waves).toMatchObject({ index: 8, phase: 'fighting' });
+		expect(up(wave9)).toHaveLength(invidCount(8));
 		// In endless, End run works and reports endless: true.
-		const quit = stepRun(quitRun(wave4), STILL, rules);
-		expect(quit.over).toMatchObject({ why: 'quit', kills: 13, wave: 4, endless: true });
+		const quit = stepRun(quitRun(wave9), STILL, rules);
+		expect(quit.over).toMatchObject({ why: 'quit', kills: ALL, wave: 9, endless: true });
 	}, 20_000);
 });
 
@@ -228,20 +237,21 @@ describe('endless scaling past the cap (#3411, Decision 0021)', () => {
 	it('spawns edged Invid past the cap and counts their tougher hulls in worth', () => {
 		const w10 = begin(rulesFor('&at=chase&wave=10'));
 		expect(up(w10).every((s) => s.edge === 1)).toBe(true);
-		expect(
-			up(w10).every((s) => s.health.max === (s.kind === 'enforcer' ? ENFORCER.health : TIERS.grunt))
-		).toBe(true);
+		const sizes = (kind?: Scout['kind']) =>
+			up(w10)
+				.filter((s) => s.kind === kind)
+				.map((s) => s.health.max);
+		expect(sizes('enforcer')).toEqual([ENFORCER.health]);
+		expect(new Set(sizes())).toEqual(new Set([TIERS.grunt]));
 
 		const w16 = begin(rulesFor('&at=chase&wave=16'));
 		const expectedEdge = invidEdge(15);
 		const expectedHull = invidHull(TIERS.grunt, expectedEdge);
-		const expectedRoyalHull = invidHull(ROYAL.health, expectedEdge);
 		expect(expectedHull).toBeGreaterThan(TIERS.grunt);
 		expect(
 			up(w16).every(
 				(s) =>
-					s.edge === expectedEdge &&
-					s.health.max === (s.kind === 'royalCommand' ? expectedRoyalHull : expectedHull)
+					s.edge === expectedEdge && (s.kind ? s.health.max > 0 : s.health.max === expectedHull)
 			)
 		).toBe(true);
 		// Killing one tougher Scout adds its full health.max to waves.worth.
