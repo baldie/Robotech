@@ -5792,7 +5792,7 @@ engine.runRenderLoop(() => {
 			for (const at of step.scouts.launches ?? [])
 				foeHeard.push({ kind: 'gun', at, loud: ROYAL_LOUD.launches });
 			for (const at of step.scouts.bursts ?? []) armourWire.burst(at, ARMOUR_FELT.boom, true);
-			// One of a wave down on the sand out there (#3431): a far thud, and what it throws up. A stand-in sound.
+			// One of a wave down on the sand out there (#3431), or a big one from a flight (#4393): a thud, and what it throws up. A stand-in sound.
 			for (const at of step.scouts.touched ?? []) {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
 				touchdownDust(at, INVID_LANDS_DUST);

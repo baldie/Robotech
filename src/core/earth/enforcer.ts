@@ -181,6 +181,8 @@ export interface EnforcerStep extends ScoutStep {
 	/** Its beam is on, this step; `begins`: from this step. */
 	readonly sweeps?: BeamLine;
 	readonly begins?: true;
+	/** Its feet came down here, out of the air. */
+	readonly touched?: Vec3;
 }
 
 /** Where its beam comes from, as it stands. */
@@ -428,7 +430,8 @@ export function stepEnforcer(
 		const over = scout.flight?.phase === 'air';
 		return {
 			...bleeding(was, now, w, dtMs, over ? { ...at, y: floorUnder(w, at, fallen) } : at),
-			...(landed ? { step: at, landed } : {}),
+			// Heard, and its dust seen, as any big one's landing is (#4393).
+			...(landed ? { step: at, landed, touched: at } : {}),
 			...(looked.raised ? { raised: looked.raised } : {})
 		};
 	}

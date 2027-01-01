@@ -132,7 +132,7 @@ export function heaving(
 			tremors.push({ kind: 'crash', who: 'enforcer', at });
 			continue;
 		}
-		// Down out of the sky it lands instead (./skyfall).
+		// Down out of the air it lands instead, with a thud of its own (`touched`: ./skyfall, ./enforcer).
 		if (step && !scout.flight && !landed) {
 			steps.push(step);
 			tremors.push({ kind: 'step', who: 'enforcer', at: step });
