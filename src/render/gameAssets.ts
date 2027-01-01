@@ -17,7 +17,7 @@ import type { PilotModel } from '../core/onfoot/pilotModel';
  * is sealed (core/sealed.ts, render/sealedModel.ts) and loads beside it.
  */
 export const GAME_MODELS: readonly string[] = [CRAFTS[PLAYER_CRAFT].model];
-/** The New Veritech (#4282, ./newVeritech), loaded instead of it while Options > Experimental has it on. */
+/** The New Veritech (#4282, ./newVeritech), what everyone flies, loaded instead of it but for `?newveritech=off` (#4342). */
 export const NEW_VERITECH_MODEL = 'new-veritech';
 /** The backdrop battle's Zentraedi flagship (#155), loaded by src/render/battle. */
 export const FLEET_MODEL = 'flagship';
@@ -95,6 +95,14 @@ export const LOW_POWER_VARIANT = 'lite';
  */
 export function transformVariant(lite: boolean): string {
 	return lite ? `${BATTLOID_VARIANT}-lite` : BATTLOID_VARIANT;
+}
+
+/**
+ * Which file of `model` is the player's own craft: its slice where it never changes form
+ * (`?guardian=off`), but the New Veritech has none, being one file for space and the city alike.
+ */
+export function heroVariant(model: string, transforms: boolean, lite: boolean): string {
+	return transforms || model === NEW_VERITECH_MODEL ? transformVariant(lite) : GAME_VARIANT;
 }
 /** Everything a player's browser can load: the scene's models, every craft's and the fleet's. */
 export const LOADED_MODELS: readonly string[] = [

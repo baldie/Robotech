@@ -76,7 +76,9 @@ export function setMine(step: RunStep, rules: RunRules): RunStep {
 /** The pilot is still down from setting one. */
 export function settingMine(run: Run, rules: RunRules): boolean {
 	const last = run.mines?.set.at(-1);
-	return !!last && !!rules.mines && run.clock - last.setAt < rules.mines.tuning.crouchMs;
+	return (
+		!!last && !last.rode && !!rules.mines && run.clock - last.setAt < rules.mines.tuning.crouchMs
+	);
 }
 
 /** A Scout's middle, and how far either way of it a blast has to reach. */

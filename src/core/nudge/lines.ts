@@ -21,6 +21,14 @@ export const LINES = {
 } as const;
 export type LineId = keyof typeof LINES;
 
+/** How a line's errand is done (#4330), by the Use's `key`; on touch there is none, and the prompt is the button. */
+export const HOW: Partial<Record<LineId, (key: string | null) => string>> = {
+	refuel: (key) =>
+		key
+			? `Stand beside it and hold ${key} to pour in a canister`
+			: 'Stand beside it and hold the Fill tank button to pour in a canister'
+};
+
 /** The lines that call for something: up when the player is lost, blinking twice as they come. */
 export const FLASHES: ReadonlySet<LineId> = new Set<LineId>(['breach']);
 

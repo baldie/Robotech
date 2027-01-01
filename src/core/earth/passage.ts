@@ -95,8 +95,12 @@ export function passage(at: Spot): Spot | null {
 export const YARD = {
 	deep: 52,
 	wide: 30,
-	/** Its fence: how tall (m), and how far apart its posts. */
-	fence: 2.6,
+	/**
+	 * Its board fence (#4330): how tall (m), and how far apart its posts. Over a
+	 * Scout's eye and a standing pilot's head, so neither sees the other; a Scout's
+	 * back goes by over the top of it.
+	 */
+	fence: 2.2,
 	post: 3.25,
 	/** Where the pilot starts, this far from the mesa (m). */
 	start: 40,

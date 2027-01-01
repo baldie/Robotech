@@ -152,6 +152,7 @@ import { pickShotEnforcer } from './core/earth/enforcerPose';
 import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
+import { mineRideNow } from './core/earth/mineSaddle';
 import { CELLS, emptyWords } from './core/earth/cells';
 import { loadFullTank, saveFullTank } from './core/earth/fullTank';
 import { armourSalvoOf, truckLevel } from './core/earth/trucks';
@@ -312,7 +313,7 @@ import type { Carrier, DepotView } from './render/city/depotView';
 import { pilotHarm } from './core/onfoot/pilotHealth';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
-import { pickClimb, type Way } from './render/climb';
+import type { Way } from './render/climb';
 import { beaconFrom } from './render/city/setDown';
 import type { wireBlaster } from './render/blaster.wire';
 import type { SupplyView } from './render/city/supplyView';
@@ -365,7 +366,7 @@ import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
 import { wireSounds } from './ui/soundWires';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
-import { armourBars, armourLoaded } from './ui/hud/armourBars';
+import { armourLoaded, cycloneBars } from './ui/hud/armourBars';
 import type { GearAudio } from './ui/gearAudio';
 import { gearStepWarm } from './ui/gearWarm';
 import type { ShopAudio } from './ui/shopAudio';
@@ -447,6 +448,7 @@ import {
 import { pickWingSweep, stepWingSweep, sweepAngle, wingsBack } from './render/wingSweep';
 import { FEET_LEVEL, feetWant, pickFeetSteer, stepFeet } from './render/feetSteer';
 import { createMetalSparksView, METAL_SPARKS } from './render/metalSparks';
+import { createHitDebrisView } from './render/hitDebris';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton, missilesLoaded } from './ui/hud/missileButton';
 import { bindHopButton } from './ui/hud/hopButton';
@@ -555,7 +557,7 @@ import { FLASH_SIZE } from './core/earth/beamScorch';
 import { tremorFelt } from './core/earth/tremors';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
-import { GAME_VARIANT, transformVariant } from './render/gameAssets';
+import { transformVariant } from './render/gameAssets';
 import { pickNewVeritech, WINGTIP } from './render/newVeritech';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
@@ -1134,8 +1136,7 @@ const game = await createScene(engine, overlay?.progress, {
 	search,
 	// Guardian loads the hero with its transformation kept (tools/assets, #218);
 	// Battloid, with the whole of it (#219); a low-power device, their lite forms (#258).
-	craftVariant:
-		guardianTuning || pickNewVeritech(search) ? transformVariant(heroLite) : GAME_VARIANT,
+	craftTransforms: !!guardianTuning,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 // The shadow audit (#1650, tools/shot/shadows.ts): every standing, opaque mesh
@@ -2100,6 +2101,8 @@ const wingtipTrails = createWingtipTrailsView(game.scene, {
 // The Low Poly VFX Kit's metal sparks (#2175, standard since #2370): trailing a driven
 // car's scrape, bursting from a dying ceiling light.
 const metalSparks = createMetalSparksView(game.scene, { lowPower: isLowPower() });
+/** Chips off an Invid where a blow hurts it (#4333): Earth's alone. */
+const hitDebris = onEarth ? createHitDebrisView(game.scene, { lowPower: isLowPower() }) : null;
 let scrapeSteps = 0;
 const shotSparks = new URLSearchParams(search).get('shotsparks') === '1';
 let shotSparkMs = 900;
@@ -2283,10 +2286,19 @@ const TOUCHDOWN_RING = { puffs: 6, radius: 7 } as const;
 const ENFORCER_CRASH_DUST = { puffs: 8, radius: 5 } as const;
 /** ...an Invid's (#3431), a twelfth the weight, and a crowd of them one on another's heels. */
 const INVID_LANDS_DUST = { puffs: 2, radius: 1.5 } as const;
-function touchdownDust(
-	feet: Vec3,
-	{ puffs, radius }: { readonly puffs: number; readonly radius: number } = TOUCHDOWN_RING
-) {
+/** ...and the body of one that was killed (#4333), by its size. Taste call (pacing): a guess. */
+const INVID_CRASH_DUST = {
+	scout: INVID_LANDS_DUST,
+	soldier: INVID_LANDS_DUST,
+	shockTrooper: { puffs: 4, radius: 2.5 },
+	royalCommand: { puffs: 6, radius: 4 }
+} as const;
+/** So many puffs in a ring this wide (m). */
+interface Dust {
+	readonly puffs: number;
+	readonly radius: number;
+}
+function touchdownDust(feet: Vec3, { puffs, radius }: Dust = TOUCHDOWN_RING) {
 	for (let i = 0; i < puffs; i++) {
 		const a = (i / puffs) * Math.PI * 2;
 		touchdownPuffs.last = null;
@@ -2897,7 +2909,6 @@ const padReplay = createPadReplay();
  */
 let footStage: FootStage | null = null;
 /** Out of the Veritech or into it since the last frame (#4084), for the climb to be drawn. */
-const climbOn = pickClimb(search);
 let climbs: Way | null = null;
 /** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
 let ownLivery: Livery = 'red';
@@ -5739,14 +5750,30 @@ engine.runRenderLoop(() => {
 			// An Enforcer (#3426): its feet (#3746) and its beam's impact sparks; charge and beam play David's sounds (#3747).
 			const { heavy } = step.scouts;
 			for (const at of heavy?.steps ?? []) invidStepHeard.push({ kind: 'enforcer', at });
-			// Killed, its body hits the ground (#4167): the crash and the dust, by the one event whose tremor shakes the view (below).
-			for (const at of heavy?.crash ?? []) {
+			/** A body hitting the ground: its crash and its dust together, by the one event. */
+			const crashed = (at: Vec3, event: 'giantFalls' | 'invidFalls', force: number, dust: Dust) => {
 				const distance = length(sub(at, ear));
 				const { pan } = alarmVoice(at, heardFrom());
-				cityAudio?.hear([{ event: 'giantFalls', distance, pan }]);
-				touchdownDust(at, ENFORCER_CRASH_DUST);
+				cityAudio?.hear([{ event, distance, pan, force }]);
+				touchdownDust(at, dust);
+			};
+			// Killed, its body hits the ground (#4167), and its tremor shakes the view (below).
+			for (const at of heavy?.crash ?? []) {
+				crashed(at, 'giantFalls', 1, ENFORCER_CRASH_DUST);
 				document.body.dataset['enforcerCrash'] = String(
 					Number(document.body.dataset['enforcerCrash'] ?? 0) + 1
+				);
+			}
+			// Any other's body (#4333): a Battloid's as heavy as it looks, the rest lighter.
+			for (const { who, at } of step.scouts.crashes ?? []) {
+				crashed(
+					at,
+					who === 'royalCommand' ? 'giantFalls' : 'invidFalls',
+					who === 'royalCommand' ? 0.4 : 1,
+					INVID_CRASH_DUST[who]
+				);
+				document.body.dataset['invidCrash'] = String(
+					Number(document.body.dataset['invidCrash'] ?? 0) + 1
 				);
 			}
 			// What it burns into the ground stays there (#4290).
@@ -5782,6 +5809,8 @@ engine.runRenderLoop(() => {
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
+		// Chips off whoever was hurt, where the blow landed (#4333).
+		for (const blow of step.invidStruck ?? []) hitDebris?.burst(blow);
 		// Grouped, distance-attenuated Invid alerts (#3692): paced on the sim clock,
 		// outside `if (step.scouts)` so a coalesced alert flushes even on quiet ticks.
 		if (run.death.mia) {
@@ -6513,7 +6542,7 @@ engine.runRenderLoop(() => {
 	const onFeet = playerMode === 'foot' && !ownEyes && down === null && !gunOut;
 	const getsOff = cityHere()?.drive?.leaving(onFeet ? pilotNow : null, run.cars, fxClock) ?? false;
 	footStage?.leaving(getsOff);
-	const boarded = climbOn && down === null ? run.mode : null;
+	const boarded = down === null ? run.mode : null;
 	footStage?.climb(
 		boarded && { at: pose.position, turn: pose.orientation, stand: boarded.stand },
 		climbs
@@ -7004,8 +7033,10 @@ engine.runRenderLoop(() => {
 	);
 	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
 	// Input prompts (#1480): getting in is centred with the other context actions; getting out stays here.
+	// Off the ground there is no getting off, but the button stays for the mine its hold drops (#4017).
+	const offers = drive === 'slow' && mineRideNow(run, rules) ? 'out' : drive;
 	driveButton.show(
-		chips && (drive === 'in' || drive === 'dead') ? null : drive,
+		chips && (offers === 'in' || offers === 'dead') ? null : offers,
 		!!drive && offersBike(run, rules)
 	);
 	input.setArmed(armed || armourArmed, caps.input.map === 'flight');
@@ -7499,6 +7530,7 @@ engine.runRenderLoop(() => {
 		}
 	}
 	metalSparks.frame(frozen || paused ? 0 : fxDt);
+	hitDebris?.frame(frozen || paused ? 0 : fxDt);
 	// Goods off a shop's shelves hitting the floor (#1061), in the building the pilot is in.
 	cityAudio?.hear(shelvesNow()?.heard(eyeNow) ?? []);
 	// Building destruction (#454): what was hit lands, and what was finished off comes down.
@@ -8228,7 +8260,7 @@ engine.runRenderLoop(() => {
 	// Mission text (#3829): the line core has up, clear of the marker just placed.
 	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
 	const speaks = (sensors || !!run.opening) && ended === null;
-	missionLine.update(speaks ? (run.nudge?.line ?? null) : null);
+	missionLine.update(speaks ? (run.nudge?.line ?? null) : null, hudDevice());
 	tankWords.update(ended === null && !run.death.mia ? emptyWords(run) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
@@ -8383,8 +8415,8 @@ engine.runRenderLoop(() => {
 					podTicks(run.wallet, rules.economy)
 				)
 			: // The Cyclone's own, in armour (#2915, #3439).
-				rider && live && rules.drive!.code.inArmour(rider.drive)
-				? armourBars(
+				rider && live
+				? cycloneBars(
 						rider.drive,
 						rider.health,
 						rider.armour,

@@ -73,7 +73,13 @@ describe('the wings back on boost (#2978)', () => {
 	});
 });
 
-describe.each(['battloid', 'battloid-lite', 'guardian'])('the wings of the %s rig (#2978)', (v) => {
+describe.each([
+	'vermillion/battloid',
+	'vermillion/battloid-lite',
+	'vermillion/guardian',
+	'new-veritech/battloid',
+	'new-veritech/battloid-lite'
+])('the wings of the %s rig (#2978)', (v) => {
 	const engine = new NullEngine();
 	let rig: AssetContainer;
 	let view: TransformView;
@@ -89,7 +95,7 @@ describe.each(['battloid', 'battloid-lite', 'guardian'])('the wings of the %s ri
 	const quat = (n: TransformNode) => n.rotationQuaternion?.asArray();
 
 	beforeAll(async () => {
-		const dir = `public/assets/vermillion/${v}/`;
+		const dir = `public/assets/${v}/`;
 		const g = JSON.parse(readFileSync(`${dir}scene.gltf`, 'utf8'));
 		for (const n of g.nodes) delete n.mesh;
 		for (const k of ['meshes', 'materials', 'textures', 'images', 'samplers']) delete g[k];

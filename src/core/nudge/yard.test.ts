@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hands, use } from '../players/hands.checks';
 import { stepRun, tankNow, type Run, type RunInput, type RunRules } from '../run';
-import { openingBike, openingCell } from '../earth/opening';
+import { openingBike } from '../earth/opening';
 import {
 	after,
 	begin,
@@ -44,76 +44,40 @@ function said(run: Run, ticks: number, rules = every, input: RunInput = STILL) {
 const yardOf = (rules: RunRules): Run =>
 	until(begin(rules), (r) => openingOf(r).phase === 'yard', 500, rules).at(-1)!.run;
 const yard = yardOf(every);
-/** The canister on their belt; `up` the line that was up just before. */
-const fetched = after(walked(yard, [openingCell()], every, 2), 60, STILL, every);
-const atBike = facing(walked(fetched, [openingBike()], every), openingBike(), every);
-const filled = after(after(atBike, 1, use, every), 45, POUR, every);
+/** With nothing on their belt: not how it starts, but a tank can only be filled by what there is. */
+const bare: Run = { ...yard, cells: { ...yard.cells!, belt: 0, whole: 0 } };
+const atBike = facing(walked(yard, [openingBike()], every), openingBike(), every);
+const filled = after(after(atBike, 1, use, every), 75, POUR, every);
 
 /** `run` as it was, with nothing said of what it does next. */
 const fresh = (run: Run): Run => ({ ...run, nudge: { ...yard.nudge!, line: null } });
 /** A press of the Use, let go at once. */
 const press = (run: Run, rules = every) => stepRun(stepRun(run, use, rules).run, TAP, rules).run;
 
-/** Walking straight at `spot` from where `run` has them. */
-function headingTo(run: Run, spot: { x: number; z: number }): RunInput {
-	const from = run.foot!;
-	const off = Math.atan2(spot.x - from.position.x, spot.z - from.position.z) - from.yaw;
-	let turned = false;
-	return hands({
-		foot: () => {
-			const turn = turned ? 0 : Math.atan2(Math.sin(off), Math.cos(off));
-			turned = true;
-			return { ...STILL.foot!(), forward: 1, turn };
-		}
-	});
-}
-
 describe('mission text in the yard (#3830)', () => {
-	it('asks for the canister a couple of seconds in, never while the game holds the camera', () => {
+	it('asks for the pour a couple of seconds in (#4330), the Cyclone marked, never while the game holds the camera', () => {
 		const run = begin(every);
 		const steps = until(run, (r) => openingOf(r).phase === 'yard', 500, every);
 		expect(steps.map((s) => lineOf(s.run)).filter(Boolean)).toEqual([]);
-		const { out } = said(yard, 10 * S);
-		expect(out.map((l) => l.id)).toEqual(['fuel']);
+		const { out, run: later } = said(yard, 12 * S);
+		expect(out.map((l) => l.id)).toEqual(['refuel']);
 		expect(out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.firstMs), 1);
-		expect(out[0]!.to - out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.holdMs), 1);
+		expect(out[0]!.to - out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.pourMs), 1);
+		const { x, z } = openingBike();
+		expect(later.nudge).toMatchObject({ bike: { x, z } });
 	});
 
 	it('comes back to whoever has done nothing, again and again', () => {
 		const { out } = said(yard, 85 * S);
-		expect(out.map((l) => l.id)).toEqual(['fuel', 'fuel', 'fuel']);
+		expect(out.map((l) => l.id)).toEqual(['refuel', 'refuel', 'refuel']);
 		for (const k of [1, 2])
 			expect(out[k]!.from - out[k - 1]!.to).toBeCloseTo(secs(YARD_NUDGE.againMs), 1);
 	});
 
-	it('asks for the pour once they have the canister, in place of the first line, then marks the Cyclone', () => {
-		// Up again as they come by it: gone the moment they have it, the next in its place.
-		const near = walked(yard, [openingCell()], every, 5);
-		const asking: Run = {
-			...near,
-			nudge: { ...yard.nudge!, line: { id: 'fuel', ms: 0 } }
-		};
-		const seen = until(
-			asking,
-			(r) => r.cells!.belt > 0,
-			5 * S,
-			every,
-			headingTo(near, openingCell())
-		);
-		expect(seen.slice(0, -1).every((s) => lineOf(s.run) === 'fuel')).toBe(true);
-		expect(lineOf(seen.at(-1)!.run)).toBe('refuel');
-		expect(seen.at(-1)!.run.nudge).toMatchObject({ bike: null });
-		const { out, run } = said(seen.at(-1)!.run, 36 * S);
-		expect(out.map((l) => l.id)).toEqual(['refuel']);
-		expect(out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.holdMs + YARD_NUDGE.againMs), 1);
-		const { x, z } = openingBike();
-		expect(run.nudge).toMatchObject({ bike: { x, z } });
-	});
-
 	it('a press on the dry Cyclone brings the right line straight back', () => {
 		// Nothing to pour.
-		const bare = facing(walked(yard, [openingBike()], every), openingBike(), every);
-		const quiet = after(bare, 8 * S, STILL, every);
+		const there = facing(walked(bare, [openingBike()], every), openingBike(), every);
+		const quiet = after(there, 8 * S, STILL, every);
 		expect([tankNow(quiet, every), lineOf(quiet)]).toEqual(['empty', null]);
 		const dry = press(quiet);
 		// On it as it is (#4095), what there is to do is the same.
@@ -121,7 +85,7 @@ describe('mission text in the yard (#3830)', () => {
 		expect(lineOf(dry)).toBe('fuel');
 		expect(dry.nudge).toMatchObject({ bike: null });
 		// The canister on them.
-		const carrying = after(fresh(atBike), 8 * S, STILL, every);
+		const carrying = after(fresh(atBike), 11 * S, STILL, every);
 		expect([tankNow(carrying, every), lineOf(carrying)]).toEqual(['fill', null]);
 		const tapped = press(carrying);
 		expect(tapped.drive?.dry).toBeTruthy();
@@ -162,7 +126,7 @@ describe('mission text in the yard (#3830)', () => {
 	it('greets the next run as it did the first, with nothing chosen', () => {
 		const one = after(filled, 12 * S, use, every);
 		expect(openingOf(one).phase).not.toBe('yard');
-		expect(said(yardOf(every), 8 * S).out.map((l) => l.id)).toEqual(['fuel']);
+		expect(said(yardOf(every), 8 * S).out.map((l) => l.id)).toEqual(['refuel']);
 	});
 
 	it('says only what is next, and gives nothing away', () => {

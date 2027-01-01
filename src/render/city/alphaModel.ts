@@ -1,13 +1,15 @@
 // The Alpha Fighter (#3251): Nico_3D's (CREDITS.md), painted and stood on landing legs by
 // tools/assets/blender/alpha_fighter.py. One body with three heads folded away under its
 // nose and a paint for each; a craft is the body, one head and, while its engines burn,
-// their light: three draws. Parked: it does not fly, change shape or fire.
+// their light: three draws. Its landing gear folds away (./fighterGear); it does not
+// change shape or fire.
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
 import { ALPHA_FIGHTER_MODEL, PICKED_VARIANT, variantRoot } from '../gameAssets';
+import { ALPHA_GEAR, type AlphaGear } from './fighterGear';
 import { createJointedModel, type JointedModel } from './jointedModel';
 
 /** The VFA-6Z, the officers' VFA-6H and the standard VFA-6I, by their usual paint. */
@@ -40,7 +42,7 @@ export async function loadAlpha(
 	return file;
 }
 
-export type AlphaModel = JointedModel<'Body'>;
+export type AlphaModel = JointedModel<'Body' | AlphaGear>;
 
 export const createAlphaModel = (
 	scene: Scene,
@@ -49,9 +51,9 @@ export const createAlphaModel = (
 ): AlphaModel =>
 	createJointedModel(scene, from, {
 		name: 'Alpha Fighter',
-		joints: ['Body'],
+		joints: ['Body', ...ALPHA_GEAR],
 		body: 'Body',
 		lights: { engines: 0 },
 		without: ALPHA_PAINTS.filter((other) => other !== paint).map((other) => `head${other}`),
-		room: { lo: [-4, 0, -5.3], hi: [4, 4.7, 5.3] }
+		room: { lo: [-4, 0, -5.3], hi: [4, 3.9, 5.3] }
 	});

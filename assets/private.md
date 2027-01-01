@@ -326,9 +326,11 @@ To make the GLB again:
 1. Copy the three STLs into the folder, names unchanged.
 2. With Blender 5.3:
    `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/alpha_fighter.py -- assets/private/alpha_fighter/raw <out folder>`
-   (under a minute; `draft` after it, half that), then copy `alpha.glb` into its
-   source folder.
-3. `npx tsx tools/assets/bake-one-model.ts alpha-fighter`, then
+   (under a minute; `draft` after it, half that).
+3. Give it its landing gear (#4336), a few seconds, from and to another folder:
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/fighter_gear.py -- alpha <out folder>/alpha.glb assets/source/alpha-fighter/alpha.glb`.
+   It needs only the GLB, so gear changes need no print; it refuses a file it has already been through.
+4. `npx tsx tools/assets/bake-one-model.ts alpha-fighter`, then
    `npm run assets:verify`.
 
 ## The Beta Fighter (#3252)
@@ -348,9 +350,11 @@ To make the GLB again:
 1. Copy the STL into the folder.
 2. With Blender 5.3:
    `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/beta_fighter.py -- <the STL> <out folder>`
-   (about a minute; `draft` after it, a third of that), then copy `beta.glb` into its
-   source folder.
-3. `npx tsx tools/assets/bake-one-model.ts beta-fighter`, then
+   (about a minute; `draft` after it, a third of that).
+3. Give it its landing gear (#4336), a few seconds, from and to another folder:
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/fighter_gear.py -- beta <out folder>/beta.glb assets/source/beta-fighter/beta.glb`.
+   It needs only the GLB, so gear changes need no print; it refuses a file it has already been through.
+4. `npx tsx tools/assets/bake-one-model.ts beta-fighter`, then
    `npm run assets:verify`.
 
 ## The Gallant H-90 (#3245)
