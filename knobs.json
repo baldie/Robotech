@@ -235,7 +235,7 @@
     "changed": "2027-01-01T02:23Z",
     "cooldownUntil": "2027-01-01T14:23Z",
     "judge": "2027-01-01T08:23Z and ~15 merges (H34-builder-changed-tests/2)",
-    "judged": "2026-12-31T06:30Z revert (H34-builder-changed-tests/1: first-ci quick test failures 4 of 28 against 4 of 96, no time saved); PR #4194 merged 07:44:52Z"
+    "judged": "2026-12-31T06:30Z revert (H34-builder-changed-tests/1: first-ci quick test failures 4 of 28 against 4 of 96, no time saved); PR #4194 merged 07:44:52Z; 2027-01-01T10:25Z revert (H34-builder-changed-tests/2: claim to PR p50 42.3 min against 41.2, no gain); PR #4431 open"
   },
   "BUILDER_SELF_CHECK": {
     "value": "on: builders check their own diff for the faults reviews keep finding, before they push (PR #3846, merged 8df5acee)",
