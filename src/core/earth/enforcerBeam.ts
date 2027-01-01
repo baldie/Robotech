@@ -4,8 +4,8 @@
  * which takes the harm of it, one between two rooms, a rock, a car. A window lets it by,
  * and out by another only where the whole of the way through is clear. What it meets is
  * found each step (./enforcerStep), as a Soldier's laser finds it, so a house it brings
- * down is no more cover. David: "It's less about the number of beams and more about the
- * damage done."
+ * down no longer stops it, though the rubble left there still can. David: "It's less about
+ * the number of beams and more about the damage done."
  *
  * What it does to a house is ./houseHarm's. Two is also all that ever come down at once
  * by it (`spared`): a falling house is the dearest thing a phone has to draw (#3418).
