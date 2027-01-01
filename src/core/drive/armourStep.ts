@@ -149,7 +149,11 @@ const ROUND = 2;
  * roof, or on something else as high. They do not get off it there, and run dry it
  * keeps its feet till it is down. `world` is the street without it.
  */
-export function perched(d: Drive, world: FootSurroundings, rules: RunRules): boolean {
+export function perched(
+	d: Pick<Drive, 'cls' | 'x' | 'y' | 'z'>,
+	world: FootSurroundings,
+	rules: RunRules
+): boolean {
 	const kit = rules.drive;
 	if (!kit?.tuning.classes[d.cls].armour || d.y < OUT_OF_REACH) return false;
 	const { kerb } = kit.tuning;
@@ -164,7 +168,13 @@ export function perched(d: Drive, world: FootSurroundings, rules: RunRules): boo
 }
 
 /** Whether the ground `off` m from it, each of eight ways, is more than `by` m under it. */
-function drops(d: Drive, world: FootSurroundings, off: number, by: number, kerb: number) {
+function drops(
+	d: Pick<Drive, 'x' | 'y' | 'z'>,
+	world: FootSurroundings,
+	off: number,
+	by: number,
+	kerb: number
+) {
 	const near = world.near(d.x, d.z, off, d.y - 20, d.y + 2);
 	return Array.from({ length: 8 }, (_, k) => {
 		const a = (k * Math.PI) / 4;
@@ -186,7 +196,11 @@ const WIDE = 0.5;
 const GOES_OFF = 3;
 
 /** What it has come down on, where that is no wider than a perch: the box under its middle. */
-function topUnder(d: Drive, world: FootSurroundings, kerb: number): Box | null {
+function topUnder(
+	d: Pick<Drive, 'x' | 'y' | 'z'>,
+	world: FootSurroundings,
+	kerb: number
+): Box | null {
 	let top: Box | null = null;
 	let best = d.y - kerb;
 	for (const b of world.near(d.x, d.z, 1, d.y - 1, d.y + 1)) {
