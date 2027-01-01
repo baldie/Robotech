@@ -617,6 +617,17 @@ describe('the hero swapped in on the arrival (#302, #332)', () => {
 		const moved = game.muzzle({ x: x + 3, y, z: z + 20 })!;
 		expect(moved.x - drawn.x).toBeCloseTo(3, 4);
 		expect(moved.z - drawn.z).toBeCloseTo(20, 4);
+		// A gun drawn bigger has its muzzle that much further on (#4479).
+		const gun = game.scene.transformNodes.find((n) => /GUN_Bone/.test(n.name))!;
+		const reach = () => {
+			const at = gun.getAbsolutePosition();
+			const m = game.muzzle()!;
+			return Math.hypot(m.x - at.x, m.y - at.y, m.z - at.z);
+		};
+		const was = reach();
+		gun.scaling.setAll(1.2);
+		expect(reach()).toBeCloseTo(was * 1.2, 4);
+		expect(game.gunSize()).toBeCloseTo(1.2);
 		game.scene.dispose();
 	});
 

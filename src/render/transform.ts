@@ -15,7 +15,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Node } from '@babylonjs/core/node';
 import { defaultGuardianTuning, tuningAt } from '../core/guardian/mode';
 import { smoothstep } from '../core/math';
-import { ARMS_AT_EASE } from './armRest';
+import { ARMS_AT_EASE, GU11_AT_EASE } from './armRest';
 import { HEAD_PART, legOf, WING_PART } from './craftPose';
 import {
 	AIM_KICK,
@@ -444,6 +444,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		byNode.set(node, entry);
 	}
 	const swap = createPartSwap([...byNode.keys()].flatMap((n) => n.getChildren()));
+	const atEase = swap ? GU11_AT_EASE : ARMS_AT_EASE;
 	const tracks: Track[] = [...byNode].map(([node, a]) => ({
 		node,
 		...a,
@@ -1211,8 +1212,8 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				wide > 0 && rigRoot ? (centre.R.y - SOLE_Y) * (1 - Math.cos(wide)) * rigRoot.scaling.y : 0;
 			// Standing at ease (#2885), first: a reach starts from wherever the arms are.
 			if (rest > 0 && stand >= 1) {
-				ease(gunArm, ARMS_AT_EASE.gun, Math.min(1, rest));
-				ease(arm, ARMS_AT_EASE.free, Math.min(1, rest));
+				ease(gunArm, atEase.gun, Math.min(1, rest));
+				ease(arm, atEase.free, Math.min(1, rest));
 			}
 			// A throw's turn (#2843), before the arm goes out from the shoulder it turned.
 			if (reach?.twist && stand >= 1) twistTorso(reach.twist);

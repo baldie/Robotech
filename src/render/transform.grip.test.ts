@@ -17,6 +17,7 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0';
 import type { Gait } from '../core/guardian/guardian';
+import { barrelOf } from './craftPose';
 import { BATTLOID_MARKS, createTransformView, type TransformView } from './transform';
 
 const STILL: Gait = { left: 0, right: 0, bob: 0 };
@@ -155,18 +156,50 @@ describe.each(['battloid', 'battloid-lite'])('the gun in the hand (#4386), %s', 
 	});
 	afterAll(() => engine.dispose());
 
-	const aim = (right: number, up: number) => () =>
-		view.pose(1, STILL, 1, 0, 0, null, 0, 0, {
-			amount: 1,
-			feet: 0,
-			kick: 0,
-			dtMs: 5000,
-			target: {
-				x: -Math.sin(right * DEG) * Math.cos(up * DEG) * 120,
-				y: Math.sin(up * DEG) * 120,
-				z: -Math.cos(right * DEG) * Math.cos(up * DEG) * 120
-			}
-		});
+	const aim =
+		(right: number, up: number, kick = 0) =>
+		() =>
+			view.pose(1, STILL, 1, 0, 0, null, 0, 0, {
+				amount: 1,
+				feet: 0,
+				kick,
+				dtMs: 5000,
+				target: {
+					x: -Math.sin(right * DEG) * Math.cos(up * DEG) * 120,
+					y: Math.sin(up * DEG) * 120,
+					z: -Math.cos(right * DEG) * Math.cos(up * DEG) * 120
+				}
+			});
+	// Level, high, low and to either side, through a round's kick (#4479): one hand's fingertip on it is not a hold.
+	it.each([
+		[0, 0],
+		[0, 55],
+		[-40, 0],
+		[40, 0],
+		[5, -25]
+	])('lies in the left palm all through the recoil, aiming %i right and %i up', (right, up) => {
+		const bone = rig.transformNodes.find((n) => /GUN_Bone/.test(n.name))!;
+		const palm = parts.left!.filter(({ node }) => /handL/.test(node.name));
+		for (const kick of [0, 0.5, 1]) {
+			pose(aim(right, up, kick));
+			const ahead = barrelOf(bone, new Vector3());
+			const from = bone.getAbsolutePosition();
+			// Along the barrel, and out from its middle.
+			const round = (p: Three) => {
+				const off = new Vector3(...p).subtractInPlace(from);
+				const along = Vector3.Dot(off, ahead);
+				return [along, off.subtractInPlace(ahead.scale(along)).length()] as const;
+			};
+			const shroud = solid('gun')
+				.at.map(round)
+				.filter(([a]) => a > 1 && a < 2);
+			const thick = shroud.map(([, r]) => r).sort((a, b) => a - b)[shroud.length >> 1]!;
+			const touching = points(solid('left', palm)).map(round).filter(([, r]) => Math.abs(r - thick) < 0.06); // prettier-ignore
+			const at = touching.map(([a]) => a);
+			expect(touching.length, `kick ${kick}`).toBeGreaterThan(0);
+			expect(Math.max(...at) - Math.min(...at), `touching, kick ${kick}`).toBeGreaterThan(0.6);
+		}
+	});
 	const walk: Gait = { left: 0.3, right: -0.3, bob: 0 };
 
 	it.each<[string, () => void]>([

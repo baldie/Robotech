@@ -11,6 +11,7 @@ import { PILOT } from '../core/onfoot/pilot';
 import { machineSolids } from '../core/onfoot/shape';
 import { levelAt } from '../core/spare/takeoff';
 import {
+	CLIMB,
 	CLIMB_MS,
 	climbed,
 	createClimber,
@@ -79,10 +80,10 @@ const largest = (all: readonly Vec3[]) =>
 describe.each(Object.entries(FORMS))('out of %s and back in (#4084)', (_, mode) => {
 	const { machine, afoot } = parked(mode);
 
-	it('drops from the seat and lands where they stand, upright in under half a second', () => {
+	it('drops from the seat and lands where they stand in under half a second, then rises out of the crouch', () => {
 		const all = outOf(machine, afoot);
-		expect(CLIMB_MS).toBeLessThan(500);
-		expect(all.length * STEP_MS).toBeLessThan(500);
+		expect(CLIMB.flyMs + CLIMB.bendMs).toBeLessThan(500);
+		expect(all.length * STEP_MS).toBeLessThan(CLIMB_MS + STEP_MS);
 		expect(all.length * STEP_MS).toBeGreaterThan(300);
 		const seat = mode.stand ? SEAT.battloid : SEAT.guardian;
 		const at = rotateVector(machine.turn, seat);
@@ -99,14 +100,53 @@ describe.each(Object.entries(FORMS))('out of %s and back in (#4084)', (_, mode) 
 		for (const c of all) expect(c.y).toBeGreaterThan(-1e-9);
 	});
 
+	it('bends the knees from touchdown and not before, off a seat of any height (#4490)', () => {
+		for (const up of [-2, 0, 3, 6]) {
+			const at = { ...machine.at, y: machine.at.y + up };
+			const all = outOf({ ...machine, at }, afoot, 5);
+			const down = all.findIndex((c) => apart(c, afoot.at) < 1e-9);
+			expect(down).toBeGreaterThan(0);
+			for (const c of all.slice(0, down)) expect(c.land).toBe(0);
+			for (const c of all.slice(down)) expect(c.air).toBe(0);
+			expect(all[down + 1]!.land).toBeGreaterThan(0);
+			// Down once, then up once, never with a jump in it.
+			const bend = all.slice(down).map((c) => c.land);
+			const deepest = bend.indexOf(Math.max(...bend));
+			bend.slice(1).forEach((k, i) => {
+				if (i < deepest) expect(k).toBeGreaterThanOrEqual(bend[i]!);
+				else expect(k).toBeLessThanOrEqual(bend[i]!);
+				expect(Math.abs(k - bend[i]!)).toBeLessThan(0.12);
+			});
+		}
+	});
+
+	it('does the same every time they get out and in (#4490)', () => {
+		const c = createClimber();
+		const rounds = Array.from({ length: 4 }, () => {
+			c.go('out');
+			const out = play(c, machine, () => afoot);
+			c.go('in');
+			return { out, back: play(c, machine, () => null) };
+		});
+		for (const r of rounds) expect(r).toEqual(rounds[0]);
+	});
+
 	it('climbs in by the same way run back, from where they last stood', () => {
 		const c = createClimber();
 		c.step(machine, afoot, STEP_MS);
 		c.go('in');
-		const up = play(c, machine, () => null).reverse();
-		const down = outOf(machine, afoot);
-		expect(up.length).toBeGreaterThan(20);
-		expect(up.length).toBe(down.length);
+		const frame = 5;
+		const all = play(c, machine, () => null, frame);
+		expect(all.length * frame).toBeLessThan(500);
+		// The crouch first, for `pushMs`, and off the ground at the end of it (#4490).
+		const push = CLIMB.pushMs / frame;
+		for (const p of all.slice(0, push - 1)) expect(apart(p, afoot.at)).toBeLessThan(1e-9);
+		expect(Math.max(...all.slice(0, push).map((p) => p.land))).toBeGreaterThan(0.9);
+		for (const p of all.slice(push)) expect(p.land).toBe(0);
+		expect(all[push + 2]!.y).toBeGreaterThan(afoot.at.y);
+		const up = all.slice(push).reverse();
+		const down = outOf(machine, afoot, frame).slice(0, up.length);
+		expect(up.length).toBeGreaterThan(50);
 		down.forEach((d, i) => {
 			expect(apart(d, up[i]!)).toBeLessThan(1e-6);
 			expect(up[i]!.vy).toBeCloseTo(-d.vy, 6);
@@ -157,7 +197,7 @@ describe('the climb, interrupted (#4084)', () => {
 	const { machine, afoot } = parked(FORMS['Battloid']!);
 
 	it('turns back where it is when the button is pressed twice, and leaves nobody in the air', () => {
-		for (let pressed = 1; pressed < 27; pressed++) {
+		for (let pressed = 1; pressed < CLIMB_MS / STEP_MS; pressed++) {
 			const c = createClimber();
 			c.go('out');
 			const down = Array.from({ length: pressed }, () => c.step(machine, afoot, STEP_MS));
@@ -226,12 +266,12 @@ describe('the climb over the pose they would have had (#4084)', () => {
 	const pose = { x: 1, y: 0, z: 2, facing: 0, stride: 3, gait: 1, vy: 0, floor: 0 };
 	const at = { x: 5, y: 6, z: 7, facing: 1, air: 1, vy: -3, land: 0 };
 
-	it('flies in the air, and lands in the crouch off a big drop (#4082), less of it on the run', () => {
+	it('flies in the air, and lands with the knees bent (#4490), less of it on the run', () => {
 		expect(climbed(pose, at)).toMatchObject({ x: 5, y: 6, z: 7, facing: 1, air: 1, vy: -3 });
-		expect(climbed(pose, at).reacts).toBeUndefined();
+		expect(climbed(pose, at).absorb).toBeUndefined();
 		const down = { ...at, y: 0, air: 0, land: 1 };
-		expect(climbed({ ...pose, pace: 0 }, down).reacts?.land).toBe(1);
-		const run = climbed({ ...pose, pace: 6 }, down).reacts!.land;
+		expect(climbed({ ...pose, pace: 0 }, down).absorb).toBe(1);
+		const run = climbed({ ...pose, pace: 6 }, down).absorb!;
 		expect(run).toBeGreaterThan(0.2);
 		expect(run).toBeLessThan(0.6);
 	});

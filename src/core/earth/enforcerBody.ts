@@ -21,6 +21,40 @@ export const ENFORCER_SIZE = { x: 8.83, y: 9.7, z: 6.41 } as const;
  */
 export const ENFORCER_FALL = { hitMs: 2288, ahead: 5, air: 2.5 } as const;
 
+/** What is under it as it lands (#4461, ./enforcerCrush). Taste call (taste:pacing): every number is a guess, not yet seen by David. */
+export const CRUSH = {
+	/** How it lies, from its feet on: this long, and this far to each side, its legs first and then its shell (m). */
+	long: 10,
+	legs: { to: 5.8, half: 3 },
+	shell: 4.4,
+	/** Somebody's soles this far under the ground it lies on, or over it, are under it (m): a jump is no way out, a roof is. */
+	under: 1.5,
+	over: 3,
+	/** How far from their middle a player, and an Invid, is touched (m). */
+	wide: { pilot: 0.3, invid: 1.2 },
+	/** What it takes off a player's health, and off an Invid too big to die of it, as a share of all it has. */
+	pilot: 0.6,
+	big: 0.6,
+	/** A player is thrown out from under it, this far clear (m). */
+	clear: 0.6
+} as const;
+
+/** Where its body came down, as it stood: its feet, and the way it fell. Plain data. */
+export type Fell = Pick<Scout, 'position' | 'heading'>;
+
+/** Whether somebody `wide` from their middle, their soles at `p`, is where `body` came down. */
+export function under(body: Fell, p: Vec3, wide: number): boolean {
+	const { x, y, z } = into(body, p);
+	const half = z < CRUSH.legs.to ? CRUSH.legs.half : CRUSH.shell;
+	return (
+		z > -wide &&
+		z < CRUSH.long + wide &&
+		Math.abs(x) < half + wide &&
+		y > -CRUSH.under &&
+		y < CRUSH.over
+	);
+}
+
 type Local = readonly [x0: number, x1: number, y0: number, y1: number, z0: number, z1: number];
 /** From its middle on the ground: to its left, up, and ahead (m). Its shell first. */
 const PARTS: readonly Local[] = [
