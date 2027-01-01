@@ -758,13 +758,13 @@ import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
 import { loadStartWave, saveStartWave, startWaveSearch } from './core/startWave';
 import {
+	canMark,
 	carriedOf,
 	clearForTitle,
 	consumeContinue,
 	continueSearch,
 	markContinue,
 	nextBiome,
-	pickContinue,
 	titleReturnUrl
 } from './core/continue/continue';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
@@ -2705,7 +2705,7 @@ const waves = wireWaves({
 	retryDue,
 	again: () => reset(true),
 	nextBiome: () => {
-		const to = nextBiome({ on: continueOn, from: biome, shared: sharedWorld || !!joinedCity });
+		const to = nextBiome({ canLeave, from: biome, shared: sharedWorld || !!joinedCity });
 		return to && biomeName(to).name;
 	},
 	onward: goOnward,
@@ -2747,8 +2747,8 @@ const waves = wireWaves({
 	refocus: () => canvas.focus({ preventScroll: true }),
 	input
 });
-/** Options > Experimental > Earth (#2907): the Victory screen offers the next level. */
-const continueOn = pickContinue(search) && !!sessionStore();
+/** Whether the next level's mark can be left (#2907): with storage blocked, its button stays hidden. */
+const canLeave = canMark(sessionStore());
 /** Continue to next level was pressed (#2907): the page is on its way out. */
 let leaving = false;
 /**

@@ -20,7 +20,9 @@ const SPEEDRUN_ALLOWED_PARAMS = new Set([
 	'scores',
 	'fps',
 	'meterbg',
-	'glyphs'
+	'glyphs',
+	// Earth's old switch (#3413): links with it still go round, and it does nothing now.
+	'toearth'
 ]);
 
 /** True when `search` has no start, wave, debug, or `sim` switch (#3750). */
