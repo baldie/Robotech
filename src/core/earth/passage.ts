@@ -55,7 +55,7 @@ export const fromMesa = (side: Side, x: number, z: number): Spot => ({
 });
 
 /** How far out from the tunnel's middle line the place at `p` (a mesa's own frame) is (m); Infinity past its ends. */
-function offLine(p: Spot): number {
+export function offLine(p: Spot): number {
 	const { line } = TUNNEL;
 	if (p.x < line[0].x || p.x > line[3].x) return Infinity;
 	let least = Infinity;

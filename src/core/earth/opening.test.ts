@@ -246,7 +246,10 @@ describe('the opening on Earth (#2913)', () => {
 		expect(phase(last)).toBeNull();
 		expect(last.death.mia).toBeFalsy();
 		expect(last.drive?.cls).toBe('cyclone');
-		expect(Math.hypot(last.drive!.x - chaseStart().x, last.drive!.z)).toBeLessThan(12);
+		// Out of the mesa, on the way to where a cut to the chase begins (#4337).
+		expect(last.drive!.x).toBeGreaterThan(MESA_AT.town.x + 100);
+		expect(last.drive!.x).toBeLessThan(chaseStart().x);
+		expect(Math.abs(last.drive!.z)).toBeLessThan(12);
 		expect(last.scouts).toHaveLength(1);
 		expect(last.scouts![0]!.alert.state).toBe('spotted');
 		expect(last.waves).toMatchObject({ index: 0, phase: 'fighting' });

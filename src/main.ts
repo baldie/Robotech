@@ -5830,6 +5830,13 @@ engine.runRenderLoop(() => {
 			foeHeard.push({ kind: 'step', at: step.opening.landed, loud: 1 });
 			touchdownDust(step.opening.landed);
 		}
+		// The one right behind on the ride (#4337): each foot as it comes down, and its last disc on the mouth, which brings the rocks down.
+		if (step.opening?.footfall)
+			invidStepHeard.push({ kind: 'scout', at: step.opening.footfall, chases: true });
+		if (step.opening?.mouth) {
+			boom(step.opening.mouth, { size: BOOM_SIZE.invidSmall, dust: 1 });
+			graze.spark(step.opening.mouth, FLASH_SIZE);
+		}
 		// Every foe's footfall swings the shotengai's lanterns near it, by its weight (#1056).
 		const lanterns = lanternsNow();
 		if (lanterns) for (const e of stomps) lanterns.kick('step', e.at, stompScale(e));
@@ -7665,7 +7672,10 @@ engine.runRenderLoop(() => {
 			mind === undefined
 				? undefined
 				: dust?.loose(run.cars, (id) => rules.drive?.cars[id]?.cls, run.drive?.id);
-		dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow, loose);
+		dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow, {
+			...(loose ? { loose } : {}),
+			ride: run.opening?.phase === 'ride'
+		});
 		// The light one peeks in with (#3237), on the walls of the house the pilot is in.
 		cityHere()?.searchLight?.frame(
 			run.scouts ?? [],

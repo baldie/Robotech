@@ -253,7 +253,7 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	invidWeapons: worlds((w) => w.find((e) => e.kind !== 'cancel')?.at),
 	noticed: theirs(),
 	storm: theirs(),
-	opening: worlds((o) => o.landed),
+	opening: worlds((o) => o.landed ?? o.mouth ?? o.footfall),
 	flowers: worlds((f) => f.torn),
 	brushed: theirs((at) => at),
 	hallucination: theirs(),

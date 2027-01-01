@@ -297,4 +297,39 @@ describe('Earth Invid footsteps (#3746)', () => {
 		const royalSteps = runWith([royalAt(world, { x: -30, z: 0 }, Math.PI / 2, 4, 14, 'pink')], 240);
 		expect(royalSteps).toEqual([]);
 	});
+
+	it('sounds every footfall of the one right behind on the ride, a pack about it and all (#4337)', () => {
+		for (const lowPower of [false, true]) {
+			let state = INVID_STEPS_IDLE;
+			let heard = 0;
+			// Flat out, a foot every 135 ms, and the pack's between.
+			for (let k = 0; k < 20; k++) {
+				const ms = k * 135;
+				const chases = { kind: 'scout', at: at(0, -12 - k), chases: true } as const;
+				const own = hearInvidSteps(state, ms, [{ kind: 'scout', at: at(0, -4) }, chases], EAR, {
+					random: STILL,
+					lowPower
+				});
+				heard += own.plays.length;
+				// Its own, though another is nearer; over before its next, or the one after where two can sound.
+				const [play] = own.plays;
+				const lasts = (play!.duration! / play!.rate) * 1000;
+				expect(lasts).toBeLessThan(lowPower ? 135 : 270);
+				state = hearInvidSteps(own.state, ms + 60, [{ kind: 'scout', at: at(0, -30) }], EAR, {
+					random: STILL,
+					lowPower
+				}).state;
+			}
+			expect(heard).toBe(20);
+		}
+		const one = (chases?: true) =>
+			hearInvidSteps(
+				INVID_STEPS_IDLE,
+				0,
+				[{ kind: 'scout', at: at(0, -8), ...(chases ? { chases } : {}) }],
+				EAR,
+				{ random: STILL }
+			).plays[0]!.gain;
+		expect(one(true)).toBeGreaterThan(one());
+	});
 });
