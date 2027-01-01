@@ -5,6 +5,12 @@
  * on), bounces once or twice, rolls to a stop and lies there. Every strike is a
  * `CasingStrike`: the clatter (src/ui/casingsAudio) is timed to it.
  *
+ * On a slope (#4491: a road ramp, a slanted roof, a dune) it rolls down it
+ * under gravity, the way the floor falls, its long axis turned across the
+ * slope; on level ground it slows and settles; off an edge it falls to what
+ * is below. A kerb or a step up stops it. Lying on a floor that moves (a lift's
+ * deck, a roof going down) it goes with it.
+ *
  * A pool of fixed size, bounded however long the trigger is held: past
  * `cap` lying or flying, each new casing starts the oldest fading (shrinking
  * away over `fadeMs`), so the newest always show and the count never grows.
@@ -35,8 +41,26 @@ export const CASING = {
 	skid: 0.55,
 	/** Slower than this into the floor (m/s) and it stops bouncing and lies down. */
 	settle: 1.1,
-	/** Rolling to a stop along the floor (m/s lost per second). */
+	/** Rolling to a stop along level floor (m/s lost per second). */
 	rollDrag: 6,
+	/**
+	 * On a slope (#4491): steeper than this (rise over run) the floor is a
+	 * slope and it rolls down it; gentler is level, and it rolls to a stop.
+	 */
+	rollGrade: 0.08,
+	/** Of gravity's pull down a slope, the share a rolling casing takes: a thin tube, about half. */
+	rollPull: 0.5,
+	/** Rolling down a slope, what it loses (m/s per second), and the fastest it rolls (m/s). */
+	slopeDrag: 0.4,
+	rollMax: 5,
+	/** Steeper than this the floor is a step, not a slope: down, it falls off; up, it stops against it. */
+	edgeGrade: 1,
+	/** What it keeps, bounced back off a kerb or a step up. */
+	rebound: 0.3,
+	/** It turns its long axis across the slope, to roll down it, this fast (rad/s). */
+	rollTurn: 8,
+	/** A floor that steps down no more than this (m) under a casing lying on it keeps it on it. */
+	hold: 0.06,
 	/** Struck harder than this (m/s), the strike is heard. */
 	heard: 0.9,
 	/**
@@ -114,7 +138,11 @@ export interface Casing {
 	yaw: number;
 	pitch: number;
 	spin: number;
-	/** Lying on the floor: still, or going down with it (`vy`) as the building under it falls. */
+	/** Turned about its long axis as it rolls along the floor (rad). */
+	roll: number;
+	/** On the floor and moving along it (#4491): rolling, down a slope or to a stop. */
+	rolling: boolean;
+	/** Lying on the floor: still, or going with it (`vy`) as the floor under it moves. */
 	resting: boolean;
 	/** Strikes so far. */
 	strikes: number;
@@ -152,6 +180,8 @@ export function createCasingPool(cap: number): CasingPool {
 			yaw: 0,
 			pitch: 0,
 			spin: 0,
+			roll: 0,
+			rolling: false,
 			resting: false,
 			strikes: 0,
 			ageMs: 0,
@@ -222,6 +252,8 @@ export function ejectCasing(
 	slot.yaw = Math.atan2(right.x, right.z) + Math.PI / 2 + jitter();
 	slot.pitch = random() * Math.PI * 2;
 	slot.spin = CASING.tumble * (0.5 + random()) * (random() < 0.5 ? -1 : 1);
+	slot.roll = 0;
+	slot.rolling = false;
 	slot.resting = false;
 	slot.strikes = 0;
 	slot.ageMs = 0;
@@ -232,8 +264,9 @@ export function ejectCasing(
 export type FloorAt = (x: number, z: number, y: number) => number;
 
 /**
- * A casing at rest whose floor is now at `floorY`: held on it as it sinks, or
- * falling after it if it sinks faster than a casing falls.
+ * A casing on its floor, whose floor is now at `floorY`: held on it as it
+ * sinks (or steps down no more than `hold`), pushed up with it as it rises,
+ * or falling after it if it sinks faster than a casing falls.
  */
 function ride(c: Casing, dtS: number, floorY: number, pull: number) {
 	const sunk = Math.min(0, floorY - c.floorY) / dtS;
@@ -245,26 +278,120 @@ function ride(c: Casing, dtS: number, floorY: number, pull: number) {
 	}
 	c.vy -= pull * dtS;
 	c.y += c.vy * dtS;
-	if (c.y > lie) return;
+	if (c.y > lie + CASING.hold) return;
 	c.y = lie;
 	// On it: down as fast as the floor goes, so it leaves the floor only when that drops away.
 	c.vy = Math.max(c.vy, sunk);
+}
+
+/** How far apart (m) the floor is read either side of a casing for its slope. */
+const PROBE = 0.05;
+const LEVEL = { x: 0, z: 0 } as const;
+
+/** The floor's rise per metre one way, from either side of `here`: a side over a step is left out. */
+function riseOf(ahead: number, here: number, behind: number): number {
+	const a = (ahead - here) / PROBE;
+	const b = (here - behind) / PROBE;
+	const okA = Math.abs(a) <= CASING.edgeGrade;
+	const okB = Math.abs(b) <= CASING.edgeGrade;
+	return okA && okB ? (a + b) / 2 : okA ? a : okB ? b : 0;
+}
+
+/** The floor's rise per metre along x and along z at (x, z), for a thing at `y` on it at `here`. */
+function slopeAt(floorAt: FloorAt, x: number, z: number, y: number, here: number) {
+	return {
+		x: riseOf(floorAt(x + PROBE, z, y), here, floorAt(x - PROBE, z, y)),
+		z: riseOf(floorAt(x, z + PROBE, y), here, floorAt(x, z - PROBE, y))
+	};
+}
+
+/** Still on the floor: it lies there until the floor moves. */
+function settle(c: Casing) {
+	c.vx = 0;
+	c.vy = 0;
+	c.vz = 0;
+	c.rolling = false;
+	c.resting = true;
+}
+
+/**
+ * One step of a casing on its floor (#4491): it goes with the floor if that
+ * moved, is pulled down a slope and slowed along it, then rolls on, held on
+ * the floor as it goes, stopped by a kerb or a step up, or over an edge into
+ * the air. On level floor and all but still, it lies at rest.
+ */
+function roll(c: Casing, dtS: number, pull: number, floorAt: FloorAt | undefined) {
+	const here = floorAt ? floorAt(c.x, c.z, c.y) : c.floorY;
+	ride(c, dtS, here, pull);
+	if (c.y !== here + CASING.radius) {
+		// The floor fell away faster than it falls: in the air after it.
+		c.rolling = false;
+		return;
+	}
+	const slope = floorAt ? slopeAt(floorAt, c.x, c.z, c.y, here) : LEVEL;
+	const grade = Math.hypot(slope.x, slope.z);
+	const sloped = grade > CASING.rollGrade;
+	if (sloped) {
+		// Down the slope: its share of gravity's pull along it, g sin θ.
+		const k = ((pull * CASING.rollPull) / Math.sqrt(1 + grade * grade)) * dtS;
+		c.vx -= slope.x * k;
+		c.vz -= slope.z * k;
+		// Its long axis turns across the slope, level, as a rolling tube lies.
+		const across = Math.atan2(-slope.x, -slope.z) + Math.PI / 2;
+		const turn = ((((across - c.yaw) % Math.PI) + Math.PI * 1.5) % Math.PI) - Math.PI / 2;
+		const most = CASING.rollTurn * dtS;
+		c.yaw += Math.max(-most, Math.min(most, turn));
+	}
+	const along = Math.hypot(c.vx, c.vz);
+	const drag = (sloped ? CASING.slopeDrag : CASING.rollDrag) * dtS;
+	const left = Math.min(CASING.rollMax, Math.max(0, along - drag));
+	if (!sloped && left <= 0.02) return settle(c);
+	if (along > 0) {
+		c.vx *= left / along;
+		c.vz *= left / along;
+	}
+	const x = c.x + c.vx * dtS;
+	const z = c.z + c.vz * dtS;
+	const there = floorAt ? floorAt(x, z, c.y) : here;
+	const step = CASING.edgeGrade * left * dtS + 0.01;
+	if (there > here + step) {
+		// A kerb or a step up: it stops against it and comes back a little.
+		c.vx *= -CASING.rebound;
+		c.vz *= -CASING.rebound;
+		if (left * CASING.rebound < 0.2) settle(c);
+		return;
+	}
+	// Turned about its long axis as far as it rolled across it.
+	c.roll -= ((c.vx * Math.cos(c.yaw) - c.vz * Math.sin(c.yaw)) / CASING.radius) * dtS;
+	c.x = x;
+	c.z = z;
+	c.floorY = there;
+	// Over an edge, into the air: it falls to what is below.
+	if (there < here - step) c.rolling = false;
+	else c.y = there + CASING.radius;
 }
 
 /**
  * Moves every casing on by `dtS` seconds, pushing each strike on the floor
  * into `strikes`. A fade that ends frees its slot. With `floorAt`, a moving
  * casing finds the floor under it as it goes, so one thrown off a roof's edge
- * falls on to the street rather than stopping in the air at roof height. One
- * at rest looks only while `floorsMove` (a building is down, #2721): it goes
- * down with the roof under it, flat and unheard, onto the wreck.
+ * falls on to the street rather than stopping in the air at roof height, and
+ * one on a slope rolls down it (#4491). One at rest looks only while
+ * `floorsMove` (a building is down, #2721; a lift's deck rides, #4491): it
+ * goes with the floor under it, flat and unheard, down onto the wreck or the
+ * hall's floor and back up.
+ *
+ * `floorWas`, the lookup as it was the step before, tells how fast a moving
+ * floor goes: brass that lands on a lift's deck riding down strikes it as
+ * hard as it closed on it, not as hard as it fell, and goes down with it.
  */
 export function stepCasings(
 	pool: CasingPool,
 	dtS: number,
 	strikes: CasingStrike[] = [],
 	floorAt?: FloorAt,
-	floorsMove = false
+	floorsMove = false,
+	floorWas?: FloorAt
 ) {
 	if (dtS <= 0) return strikes;
 	const dtMs = dtS * 1000;
@@ -283,6 +410,10 @@ export function stepCasings(
 			if (floorAt && floorsMove) ride(c, dtS, floorAt(c.x, c.z, c.y), pull);
 			continue;
 		}
+		if (c.rolling) {
+			roll(c, dtS, pull, floorAt);
+			continue;
+		}
 		c.vy -= pull * dtS;
 		c.x += c.vx * dtS;
 		c.y += c.vy * dtS;
@@ -293,37 +424,29 @@ export function stepCasings(
 			c.pitch += c.spin * dtS;
 			continue;
 		}
-		// On the floor: rolling, or it struck.
+		// On the floor: it struck, or it rolls on from here. A floor that moves (a
+		// lift's deck) is struck as hard as the two closed.
 		c.y = lie;
-		if (c.vy < 0) {
-			const speed = -c.vy;
+		const rise = floorWas && floorsMove ? (c.floorY - floorWas(c.x, c.z, c.y)) / dtS : 0;
+		if (c.vy < rise) {
+			const speed = rise - c.vy;
 			if (speed >= CASING.heard)
 				strikes.push({ at: { x: c.x, y: c.floorY, z: c.z }, speed, first: c.strikes === 0 });
 			c.strikes++;
-			if (speed < CASING.settle) {
-				c.vy = 0;
-				// It lies on its side, long axis flat: the tumble settles.
-				c.pitch = 0;
-				c.spin = 0;
-			} else {
-				c.vy = speed * CASING.bounce;
+			if (speed >= CASING.settle) {
+				c.vy = rise + speed * CASING.bounce;
 				c.vx *= CASING.skid;
 				c.vz *= CASING.skid;
 				c.spin *= 0.6;
 				continue;
 			}
 		}
-		// Rolling along the floor to a stop.
-		const along = Math.hypot(c.vx, c.vz);
-		const left = Math.max(0, along - CASING.rollDrag * dtS);
-		if (left <= 0.02) {
-			c.vx = 0;
-			c.vz = 0;
-			c.resting = true;
-		} else {
-			c.vx *= left / along;
-			c.vz *= left / along;
-		}
+		// It lies on its side, long axis flat: the tumble settles, and it rolls,
+		// going down with its floor as fast as that goes.
+		c.vy = Math.min(0, rise);
+		c.pitch = 0;
+		c.spin = 0;
+		c.rolling = true;
 	}
 	return strikes;
 }
