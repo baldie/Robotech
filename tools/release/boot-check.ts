@@ -21,6 +21,7 @@ import { PROBE_TIMEOUT_MS, flightWait } from './intro-wait.ts';
 import { defaultProfiles, parseProfile, profileOptions, type Profile } from './devices.ts';
 import { Fingers } from './touch.ts';
 import { answerRelay } from './relay.ts';
+import { PageTrace } from './stall.ts';
 
 export { CHROMIUM_ARGS } from './chromium.ts';
 
@@ -96,6 +97,7 @@ async function bootOne(
 		page.on('pageerror', (e) => errors.push(e.message));
 		// The title's world list (#2258): a cold or down relay is not a broken build.
 		await answerRelay(page);
+		const trace = new PageTrace(page);
 
 		try {
 			await page.goto(url, { waitUntil: 'load', timeout: readyTimeout });
@@ -105,7 +107,7 @@ async function bootOne(
 		const wall = diagnoseUrl(page.url());
 		if (wall) return fail(wall);
 
-		const notReady = await waitForFrames(page, MIN_FRAMES, readyTimeout);
+		const notReady = await waitForFrames(page, MIN_FRAMES, readyTimeout, trace);
 		if (notReady) return fail(notReady);
 
 		try {
