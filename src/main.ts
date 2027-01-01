@@ -5269,7 +5269,7 @@ function muzzleOf(now: Run): Vec3 | null {
 		!rules.guardian || rules.guardian.space ? rules.spaceGun : rules.guardian.fighterAim;
 	return playerModeOf(now) === 'fighter' && fighterLine
 		? fighterMuzzle(now.craft, FIGHTER_BARRELS)
-		: game.muzzle();
+		: game.muzzle(now.craft.position);
 }
 /** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
 function sightNow(): Sight | null {
@@ -7484,7 +7484,7 @@ engine.runRenderLoop(() => {
 				lastPort: null
 			};
 			brass.view ??= createCasingView(game.scene, brass.pool.casings.length);
-			const muzzle = held ? game.muzzle() : null;
+			const muzzle = held ? game.muzzle(pose.position) : null;
 			const barrel = held ? game.barrel() : null;
 			const dtS = frozen || paused ? 0 : fxDt / 1000;
 			// Where the buildings that came down are now (#2721): none, and lying brass need not look.

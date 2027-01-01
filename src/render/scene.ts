@@ -233,8 +233,10 @@ export interface GameScene {
 	 * Where the gun pod's barrels end (#220), as last drawn: the source rig's
 	 * gun bone, carried forward along the barrels. Null on a craft without the
 	 * pod's bone (the slice). The same object every call: copy what you keep.
+	 * With `craftAt`, carried on to where the craft is now: a frame behind, a
+	 * moving craft's flash trailed its gun (#4386).
 	 */
-	muzzle(): Vec3 | null;
+	muzzle(craftAt?: Vec3): Vec3 | null;
 	/**
 	 * Which way the gun pod's barrels point (#2310), a unit vector, as last
 	 * drawn; null without the pod's bone. The same object every call.
@@ -760,7 +762,7 @@ export async function createScene(
 		},
 		fist: () => transform?.fist() ?? null,
 		head: () => transform?.head() ?? null,
-		muzzle() {
+		muzzle(craftAt) {
 			if (!gunBone) return null;
 			const world = gunBone.getWorldMatrix();
 			barrelOf(gunBone, barrel);
@@ -768,6 +770,11 @@ export async function createScene(
 			muzzleAt.x = p.x + barrel.x * MUZZLE_REACH;
 			muzzleAt.y = p.y + barrel.y * MUZZLE_REACH;
 			muzzleAt.z = p.z + barrel.z * MUZZLE_REACH;
+			if (craftAt) {
+				muzzleAt.x += craftAt.x - fighter.position.x;
+				muzzleAt.y += craftAt.y - fighter.position.y;
+				muzzleAt.z += craftAt.z - fighter.position.z;
+			}
 			return muzzleAt;
 		},
 		barrel() {
