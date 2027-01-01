@@ -107,7 +107,7 @@ describe('its poses (#4054)', () => {
 
 	it('has every caste, and what the game can already show of each', () => {
 		expect(CASTES.map((c) => c.word)).toEqual([
-			...['scout', 'soldier', 'trooper', 'enforcer', 'royal', 'royalgreen']
+			...['scout', 'soldier', 'trooper', 'enforcer', 'royal', 'royalgreen', 'royalblack']
 		]);
 		expect(new Set(all).size).toBe(all.length);
 		for (const word of ['patrol', 'notice', 'tend', 'search', 'windup', 'flinch', 'land'])

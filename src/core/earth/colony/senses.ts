@@ -8,14 +8,7 @@
  */
 import { groundTop } from '../../city/ground';
 import { sightLine } from '../../guide/alert';
-import {
-	INVID_ENFORCER,
-	INVID_ROYAL_GREEN,
-	INVID_ROYAL_PINK,
-	INVID_SOLDIER,
-	INVID_TROOPER,
-	type Senses
-} from '../../guide/skill';
+import { INVID_ENFORCER, INVID_SOLDIER, INVID_TROOPER, type Senses } from '../../guide/skill';
 import { sub, type Vec3 } from '../../math';
 import type { RunRules } from '../../run';
 import { overFloor } from '../../world/occlusion';
@@ -116,7 +109,7 @@ const CASTES = {
 		return {
 			...DEAF,
 			up: ROYAL.eye,
-			eyes: eyesOf(hue === 'green' ? INVID_ROYAL_GREEN : INVID_ROYAL_PINK),
+			eyes: eyesOf(HUES[hue].eyes),
 			// An engine, and what is raw till it has been fooled by it. A gun it hears instead.
 			pulse: feels(wise ? ['shot', 'cell', 'plant'] : ['shot'], [], HUES[hue].feels),
 			sound: { shots: HUES[hue].hears }
