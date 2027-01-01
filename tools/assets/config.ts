@@ -856,6 +856,19 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The Alpha Fighter in all three forms (#4361): David's fighter above and his Battloid,
+		// VertexNebula's print of 111,358 triangles, cut at their joints and put on one skeleton
+		// by tools/assets/blender/alpha_veritech.py. It stands as the Battloid, 8.75 m to the top
+		// of its shoulders and 9.44 to the tip of its fin, which is what the height here is.
+		id: 'alpha-veritech',
+		source: 'assets/source/alpha-veritech/alpha.glb',
+		realWorldLength: 9.442,
+		longestAxis: 'y',
+		variants: {
+			picked: { ...CYCLONE_SETTINGS(52_000), maxTextureSize: 1024 }
+		}
+	},
+	{
 		// The Beta Fighter (#3252): BrunoJavierLorenzaLE3's print of 93,782 triangles, stood
 		// level on its own wheels, slimmed and painted by tools/assets/blender/beta_fighter.py.
 		// The body, a sheet for each paint and the engines' light. As wide as the official

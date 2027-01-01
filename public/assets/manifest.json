@@ -28,6 +28,34 @@
 		}
 	},
 	{
+		"id": "alpha-veritech",
+		"variant": "picked",
+		"source": "assets/source/alpha-veritech/alpha.glb",
+		"sourceHash": "f0d52d4297441f2f",
+		"outputs": [
+			"alpha.glb",
+			"license.txt"
+		],
+		"bytes": 1791112,
+		"sourceTriangles": 51206,
+		"triangles": 51198,
+		"primitives": 8,
+		"images": 6,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 52000,
+			"pivot": "source",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "armoured-rider",
 		"variant": "picked",
 		"source": "assets/source/armoured-rider/rider.glb",
