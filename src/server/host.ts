@@ -286,6 +286,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				playing: roster.length,
 				seats: w.seats,
 				taken: roster.map((r) => r.colour),
+				held: w.room.dropped,
 				createdAt: w.createdAt
 			};
 		});
@@ -298,15 +299,17 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				playing: 0,
 				seats,
 				taken: [],
+				held: [],
 				createdAt: Date.now()
 			});
-		const sorted = sortWorlds(raw).map(({ id, biome, wave, playing, seats: s, taken }) => ({
+		const sorted = sortWorlds(raw).map(({ id, biome, wave, playing, seats: s, taken, held }) => ({
 			id,
 			biome,
 			wave,
 			playing,
 			seats: s,
-			taken
+			taken,
+			...(held.length > 0 ? { held } : {})
 		}));
 		const playing = sorted.reduce((sum, w) => sum + w.playing, 0);
 		return { worlds: sorted, playing };

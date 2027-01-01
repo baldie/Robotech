@@ -425,3 +425,49 @@ describe('directory fresh-world rule, ordering, lock, ping, and ?world= (#2214)'
 		expect(pickWorldParam('?world=')).toBeNull();
 	});
 });
+
+describe('a full world that is keeping your seat (#4429)', () => {
+	const full = (held?: unknown) => ({
+		id: 'shared-1',
+		biome: 'City',
+		wave: 1,
+		playing: 8,
+		seats: 8,
+		taken: [],
+		...(held !== undefined ? { held } : {})
+	});
+	const button = (held: unknown, own: { world: string; seat: number } | null) => {
+		const worlds = [full(held) as unknown as WorldInfo];
+		const b = worldsRowView({ kind: 'ready', playing: 8, worlds, pingMs: 42 }, own).buttons[0]!;
+		return [b.label, b.full];
+	};
+
+	it('is open to the page whose seat it is, and to nobody else', () => {
+		const locked = ['City · wave 1 · 8/8 · full 🔒', true];
+		expect(button([3], { world: 'shared-1', seat: 3 })).toEqual([
+			'City · wave 1 · 8/8 · your seat is held',
+			false
+		]);
+		// A stranger; somebody whose own seat is not the one kept; the same number in another world.
+		expect(button([3], null)).toEqual(locked);
+		expect(button([3], { world: 'shared-1', seat: 4 })).toEqual(locked);
+		expect(button([3], { world: 'shared-2', seat: 3 })).toEqual(locked);
+		// The time is up, or a relay that does not say.
+		expect(button([], { world: 'shared-1', seat: 3 })).toEqual(locked);
+		expect(button(undefined, { world: 'shared-1', seat: 3 })).toEqual(locked);
+	});
+
+	it('the list carries the seats kept, and drops what is not a seat', async () => {
+		const heldOf = async (held?: unknown) => {
+			const fetchImpl = (async () => ({
+				ok: true,
+				json: async () => ({ playing: 8, worlds: [full(held)] })
+			})) as unknown as typeof fetch;
+			const res = await fetchWorlds('wss://relay.invalid', { fetchImpl });
+			return res.ok ? res.data.worlds[0]!.held : 'failed';
+		};
+		expect(await heldOf([3, 'x', null, 5])).toEqual([3, 5]);
+		expect(await heldOf('3')).toBeUndefined();
+		expect(await heldOf()).toBeUndefined();
+	});
+});

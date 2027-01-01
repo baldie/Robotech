@@ -117,7 +117,11 @@ export interface Flight {
 	/** It has let go, and drops the last of the way (#3421). */
 	readonly drops?: true;
 	/** It is one of a wave coming down out of the sky (#3431, ./skyfall): ms until it lands. */
-	readonly sky?: { readonly leftMs: number };
+	readonly sky?: {
+		readonly leftMs: number;
+		/** It set out from the hive's crown (#4365, ./hive `HIVE.launch`): up first, then over. */
+		readonly rises?: true;
+	};
 }
 
 /** A roof to get about on: how high it stands on it, and the roof itself, which a slant puts lower. */

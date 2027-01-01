@@ -49,6 +49,11 @@ export default {
 		frame: 30,
 		hud: true
 	}),
+	'earth-hangar-short': at(
+		'short',
+		'At the Alpha with no scrap, the Cyclone beside and a canister for it: Get on, Fill tank (#4437)',
+		{ hud: true }
+	),
 	'earth-hangar-beta': at('beta', 'The much bigger shape behind it, under its own cloth', {
 		camera: '119.5:4:214,13.5,30,4'
 	}),

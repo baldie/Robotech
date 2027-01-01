@@ -214,6 +214,36 @@ describe('the gas pumps in a run (#4019)', () => {
 		expect(steps.at(-1)!.run.pumps?.[pumpId(0, 1)]?.gone).toBe(true);
 	});
 
+	it('leave nothing of the station standing in its rubble, whatever brought it down, and say so once (#4411)', () => {
+		const other = rulesOf(`${ON}&shotruin=${station().building}:falling`);
+		const ways: [string, RunRules, (run: Run) => Run][] = [
+			['its own pumps', rules, lit],
+			['something else', other, (run) => run]
+		];
+		for (const [by, r, start] of ways) {
+			const s = station(r);
+			const solid = (run: Run) => {
+				r.street!.stand(run.street, run.clock);
+				return s.props
+					.filter((p) =>
+						r
+							.foot!.world.near(p.x, p.z, 0.1, p.y + 0.5, p.y + 1)
+							.some((b) => Math.hypot(b.center.x - p.x, b.center.z - p.z) < 0.5)
+					)
+					.map((p) => p.item);
+			};
+			const run = placePilot(begin(r), r, FAR, 0);
+			expect(solid(run), by).toContain('salvage/air-station');
+			const steps = play(start(run), 9000, STILL, r);
+			expect(falls(steps), by).toEqual([{ kind: 'fall', building: s.building }]);
+			expect(solid(steps.at(-1)!.run), by).toEqual([]);
+			expect(
+				steps.flatMap((q) => q.pumps?.buried ?? []),
+				by
+			).toEqual([0]);
+		}
+	});
+
 	it('go the same on the server, as plain data, and are told to everybody', () => {
 		const start = { from: 'deck', speed: 0, stages: [] } as const;
 		expect(rules.pumps?.code.pumpsGo).toBeDefined();

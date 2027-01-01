@@ -13,7 +13,7 @@ import {
 	WALL_BANDS,
 	type Placement
 } from './dressing';
-import { dressingClearChecks } from './dressing.checks';
+import { dressingClearChecks, pavementChecks } from './dressing.checks';
 import { groundTop, offRoad } from './ground';
 import { furnishFloor, furnishInterior, MAX_BOX_SPOTS } from './furnish';
 import { seeded } from '../breach/random';
@@ -21,6 +21,7 @@ import { createInteriors } from './interior';
 import { itemSize, RIVER_CARS, shut, type ItemRef } from './kits';
 import { cityLayout, type CityLayout } from './layout';
 import { groundAt, levelsOf, macrossCity } from './levels';
+import { cityLayout as gameCity } from './simCity';
 
 const flat = cityLayout(5);
 
@@ -292,4 +293,8 @@ describe('parkedCars keep the way up clear (#322)', () => {
 
 describe('the ways in stay open, one city (#1045)', () => {
 	dressingClearChecks({ cities: [raised], minProps: 3_000 });
+});
+
+describe('shelters and machines on the pavement, the default game’s city 8 (#4412)', () => {
+	pavementChecks([gameCity('', 8)], 200);
 });
