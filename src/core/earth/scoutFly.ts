@@ -36,6 +36,7 @@ import { LAYER } from '../world/layers';
 import { isGone, type World, type WorldBox } from '../world/world';
 import {
 	EDGE_WIDE,
+	downOf,
 	enters,
 	grown,
 	inside,
@@ -50,11 +51,13 @@ import {
 	STANDS,
 	type Bulk,
 	type OpenGround,
+	type PlanGrid,
 	type Reach,
 	type Shape,
 	type Spot,
 	type Standing
 } from './openGround';
+import { lookAt, markOf, standsAlone, wentSince, type TownMark } from './townMark';
 
 export const FLY = {
 	/** m/s along: a sprinting pilot (8.5) leaves it behind, and its own walk (5.5 on its rounds) is quicker. */
@@ -218,6 +221,17 @@ function solidOf(e: WorldBox, body: number): Filed | null {
 	return solid;
 }
 
+/** A sky that props can be taken out of (#4470). */
+interface LaidSky {
+	readonly sky: Sky;
+	/**
+	 * The sky as it would be made over `ground` without `went`, each of them a box it was made with
+	 * that `standsAlone`. The roofs are the same ones: no prop of the street's is on them. This one
+	 * is left as it is.
+	 */
+	without(went: readonly WorldBox[], ground: OpenGround): LaidSky;
+}
+
 function makeSky(
 	layout: CityLayout,
 	world: World,
@@ -225,16 +239,20 @@ function makeSky(
 	down: ReadonlySet<number>,
 	body: number,
 	by: Bulk
-): Sky {
+): LaidSky {
 	/** On a roof it keeps so much further than a Scout from the edge and what stands there (m). */
 	const wider = by.body - OPEN_GROUND.body;
 	const boxes = world.boxes.filter((e) => !isGone(world, e));
 	const solids: Filed[] = [];
+	/** Where in them each prop's is. */
+	const solidAt = new Map<WorldBox, number>();
 	for (const e of boxes) {
 		if (!(e.layers & STANDS)) continue;
 		if (e.building !== undefined && down.has(e.building)) continue;
 		const solid = solidOf(e, body);
-		if (solid) solids.push(solid);
+		if (!solid) continue;
+		if (e.placement) solidAt.set(e, solids.length);
+		solids.push(solid);
 	}
 	// What stands on each roof, which is in no box of the world's: the stair's head, tanks, aerials.
 	const onRoofs = roofThings(layout);
@@ -243,13 +261,14 @@ function makeSky(
 			for (const t of things)
 				solids.push(filed(rectShape(grown(t, ROOF.body + body - OPEN_GROUND.body)), t.top));
 	});
-	const solidGrid = planGrid(solids, (s) => s.rect);
 
 	const roofs = new Map<number, Roof | null>();
 	const roof = (id: number): Roof | null => {
 		if (down.has(id)) return null;
 		let made = roofs.get(id);
-		if (made === undefined)
+		if (made === undefined) {
+			// Made of its boxes as they stand now, so a move since is seen (`wentSince`).
+			lookAt(world);
 			roofs.set(
 				id,
 				(made = roofFloor(
@@ -260,10 +279,45 @@ function makeSky(
 					!!layout.buildings[id]?.prefab?.whole
 				))
 			);
+		}
 		return made;
 	};
 	const about: number[] = [];
 	for (const { rect: r } of solids) about.push(r.x0, r.x1, r.z0, r.z1);
+	const laid = (
+		ground: OpenGround,
+		solidGrid: PlanGrid<Filed>,
+		gone: ReadonlySet<number>
+	): LaidSky => ({
+		sky: skyOver(
+			layout,
+			ground,
+			roof,
+			gone.size ? solids.filter((_, k) => !gone.has(k)) : solids,
+			solidGrid,
+			about
+		),
+		without(went, ground) {
+			const at = went.flatMap((e) => solidAt.get(e) ?? []);
+			return laid(ground, at.length ? solidGrid.without(at) : solidGrid, new Set([...gone, ...at]));
+		}
+	});
+	return laid(
+		ground,
+		planGrid(solids, (s) => s.rect),
+		new Set()
+	);
+}
+
+function skyOver(
+	layout: CityLayout,
+	ground: OpenGround,
+	roof: Sky['roof'],
+	solids: readonly Solid[],
+	solidGrid: PlanGrid<Solid>,
+	/** The rect of each solid in the grid, by its index there, one after another (./openGround `misses`). */
+	about: readonly number[]
+): Sky {
 	return {
 		ground,
 		roof,
@@ -427,9 +481,14 @@ function roofFloor(
 	return { ...floor, surface, free: kept(floor.free, lands), out: kept(floor.out, stands) };
 }
 
-const made = new WeakMap<OpenGround, Map<number, Sky>>();
+interface KeptSky {
+	readonly mark: TownMark;
+	readonly laid: LaidSky;
+}
+/** The last sky made of each world, by whose ground it is over and how far off a body keeps. */
+const made = new WeakMap<Bulk, WeakMap<World, Map<number, KeptSky>>>();
 
-/** `world`'s sky as the town stands now: made again when its ground is. */
+/** `world`'s sky as the town stands now: made again when its ground is, or, where only props have gone, those taken out of it (#4470). */
 export function skyOf(
 	layout: CityLayout,
 	world: World,
@@ -440,14 +499,19 @@ export function skyOf(
 	by: Bulk = OPEN_GROUND
 ): Sky {
 	const ground = openGroundOf(layout, world, fallen, by);
-	let skies = made.get(ground);
-	if (!skies) made.set(ground, (skies = new Map()));
-	let sky = skies.get(body);
-	if (!sky) {
-		const down = new Set(layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : [])));
-		skies.set(body, (sky = makeSky(layout, world, ground, down, body, by)));
-	}
-	return sky;
+	let worlds = made.get(by);
+	if (!worlds) made.set(by, (worlds = new WeakMap()));
+	let skies = worlds.get(world);
+	if (!skies) worlds.set(world, (skies = new Map()));
+	const kept = skies.get(body);
+	if (kept?.laid.sky.ground === ground) return kept.laid.sky;
+	const mark = markOf(world, downOf(layout, fallen));
+	const went = kept && wentSince(world, kept.mark, mark);
+	const laid = went?.every(standsAlone)
+		? kept!.laid.without(went, ground)
+		: makeSky(layout, world, ground, new Set(mark.down), body, by);
+	skies.set(body, { mark, laid });
+	return laid.sky;
 }
 
 /** What it stands on at `to`. */
