@@ -93,6 +93,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	pickUncover: 'Pick up · Hold: Pull the cloth',
 	pickMend: 'Pick up · Hold: Repair',
 	mendShort: 'Needs scrap',
+	// The Alpha Fighter over its hangar (#4473).
+	landAlpha: 'Hold: Land',
 	// In a Shock Trooper's claw (#4073).
 	struggle: 'Press repeatedly to break free'
 };
@@ -149,7 +151,8 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'uncover' ||
 	offer === 'mendAlpha' ||
 	offer === 'pickUncover' ||
-	offer === 'pickMend';
+	offer === 'pickMend' ||
+	offer === 'landAlpha';
 
 /**
  * The offers that move the prompt out of the screen's centre (#3820): a canister

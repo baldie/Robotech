@@ -21,6 +21,7 @@ import {
 	type HangarPlace,
 	type HangarTold
 } from './alphaHangar';
+import type { ALPHA_FLIGHT_CODE } from './alphaFlightStep';
 import { withCells } from './cells';
 import { spotFrom } from './garage';
 import type { ScrapTold } from './scrapStep';
@@ -31,6 +32,8 @@ export interface AlphaHangarRules {
 	/** Its own code, as the trucks' is: only a run on Earth loads it. */
 	readonly code: typeof ALPHA_HANGAR_CODE;
 	readonly at: HangarPlace;
+	/** The jet's own (#4473). */
+	readonly flight: typeof ALPHA_FLIGHT_CODE;
 }
 
 /** What the Use would do at the Alpha: pull its cloth off, or put scrap into it. */

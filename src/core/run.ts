@@ -329,6 +329,7 @@ import type { HiveRules } from './earth/hiveStep';
 import type { GasPumpRules } from './earth/gasPumpStep';
 import type { AlphaHangar, HangarTold } from './earth/alphaHangar';
 import type { AlphaHangarRules, HangarHold } from './earth/alphaHangarStep';
+import type { AlphaFlight, AlphaFlightTold } from './earth/alphaFlight';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
 	mineHold,
@@ -1592,6 +1593,8 @@ export interface Run {
 	readonly alphaHangar?: AlphaHangar;
 	/** The pilot's own hold at the jet in there (#4362). Absent: none. */
 	readonly hangarHold?: HangarHold;
+	/** The Alpha Fighter with this pilot in it, or coming down out of it (#4473, earth/alphaFlight). Absent: neither. */
+	readonly alphaFlight?: AlphaFlight;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
 	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules. The server's alone: no page is sent it. */
@@ -2138,6 +2141,8 @@ export interface RunStep {
 	readonly pumps?: PumpsTold;
 	/** What happened at the Alpha Fighter's hangar this step (#4362, earth/alphaHangar). Absent: nothing. */
 	readonly alphaHangar?: HangarTold;
+	/** What the Alpha Fighter this pilot flies did this step (#4473, earth/alphaFlight). Absent: nothing. */
+	readonly alphaFlight?: AlphaFlightTold;
 	/**
 	 * What the Invid Scouts did this step (#2895): where feet came down, where
 	 * any just found their quarry (#3692), and where any went down. Absent: nothing.
@@ -4236,6 +4241,8 @@ export type UseOffer =
 	| 'pickUncover'
 	| 'pickMend'
 	| 'mendShort'
+	// In the air by its hangar (#4473): held, it comes down there by itself.
+	| 'landAlpha'
 	// In a Shock Trooper's claw (#4073): pressed again and again, it breaks free.
 	| 'struggle'
 	| null;
