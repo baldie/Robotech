@@ -700,6 +700,26 @@ describe('told to rise (#4338)', () => {
 		expect(tried).toBeGreaterThan(5);
 	});
 
+	it('from anywhere on its rounds: at once on soft ground, and under walls from where no open way leads', () => {
+		const starts = world.places.rounds.filter((p) => p.plant === undefined);
+		expect(starts.length).toBeGreaterThan(40);
+		for (const p of starts.filter((_, k) => k % 3 === 0)) {
+			const s = toldToRise(trooperAt(world, p, 0, 7));
+			const { steps } = watch(
+				s,
+				world,
+				15,
+				() => null,
+				undefined,
+				(w) => !!w.swells
+			);
+			const last = steps.at(-1)!;
+			expect(last.swells, `from ${p.x}, ${p.z}`).toBeTruthy();
+			expect(hardBy(world, last.swells!)).toBeNull();
+			if (soft.at(p, TROOPER.room)) expect(steps).toHaveLength(1);
+		}
+	});
+
 	it('never nearer its quarry than ever: right under them it comes up further off', () => {
 		const crowded = (p: { x: number; z: number }) => apart(p, SAND) < TROOPER.spot.near;
 		const { steps } = watch(toldToRise(under(3, 0)), world, 12, there, () => ({ crowded }));
