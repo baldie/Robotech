@@ -7,6 +7,7 @@ import {
 	placeOf as scrapPlaceOf,
 	rules as scrapRules
 } from '../../core/earth/scrap.checks';
+import type { PartOffer } from '../../core/earth/alphaPile';
 import { driveOffer, offersBike, useOffer, type Run } from '../../core/run';
 import {
 	chipActions,
@@ -16,6 +17,7 @@ import {
 	useChips,
 	type ChipView
 } from './chips';
+import type { ExitOffer } from './exitButton';
 import { useView } from './usePrompt';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
@@ -120,6 +122,36 @@ describe('the Alpha Fighter’s repair (#4362)', () => {
 				expect(view).toMatchObject({ label: `Pick up · Hold: ${word}`, ring: true });
 			}
 		}
+	});
+
+	it('says what a part would cost over the tap that gets in, and what is stored at the bench (#4368)', () => {
+		const first = { part: 'guns', cans: 5, scrap: 0, short: false } as const;
+		const big = { part: 'shields', cans: 10, scrap: 50, short: true } as const;
+		const says = (offer: ExitOffer, stored: number, part: PartOffer | null = null) =>
+			useChips(offer, null, 'mouse', false, 0, null, false, null, { stored, part }).map(
+				(c) => `${c.role}: ${c.word}`
+			);
+		expect(says('upgrade', 7, first)).toEqual([
+			'tap: Get in',
+			'pressHold: Upgrade guns · 5 canisters'
+		]);
+		expect(says('pickUpgrade', 7, first)[0]).toBe('tap: Pick up');
+		expect(says('in', 4, big)).toEqual([
+			'press: Get in',
+			'none: Upgrade shields: needs 10 canisters + 50 scrap (4 stored)'
+		]);
+		// With nothing to buy it is only got into.
+		expect(says('in', 4)).toEqual(['press: Get in']);
+		expect(says('takeCan', 7)).toEqual(['pressHold: Take canister · 7 stored']);
+		expect(says('pileIs', 1)).toEqual(['none: 1 canister stored']);
+		expect(says('pileIs', 0)).toEqual(['none: Bring Protoculture here']);
+		const old = (offer: ExitOffer, part: PartOffer | null) =>
+			useView(offer, 'mouse', true, 0.5, null, null, { stored: 7, part });
+		expect(old('upgrade', first)).toMatchObject({
+			label: 'Get in · Hold: Upgrade guns · 5 canisters',
+			ring: true
+		});
+		expect(old('takeCan', null)).toMatchObject({ label: 'Hold: Take canister · 7 stored' });
 	});
 
 	it('with no scrap, the bike beside it still says Get on (#4437)', () => {
