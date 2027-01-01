@@ -336,6 +336,7 @@ import { buildingHeight, collapseDone, collapseShakeAt } from './core/city/colla
 import { attachmentsOf } from './core/city/attachments';
 import { joltOf, slamOf } from './core/city/breakThrough';
 import { nearestBuilding } from './core/city/ruinPose';
+import type { Heard as GlassHeard } from './core/audio/glass';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
@@ -3484,8 +3485,8 @@ let carAlarmAudio: CarAlarmAudio | null = null;
 let carAlarmAudioAsked = false;
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
-/** How far off each pod of the hive's that broke since the last frame was (m, #4502). */
-const podsBroke: number[] = [];
+/** The hive's pods that broke since the last frame, as the ear has them (#4502). */
+const podsBroke: GlassHeard[] = [];
 let glassAudioAsked = false;
 let glassClock = 0;
 /** The player's own hits on the city this step, shown (`cityHit`): a slam or scrape, the lit burner, a round, a missile. */
@@ -5714,8 +5715,13 @@ engine.runRenderLoop(() => {
 			marks.carsDown.push(at);
 		}
 		// A pod's cover in the hive's wall (#4502) breaks as a big pane does.
-		for (const at of step.pods?.shattered ?? [])
-			podsBroke.push(Math.hypot(at.x - earAt.x, at.y - earAt.y, at.z - earAt.z));
+		for (const at of step.pods?.shattered ?? []) {
+			const ear = earAt ?? at;
+			podsBroke.push({
+				distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
+				shop: true
+			});
+		}
 		// A round that struck a standing tree (#480) landed on it: core's word, `shot.tree`.
 		const treeShots = step.gun?.shots ?? [];
 		// Air conditioners (#1124): a round that strikes one stops on it, and wears it down.
@@ -7517,8 +7523,7 @@ engine.runRenderLoop(() => {
 			footStage && footStage.building >= 0
 				? footStage.building
 				: (cityGlass?.interior?.building ?? -1);
-		const pods = podsBroke.splice(0).map((distance) => ({ distance, shop: true }));
-		const heard = [...glass.frame(eyeNow, inside), ...pods];
+		const heard: readonly GlassHeard[] = [...glass.frame(eyeNow, inside), ...podsBroke.splice(0)];
 		if (!glassAudioAsked) {
 			glassAudioAsked = true;
 			void import('./ui/glassAudio')

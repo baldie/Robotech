@@ -404,13 +404,18 @@ export function createHivePodsView(
 	covers.setVerticesData('fly', shape.fly, false, 4);
 	covers.setIndices(Array.from({ length: shape.position.length / 3 }, (_, i) => i));
 
-	// Out of sight from the start of a run: its shader is made behind the loading card all the same.
 	const many = Math.max(1, pods.length);
 	const coverAt = new Float32Array(many * 16);
 	const podAt = new Float32Array(many * 4);
 	covers.thinInstanceSetBuffer('matrix', coverAt, 16, false);
 	covers.thinInstanceSetBuffer('pod', podAt, 4, false);
 	covers.alwaysSelectAsActiveMesh = true;
+	// Out of sight from the start of a run: their shaders are made as they load all the same.
+	const compiled = (m: Mesh) =>
+		void m.material
+			?.forceCompilationAsync(m, { useInstances: true })
+			.catch((error: unknown) => console.error(`${m.name}: no shader`, error));
+	compiled(covers);
 	const sleepers = plain('Hive sleepers', null);
 	const sleeperAt = new Float32Array(many * 16);
 	sleepers.alwaysSelectAsActiveMesh = true;
@@ -430,10 +435,12 @@ export function createHivePodsView(
 	});
 
 	let disposed = false;
+	let from: AssetContainer | null = null;
 	let body: Sleeper | null = null;
 	const ready = file.then(
 		(it) => {
 			if (disposed) return it.dispose();
+			from = it;
 			body = sleeperShape(scene, it, PODS.sunk - PODS.deep);
 			const d = new VertexData();
 			d.positions = new Float32Array(body.positions);
@@ -444,6 +451,7 @@ export function createHivePodsView(
 			d.applyToMesh(sleepers, false);
 			sleepers.material = body.paint;
 			sleepers.thinInstanceSetBuffer('matrix', sleeperAt, 16, false);
+			compiled(sleepers);
 		},
 		(error: unknown) => console.error('The hive’s sleepers could not load', error)
 	);
@@ -513,6 +521,7 @@ export function createHivePodsView(
 			for (const m of [niches, sleepers, covers]) m.dispose();
 			glass.dispose();
 			body?.dispose();
+			from?.dispose();
 		}
 	};
 }
