@@ -340,7 +340,7 @@ import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
 import { hangarLiftFalloff } from './core/audio/hangarLift';
 import { liftOverhead, liftOverheadWeight } from './core/camera/liftOverhead';
-import { isSmoking } from './core/combat/damage';
+import { isSmoking, TIERS } from './core/combat/damage';
 import { dispatch, stings } from './core/body/events';
 import { allFoes, foeById, lockWarned } from './core/body/foes';
 import {
@@ -582,7 +582,7 @@ import {
 import { pickScoresUrl, postScore, rememberMine, pageStore } from './ui/settings/hiscores';
 import { runningBuild } from './ui/settings/build';
 import { buildLabel } from './core/build/builds';
-import type { BoardList } from './core/score/board';
+import { fullRun, type BoardList } from './core/score/board';
 import { cleanSpeedrunLink, isSpeedrunEligible } from './core/score/speedrun';
 import { scoreOf } from './core/score/score';
 import { REFUSAL_TEXT } from './core/score/vulgar';
@@ -2592,7 +2592,7 @@ const rawShotSpeed = Number(new URLSearchParams(search).get('shotspeed'));
 const localOrOffScores = (url: string | null) =>
 	url === null || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url);
 const shotSpeedMs =
-	Number.isFinite(rawShotSpeed) && rawShotSpeed > 0 && localOrOffScores(scoresUrls.speed)
+	Number.isFinite(rawShotSpeed) && rawShotSpeed > 0 && localOrOffScores(scoresUrls.speed8)
 		? Math.round(rawShotSpeed)
 		: null;
 const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
@@ -2608,7 +2608,7 @@ const nameEntry = createNameEntry(hud, {
 const earthEnding = createEarthEnding(hud, {
 	// A run opened on a later wave from the Dev section (#4045) is a test: its score goes on no board.
 	scoresUrl: wavedSearch !== placedSearch && !continued ? null : scoresUrl,
-	speedScoresUrl: scoresUrls.speed,
+	speedScoresUrl: scoresUrls.speed8,
 	fetch: pageFetch,
 	fetchCredits: async () => {
 		try {
@@ -2702,15 +2702,16 @@ const waves = wireWaves({
 		const over = wonOver(run);
 		if (!over) return;
 		if (shotSpeedMs !== null) {
-			const kills = Math.max(over.kills, 20);
-			const scouts = 13;
+			const { kills, scouts } = fullRun('speed8');
+			const worth = Math.max(over.worth, kills * TIERS.grunt);
 			earthEnding.startFinish(
 				{
 					...over,
 					kills,
 					scouts,
+					worth,
 					ms: shotSpeedMs,
-					score: scoreOf({ kills, scouts, worth: over.worth, ms: shotSpeedMs })
+					score: scoreOf({ kills, scouts, worth, ms: shotSpeedMs })
 				},
 				hudDevice(),
 				true

@@ -220,7 +220,9 @@ describe('the lull between waves on Earth (#2906)', () => {
 		};
 		const earth = '?biome=earth&cityseed=5&at=chase';
 		expect([pips(earth), pips(`${earth}&earthwaves=3`)]).toEqual([8, 3]);
-		expect(pips('?biome=city&cityseed=5&at=chase')).toBe(3);
+		const city = stood('chase', '', () => []);
+		page.show({ ...city.run, waves: { ...city.run.waves!, phase: 'fighting' } }, city.rules);
+		expect(page.strip().count).toBe(3);
 	});
 
 	it('hides the next-wave countdown on the HUD through a prolonged chase until the opening Scout is defeated (#3597)', () => {

@@ -250,7 +250,7 @@ describe('playable game vs. measured runner on development-01 (#3514)', () => {
 	});
 
 	it('restarts cleanly with identical outcomes across fresh runs on the same development seed', () => {
-		const search = `?biome=earth&at=chase&intro=0&cityseed=${devSeed}&bigger=waves&wave=4&death=off`;
+		const search = `?biome=earth&at=chase&intro=0&cityseed=${devSeed}&bigger=waves&wave=5&death=off`;
 		const runOnce = () => {
 			const rules = playableRules(search, devSeed, 1);
 			let run = startRun(rules, { from: 'deck', speed: 0, stages: [] });

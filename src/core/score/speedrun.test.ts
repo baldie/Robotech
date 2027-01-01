@@ -158,13 +158,13 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 		// Move pilot out of harm's way on foot so Invid don't kill the pilot during test steps.
 		earth = placePilot(earth, earthRules, { x: 0, y: 0, z: 560 }, 0);
 
-		// Clear all 8 Earth waves (~2s of fight per wave, Ready through lulls).
+		// Clear all 8 Earth waves (~6s of fight per wave, Ready through lulls).
 		for (let wave = 0; wave < EARTH_WAVES; wave++) {
 			if (earth.waves!.phase === 'quiet') {
 				earth = stepMs(earth, earthRules, 100, READY);
 			}
 			expect(earth.waves!.phase).toBe('fighting');
-			earth = stepMs(earth, earthRules, 2_000);
+			earth = stepMs(earth, earthRules, 6_000);
 			earth = killEarthFoes(earth, earthRules);
 			// What was shot down out of the sky falls first: the big ones from high up.
 			for (let t = 0; t < 900 && earth.waves!.phase === 'fighting'; t++)

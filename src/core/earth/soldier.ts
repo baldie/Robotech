@@ -133,7 +133,7 @@ export const SOLDIER = {
 /** Its senses in guide/alert's words. */
 const EYES: AlertTuning = { ...ALERT, ...INVID_SOLDIER, lookMs: 0 };
 
-/** Who comes in Earth's waves besides Scouts (`?bigger=`, standard since #3745): in their waves by default (Soldier from wave 4, Shock Troopers #3425 from 7, Enforcer #3426 from 10, pink Royal #3432 in 13, green in 16, both from 19); `?bigger=off` is the debug kill switch, or `soldier|trooper|enforcer|pink|green` for "Meet one now". `sim`. */
+/** Who comes in Earth's waves besides Scouts (`?bigger=`, standard since #3745): in their waves by default (./waveCounts has which: the Soldier, Shock Troopers #3425, the Enforcer #3426 and the Royal Command Battloids #3432); `?bigger=off` is the debug kill switch, or `soldier|trooper|enforcer|pink|green` for "Meet one now". `sim`. */
 export type Bigger = 'off' | 'waves' | 'soldier' | 'trooper' | 'enforcer' | 'pink' | 'green';
 export function pickBigger(search: string): Bigger {
 	const word = new URLSearchParams(search).get('bigger')?.trim().toLowerCase();
