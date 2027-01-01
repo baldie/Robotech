@@ -1,17 +1,21 @@
-// The lobby played for real (#4494): `npx tsx tools/multiplayer/lobbyRun.ts [keyboard|gamepad|touch]`
+// The lobby played for real (#4494): `npx tsx tools/multiplayer/lobbyRun.ts [keyboard|gamepad|touch|again]`
 // after `npm run build`. Two browsers on the built game and the real server (src/server):
 // the first has one way in alone, from the title to the game; the second is its friend,
 // and types. It fails if either is not in the same world at wave 1, and says how long
-// Start took once both had the level loaded. Pictures go to test-results/lobby/.
+// Start took once both had the level loaded. `again` loses the first game at once and sees
+// the two back in the lobby with its score, and started again. Pictures go to test-results/lobby/.
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import type { Page } from 'playwright';
+import { WAVES_START } from '../../src/core/net/mp/hostedWorld.ts';
+import { startRun } from '../../src/core/net/start.ts';
+import type { Run, RunRules } from '../../src/core/run.ts';
 import { startMpServer } from '../../src/server/host.ts';
 import { launchChromium } from '../release/chromium.ts';
 import { serveDir } from '../visual/serve.ts';
 
-type Way = 'keyboard' | 'gamepad' | 'touch';
+type Way = 'keyboard' | 'gamepad' | 'touch' | 'again';
 const way = (process.argv[2] ?? 'keyboard') as Way;
 const OUT = resolve(import.meta.dirname, '../../test-results/lobby');
 const LOAD_MS = 400_000;
@@ -56,7 +60,16 @@ const site = await serveDir(
 	resolve(import.meta.dirname, process.env['LOBBY_DIST'] ?? '../../dist')
 );
 const origin = new URL(site.url).origin;
-const server = await startMpServer({ port: 0, origins: [origin], seed: 5 });
+let flown = 0;
+/** For `again`, whoever comes in first is missing in action from their first step. */
+const start = (rules: RunRules): Run => {
+	const run = startRun(rules, WAVES_START);
+	if (way !== 'again' || flown++) return run;
+	const mia = { atMs: run.clock, afoot: false, at: run.craft.position, from: null, wave: 0 };
+	return { ...run, death: { ...run.death, mia } };
+};
+// A minute to read the end by, for a machine that takes a quarter of one to go in.
+const server = await startMpServer({ port: 0, origins: [origin], start, lostMs: 60_000 });
 const browser = await launchChromium();
 mkdirSync(OUT, { recursive: true });
 const url = `${origin}/?mpserver=ws://localhost:${server.port}&intro=1`;
@@ -89,7 +102,7 @@ try {
 	// Tab reaches it, but on a machine drawing a frame a second the list's 2 s limit empties the row
 	// between two presses. A pad has no way along the row until the title's own marker (#4495).
 	if (way === 'touch') await fresh.tap();
-	else if (way === 'keyboard') await fresh.press('Enter');
+	else if (way === 'keyboard' || way === 'again') await fresh.press('Enter');
 	else await fresh.click();
 	const lobby = host.locator('.mp-lobby[open]');
 	await lobby.waitFor({ timeout: LOAD_MS });
@@ -101,7 +114,7 @@ try {
 	await friend.locator('#mp-lobby-name').fill('Lisa');
 	await host.locator('.mp-lobby-player', { hasText: 'Lisa' }).waitFor({ timeout: LOAD_MS });
 
-	if (way === 'keyboard') {
+	if (way === 'keyboard' || way === 'again') {
 		const key = (name: string) => () => host.keyboard.press(name);
 		await focusName(host, key('ArrowUp'));
 		await host.keyboard.type('Rick');
@@ -134,20 +147,36 @@ try {
 	await friend.locator('.mp-lobby-player', { hasText: name }).waitFor({ timeout: LOAD_MS });
 	await friend.locator('.mp-chat-text', { hasText: "I'm ready" }).waitFor({ timeout: LOAD_MS });
 	console.log(`friend sees ${name}, and the phrase`);
-	for (const page of [host, friend])
-		await page.waitForFunction(
-			`[...document.querySelectorAll('.mp-lobby-player-state')].filter((e) => e.textContent === 'Loaded').length === 2`,
-			undefined,
-			{ timeout: LOAD_MS, polling: 500 }
-		);
+	const loaded = async () => {
+		for (const page of [host, friend])
+			await page.waitForFunction(
+				`[...document.querySelectorAll('.mp-lobby-player-state')].filter((e) => e.textContent === 'Loaded').length === 2`,
+				undefined,
+				{ timeout: LOAD_MS, polling: 500 }
+			);
+	};
+	await loaded();
 	console.log('both have the level loaded');
 	await host.screenshot({ path: resolve(OUT, `${way}.png`), timeout: 120_000 });
 
-	const from = Date.now();
-	if (way === 'touch') await host.locator('.mp-lobby-start').tap();
-	else if (way === 'keyboard') {
-		for (const k of ['Escape', 'ArrowLeft', 'Enter']) await host.keyboard.press(k);
-	} else for (const b of ['B', 'left', 'A'] as const) await press(host, b);
+	const pressStart = async () => {
+		if (way === 'touch') await host.locator('.mp-lobby-start').tap();
+		else if (way === 'gamepad') for (const b of ['B', 'left', 'A'] as const) await press(host, b);
+		else for (const k of ['Escape', 'ArrowLeft', 'Enter']) await host.keyboard.press(k);
+	};
+	let from = Date.now();
+	await pressStart();
+	if (way === 'again') {
+		for (const page of [host, friend]) {
+			await page.locator('.mp-lobby-last').waitFor();
+			console.log('back:', await page.locator('.mp-lobby-last').textContent());
+		}
+		await loaded();
+		console.log(await host.locator('.mp-lobby-players').innerText());
+		await host.screenshot({ path: resolve(OUT, 'again-lobby.png') });
+		from = Date.now();
+		await pressStart();
+	}
 	for (const page of [host, friend]) {
 		await page.waitForFunction(
 			`!document.querySelector('.mp-lobby') && (document.body.dataset.wave ?? '').startsWith('0:') && document.body.dataset.covered !== 'joining'`,

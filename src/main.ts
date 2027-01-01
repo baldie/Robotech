@@ -55,6 +55,7 @@ import {
 	wonOver,
 	type Run,
 	type RunInput,
+	lostOver,
 	type RunOver,
 	type RunRules
 } from './core/run';
@@ -8529,6 +8530,7 @@ engine.runRenderLoop(() => {
 		earthOverPending = null;
 	}
 	const waiting = downed?.wait(run) ?? null;
+	if (sharedWorld) sharedOver ??= lostOver(run);
 	miaScreen.update(
 		down,
 		input.device,
