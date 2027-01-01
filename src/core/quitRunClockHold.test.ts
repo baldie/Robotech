@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RUIN } from './city/ruin';
+import type { RuinSim } from './city/ruinSim';
 import { placePilot } from './onfoot/placePilot';
 import { clockHeld, quitRun, stepRun, type Run } from './run';
 import { canGoAgain, WAVES } from './waves/waves';
@@ -31,12 +32,13 @@ describe('End run in Endless mode holds the sim clock and world (#4466)', () => 
 		};
 
 		// The building rumbling, to fall about 0.5 s on if play went on.
+		const ruins = rules.ruins as RuinSim;
 		const clock = 10_000;
 		const rumbleAt = clock / 1000 - (RUIN.rumbleS - 0.5);
-		rules.ruins!.stand(undefined, rumbleAt * 1000);
-		rules.ruins!.ruins.finish(id, rumbleAt, inside, null);
-		rules.ruins!.ruins.step(rumbleAt);
-		const rumbling: Run = { ...base, clock, ruins: rules.ruins!.state };
+		ruins.stand(undefined, rumbleAt * 1000);
+		ruins.ruins.finish(id, rumbleAt, inside, null);
+		ruins.ruins.step(rumbleAt);
+		const rumbling: Run = { ...base, clock, ruins: ruins.state };
 
 		// End run from the pause menu.
 		const ended = quitRun(rumbling);
