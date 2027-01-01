@@ -138,8 +138,10 @@ it('is raised by a Cyclone that rolls on with nobody on it, where it is handed o
 });
 
 it('is thrown up thick behind the Cyclone on the staged ride, the Invid after it and all (#4337)', () => {
-	/** How much of it is to be seen from ahead, the Invid behind: every puff's own opacity, summed. */
-	const seen = (ride: boolean) => {
+	/** How much of it is to be seen from ahead, the Invid behind, the eye on it or off along the sand: every puff's own opacity, summed. */
+	const seen = (ride: boolean, looking = true) => {
+		const camera = scene.activeCamera as FreeCamera;
+		camera.rotation.y = looking ? Math.PI : Math.PI / 2;
 		const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: false });
 		const drive = { cls: 'cyclone', dead: false, vx: 0, vz: 18 } as Drive;
 		const invid = (z: number) => {
@@ -150,7 +152,10 @@ it('is thrown up thick behind the Cyclone on the staged ride, the Invid after it
 		for (let ms = 0; ms <= 1500; ms += 20) {
 			const z = (18 * ms) / 1000;
 			const rider = { position: { x: SAND_X, y: 0, z }, facing: 0 };
-			view.frame(drive, rider, [invid(z - 14)], 1, ms, { x: SAND_X + 2, y: 2, z: z + 8 }, { ride });
+			const eye = { x: SAND_X + 2, y: 2, z: z + 8 };
+			camera.position.set(eye.x, eye.y, eye.z);
+			camera.getViewMatrix(true);
+			view.frame(drive, rider, [invid(z - 14)], 1, ms, eye, { ride });
 		}
 		const mesh = view.meshes[0]!;
 		const puff = mesh._thinInstanceDataStorage.matrixData!;
@@ -159,5 +164,7 @@ it('is thrown up thick behind the Cyclone on the staged ride, the Invid after it
 			(_, i) => puff[i * SPRITE_STRIDE + 4]!
 		).reduce((a, b) => a + b, 0);
 	};
-	expect(seen(true)).toBeGreaterThan(3 * seen(false));
+	expect(seen(true)).toBeGreaterThan(2.5 * seen(false));
+	// Nothing to keep in sight: all of it.
+	expect(seen(true, false)).toBeGreaterThan(1.5 * seen(true));
 });

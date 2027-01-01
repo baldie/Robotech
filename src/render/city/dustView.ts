@@ -83,9 +83,10 @@ export interface DustView {
  * Cyclone's tail as if it went this many times as fast, or there is hardly any at a ride's
  * pace, and a spray off its back wheel, as thick as a slide's (#3587), at so many times;
  * and no more of it thinned before the Invid than leaves this share (in play, nearly
- * all of it is: there it may not hide one). Guesses (taste: pacing), not yet seen by David.
+ * all of it is: there it may not hide one). That only while the eye is on it: `seen`,
+ * the cosine of how far off the middle of the picture it is, from gone to there. Guesses (taste: pacing), not yet seen by David.
  */
-const RIDE_DUST = { as: 2, spray: 1.5, keep: 0.25 } as const;
+const RIDE_DUST = { as: 2, spray: 1.5, keep: 0.25, seen: [0.68, 0.85] } as const;
 
 /** Seconds between a knee's wisps (#4085). */
 const SCUFF = 0.07;
@@ -118,6 +119,18 @@ export function createDustView(
 	const tyres = marks ? createTyreMarks(scene, layout, { lowPower }) : null;
 	const range = new Vector3();
 	const budget = lowPower ? BUDGET.lowPower : BUDGET.desktop;
+	const ahead = new Vector3();
+	/** The least of a puff the ride shows, whatever it hides (`RIDE_DUST`): all of it once none of `foes` is in the picture. */
+	const rideKeeps = (eye: Vec3, foes: readonly Vec3[]): number => {
+		scene.activeCamera?.getDirectionToRef(Vector3.Forward(), ahead);
+		const { keep, seen } = RIDE_DUST;
+		const most = foes.reduce((m, f) => {
+			const [x, y, z] = [f.x - eye.x, f.y - eye.y, f.z - eye.z];
+			return Math.max(m, (x * ahead.x + y * ahead.y + z * ahead.z) / (Math.hypot(x, y, z) || 1));
+		}, -1);
+		const k = Math.min(1, Math.max(0, (most - seen[0]) / (seen[1] - seen[0])));
+		return 1 + (keep - 1) * k;
+	};
 	let last = Number.NaN;
 	let scuffed = 0;
 	return {
@@ -188,13 +201,12 @@ export function createDustView(
 			view.material.setVector3('hazeRange', range);
 			// A wave's own is lost out there as the wave is (#3445): it never stands up out of a clear horizon.
 			const yard = atYard(eye.x, eye.z);
+			const least = ride ? rideKeeps(eye, foes) : 0;
 			view.frame(
 				trails.system,
 				now,
 				budget,
-				(p) =>
-					Math.max(ride ? RIDE_DUST.keep : 0, dustClear(p, eye, foes)) *
-					(yard ? 1 : stormShows(p, eye))
+				(p) => Math.max(least, dustClear(p, eye, foes)) * (yard ? 1 : stormShows(p, eye))
 			);
 		},
 		loose: looseBikes,
