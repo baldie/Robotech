@@ -1,4 +1,4 @@
-import { openingBike, openingCell } from '../../../src/core/earth/opening.ts';
+import { openingBike } from '../../../src/core/earth/opening.ts';
 import type { Step } from '../../visual/capture.ts';
 import { EARTH, SHOT_CITY, type Scenario } from './common.ts';
 
@@ -41,9 +41,8 @@ const thrown: Step[] = [
 	{ frame: F, down: ['KeyF'] }
 ];
 const bike = openingBike();
-/** In the yard as a run opens, by the one canister: a press skips the landing, then over to the dry Cyclone with it. */
-const cell = openingCell();
-const from = { x: cell.x, z: cell.z - 2.2 };
+/** In the yard as a run opens, across from the dry Cyclone, a canister in hand (#4330): a press skips the landing, then over to it. */
+const from = { x: bike.x + 4.1, z: bike.z + 21.3 };
 const yaw = (Math.atan2(bike.x - from.x, bike.z + 1 - from.z) * 180) / Math.PI;
 const POUR = `${EARTH}&at=opening&shotpilot=${from.x.toFixed(2)}:0:${from.z.toFixed(2)}:${yaw.toFixed(1)}`;
 const pours: Step[] = [

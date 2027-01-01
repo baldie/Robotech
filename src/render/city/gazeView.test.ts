@@ -13,7 +13,7 @@ it('is a shaft of light from the eye to what it looks at, and nothing at all whe
 		{ x: 3, y: 1.7, z: -4 },
 		{ x: 9, y: 0.4, z: 4 }
 	];
-	view.frame({ from, to });
+	view.frame({ from, to, ground: true });
 	expect(lit().length).toBeGreaterThan(0);
 	const [shaft] = lit();
 	shaft!.computeWorldMatrix(true);
@@ -22,6 +22,10 @@ it('is a shaft of light from the eye to what it looks at, and nothing at all whe
 	expect(Vector3.Distance(at(0), new Vector3(from.x, from.y, from.z))).toBeLessThan(0.01);
 	expect(Vector3.Distance(at(1), new Vector3(to.x, to.y, to.z))).toBeLessThan(0.01);
 	expect(auditShadows(scene)).toEqual([]);
+	// On boards (#4330) it leaves none on the ground.
+	const all = lit().length;
+	view.frame({ from, to, ground: false });
+	expect(lit()).toHaveLength(all - 1);
 	view.frame(null);
 	expect(lit()).toEqual([]);
 	view.dispose();
@@ -35,7 +39,7 @@ it('waits hidden with the shader it will show with, so none is built when it fir
 	const stretched = () => scene.meshes.map((m) => m.nonUniformScaling);
 	expect(scene.meshes.some((m) => m.isEnabled())).toBe(false);
 	const waiting = stretched();
-	view.frame({ from: { x: 3, y: 1.7, z: -4 }, to: { x: 9, y: 0.4, z: 4 } });
+	view.frame({ from: { x: 3, y: 1.7, z: -4 }, to: { x: 9, y: 0.4, z: 4 }, ground: true });
 	for (const m of scene.meshes) m.computeWorldMatrix(true);
 	expect(waiting).toEqual([true, true]);
 	expect(stretched()).toEqual(waiting);
