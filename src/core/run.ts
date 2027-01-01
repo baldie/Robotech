@@ -738,7 +738,7 @@ export interface RunRules {
 		/** One in hand drops off the back of the Cyclone (#4017, Experimental `?ridemine=on`, earth/mineSaddle). Absent: none does. */
 		readonly saddle?: true;
 	} | null;
-	/** The gas stations' pumps, which blow and bring them down (#4019, earth/gasPumpStep; Experimental `?gaspumps=on`). Absent or null: none do. */
+	/** The gas stations' pumps, which blow and bring them down (#4019, #4345, earth/gasPumpStep). Absent or null: none do. */
 	readonly pumps?: GasPumpRules | null;
 	/**
 	 * The sandstorm that ends the world (#2899, core/earth/storm): its own code, as `drive`'s
@@ -1608,6 +1608,8 @@ export interface FoeFire {
 	readonly blasts: readonly Vec3[];
 	/** The other players whose parked Veritech it was fired at. Absent: none. */
 	readonly parked?: readonly PlayerId[];
+	/** Where gas pumps went up as the world moved (#4345), for everybody else near one. Absent: none did. */
+	readonly pumps?: readonly Vec3[];
 }
 
 /** A teammate's damaged Veritech (#3033), as somebody with a kit finds it. */
@@ -2953,7 +2955,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const blasted = (s: RunStep) => rules.scouts?.soldiers?.blown(s) ?? s;
 	// In the opening (#2913) they walk its rounds.
 	const stalked = !moveWorld
-		? flown
+		? (rules.pumps?.code.pumpsReach(flown, theirFire(run)?.pumps ?? [], rules) ?? flown)
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
 			: blasted(gasGoes(minesGo(scouted(flown, rules), rules, was.clock), rules));
