@@ -47,6 +47,26 @@ describe('the Regis’s voice, wired (#3917)', () => {
 		expect(wire.duck()).toBe(1);
 	});
 
+	it('has the one line of the opening in every run (#4330), fetched alone, and none of her after it', async () => {
+		const wire = wireRegisAudio(deps);
+		const land = { opening: { phase: 'land' }, clock: 20, scouts: on.scouts };
+		wire.frame?.(frame(land));
+		await settle();
+		wire.frame?.(frame(land));
+		expect(audio.warm.mock.calls).toEqual([[true]]);
+		const regis = [{ kind: 'starts' }];
+		wire.step?.({ step: { regis }, ear } as unknown as SoundStepCtx);
+		expect(audio.step).toHaveBeenCalledExactlyOnceWith(regis, ear);
+		// Watched or skipped, it is said to its end in the yard; but not on into the town.
+		wire.frame?.(frame({ ...land, opening: { phase: 'yard' } }));
+		expect(audio.stop).not.toHaveBeenCalled();
+		wire.frame?.(frame({ clock: 40, scouts: on.scouts }));
+		expect(audio.stop).toHaveBeenCalled();
+		// With her in the run, all of them.
+		wire.frame?.(frame({ ...land, regis: {} }));
+		expect(audio.warm).toHaveBeenLastCalledWith(false);
+	});
+
 	it('hands on her words, where her Invid is, and a pause; and stops with the run', async () => {
 		const wire = wireRegisAudio(deps);
 		wire.frame?.(frame(on));

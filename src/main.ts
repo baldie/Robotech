@@ -8228,7 +8228,7 @@ engine.runRenderLoop(() => {
 	// Mission text (#3829): the line core has up, clear of the marker just placed.
 	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
 	const speaks = (sensors || !!run.opening) && ended === null;
-	missionLine.update(speaks ? (run.nudge?.line ?? null) : null);
+	missionLine.update(speaks ? (run.nudge?.line ?? null) : null, hudDevice());
 	tankWords.update(ended === null && !run.death.mia ? emptyWords(run) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];

@@ -1,4 +1,4 @@
-import { openingBike, openingCell, openingStart } from '../../../src/core/earth/opening.ts';
+import { openingBike, openingStart } from '../../../src/core/earth/opening.ts';
 import type { Step } from '../../visual/capture.ts';
 import { EARTH, type Scenario } from './common.ts';
 
@@ -18,18 +18,18 @@ const ROUND: Step[] = [
 const frameMs = 100;
 
 /**
- * In the yard on Earth (#3830), from a press that skips the landing. The canister
- * comes to a pilot who walks by it, on their way to the Cyclone.
+ * In the yard on Earth (#3830), from a press that skips the landing. They have
+ * their canisters already (#4330); the Cyclone is across the yard.
  */
 const yard = `${EARTH}&at=opening`;
 /** A pilot at a spot, looking at another. */
 const pilot = (at: { x: number; z: number }, to: { x: number; z: number }) =>
 	`${yard}&shotpilot=${at.x.toFixed(2)}:0:${at.z.toFixed(2)}:${((Math.atan2(to.x - at.x, to.z - at.z) * 180) / Math.PI).toFixed(1)}`;
-const cell = openingCell();
-/** By the canister, looking past it at the Cyclone. */
-const fetched = pilot({ x: cell.x + 0.2, z: cell.z + 1 }, openingBike());
-/** Out from behind the crates, the canister's beam ahead. */
-const out = pilot({ x: openingStart().x + 1.6, z: openingStart().z - 1.9 }, cell);
+const bike = openingBike();
+/** Across the yard from the Cyclone, looking at it. */
+const fetched = pilot({ x: bike.x + 4.3, z: bike.z + 24.5 }, bike);
+/** Out from behind the crates, the Cyclone ahead. */
+const out = pilot({ x: openingStart().x + 1.6, z: openingStart().z - 1.9 }, bike);
 const SKIP: Step[] = [
 	{ frame: 9, down: ['KeyF'] },
 	{ frame: 10, up: ['KeyF'] }
@@ -39,18 +39,12 @@ const POUR: Step[] = [...FETCH, { frame: 64, down: ['KeyF'] }, { frame: 75, up: 
 /** A press that is no hold: they get on it dry (#4095). */
 const TRY: Step[] = [...FETCH, { frame: 130, down: ['KeyF'] }, { frame: 131, up: ['KeyF'] }];
 const YARD: Record<string, Scenario> = {
-	fuel: {
+	refuel: {
 		about:
-			'Mission text on Earth (#3830): "Find fuel", a couple of seconds after the yard is theirs',
+			'Mission text on Earth (#3830): "Refuel the Cyclone" and how (#4330), from the hiding place',
 		query: out,
 		frame: 45,
 		steps: SKIP
-	},
-	refuel: {
-		about: 'Mission text on Earth (#3830): "Refuel the Cyclone", the canister on their belt',
-		query: fetched,
-		frame: 40,
-		steps: [...SKIP, { frame: 14, down: ['KeyW'] }, { frame: 36, up: ['KeyW'] }]
 	},
 	'refuel-again': {
 		about: 'The same come back after a while (#3830), the Cyclone marked',

@@ -12,7 +12,6 @@
 import type { Drive } from '../drive';
 import { createAlert } from '../guide/alert';
 import { INVID_SCOUT } from '../guide/skill';
-import { drop } from '../hand/hand';
 import { STEP_MS } from '../loop';
 import { createYardNudge, stepYard } from '../nudge/yard';
 import { heldInCut, pressesOf, type Run, type RunInput, type RunRules, type RunStep } from '../run';
@@ -20,8 +19,8 @@ import { approach, type Vec3 } from '../math';
 import { landTop } from './land';
 import {
 	OPENING,
-	openingCell,
 	openingStart,
+	ordersSearch,
 	posesAt,
 	touchesDown,
 	type Opening,
@@ -30,6 +29,9 @@ import {
 import { fromMesa, MESA_AT, tunnelAt, TUNNEL, type Spot } from './passage';
 import { invidSide, rideAt, rideOver, rideSide, type RideTick } from './ride';
 import { SCOUT, scoutAt, type Scout } from './scout';
+import { CELLS } from './cellTuning';
+import type { RegisSaid } from './regis';
+import { SEARCH_ORDER } from './regisLines';
 import type { Flight } from './scoutFly';
 import { cycloneSpot, townSpawn } from './town';
 
@@ -85,11 +87,17 @@ function heard(was: readonly Scout[], now: readonly Scout[], landed: Vec3 | null
 	};
 }
 
-/** `run` as it starts, in the opening: hidden, the Cyclone dry, and a cell for it in the yard. */
+/** The Regis's order to go on looking (#4330), through the one that landed: nothing else of hers is in the yard. */
+const searchOrder = (s: Scout): RegisSaid => {
+	const { moment, line, ms: lastsMs } = SEARCH_ORDER;
+	return { kind: 'starts', who: s.id, what: 'scout', at: s.position, moment, line, lastsMs };
+};
+
+/** `run` as it starts, in the opening: hidden, the Cyclone dry, and the canisters for it on their belt (#4330). */
 function begun(run: Run, rules: RunRules, seed: number): Run {
 	const world = rules.scouts?.world;
-	const { foot, tank, hand } = run;
-	if (!world || !foot || !tank || !hand) return run;
+	const { foot, tank, cells } = run;
+	if (!world || !foot || !tank || !cells) return run;
 	const opening: Opening = { phase: 'land', ms: 0, walkMs: 0, seed };
 	const { x, z, heading } = openingStart();
 	const pilot = {
@@ -99,6 +107,7 @@ function begun(run: Run, rules: RunRules, seed: number): Run {
 		facing: heading,
 		crouch: 1
 	};
+	const belt = OPENING.cans * CELLS.cell;
 	const scouts = posesAt(opening).map((p, k) => scoutAt(world, p, p.heading, k + 1));
 	return {
 		...run,
@@ -107,7 +116,7 @@ function begun(run: Run, rules: RunRules, seed: number): Run {
 		footBefore: pilot,
 		tank: { ...tank, level: 0 },
 		...(rules.nudge ? { nudge: createYardNudge() } : {}),
-		hand: drop(hand, { kind: 'cell' }, openingCell(), 0.7, run.clock),
+		cells: { ...cells, belt, whole: belt },
 		scouts: placed(scouts, opening, true)
 	};
 }
@@ -146,7 +155,8 @@ function cutStep(run: Run, input: RunInput, rules: RunRules): RunStep | null {
 		run: { ...still, opening: now, scouts },
 		contact: null,
 		hit: null,
-		...heard(was, scouts, landed)
+		...heard(was, scouts, landed),
+		...(o.phase === 'land' && ordersSearch(o.ms, ms) ? { regis: [searchOrder(scouts[0]!)] } : {})
 	};
 	const skipped = o.phase === 'land' && o.ms >= OPENING.deafMs && seen.any();
 	return skipped || ms >= LASTS[o.phase] ? next(step, now) : step;
@@ -357,6 +367,8 @@ function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
 		],
 		// No less in it than a run in town starts with.
 		...(rest.tank ? { tank: { ...rest.tank, level: Math.max(rest.tank.level, start) } } : {}),
+		// The canisters were the yard's Cyclone's: a cut to town has what a run there starts with.
+		...(rest.cells && !rode ? { cells: { ...rest.cells, belt: 0, whole: 0 } } : {}),
 		...(rules.mesa && !rode ? { mesa: rules.mesa.code.mesaShut() } : {}),
 		scouts: rules.scouts?.start ?? []
 	};

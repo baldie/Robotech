@@ -15,7 +15,7 @@ import {
 } from '../core/audio/regisVoice';
 import type { Ear } from '../core/audio/intruder';
 import type { RegisSaid } from '../core/earth/regis';
-import { cueOf, REGIS_WORDS } from '../core/earth/regisLines';
+import { cueOf, REGIS_WORDS, SEARCH_ORDER } from '../core/earth/regisLines';
 import type { Vec3 } from '../core/math';
 import type { EngineAudio } from './engineAudio';
 
@@ -43,12 +43,14 @@ export const REGIS_URLS = Object.fromEntries(
 ) as Readonly<Record<RegisClip, { readonly ogg: string; readonly aac: string }>>;
 export const lazySfx = REGIS_URLS;
 
+const EVERY = REGIS_WORDS.map((w) => w.clip as RegisClip).reverse();
+
 /** Files on their way at once. */
 const AT_ONCE = 3;
 
 export interface RegisAudio {
-	/** Fetches the lines, once there is a bus: from the first press to play. */
-	warm(): void;
+	/** Fetches the lines, or the opening's `order` alone (#4330), once there is a bus: from the first press to play. */
+	warm(order?: boolean): void;
 	/** What a step had her start, end and cut short. */
 	step(said: readonly RegisSaid[], ear: Ear | null): void;
 	/** Follows the Invid she is in; `paused` holds the line where it is. */
@@ -81,7 +83,7 @@ interface Voice {
 
 export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 	const bytes = new Map<RegisClip, ArrayBuffer>();
-	let asked = false;
+	const asked = new Set<RegisClip>();
 	let voice: Voice | null = null;
 	let held = false;
 	let level = 0;
@@ -90,15 +92,13 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 	/** When she last stopped speaking (context seconds): another line at once finds the rest still down. */
 	let quietAt = -Infinity;
 
-	async function fetchAll() {
+	async function fetchThese(left: RegisClip[]) {
 		const vorbis = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
 		const get = async (url: string) => {
 			const response = await fetch(url);
 			if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
 			return response.arrayBuffer();
 		};
-		// The most pressing first: on a slow line the rest may not be here in time.
-		const left = REGIS_WORDS.map((w) => w.clip as RegisClip).reverse();
 		const some = async () => {
 			for (let clip = left.shift(); clip; clip = left.shift()) {
 				const { ogg, aac } = REGIS_URLS[clip];
@@ -207,10 +207,15 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 	}
 
 	return {
-		warm() {
-			if (asked || !engine.bus()) return;
-			asked = true;
-			void fetchAll();
+		warm(order = false) {
+			if (!engine.bus()) return;
+			// The most pressing first: on a slow line the rest may not be here in time.
+			const left = (order ? [SEARCH_ORDER.clip as RegisClip] : EVERY).filter(
+				(clip) => !asked.has(clip)
+			);
+			if (!left.length) return;
+			for (const clip of left) asked.add(clip);
+			void fetchThese(left);
 		},
 		step(said, ear) {
 			for (const it of said) {
