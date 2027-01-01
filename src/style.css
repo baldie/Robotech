@@ -1967,16 +1967,32 @@ body.ended #carried {
 		--thumb-extra: 4px;
 	}
 }
-/* On a screen under 340 px tall (an iPhone SE on its side) the thumb column of five
-   reaches up to the top plates, so they stand left of it instead (#4311). */
-@media (pointer: coarse) and (max-height: 340px) {
+/* On a screen up to 370 px tall (most phones on their side) the thumb column of five
+   reaches up to the top plates, the more so over an iPhone's home bar (21 px), so they
+   stand left of it instead (#4311). The wave pips, which were where the plates now
+   are, go to the left corner beside the frame rate, and the mission text under the plates. */
+@media (pointer: coarse) and (max-height: 370px) {
 	:root:root nav {
 		right: calc(var(--hud-right) + 10.5rem);
 	}
+	:root:root #waves {
+		left: calc(max(0.75rem, env(safe-area-inset-left)) + 5.8rem);
+		transform: none;
+	}
+	:root:root #mission-line {
+		top: calc(max(0.5rem, env(safe-area-inset-top)) + var(--ui-target) + 0.2rem);
+	}
 }
-/* Get out is a sixth button in Battloid: on a screen under 400 px tall it stands at the
-   foot, beside the column, rather than reach up to the top plates (#4311). */
-@media (pointer: coarse) and (max-height: 400px) {
+/* ...and on the narrowest (568 px) the endless counter is a step smaller, clear of Chat. */
+@media (pointer: coarse) and (max-height: 370px) and (max-width: 600px) {
+	:root:root #waves .counter {
+		font-size: var(--ui-step-0);
+	}
+}
+/* Get out is a sixth button in Battloid: on a screen up to 430 px tall (every phone on
+   its side) it stands at the foot, beside the column, rather than reach up to the top
+   plates (#4311). */
+@media (pointer: coarse) and (max-height: 430px) {
 	:root:root #exit {
 		right: calc(var(--hud-right) + 10.5rem);
 		bottom: var(--hud-bottom);

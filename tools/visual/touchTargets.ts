@@ -6,21 +6,50 @@
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
-import type { Browser } from 'playwright';
+import type { Browser, Page } from 'playwright';
 import { devices } from 'playwright';
 import { readTouchControls, touchLayoutProblems, touchTargetProblems } from './touchLayout.ts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 
+/** What a notch and a home bar take off the edges (`env(safe-area-inset-*)`), CSS px. */
+export interface Insets {
+	bottom?: number;
+	left?: number;
+	right?: number;
+}
+export interface Screen {
+	name: string;
+	width: number;
+	height: number;
+	insets?: Insets;
+}
+
+/** An iPhone's home bar on its side, and the notch's room either side of it. */
+const HOME_BAR: Insets = { bottom: 21 };
+const NOTCHED: Insets = { bottom: 21, left: 59, right: 59 };
+
 /** The screens: small and large phones, upright then on their side (CSS px). */
-export const SCREENS: readonly { name: string; width: number; height: number }[] = [
+export const SCREENS: readonly Screen[] = [
 	{ name: 'small upright', width: 320, height: 568 },
 	{ name: 'common upright', width: 360, height: 640 },
 	{ name: 'Pixel 7 upright', width: 412, height: 839 },
 	{ name: 'small sideways', width: 568, height: 320 },
 	{ name: 'common sideways', width: 640, height: 360 },
 	{ name: 'Pixel 7 sideways', width: 863, height: 360 },
-	{ name: 'tall sideways', width: 844, height: 390 }
+	{ name: 'tall sideways', width: 844, height: 390 },
+	// iPhones on their side: the home bar lifts the thumb column towards the top plates.
+	{ name: 'no-inset 345 sideways', width: 734, height: 345 },
+	{ name: 'iPhone 13 Safari sideways', width: 750, height: 342, insets: HOME_BAR },
+	{ name: 'iPhone 15 Safari sideways', width: 734, height: 343, insets: HOME_BAR },
+	{ name: 'iPhone 15 Safari notched', width: 852, height: 343, insets: NOTCHED },
+	{ name: 'iPhone 17 Safari sideways', width: 756, height: 352, insets: HOME_BAR },
+	{ name: 'between sideways', width: 800, height: 372, insets: HOME_BAR },
+	{ name: 'iPhone 17 full screen', width: 874, height: 402, insets: HOME_BAR },
+	{ name: 'iPhone 17 full screen notched', width: 874, height: 402, insets: NOTCHED },
+	{ name: 'iPhone 11 full screen', width: 896, height: 414, insets: HOME_BAR },
+	{ name: 'large sideways', width: 932, height: 430, insets: NOTCHED },
+	{ name: 'just over large sideways', width: 956, height: 440, insets: NOTCHED }
 ];
 
 export interface Moment {
@@ -70,11 +99,40 @@ export const MOMENTS: readonly Moment[] = [
 	}
 ];
 
+/** The top row's words, as the game's script makes them (ui/hud/waveHud.ts, missionLine.ts), at their longest. */
+const TOP_TEXT: readonly (readonly [id: string, inner: string])[] = [
+	['waves', '<span class="counter">Wave 12</span>'],
+	['mission-line', '<strong>Refuel the Cyclone</strong>']
+];
+
+/** The top row's words a plate covers, on a screen on its side: there they share one row. */
+async function coveredText(page: Page): Promise<string[]> {
+	return (await page.evaluate(`(() => {
+		if (innerWidth < innerHeight) return [];
+		const box = (q) => document.querySelector(q)?.getBoundingClientRect();
+		const faults = [];
+		for (const plate of ['#reset', '#menu', '.mp-chat-open', '#fps'])
+			for (const text of ['#waves', '#mission-line']) {
+				const a = box(plate), b = box(text);
+				if (!a?.width || !b?.width) continue;
+				const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+				const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+				if (w > 0.5 && h > 0.5)
+					faults.push(plate + ' covers ' + text + ' by ' + Math.round(w) + '×' + Math.round(h) + ' px');
+			}
+		return faults;
+	})()`)) as string[];
+}
+
 /** index.html with the game's scripts cut out: the markup and the style sheet, nothing that runs. */
 export function hudPage(moment: Moment): string {
 	let html = readFileSync(resolve(ROOT, 'index.html'), 'utf8');
 	html = html.replace(/<script[\s\S]*?<\/script>/g, '');
-	html = html.replace('<head>', '<head><base href="/">');
+	html = html.replace(
+		'<head>',
+		// The chat button's own sheet: the game's script imports it (ui/mp/chat.ts).
+		'<head><base href="/"><link rel="stylesheet" href="/src/ui/mp/chat.css" />'
+	);
 	const slots = Object.entries(moment.slots ?? {})
 		.map(([id, n]) => `document.querySelector('#${id}').style.setProperty('--thumb-slot', '${n}');`)
 		.join('');
@@ -87,6 +145,12 @@ export function hudPage(moment: Moment): string {
 		${slots}
 		${moment.foot ? `document.body.dataset.foot = ${JSON.stringify(moment.foot)};` : ''}
 		for (const el of document.querySelectorAll(${JSON.stringify(show)})) el.hidden = false;
+		for (const [id, inner] of ${JSON.stringify(TOP_TEXT)}) {
+			const el = document.createElement('div');
+			el.id = id;
+			el.innerHTML = inner;
+			document.body.append(el);
+		}
 		const radar = document.querySelector('#radar'); if (radar) radar.hidden = false;
 		${
 			moment.use
@@ -95,7 +159,7 @@ export function hudPage(moment: Moment): string {
 		}
 		${
 			moment.chat
-				? `const chat = document.createElement('button'); chat.className = 'mp-chat-open'; chat.textContent = 'Chat'; document.querySelector('nav').append(chat);`
+				? `const chat = document.createElement('button'); chat.className = 'mp-chat-open'; chat.textContent = 'Chat'; document.querySelector('nav').prepend(chat);`
 				: ''
 		}`;
 	return html.replace('</body>', `<script>${set}</script></body>`);
@@ -138,7 +202,7 @@ export async function serveHud(html: string): Promise<{ url: string; close(): Pr
 export async function touchTargetFaults(
 	browser: Browser,
 	moments: readonly Moment[] = MOMENTS,
-	screens: typeof SCREENS = SCREENS
+	screens: readonly Screen[] = SCREENS
 ): Promise<string[]> {
 	const faults: string[] = [];
 	for (const moment of moments) {
@@ -150,16 +214,22 @@ export async function touchTargetFaults(
 		});
 		try {
 			const page = await context.newPage();
+			const cdp = await context.newCDPSession(page);
+			const inset = (insets: Insets = {}) =>
+				cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...insets } });
 			await page.goto(served.url, { waitUntil: 'load' });
 			const look = async (label: string) => {
 				const layout = await readTouchControls(page);
 				for (const p of [...touchLayoutProblems(layout), ...touchTargetProblems(layout)])
 					faults.push(`${moment.name}, ${label}: ${p}`);
+				for (const p of await coveredText(page)) faults.push(`${moment.name}, ${label}: ${p}`);
 			};
 			for (const s of screens) {
 				await page.setViewportSize({ width: s.width, height: s.height });
+				await inset(s.insets);
 				await look(`${s.name} ${s.width}×${s.height}`);
 			}
+			await inset();
 			// Turned: sideways, upright, sideways again, ending where it started.
 			for (const [w, h] of [
 				[640, 360],

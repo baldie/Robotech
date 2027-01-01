@@ -26,7 +26,7 @@ import {
 	type AxeViolation
 } from './judge.ts';
 import { noCard } from '../visual/noCard.ts';
-import { touchTargetFaults } from '../visual/touchTargets.ts';
+import { SCREENS as TOUCH_SCREENS, touchTargetFaults } from '../visual/touchTargets.ts';
 
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
@@ -200,7 +200,7 @@ async function main(): Promise<number> {
 		// Tap targets (#4311): every phone button 48 px, 6 px apart, on screen, everywhere.
 		const faults = await touchTargetFaults(browser);
 		console.log(
-			`touch targets (phone buttons in every place, on seven screens, turned): ${faults.length ? '' : 'clean'}`
+			`touch targets (phone buttons in every place, on ${TOUCH_SCREENS.length} screens, turned): ${faults.length ? '' : 'clean'}`
 		);
 		for (const fault of faults) console.log(`FAIL touch targets: ${fault}`);
 		fatal += faults.length;

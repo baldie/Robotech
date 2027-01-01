@@ -30,6 +30,13 @@ describe(`the phone button check's cases (#4311, ${MIN_TARGET} px, ${MIN_GAP} px
 		expect(SCREENS.some((s) => s.width > s.height && s.height >= 360)).toBe(true);
 	});
 
+	it('covers iPhones on their side, the home bar lifting the thumb column', () => {
+		const barred = SCREENS.filter((s) => s.width > s.height && s.insets?.bottom === 21);
+		expect(barred.some((s) => s.height < 350)).toBe(true);
+		expect(barred.some((s) => s.height > 400)).toBe(true);
+		expect(barred.some((s) => s.insets?.left && s.insets.right)).toBe(true);
+	});
+
 	it('shows only real buttons of the page, in a page with no game script', () => {
 		const html = readFileSync(resolve(import.meta.dirname, '../../index.html'), 'utf8');
 		for (const m of MOMENTS) {
