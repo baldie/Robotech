@@ -80,7 +80,7 @@ function memoryStorage() {
 }
 
 describe('full-game speedrun clock across Macross City and Earth (#3750)', () => {
-	it('plays a finished run across the change from Macross City to Earth: time is both parts added, pauses, opening and victory wait add nothing, and relay accepts it (#3750, #4358)', () => {
+	it('plays a finished run across the change from Macross City to Earth: time is both parts added, pauses, opening and victory wait add nothing, and relay accepts it (#3750)', () => {
 		// 1. Play Macross City from arrival through all 3 waves to Victory.
 		const cityRules = buildRules('?biome=city&cityseed=5', true);
 		let city = startRun(cityRules, { from: 'arrival', speed: 150, stages: [] });
