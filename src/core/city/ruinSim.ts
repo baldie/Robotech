@@ -468,9 +468,9 @@ export class RuinSim {
 		const roof = run.beacon?.planted?.building ?? -1;
 		for (const at of step.beacon?.landed ?? []) this.hit('dumbfire', at, { spare: roof, ...foes });
 		for (const at of step.mines?.blew ?? []) this.hit('missile', at);
-		// A gas station's last pump (#4019) finishes it off.
+		// A gas station's last pump (#4019) finishes it off: nobody's doing, so it spares nobody under it (#4345).
 		for (const id of step.pumps?.fells ?? [])
-			this.ruins.finish(id, this.now, step.mines!.blew!.at(-1)!, by);
+			this.ruins.finish(id, this.now, step.mines!.blew!.at(-1)!, foes.by);
 		for (const { at, who } of step.street?.blasts ?? []) this.hit('missile', at, carBlow(who));
 		// The Invid's, by which of them it is (#3418).
 		for (const { who, at, damage, spares } of step.invidHits ?? [])

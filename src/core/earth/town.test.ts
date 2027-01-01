@@ -62,7 +62,10 @@ describe('the Earth town (#2889)', () => {
 	it('is the same town for a seed, and another for the next', () => {
 		expect(townLayout(5)).toEqual(townLayout(5));
 		expect(townLayout(6).buildings).not.toEqual(townLayout(5).buildings);
-		expect(cityLayout(SEARCH, 5).buildings).toEqual(townLayout(5).buildings);
+		// The page's has its gas stations whole (#4345).
+		const whole = townLayout(5, false, true, true, true);
+		expect(cityLayout(SEARCH, 5).buildings).toEqual(whole.buildings);
+		expect(cityLayout(`${SEARCH}&gaspumps=off`, 5).buildings).toEqual(townLayout(5).buildings);
 	});
 
 	it('has plain streets only: no downtown at its middle, no shopping street', () => {
