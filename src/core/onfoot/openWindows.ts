@@ -24,7 +24,13 @@ export const OPENING = {
 	/** A wall is no thicker than this either side of its middle (m): never a whole building's shell. */
 	thin: 0.3,
 	/** A pane stands within this (m) of the wall it is cut in. */
-	onWall: 0.1
+	onWall: 0.1,
+	/**
+	 * A sill this high (m) over the foot of its wall is jumped onto, never strolled over
+	 * (`PILOT.stepUp`): whoever stands on it means to go through, however far down it is
+	 * outside (`Box.sill`, #4506). Under it, a pane down to the floor keeps its edge.
+	 */
+	climbed: 0.5
 } as const;
 
 /** A hole in a building's roof (#3544): on plan, and how high the flat top of its shell is there. */
@@ -142,19 +148,20 @@ function cutOne(box: Box, pane: Pane, over: number): Box[] | null {
 		y1 = Math.min(half.y, pane.y + pane.height / 2 + over - c.y);
 	if (u1 - u0 < 1e-6 || y1 - y0 < 1e-6) return null;
 	const out: Box[] = [];
-	const piece = (a0: number, a1: number, b0: number, b1: number) => {
+	const piece = (a0: number, a1: number, b0: number, b1: number, sill = false) => {
 		if (a1 - a0 < 1e-6 || b1 - b0 < 1e-6) return;
 		const a = (a0 + a1) / 2,
 			h = (a1 - a0) / 2;
 		out.push({
 			center: { x: c.x + ux * a, y: c.y + (b0 + b1) / 2, z: c.z + uz * a },
 			half: { x: byX ? h : half.x, y: (b1 - b0) / 2, z: byX ? half.z : h },
-			orientation: q
+			orientation: q,
+			...(sill ? { sill: true as const } : {})
 		});
 	};
 	piece(-long, u0, -half.y, half.y);
 	piece(u1, long, -half.y, half.y);
-	piece(u0, u1, -half.y, y0);
+	piece(u0, u1, -half.y, y0, y0 + half.y > OPENING.climbed);
 	piece(u0, u1, y1, half.y);
 	return out;
 }
