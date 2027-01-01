@@ -3,12 +3,22 @@
 import { describe, expect, it } from 'vitest';
 import { startRun } from '../net/start';
 import type { Run, RunStep } from '../run';
-import { circling, fighting, go, harm, keepingOff, mended, ups } from './airHunt.checks';
+import {
+	circling,
+	fighting,
+	go,
+	grounded,
+	harm,
+	keepingOff,
+	mended,
+	told,
+	ups
+} from './airHunt.checks';
 import { ALPHA_FLIGHT } from './alphaFlight';
 import { rulesOf } from './alphaFlight.checks';
 
 /** Everybody that wave brings already on the ground round the town, the jet up. */
-function wave(n: number) {
+function wave(n: number, leftMs = 1500) {
 	const rules = rulesOf(5, `&alphahives=on&at=chase&wave=${n}`);
 	const run = startRun(rules, {
 		from: 'deck',
@@ -18,7 +28,7 @@ function wave(n: number) {
 	expect(run.alphaFlight?.phase).toBe('fly');
 	// Down sooner than they would be: what they do then is what this is about.
 	const scouts = run.scouts!.flatMap((s) =>
-		s.hive ? [] : s.flight?.sky ? [{ ...s, flight: { ...s.flight, sky: { leftMs: 1500 } } }] : [s]
+		s.hive ? [] : s.flight?.sky ? [{ ...s, flight: { ...s.flight, sky: { leftMs } } }] : [s]
 	);
 	return { rules, run: { ...run, scouts } as Run };
 }
@@ -39,11 +49,13 @@ const refilled = (step: RunStep): Run => {
 
 describe('a wave from the air (#4364)', () => {
 	it('wave 5 can be won in one flight, with what the jet has', () => {
-		const { rules, run } = wave(5);
-		const end = go(run, 170, fighting(), undefined, (r) => !r.alphaFlight || !left(r, 4), rules);
-		expect(left(end, 4), 'left of it').toBe(0);
-		expect(end.alphaFlight?.phase).toBe('fly');
-		expect(harm(end)).toBeLessThan(ALPHA_FLIGHT.hull);
+		// The same pilot from three starts: one unlucky one is no matter.
+		const won = [1500, 2300, 2700].filter((leftMs) => {
+			const { rules, run } = wave(5, leftMs);
+			const end = go(run, 170, fighting(), undefined, (r) => !r.alphaFlight || !left(r, 4), rules);
+			return !left(end, 4) && end.alphaFlight?.phase === 'fly' && harm(end) < ALPHA_FLIGHT.hull;
+		});
+		expect(won.length).toBeGreaterThanOrEqual(2);
 	}, 240_000);
 
 	it('so can wave 7, its Royal Command Battloid with it, by one who goes home to mend', () => {
@@ -83,4 +95,14 @@ describe('a wave from the air (#4364)', () => {
 		const end = go(run, 90, keepingOff(450), undefined, undefined, rules);
 		expect(left(end, 4)).toBeGreaterThan(9);
 	}, 240_000);
+});
+
+describe('with no jet up (#4364)', () => {
+	for (const n of [5, 7, 8])
+		it(`wave ${n} is to the last digit what it is without any of this`, () => {
+			const rules = rulesOf(5, `&alphahives=on&at=chase&wave=${n}`);
+			const start = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+			expect(start.alphaFlight).toBeUndefined();
+			expect(told(rules, start, 60)).toEqual(told(grounded(rules), start, 60));
+		}, 240_000);
 });

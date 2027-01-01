@@ -51,7 +51,7 @@ export const AIR = {
 	/** Coming down: m/s along, then the last of it from this high (m) by ./scoutFly; no nearer whoever they see there than this (m). */
 	down: { speed: 70, from: 5, room: 12, ring: 9 },
 	/** What the jet takes of it, in pilots (./alphaFlight `hull`): a disc, and a missile. A claw is as on foot. */
-	harm: { disc: 0.16, missile: 0.25 },
+	harm: { disc: 0.09, missile: 0.25 },
 	/** Its body, to what meets it: this far round its middle on the level, and up (m). */
 	body: { wide: 3.6, tall: 1.9 },
 	/** With somebody on the ground too, one in this many stays down for them. */

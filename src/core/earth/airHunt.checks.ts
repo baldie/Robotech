@@ -6,6 +6,7 @@ import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '.
 import { hands } from '../players/hands.checks';
 import { flying, inAir, jetOf, LEVEL, rulesOf, toward } from './alphaFlight.checks';
 import { enforcerAt } from './enforcer';
+import { RIDE, STILL } from './invidWaves.checks';
 import { royalAt, type RoyalHue } from './royal';
 import { scoutAt, scoutUp, type Scout } from './scout';
 import type { Spot } from './openGround';
@@ -133,11 +134,11 @@ export function fighting(): Pilot {
 		goal = pick.id;
 		since++;
 		if (!away && (gap(pick.position, at) < 80 || since > 480)) [away, since] = [true, 0];
-		if (away && since > 200) [away, since, goal] = [false, 0, null];
+		if (away && since > 150) [away, since, goal] = [false, 0, null];
 		if (!away) {
 			const to = { ...pick.position, y: pick.position.y + (pick.royal ? 4 : 1.5) };
 			return {
-				stick: { ...toward(run, clearOf(at, to)), throttle: 0.35 },
+				stick: { ...toward(run, clearOf(at, to)), throttle: 0.25 },
 				fire: () => true,
 				missile: () => t % 20 === 0
 			};
@@ -179,4 +180,25 @@ export const mended = ({ run }: RunStep): Run => {
 	const jet = jetOf(run);
 	if (!jet || !jet.harm) return run;
 	return { ...run, alphaHangar: { ...run.alphaHangar!, jet: { ...jet, harm: 0 } } };
+};
+
+/** `run` on its own for `seconds` by `r`: everything about the Invid, twice a second. */
+export const told = (
+	r: RunRules,
+	run: Run,
+	seconds: number,
+	hand = (t: number) => (t % 500 < 200 ? RIDE : STILL)
+) => {
+	const out: string[] = [];
+	for (let t = 0; t < seconds * 60; t++) {
+		({ run } = stepRun(run, hand(t), r));
+		if (t % 30 === 0) out.push(JSON.stringify([run.scouts, run.discs, run.swarm]));
+	}
+	return out;
+};
+/** The same rules, with nothing in them that could send anybody up. */
+export const grounded = (r: RunRules): RunRules => {
+	const { air: _, ...rest } = r.alphaHangar!;
+	void _;
+	return { ...r, alphaHangar: rest as NonNullable<RunRules['alphaHangar']> };
 };

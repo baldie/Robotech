@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { startRun } from '../net/start';
 import { hands } from '../players/hands.checks';
-import { stepRun, type Run, type RunRules } from '../run';
+import type { Run } from '../run';
 import { end, fly, jetOf, LEVEL, phaseOf, press, rolledOut, rulesOf } from './alphaFlight.checks';
 import {
 	aloft,
@@ -13,6 +13,7 @@ import {
 	enforcer,
 	gap,
 	go,
+	grounded,
 	harm,
 	isUp,
 	mended,
@@ -24,11 +25,11 @@ import {
 	scout,
 	soldier,
 	straight,
+	told,
 	trooper,
 	ups,
 	weaving
 } from './airHunt.checks';
-import { RIDE, STILL } from './invidWaves.checks';
 import { SCOUT } from './scout';
 
 const HIGH = { x: 0, y: 160, z: -300 };
@@ -357,27 +358,6 @@ describe('hiding up there', () => {
 });
 
 describe('with no jet up', () => {
-	/** `run` on its own for `seconds` by `r`: everything about the Invid, twice a second. */
-	const told = (
-		r: RunRules,
-		run: Run,
-		seconds: number,
-		hand = (t: number) => (t % 500 < 200 ? RIDE : STILL)
-	) => {
-		const out: string[] = [];
-		for (let t = 0; t < seconds * 60; t++) {
-			({ run } = stepRun(run, hand(t), r));
-			if (t % 30 === 0) out.push(JSON.stringify([run.scouts, run.discs, run.swarm]));
-		}
-		return out;
-	};
-	/** The same rules, with nothing in them that could send anybody up. */
-	const grounded = (r: RunRules): RunRules => {
-		const { air: _, ...rest } = r.alphaHangar!;
-		void _;
-		return { ...r, alphaHangar: rest as NonNullable<RunRules['alphaHangar']> };
-	};
-
 	it('nothing about the Invid has changed: they do to the last digit what they did without this', () => {
 		const kinds = new Set<string>();
 		for (const wave of [5, 8]) {
@@ -386,7 +366,8 @@ describe('with no jet up', () => {
 			const start = startRun(waves, { from: 'deck', speed: 0, stages: [] });
 			expect(start.alphaFlight).toBeUndefined();
 			for (const s of start.scouts!) kinds.add(s.kind ?? 'scout');
-			expect(told(waves, start, 40)).toEqual(told(grounded(waves), start, 40));
+			// Long enough for a wave to be down and about: airHunt.sweep.test.ts goes on.
+			expect(told(waves, start, 15)).toEqual(told(grounded(waves), start, 15));
 		}
 		expect([...kinds].sort()).toEqual(['royalCommand', 'scout', 'shockTrooper', 'soldier']);
 	}, 60_000);
