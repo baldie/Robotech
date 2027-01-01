@@ -113,6 +113,8 @@ export interface PilotPose {
 	readonly poses?: FootPoses;
 	/** What the body does for a claw, a window, a big drop or a blast (#4082, core/onfoot/reactions). Absent: nothing. */
 	readonly reacts?: Reacting;
+	/** 0 .. 1 into the knees' give out of the Veritech, or before the hop in (#4490, ../climb). Absent: none. */
+	readonly absorb?: number;
 	/** What the hands are at (#4083, core/onfoot/handJobs). Absent: nothing. */
 	readonly work?: readonly Working[];
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
@@ -790,6 +792,7 @@ export function createPilotView(
 			...(pose.lying ? { lying: pose.lying } : {}),
 			...(pose.poses ? { poses: pose.poses } : {}),
 			...(pose.reacts ? { reacts: pose.reacts } : {}),
+			...(pose.absorb ? { absorb: pose.absorb } : {}),
 			...(pose.work ? { work: pose.work } : {}),
 			...(pose.blaster && pose.aim
 				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }

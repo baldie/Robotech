@@ -889,3 +889,36 @@ describe('the pilot carries the repair kit in the right fist (#862)', () => {
 		expect(wheel.hand_L.y).toBeGreaterThan(lap.hand_L.y + 0.15);
 	});
 });
+
+describe('the knees giving under a landing out of the Veritech (#4490)', () => {
+	const stood = { stride: 0, gait: 0, crouch: 0, air: 0, vy: 0, moving: 0 };
+	const feet = (pose: ReturnType<typeof pilotBody>) => {
+		const at = jointPositions(pose);
+		return [at.foot_L, at.foot_R];
+	};
+
+	it('goes down over feet that stay where they are, all the way down and up', () => {
+		const plain = pilotBody(stood);
+		const hips = jointPositions(plain).hips.y;
+		let was = hips;
+		for (let absorb = 0.1; absorb < 1.05; absorb += 0.1) {
+			const pose = pilotBody({ ...stood, absorb });
+			feet(pose).forEach((f, i) => {
+				const from = feet(plain)[i]!;
+				expect(Math.hypot(f.x - from.x, f.y - from.y, f.z - from.z)).toBeLessThan(0.01);
+			});
+			expect(Math.min(...contactPoints(pose).map((p) => p.y))).toBeCloseTo(0, 5);
+			const now = jointPositions(pose).hips.y;
+			expect(now).toBeLessThan(was);
+			was = now;
+		}
+		expect(was).toBeLessThan(hips - 0.25);
+	});
+
+	it('leaves a held crouch, the air and the MIA guard as they are', () => {
+		for (const over of [{ crouch: 1 }, { air: 1 }, { guard: 1 }])
+			expect(pilotBody({ ...stood, ...over, absorb: 1 })).toEqual(
+				pilotBody({ ...stood, ...over, absorb: 0 })
+			);
+	});
+});

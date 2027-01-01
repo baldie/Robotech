@@ -91,7 +91,7 @@ function drawn() {
 }
 
 describe("another player's climb (#4084)", () => {
-	it('out: from the seat to their feet, over in half a second', () => {
+	it('out: from the seat to their feet in under half a second, then out of the crouch', () => {
 		const d = drawn();
 		d.show(inIt(100));
 		d.show(beside(102));
@@ -104,7 +104,9 @@ describe("another player's climb (#4084)", () => {
 		}
 		expect(heights.at(-1)).toBe(0);
 		expect(heights.filter((y) => y > 1).length).toBeGreaterThan(3);
-		d.show(beside(131));
+		// Down, and rising out of the crouch (#4490), then upright.
+		expect(d.pilots[0]!.climb!.land).toBeGreaterThan(0.3);
+		for (let t = 131; t < 146; t += 2) d.show(beside(t));
 		expect(d.pilots[0]!.climb).toBeNull();
 	});
 

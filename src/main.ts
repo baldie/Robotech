@@ -5592,8 +5592,8 @@ engine.runRenderLoop(() => {
 				),
 				!!step.foot.aboard
 			);
-		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
-		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
+		// David's pilot_jump (#757) on the push off, into the Veritech too (#4490); `?jumpsfx=off` is its kill switch.
+		if (jumpSfxOn) stepAudio?.hops(step.foot, step.run.clock);
 		// Drivable cars (#810): the door, the key, the revs, the squeal, the scrape, the sputter.
 		if (step.drive && rules.drive) {
 			driveAudioWanted();
