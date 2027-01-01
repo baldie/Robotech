@@ -116,9 +116,6 @@ export async function touchTargetFaults(
 			await page.goto(served.url, { waitUntil: 'load' });
 			const look = async (label: string) => {
 				const layout = await readTouchControls(page);
-					appendFileSync(
-						`${moment.name} ${label} ${JSON.stringify(layout.controls.map((c) => [c.id, Math.round(c.right - c.left), Math.round(c.bottom - c.top), Math.round(c.left), Math.round(c.top)]))}\n`
-					);
 				for (const p of [...touchLayoutProblems(layout), ...touchTargetProblems(layout)])
 					faults.push(`${moment.name}, ${label}: ${p}`);
 			};
