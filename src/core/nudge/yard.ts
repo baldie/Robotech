@@ -1,7 +1,8 @@
 /**
  * Mission text in the yard on Earth (#3830): when each line is due, on the sim
- * clock. For whoever has never heard of Protoculture or a Cyclone: find the
- * canister, pour it in, and, if they still only stand there, get on.
+ * clock. For whoever has never heard of Protoculture or a Cyclone: pour in a
+ * canister of the two they carry (#4330), and, if they still only stand there,
+ * get on. With nothing left to pour and none in the tank, find some.
  *
  * What the Invid do when the engine starts is theirs to find out: no line hints
  * at it (#2734), and there is none once the yard is over.
@@ -18,6 +19,8 @@ export const YARD_NUDGE = {
 	firstMs: 2000,
 	/** Each line stays up this long. */
 	holdMs: 5000,
+	/** ...but the pour's, which says how (#4330) and is a walk away. */
+	pourMs: 8000,
 	/** Still not done this long after it went, and it comes back. */
 	againMs: 30_000,
 	/** Fuel in the tank and nobody on it for this long, and they are told to get on. */
@@ -36,7 +39,7 @@ export interface YardNudge {
 	readonly quietMs: number;
 	/** Its line has been up. */
 	readonly asked: boolean;
-	/** Where the Cyclone stands, while it is marked: from the pour's line coming back till there is fuel in it. */
+	/** Where the Cyclone stands, while it is marked: from the pour's line till there is fuel in it. */
 	readonly bike: Vec3 | null;
 	/** Space's (./space): there is no way to show here. */
 	readonly way: null;
@@ -79,28 +82,27 @@ export function stepYard(n: YardNudge, seen: YardSeen, dtMs: number): YardNudge 
 	// Done, whatever it was: its line is gone, and the next one's time starts.
 	if (errand !== n.errand) n = { ...createYardNudge(), errand };
 	if (!errand) return n;
-	const up = (again: boolean): YardNudge => ({
+	const up = (): YardNudge => ({
 		...n,
 		line: { id: errand, ms: 0 },
 		quietMs: 0,
 		asked: true,
-		bike: again && errand === 'refuel' ? seen.bike : n.bike
+		bike: errand === 'refuel' ? seen.bike : n.bike
 	});
-	if (seen.triedDry) return up(true);
+	if (seen.triedDry) return up();
 	if (n.line) {
 		const ms = n.line.ms + dtMs;
-		return { ...n, line: ms < YARD_NUDGE.holdMs ? { ...n.line, ms } : null };
+		const holdMs = errand === 'refuel' ? YARD_NUDGE.pourMs : YARD_NUDGE.holdMs;
+		return { ...n, line: ms < holdMs ? { ...n.line, ms } : null };
 	}
 	// Still pouring is not standing about.
 	const quietMs = seen.pouring ? 0 : n.quietMs + dtMs;
-	return quietMs >= (n.asked ? YARD_NUDGE.againMs : FIRST[errand])
-		? up(n.asked)
-		: { ...n, quietMs };
+	return quietMs >= (n.asked ? YARD_NUDGE.againMs : FIRST[errand]) ? up() : { ...n, quietMs };
 }
 
 /** How long each waits before its first showing. */
 const FIRST: Readonly<Record<Errand, number>> = {
 	fuel: YARD_NUDGE.firstMs,
-	refuel: 0,
+	refuel: YARD_NUDGE.firstMs,
 	board: YARD_NUDGE.boardMs
 };

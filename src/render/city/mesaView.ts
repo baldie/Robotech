@@ -27,6 +27,7 @@ import {
 	TUNNEL,
 	tunnelWall,
 	YARD,
+	YARD_MIDDLE,
 	type Side
 } from '../../core/earth/mesa';
 import type { MesaRun } from '../../core/earth/mesaStep';
@@ -57,7 +58,14 @@ export const MESA_LOOK = {
 	fades: 16,
 	/** The tunnel is painted in lengths of this (m). */
 	each: 4,
-	fence: { post: rgb('#6d5a48'), wire: rgb('#8a7a68'), wires: 6 }
+	/** Weathered boards side by side (#4330), each about so wide (m) and up to so much over the fence's height, on posts and two rails. */
+	fence: {
+		post: rgb('#6d5a48'),
+		boards: [rgb('#93795c'), rgb('#85694d'), rgb('#9c8365'), rgb('#7b6350')],
+		wide: 0.4,
+		ragged: 0.07,
+		rails: [0.5, 1.75]
+	}
 } as const;
 
 export interface MesaView {
@@ -197,27 +205,43 @@ export function mesaGeometry(side: Side): Geometry {
 const tunnelJoins = (x: number) =>
 	[...tunnelWall(1), ...tunnelWall(-1)].map((p) => [0, x + p.x] as const);
 
-/** The yard's fence: posts, and wires between them. */
+/** The yard's fence (#4330): boards with no gap between them, and behind them, on the yard's side, posts and rails. */
 export function fenceGeometry(): Geometry {
 	const g = geometry();
-	const { post, wire, wires } = MESA_LOOK.fence;
+	const { post, boards, wide, ragged, rails } = MESA_LOOK.fence;
 	for (const [a, b] of FENCES) {
 		const [dx, dz] = [b.x - a.x, b.z - a.z];
 		const long = Math.hypot(dx, dz);
 		const along = Math.abs(dx) > Math.abs(dz);
-		const n = Math.round(long / YARD.post);
-		for (let i = 0; i <= n; i++)
-			g.box(
-				[a.x + (dx * i) / n, YARD.fence / 2, a.z + (dz * i) / n],
-				[0.07, YARD.fence / 2 + 0.05, 0.07],
-				post
+		/** A box so far along the run and so far in from its boards, `half` long, `tall` and deep by half. */
+		const put = (
+			t: number,
+			inward: number,
+			y: number,
+			[l, h, d]: readonly [number, number, number],
+			color: RGB
+		) => {
+			const [x, z] = [a.x + dx * t, a.z + dz * t];
+			if (along) g.box([x, y, z + Math.sign(YARD_MIDDLE.z - a.z) * inward], [l, h, d], color);
+			else g.box([x + Math.sign(YARD_MIDDLE.x - a.x) * inward, y, z], [d, h, l], color);
+		};
+		const posts = Math.round(long / YARD.post);
+		for (let i = 0; i <= posts; i++)
+			put(i / posts, 0.13, YARD.fence / 2, [0.07, YARD.fence / 2, 0.06], post);
+		for (const y of rails) put(0.5, 0.07, y, [long / 2, 0.05, 0.025], post);
+		const n = Math.round(long / wide);
+		for (let i = 0; i < n; i++) {
+			// Uneven, the same every time; every other one a little proud, and lapping its neighbours.
+			const r = Math.abs(Math.sin(i * 12.9898 + a.x + a.z) * 43758.5453) % 1;
+			const top = YARD.fence + ragged * r;
+			put(
+				(i + 0.5) / n,
+				i % 2 ? 0.012 : -0.012,
+				top / 2,
+				[long / n / 2 + 0.01, top / 2, 0.02],
+				boards[Math.floor(r * 97) % boards.length]!
 			);
-		for (let k = 1; k <= wires; k++)
-			g.box(
-				[(a.x + b.x) / 2, (YARD.fence * k) / wires - 0.12, (a.z + b.z) / 2],
-				[along ? long / 2 : 0.018, 0.018, along ? 0.018 : long / 2],
-				wire
-			);
+		}
 	}
 	return g;
 }

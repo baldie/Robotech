@@ -86,6 +86,18 @@ describe('createRegisAudio (#3917)', () => {
 		await settle();
 		return audio;
 	};
+	it('fetches the opening’s order alone, then the rest once (#4330)', async () => {
+		const audio = make();
+		audio.warm(true);
+		audio.warm(true);
+		await settle();
+		expect(fetched).toHaveLength(1);
+		expect(fetched[0]).toContain('regis_lost_2');
+		audio.warm();
+		await vi.waitFor(() => expect(fetched).toHaveLength(71));
+		expect(new Set(fetched).size).toBe(71);
+	});
+
 	/** What a source ends up playing into. */
 	const into = (s: Source): Node => {
 		let n: Node = s;

@@ -41,7 +41,7 @@ it("Earth's opening has it with no word in the link, in its yard only (#3830)", 
 	expect(rulesAt('opening', '&missiontext=off').nudge).toBeFalsy();
 	const run = until(begin(rules), (r) => !!r.nudge?.line, 600, rules).at(-1)!.run;
 	expect(openingOf(run).phase).toBe('yard');
-	expect(run.nudge?.line?.id).toBe('fuel');
+	expect(run.nudge?.line?.id).toBe('refuel');
 	expect(throughJson(run.nudge)).toEqual(run.nudge);
 	// Skipped, or seen this visit: none of it in town.
 	expect(applyAct(run, rules, { kind: 'skipOpening' }).nudge).toBeUndefined();
