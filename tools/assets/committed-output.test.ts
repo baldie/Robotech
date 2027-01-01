@@ -92,6 +92,7 @@ describe('the committed slice variants', () => {
 		}
 		expect(skinned.sort()).toEqual([
 			'alpha-fighter/picked',
+			'alpha-veritech/picked',
 			'armoured-rider/picked',
 			'beta-fighter/picked',
 			'cyclone/slice',

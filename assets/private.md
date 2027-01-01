@@ -333,6 +333,28 @@ To make the GLB again:
 4. `npx tsx tools/assets/bake-one-model.ts alpha-fighter`, then
    `npm run assets:verify`.
 
+## The Alpha Fighter in three forms (#4361)
+
+**CC BY-SA** (made from VertexNebula's Battloid, Cults, and Nico_3D's MIT fighter above;
+both credited in `CREDITS.md`). The Battloid is one STL of 5.6 MB, which the game never
+needs, so it stays here; `assets/source/alpha-veritech/alpha.glb` is committed and is what
+`npm run assets` bakes.
+
+| Model | Folder | File | Source |
+|---|---|---|---|
+| `alpha-veritech` | `assets/private/alpha_battloid/raw/` | `alpha_battloid.stl`, sha256 `574cb6263b4b49311ad644c11eee8a4e9905dc8acb0c5d650909b0749528de00` | https://cults3d.com (the maker's page is not known) |
+
+To make the GLB again:
+
+1. Copy the STL into the folder, and pull the fighter: `git lfs pull --include="assets/source/alpha-fighter/**"`.
+2. With Blender 5.3, about a minute (`draft` after it, half that):
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/alpha_veritech.py -- assets/source/alpha-fighter/alpha.glb assets/private/alpha_battloid/raw/alpha_battloid.stl <out folder>`
+3. Copy `<out folder>/alpha.glb` to `assets/source/alpha-veritech/`, then
+   `npx tsx tools/assets/bake-one-model.ts alpha-veritech` and `npm run assets:verify`.
+
+Where each joint folds to is in the script and in `src/render/city/alphaForms.ts`, and must
+be the same in both (`alphaForms.test.ts` holds the fighter to David's).
+
 ## The Beta Fighter (#3252)
 
 **CC-BY-4.0** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`). The
