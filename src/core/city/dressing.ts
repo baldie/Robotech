@@ -50,6 +50,7 @@ import { unplantedTree } from './treeSpots';
 import {
 	holdAccentDraws,
 	isLampItem,
+	itemsOf,
 	OLD_PROPS,
 	propFor,
 	propStream,
@@ -625,12 +626,18 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	// Each item turned so its real front is where its yaw points (#1155, kits.ts ITEM_FRONTS).
 	const fronted = out.map((p) => (frontYaw(p.item) ? { ...p, yaw: p.yaw + frontYaw(p.item) } : p));
 	const kept = layout.oldProps ? fronted : offTheDoorways(layout, fronted);
-	const lifted = kept.map((p) => (isCar(p.item) ? p : onPaving(layout, p)));
+	// A shelter or a machine that came out on the road or in a shop (#4412): left out here, after
+	// its draws and its room are spent and it is off the doorways, so nothing else moves. Not in
+	// a place left for years: it keeps none of them (`leftStreets`), but its lamps fell clear of them.
+	const { abandoned } = localeOf(layout);
+	const lifted = kept
+		.filter((p) => abandoned || !KERBSIDE.has(p.item) || onPavement(layout, p))
+		.map((p) => (isCar(p.item) ? p : onPaving(layout, p)));
 	lifted.push(...plantedTrees(layout));
 	// The parking garage's roof car (#1857): last, so nothing above moves.
 	const roof = roofCar(layout);
 	if (roof) lifted.push(roof);
-	if (!localeOf(layout).abandoned) return lifted;
+	if (!abandoned) return lifted;
 	const left = [
 		...leftStreets(layout, lifted),
 		// The homes' yards (#2912), laid off all of it by the layout.
@@ -703,6 +710,33 @@ const STACK = 2;
 
 /** The kerb props with a front to face their street (#1155): the rest are kept wherever they fit. */
 const FACED: ReadonlySet<PropRole> = new Set(['shelter', 'vending', 'postbox']);
+
+/** The shelters and vending machines, old and new (#4412): stood on the pavement whole, or not at all. */
+const KERBSIDE: ReadonlySet<ItemRef> = new Set([
+	OLD_PROPS.shelter,
+	OLD_PROPS.vending,
+	...itemsOf('shelter'),
+	...itemsOf('vending')
+]);
+
+/**
+ * Whether all of `p`'s footprint, its middle and every corner, is on one level of
+ * raised ground (paving, or a terrace's deck), and none of it in a building's lot (#4412).
+ */
+function onPavement(layout: CityLayout, p: Placement): boolean {
+	const [w, , d] = itemSize(p.item);
+	const cos = Math.cos(p.yaw),
+		sin = Math.sin(p.yaw);
+	const top = groundTop(layout, p.x, p.z);
+	// The road is at 0: nothing raised is under it there.
+	if (top <= 0) return false;
+	for (const a of [-w / 2, w / 2])
+		for (const b of [-d / 2, d / 2]) {
+			const at = groundTop(layout, p.x + a * cos + b * sin, p.z - a * sin + b * cos);
+			if (Math.abs(at - top) > 1e-6) return false;
+		}
+	return !layout.buildings.some((b) => carOverlaps(p, b.lot));
+}
 
 /**
  * `p` raised onto the paving, lawn or median under it (core/city/ground
