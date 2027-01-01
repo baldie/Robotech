@@ -366,7 +366,7 @@ import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
 import { wireSounds } from './ui/soundWires';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
-import { armourBars, armourLoaded } from './ui/hud/armourBars';
+import { armourLoaded, cycloneBars } from './ui/hud/armourBars';
 import type { GearAudio } from './ui/gearAudio';
 import { gearStepWarm } from './ui/gearWarm';
 import type { ShopAudio } from './ui/shopAudio';
@@ -8416,8 +8416,8 @@ engine.runRenderLoop(() => {
 					podTicks(run.wallet, rules.economy)
 				)
 			: // The Cyclone's own, in armour (#2915, #3439).
-				rider && live && rules.drive!.code.inArmour(rider.drive)
-				? armourBars(
+				rider && live
+				? cycloneBars(
 						rider.drive,
 						rider.health,
 						rider.armour,
