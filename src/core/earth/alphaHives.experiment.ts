@@ -8,7 +8,7 @@ export default toggle({
 	on: 'on',
 	label: 'Alpha and hives',
 	about:
-		'On Earth there is a hangar somewhere among the ruins, with something under a cloth in it. Nobody tells you where. Repair it and you can fly it, as a fighter for now: open the throttle and it lifts straight up, and near its hangar, low and slow, hold Use to land. Too far out, or shot down, you lose it. You can land on the sand, but not get out in the storm. Across the town an Invid hive stands in a crater, and new waves rise out of it. Flowers of Life hide you on the way in, until an engine, a shot or being seen sets off its guards. Inside is protoculture to steal, if you can get out with it: a big way in, and a low one that only a Cyclone fits. It fills up again when you beat a wave',
+		'On Earth there is a hangar somewhere among the ruins, with something under a cloth in it. Nobody tells you where. Repair it and you can fly it, as a fighter for now: open the throttle and it lifts straight up, and near its hangar, low and slow, hold Use to land. Too far out, or shot down, you lose it. You can land on the sand, but not get out in the storm. Across the town an Invid hive stands in a crater, and new waves rise out of it. Flowers of Life hide you on the way in, until an engine, a shot or being seen sets off its guards. Inside is protoculture to steal, if you can get out with it: a big way in, and a low one that only a Cyclone fits. It fills up again when you beat a wave. What you bring home stacks up on a bench in the hangar, and buys the jet better guns, missiles and shields: stand at the part and hold Use',
 	issue: 4362,
 	tag: 'sim'
 });
