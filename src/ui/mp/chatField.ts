@@ -5,7 +5,7 @@
  * as text).
  */
 import type { ChatLine } from '../../core/net/mp/client';
-import { PHRASES, isPhraseId, type PhraseId } from '../../core/net/mp/phrases';
+import { PHRASES, isPhraseId, type PhraseId, type PhrasePlace } from '../../core/net/mp/phrases';
 import { tagLook } from '../../core/net/radarMark';
 
 /** The log dims after this long without a new line, unless the field is open. */
@@ -67,7 +67,11 @@ export function drawLog(list: HTMLElement, lines: readonly ChatLine[]): void {
  * coming" is never eaten. The depot store's 1 to 7 (#1616) work only with the
  * field shut, so the two never meet.
  */
-export function phraseKey(value: string, key: string): PhraseId | null {
+export function phraseKey(
+	value: string,
+	key: string,
+	_place: PhrasePlace = 'game'
+): PhraseId | null {
 	if (value !== '' || !/^[1-9]$/.test(key)) return null;
 	const id = Number(key) - 1;
 	return isPhraseId(id) ? id : null;

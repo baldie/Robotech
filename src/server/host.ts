@@ -31,6 +31,7 @@ import { stepGuardian } from '../core/guardian/guardian';
 import { gunAim } from '../core/guardian/view';
 import { createRoomHost, type RoomHost } from '../core/net/mp/host';
 import { hostedRules } from '../core/net/mp/hostedWorld';
+import type { LobbyTimes } from '../core/net/mp/lobby';
 import type { RoomDown, RoomUp } from '../core/net/mp/messages';
 import { createRoom, type Room } from '../core/net/mp/room';
 import { createRoomWorld, type RoomWorld } from '../core/net/mp/roomWorld';
@@ -92,6 +93,12 @@ export interface MpServerOptions {
 	readonly emptyCloseMs?: number;
 	/** Shared worlds open at once (#2434), of those with waves (#3030) and of those without: each steps every player in it. */
 	readonly maxShared?: number;
+	/** Worlds with waves open at once, lobbies and games (#4494): past it nobody can ask for another. */
+	readonly maxWorlds?: number;
+	/** ...nor while this many play already, in all of them. */
+	readonly maxPlaying?: number;
+	/** How long things take in a lobby (core/net/mp/lobby): a test's. */
+	readonly lobby?: Partial<LobbyTimes>;
 	/** Makes a shared world's rules from its seed; `hostedRules` unless a test says. */
 	readonly worldRules?: (seed: number, waves: boolean) => RunRules;
 	/** How a player starts in one (core/net/mp/roomWorld): a test's. */

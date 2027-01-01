@@ -14,6 +14,17 @@ export const PHRASES = [
 	'Thanks'
 ] as const;
 
+/** The lobby's own six (#4494). */
+export const LOBBY_PHRASES: readonly string[] = [];
+
+/** Where a player is, for the phrases they are offered (#4494). */
+export type PhrasePlace = 'game' | 'lobby';
+
+/** The ids offered there, in order. */
+export function phrasesOf(_place: PhrasePlace): readonly PhraseId[] {
+	return [];
+}
+
 /** A phrase's id: its place in `PHRASES`. */
 export type PhraseId = number;
 

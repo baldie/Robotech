@@ -19,6 +19,7 @@ import { createPoseTrack, type PoseTrack } from './interp';
 import {
 	MP_VERSION,
 	type ArrivalAlarm,
+	type LobbyInfo,
 	type Pose,
 	type Refusal,
 	type RoomDown,
@@ -26,7 +27,8 @@ import {
 	type RosterEntry,
 	type Screen,
 	type SeatId,
-	type WireRecord
+	type WireRecord,
+	type WorldBiome
 } from './messages';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { NO_NAME } from './names';
@@ -162,6 +164,20 @@ export interface MpClient {
 	letGo(): void;
 	/** The other players as a shared world's snapshot has them, all of them: whoever is not there is drawn no more (#3032). */
 	others(players: readonly { readonly id: SeatId; readonly pose: Pose }[]): void;
+	/** The world's lobby (#4494); null while the game is on. */
+	readonly lobby: LobbyInfo | null;
+	/** Hears the lobby each time the room says it, null as the game begins. Returns the way to stop. */
+	onLobby(listener: (lobby: LobbyInfo | null) => void): () => void;
+	/** In the lobby: a new name or colour. */
+	me(look: { readonly name?: string; readonly colour?: string }): void;
+	/** In the lobby: this page has the level loaded. Said again by itself to a room that seats it anew. */
+	loaded(): void;
+	/** In the lobby: somebody is at this page. */
+	here(): void;
+	/** In the lobby: Start was pressed. */
+	start(): void;
+	/** The page is about to start over and come back for its seat (#4494): `close` says no goodbye. */
+	keepSeat(): void;
 	/** Leaves the room. */
 	close(): void;
 }
@@ -187,6 +203,8 @@ export interface MpClientOptions {
 	readonly world?: string;
 	/** Optional reconnect token from a prior session (#2216). */
 	readonly token?: string;
+	/** Asks for a new world there (#4494), in place of `world`. */
+	readonly create?: WorldBiome;
 	/** Each welcome (#1753): the room's world seed, once this page is seated. */
 	readonly welcomed?: (seed: number | null) => void;
 	/** Called when the room emits a positioned arrival alarm event (#2215). */
@@ -619,6 +637,13 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 					latest.delete(id);
 				}
 		},
+		lobby: null,
+		onLobby: () => () => {},
+		me() {},
+		loaded() {},
+		here() {},
+		start() {},
+		keepSeat() {},
 		close() {
 			send({ kind: 'bye' });
 			off();

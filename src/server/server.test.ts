@@ -571,6 +571,16 @@ describe('many worlds on one server (#2214)', () => {
 	});
 });
 
+/** Start, once the room would take it; true when the game is on. */
+async function begin(page: Dialed): Promise<boolean> {
+	const lobbies = () =>
+		page.heard.flatMap((m) => (m.kind === 'lobby' || m.kind === 'welcome' ? [m.lobby] : []));
+	page.send({ kind: 'loaded' });
+	await waitFor(() => lobbies().at(-1)?.start.length, 3000);
+	page.send({ kind: 'start' });
+	return (await waitFor(() => lobbies().at(-1) === null, 3000)) ?? false;
+}
+
 describe('a shared world on the server (#2434)', () => {
 	const list = async (port: number, query: string) => {
 		const res = await fetch(`http://127.0.0.1:${port}/worlds${query}`, {
@@ -685,12 +695,15 @@ describe('a shared world on the server (#2434)', () => {
 			});
 			const ids = listed.ok ? listed.data.worlds.map((w) => w.id) : [];
 			const page = await dial(server.port);
-			page.send({ ...hello(), world: ids[0]! });
+			// With none to join yet, a page asks for a new one (#4494).
+			const create = listed.ok && !ids.length ? listed.data.offers?.[0]?.create : undefined;
+			page.send({ ...hello(), ...(create ? { create } : { world: ids[0] ?? 'none' }) });
 			const welcome = await waitFor(kindOf(page, 'welcome'), 5000);
 			const { shared, waves } = welcome?.kind === 'welcome' ? welcome : {};
 			return { ids, shared, waves };
 		};
 		const asks = (link: string) => ({ shared: pickMpWorld(link), waves: pickMpCoop(link) });
+		expect(await joins(asks(''))).toEqual({ ids: [], shared: true, waves: true });
 		const coop = await joins(asks(''));
 		expect(coop).toMatchObject({ ids: [expect.any(String)], shared: true, waves: true });
 		// With that one open and played in, the kill switch reaches another world, without waves.
@@ -716,47 +729,17 @@ describe('a shared world on the server (#2434)', () => {
 			const run = gunner(0);
 			return { ...run, waves: { ...run.waves!, index: 11 } };
 		};
-		const server = await serve({ worldRules: () => SMALL, start });
-		const waves = async () => (await list(server.port, '?shared=1&waves=1')).map((w) => w.wave);
-		expect(await waves(), 'nobody in it yet').toEqual([1]);
+		const server = await serve({ worldRules: () => SMALL, start, lobby: { alone: 1 } });
+		const waves = async () =>
+			(await list(server.port, '?shared=1&waves=1&lobby=1')).map((w) => w.wave);
 		const page = await dial(server.port);
-		page.send({ ...hello(), world: 'coop-1' });
+		page.send({ ...hello(), create: 'city' });
 		await waitFor(kindOf(page, 'welcome'), 5000);
+		expect(await waves(), 'nobody in it yet').toEqual([1]);
+		await begin(page);
 		page.send({ kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
 		await waitFor(kindOf(page, 'world'), 5000);
 		expect(await waves()).toEqual([12]);
-	});
-
-	it('a world everybody is lost in is offered to nobody, and in a moment lets go of whoever is on it (#3032)', async () => {
-		const start = (): Run => {
-			const run = gunner(0);
-			const mia = { atMs: run.clock, afoot: false, at: run.craft.position, from: null, wave: 0 };
-			return { ...run, death: { ...run.death, mia } };
-		};
-		const server = await serve({ worldRules: () => SMALL, start, lostMs: 400 });
-		const ids = async () =>
-			(await list(server.port, '?shared=1&waves=1')).map((w) => w.id).join(' ');
-		const page = await dial(server.port);
-		page.send({ ...hello(), world: 'coop-1' });
-		await waitFor(kindOf(page, 'welcome'), 5000);
-		expect(await ids()).toBe('coop-1');
-		page.send({ kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
-		// Told of it first: the socket is still open.
-		await waitFor(kindOf(page, 'world'), 5000);
-		page.send({
-			kind: 'input',
-			records: [toWire(record(0))],
-			pose: null,
-			world: { entry: 1, snap: null }
-		});
-		const until = Date.now() + 300;
-		while ((await ids()) === 'coop-1' && Date.now() < until) await sleep(20);
-		expect(await ids(), 'a friend is offered a fresh one').toBe('coop-2');
-		const late = await dial(server.port);
-		late.send({ ...hello(), world: 'coop-1' });
-		expect(await waitFor(kindOf(late, 'refused'), 5000)).toEqual({ kind: 'refused', why: 'gone' });
-		await waitFor(() => page.ws.readyState === page.ws.CLOSED, 5000);
-		expect(page.ws.readyState).toBe(page.ws.CLOSED);
 	});
 
 	it('a page with no world to name joins a relay, never a shared one', async () => {
@@ -766,6 +749,161 @@ describe('a shared world on the server (#2434)', () => {
 		const a = await dial(server.port);
 		a.send(hello());
 		expect(await waitFor(kindOf(a, 'welcome'))).not.toHaveProperty('shared');
+	});
+});
+
+describe('worlds players ask for, and their lobbies (#4494)', () => {
+	const listed = async (port: number, query = '?shared=1&waves=1&lobby=1') => {
+		const res = await fetch(`http://127.0.0.1:${port}/worlds${query}`, {
+			headers: { origin: GAME }
+		});
+		return (await res.json()) as {
+			worlds: { id: string; playing: number; wave: number; lobby?: boolean }[];
+			offers?: unknown;
+		};
+	};
+	const small = { worldRules: () => SMALL };
+	const create = { ...hello('Rick'), create: 'city' };
+
+	it('none runs until somebody asks: a new one is an offer, and whoever asks is its host', async () => {
+		const built: number[] = [];
+		const worldRules = (seed: number) => {
+			built.push(seed);
+			return SMALL;
+		};
+		const server = await serve({ worldRules });
+		expect(await listed(server.port)).toMatchObject({
+			worlds: [],
+			offers: [{ biome: 'City', create: 'city' }, { biome: 'Earth' }]
+		});
+		expect(built).toEqual([]);
+		const rick = await dial(server.port);
+		rick.send(create);
+		expect(await waitFor(kindOf(rick, 'welcome'), 3000)).toMatchObject({
+			you: 1,
+			waves: true,
+			lobby: { host: 1 }
+		});
+		expect(built).toHaveLength(1);
+		const { worlds, offers } = await listed(server.port);
+		expect(worlds).toMatchObject([{ playing: 1, wave: 1, lobby: true }]);
+		expect(offers).toHaveLength(2);
+	});
+
+	it('two join by the list, see each other’s names, and start together; then the list says its wave', async () => {
+		const server = await serve(small);
+		const rick = await dial(server.port);
+		rick.send(create);
+		await waitFor(kindOf(rick, 'welcome'), 3000);
+		const [world] = (await listed(server.port)).worlds;
+		const lisa = await dial(server.port);
+		lisa.send({ ...hello('Lisa'), world: world?.id ?? 'none' });
+		expect(await waitFor(kindOf(lisa, 'welcome'), 3000)).toMatchObject({ lobby: { host: 1 } });
+		lisa.send({ kind: 'loaded' });
+		lisa.send({ kind: 'start' });
+		expect(await begin(rick)).toBe(true);
+		expect(await waitFor(() => lisa.heard.some((m) => m.kind === 'lobby' && !m.lobby))).toBe(true);
+		const [now] = (await listed(server.port)).worlds;
+		expect(now).toMatchObject({ playing: 2, wave: 1 });
+		expect(now).not.toHaveProperty('lobby');
+		// Somebody new goes straight into the game.
+		const max = await dial(server.port);
+		max.send({ ...hello('Max'), world: world!.id });
+		expect(await waitFor(kindOf(max, 'welcome'), 3000)).not.toHaveProperty('lobby');
+	});
+
+	it('at the cap nobody can ask for another, and those there can still be joined', async () => {
+		const server = await serve({ ...small, maxWorlds: 2 });
+		for (let i = 0; i < 2; i++) {
+			const page = await dial(server.port);
+			page.send(create);
+			expect(await waitFor(kindOf(page, 'welcome'), 3000)).not.toBeNull();
+		}
+		const late = await dial(server.port);
+		late.send(create);
+		expect(await waitFor(kindOf(late, 'refused'), 3000)).toEqual({ kind: 'refused', why: 'cap' });
+		const { worlds } = await listed(server.port);
+		expect(worlds).toHaveLength(2);
+		late.send({ ...hello('Late'), world: worlds[0]!.id });
+		expect(await waitFor(kindOf(late, 'welcome'), 3000)).toMatchObject({ you: 2 });
+	});
+
+	it('nor while as many play as the server can carry, however few worlds they are in', async () => {
+		const server = await serve({ ...small, maxPlaying: 1 });
+		const page = await dial(server.port);
+		page.send(create);
+		expect(await waitFor(kindOf(page, 'welcome'), 3000)).not.toBeNull();
+		const late = await dial(server.port);
+		late.send(create);
+		expect(await waitFor(kindOf(late, 'refused'), 3000)).toEqual({ kind: 'refused', why: 'cap' });
+	});
+
+	it('an empty lobby closes, and its id is no way into another', async () => {
+		const server = await serve({ ...small, emptyCloseMs: 80 });
+		const page = await dial(server.port);
+		page.send(create);
+		expect(await waitFor(kindOf(page, 'welcome'), 3000)).not.toBeNull();
+		const [{ id } = { id: 'none' }] = (await listed(server.port)).worlds;
+		expect(id).not.toBe('none');
+		page.send({ kind: 'bye' });
+		await waitFor(() => page.ws.readyState === page.ws.CLOSED, 3000);
+		expect((await listed(server.port)).worlds).toEqual([]);
+		const late = await dial(server.port);
+		late.send({ ...hello(), world: id });
+		expect(await waitFor(kindOf(late, 'refused'), 3000)).toEqual({ kind: 'refused', why: 'gone' });
+	});
+
+	it('a page from before the lobby is offered a world still, and told of the new version on joining it', async () => {
+		const server = await serve(small);
+		const page = await dial(server.port);
+		page.send(create);
+		expect(await waitFor(kindOf(page, 'welcome'), 3000)).toMatchObject({ lobby: { host: 1 } });
+		for (const query of ['?shared=1&waves=1', '?shared=1', '']) {
+			const { worlds, offers } = await listed(server.port, query);
+			expect(offers, query).toBeUndefined();
+			expect(worlds.length, query).toBeGreaterThan(0);
+			for (const { id } of [...worlds, { id: 'coop-99' }]) {
+				const old = await dial(server.port);
+				old.send({ ...hello('Old', 30), world: id });
+				expect(await waitFor(kindOf(old, 'refused')), `${query} ${id}`).toEqual({
+					kind: 'refused',
+					why: 'version'
+				});
+			}
+		}
+	});
+
+	it('everybody down, the same players are back in its lobby, and it is never offered while lost', async () => {
+		const start = (): Run => {
+			const run = gunner(0);
+			const mia = { atMs: run.clock, afoot: false, at: run.craft.position, from: null, wave: 0 };
+			return { ...run, death: { ...run.death, mia } };
+		};
+		const server = await serve({ ...small, start, lostMs: 400, lobby: { alone: 1 } });
+		const page = await dial(server.port);
+		page.send(create);
+		await waitFor(kindOf(page, 'welcome'), 3000);
+		expect(await begin(page)).toBe(true);
+		page.send({ kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
+		await waitFor(kindOf(page, 'world'), 3000);
+		page.send({
+			kind: 'input',
+			records: [toWire(record(0))],
+			pose: null,
+			world: { entry: 1, snap: null }
+		});
+		const ids = async () => (await listed(server.port)).worlds.map((w) => !!w.lobby);
+		const until = Date.now() + 300;
+		while ((await ids()).length && Date.now() < until) await sleep(20);
+		expect(await ids()).toEqual([]);
+		const said = page.heard.length;
+		const back = await waitFor(
+			() => page.heard.slice(said).find((m) => m.kind === 'lobby' && m.lobby),
+			3000
+		);
+		expect(back).toMatchObject({ lobby: { host: 1, loaded: [] } });
+		expect(await ids()).toEqual([true]);
+		expect(page.ws.readyState).toBe(page.ws.OPEN);
 	});
 });
 

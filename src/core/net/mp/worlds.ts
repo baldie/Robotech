@@ -4,7 +4,7 @@
  * `robotech.name` storage, and colour-fallback wording.
  */
 import { SEAT_COLOURS } from './colour';
-import type { Refusal, SeatId } from './messages';
+import type { Refusal, SeatId, WorldBiome } from './messages';
 
 export const NAME_STORAGE_KEY = 'robotech.name';
 export const WORLDS_TIMEOUT_MS = 2000;
@@ -85,6 +85,23 @@ export function reconcileDirectory(
 	};
 }
 
+/** A world as far as closing it goes. */
+export interface IdleWorld {
+	readonly id: string;
+	/** Seated, or their seat kept for them. */
+	readonly seated: number;
+	readonly emptySince: number | null;
+}
+
+/** The worlds to close now (#4494). */
+export function worldsToClose(
+	_worlds: readonly IdleWorld[],
+	_now: number,
+	_emptyCloseMs: number = EMPTY_CLOSE_MS
+): readonly string[] {
+	return [];
+}
+
 /** Orders worlds: lowest wave first, then most players, then oldest (§5). */
 export function sortWorlds<
 	T extends {
@@ -130,6 +147,15 @@ export interface WorldInfo {
 	/** Seats, counted in `playing`, kept for players whose connection is gone (#4429). */
 	readonly held?: readonly SeatId[];
 	readonly createdAt?: number;
+	/** Still in its lobby (#4494): a player goes straight there. */
+	readonly lobby?: boolean;
+}
+
+/** A world the server would open for whoever asks (#4494): nothing runs until somebody does. */
+export interface WorldOffer {
+	readonly biome: string;
+	/** What to ask for; absent, it cannot be yet. */
+	readonly create?: WorldBiome;
 }
 
 /** The seat this tab last had, and the world it is in (#4429). */
@@ -141,6 +167,8 @@ export interface OwnSeat {
 export interface WorldsResponse {
 	readonly worlds: readonly WorldInfo[];
 	readonly playing: number;
+	/** New worlds to be had (#4494). */
+	readonly offers?: readonly WorldOffer[];
 }
 
 export type WorldsRowState =
@@ -152,6 +180,7 @@ export type WorldsRowState =
 			readonly playing: number;
 			readonly worlds: readonly WorldInfo[];
 			readonly pingMs: number | null;
+			readonly offers?: readonly WorldOffer[];
 	  };
 
 export interface WorldButtonView {
@@ -168,6 +197,8 @@ export interface WorldsRowView {
 	readonly hidden: boolean;
 	readonly heading: string;
 	readonly buttons: readonly WorldButtonView[];
+	/** The new-world buttons, after the worlds (#4494). */
+	readonly offers?: readonly { readonly label: string; readonly create: WorldBiome | null }[];
 }
 
 /** Whether `world` is keeping this tab's own seat (#4429): its token gets it back, full or not. */
@@ -239,6 +270,8 @@ export function refusalNotice(why: Refusal): RefusalNotice {
 			};
 		case 'version':
 			return { message: 'A new version is out.', reload: true };
+		case 'cap':
+			return { message: '' };
 	}
 }
 

@@ -34,6 +34,8 @@ export function miaPrompt(device: InputDevice): string {
 export interface MiaWait {
 	/** The wave the world was lost at, once everybody is down; else null. */
 	readonly lostAt: number | null;
+	/** ...and the score they made together (#4494). */
+	readonly score?: string;
 	/** The name of whom they watch; null under the stamp. */
 	readonly watching: string | null;
 	/** There is another to watch: a press goes to them. */

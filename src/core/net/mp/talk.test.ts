@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHarness } from './harness';
 import { MP_VERSION, type RoomUp } from './messages';
-import { PHRASES, phraseText } from './phrases';
+import { LOBBY_PHRASES, PHRASES, phrasesOf, phraseText } from './phrases';
 import { createRoom, type Outgoing } from './room';
 import {
 	TYPING_BURST,
@@ -55,6 +55,25 @@ describe('quick phrases (#2240, spec section 7.3)', () => {
 		expect(phraseText(5)).toBe('Thanks');
 		for (const bad of [-1, 6, 1.5, NaN, '1', null, undefined, Infinity])
 			expect(phraseText(bad)).toBeNull();
+	});
+});
+
+describe('the lobby’s own phrases (#4494)', () => {
+	it('are six others, David’s three first, with ids after the game’s, which keep theirs', () => {
+		expect(LOBBY_PHRASES).toEqual([
+			"I'm ready",
+			"Let's go!",
+			'Hang on',
+			'Hi everyone',
+			'One more coming',
+			'Be right back'
+		]);
+		expect(phrasesOf('game')).toEqual([0, 1, 2, 3, 4, 5]);
+		expect(phrasesOf('lobby')).toEqual([6, 7, 8, 9, 10, 11]);
+		expect(phrasesOf('game').map(phraseText)).toEqual([...PHRASES]);
+		expect(phrasesOf('lobby').map(phraseText)).toEqual([...LOBBY_PHRASES]);
+		expect(isRoomUp({ kind: 'phrase', id: 11 })).toBe(true);
+		expect(isRoomUp({ kind: 'phrase', id: 12 })).toBe(false);
 	});
 });
 

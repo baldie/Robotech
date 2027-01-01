@@ -52,6 +52,11 @@ export function runText(kills: number, ms: number): string {
 	return `${kills} down · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** "12,034 points · 12 down · 3:05" (#4494) */
+export function scoreLine(_view: NameEntryView): string {
+	return '';
+}
+
 /** "3:05.4" (#3411): a run's time to the tenth, never rounded up to one it did not make. */
 export function timeText(ms: number): string {
 	// The clock is a sum of 60ths: a hair under a tenth is that tenth.

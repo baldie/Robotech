@@ -20,6 +20,8 @@ export interface JoinSteps<L, C> {
 	build(loaded: L): C;
 	/** Everything in the city drawn once, or given up waiting for. */
 	ready(): Promise<unknown>;
+	/** The world's game is on (#4494): a lobby is waited out here, the level in. */
+	begun?(): Promise<unknown>;
 	/** The page moves over to the world. */
 	enter(loaded: L, city: C): Promise<void>;
 	/** The first frames of the world itself. */

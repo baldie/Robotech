@@ -32,6 +32,20 @@ export function takeNote(store: NoteStore | null): string | null {
 	}
 }
 
+/** A world this tab is on its way back to (#4494), and what to say there of the game just lost. */
+export interface WayBack {
+	readonly world: string;
+	readonly said: string;
+}
+
+/** Kept for the next title, which goes straight back. */
+export function leaveWayBack(_store: NoteStore | null, _back: WayBack): void {}
+
+/** ...once. */
+export function takeWayBack(_store: NoteStore | null): WayBack | null {
+	return null;
+}
+
 /**
  * Hidden this long, a page may have been frozen, and the room frees a silent
  * seat after 30 s with no word to it (core/net/mp/room `HOLD_TICKS`).

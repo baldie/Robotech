@@ -21,6 +21,7 @@ import { pickColour } from './colour';
 import {
 	MP_VERSION,
 	type ArrivalAlarm,
+	type LobbyInfo,
 	type Pose,
 	type RoomDown,
 	type RosterEntry,
@@ -36,6 +37,7 @@ import { assignName } from './names';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { encodeSnap } from './snap';
 import type { RoomWorld } from './roomWorld';
+import type { LobbyTimes } from './lobby';
 import { clampWire, createHandsWatch, isRoomUp } from './wire';
 
 /** What a seat's tick read: the record taken, and the presses read with it (each once). */
@@ -81,6 +83,8 @@ export interface Room {
 	readonly lost: boolean;
 	/** ...and has been for `lostTicks`: every page has said so, and whoever has the room closes it. */
 	readonly ended: boolean;
+	/** Its lobby (#4494); null while the game is on, and always in a room without one. */
+	readonly lobby: LobbyInfo | null;
 }
 
 export interface RoomOptions {
@@ -117,6 +121,11 @@ export interface RoomOptions {
 	readonly world?: RoomWorld;
 	/** Ticks a lost world stays up for its pages to say so (`LOST_TICKS`, #3032). */
 	readonly lostTicks?: number;
+	/**
+	 * Its world begins from a lobby, and comes back to it once it is lost (#4494):
+	 * `again` makes the next one. Absent, the world runs from the first `enter`.
+	 */
+	readonly lobby?: { readonly again: () => RoomWorld; readonly times?: Partial<LobbyTimes> };
 	/** Makes a seat's reconnect token; absent, one a stranger could guess (tests, the tabs). */
 	readonly token?: () => string;
 }
@@ -851,6 +860,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 		},
 		get ended() {
 			return lostAt !== null && ticks - lostAt >= lostTicks;
+		},
+		get lobby() {
+			return null;
 		},
 		queued: (id) => seatsById.get(id)?.queue.length ?? 0,
 		acked: (id) => seatsById.get(id)?.ack ?? null

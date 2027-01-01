@@ -17,6 +17,7 @@
  */
 import type { MpClient } from '../../core/net/mp/client';
 import { CHAT_MAX } from '../../core/net/mp/chat';
+import type { PhrasePlace } from '../../core/net/mp/phrases';
 import { isTyping } from '../../core/net/mp/typing';
 import { chatKey, drawLog, drawPhrases, logDim, padLeaves, phraseKey } from './chatField';
 import './chat.css';
@@ -43,6 +44,10 @@ export interface ChatOptions {
 	readonly refocus: () => void;
 	/** Called as the field opens (e.g. to release on-foot pointer lock, #3757). */
 	readonly onOpen?: () => void;
+	/** Whose quick phrases it offers (#4494): the game's unless it says. */
+	readonly place?: PhrasePlace;
+	/** In the lobby's page (#4494): always there, in its place, with no button to open it. */
+	readonly docked?: boolean;
 	/** Whether the touch layout is up: the chat button shows. */
 	readonly touch: () => boolean;
 }
