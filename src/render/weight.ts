@@ -163,6 +163,8 @@ export interface CarriedGait extends Gait {
 	readonly lean?: Pick<Weight, 'pitch' | 'roll' | 'about'> & { readonly sink?: number };
 	/** A Battloid's knees bent (#4079, ./battloidMoves): metres its hips are down over its feet, and each foot off its place. */
 	readonly bend?: { readonly sink: number; readonly right: FootAt; readonly left: FootAt };
+	/** 0..1: how firmly each foot keeps its place on the street (#4347, ./plantedFeet). */
+	readonly planted?: number;
 	/** Destroyed (#4079): 0..1 down on its knee, and radians its head hangs. */
 	readonly fall?: { readonly knee: number; readonly nod: number };
 }
