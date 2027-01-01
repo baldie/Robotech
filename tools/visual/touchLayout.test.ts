@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE } from '../release/devices.ts';
 import { SHOTS } from './shots.ts';
-import { touchLayoutProblems, type Box } from './touchLayout.ts';
+import { touchLayoutProblems, touchTargetProblems, type Box } from './touchLayout.ts';
 
 const view = { width: 412, height: 839 };
 const box = (id: string, left: number, top: number, w: number, h: number): Box => ({
@@ -92,5 +92,42 @@ describe('the phone shots (#1430)', () => {
 		expect(PHONE.isMobile).toBe(true);
 		expect(PHONE.deviceScaleFactor).toBeGreaterThanOrEqual(2.5);
 		expect(PHONE.viewport!.width).toBeLessThan(PHONE.viewport!.height);
+	});
+});
+
+describe('touchTargetProblems (#4311)', () => {
+	const layout = (...controls: Box[]) => ({ viewport: view, controls });
+
+	it('passes 48 px buttons with 6 px between', () => {
+		expect(
+			touchTargetProblems(layout(box('#fire', 300, 700, 100, 48), box('#hop', 300, 646, 100, 48)))
+		).toEqual([]);
+	});
+
+	it('names a button under 48 px on either side', () => {
+		expect(touchTargetProblems(layout(box('#menu', 300, 10, 58, 44)))).toEqual([
+			'#menu is 58×44 px, under 48×48'
+		]);
+		expect(touchTargetProblems(layout(box('#fire', 300, 10, 40, 60)))).toEqual([
+			'#fire is 40×60 px, under 48×48'
+		]);
+	});
+
+	it('names two buttons closer than 6 px, side by side or one over the other', () => {
+		expect(touchTargetProblems(layout(box('#a', 0, 0, 60, 60), box('#b', 64, 0, 60, 60)))).toEqual([
+			'#a is only 4 px from #b, under 6'
+		]);
+		expect(touchTargetProblems(layout(box('#a', 0, 0, 60, 60), box('#b', 20, 62, 60, 60)))).toEqual(
+			['#a is only 2 px from #b, under 6']
+		);
+	});
+
+	it('leaves overlap to touchLayoutProblems, and the radar alone', () => {
+		expect(touchTargetProblems(layout(box('#a', 0, 0, 60, 60), box('#b', 20, 20, 60, 60)))).toEqual(
+			[]
+		);
+		expect(
+			touchTargetProblems(layout(box('#radar', 0, 0, 126, 126), box('#a', 127, 0, 60, 60)))
+		).toEqual([]);
 	});
 });
