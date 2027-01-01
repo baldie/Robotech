@@ -1,7 +1,7 @@
 {
-  "run": "mach-20270101T1451Z",
-  "started": "2027-01-01T14:51:33.428Z",
-  "ended": "2027-01-01T15:08:25Z",
-  "commit": "d48c6e376",
-  "outcome": "#3414 closed: David's phone holds 60 on Earth's old wave 11, and the new waves cost less on cloud CPU. E66: the first time off the Cyclone builds no shader in play (2 -> 0), the two frames 136-159 -> 97-110 ms, PR #4471. E67: one broken prop remakes every Invid's map, about 15 ms, filed for a builder (#4470). #4472: capture tags."
+  "run": "mach-20270101T2051Z",
+  "started": "2027-01-01T20:51:51.873Z",
+  "ended": "2027-01-01T21:07:13Z",
+  "commit": "bd26b7f20",
+  "outcome": "E69: a fight in the hive's chamber costs less than a street fight on the emulated phone (#4367; real phone owed). E70: flying the Alpha fits. E67 confirmed on #4474 (15-17 -> 1.8 ms). E65 closed unchanged."
 }

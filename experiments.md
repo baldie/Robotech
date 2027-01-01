@@ -94,11 +94,13 @@
 | The sunset's shadow steps (`?sundown=on`) or the gas station blast (`?gaspumps=on`) hitch | 0 | closed on cloud CPU: 7-11 ms a step; blast 22-42 ms at worst, +0.4 to 1.5 ms after; graphics card and phone unmeasured | E60 |
 | A black Royal Command Battloid (PR #4414) or the chips off a hit Invid (#4379) slow Earth | 0 | closed on cloud CPU: both as their base, no new shader in play; graphics card and several black ones at once untried | E63 |
 | Macross City runs at 22 ms a frame and freezes 2.5-3.1 s on entry on David's PC (sessions of 2026-12-31) | 0 | freezes closed: loading behind the card, counted as play by the recorder (#4417); slow frames not reproduced: the PC was building, and its quiet night draws still city views in 4.4-5.0 ms | E64 |
-| The window dolls' view is first made about 1.5 s into a plain city start: one shader and a 63-83 ms frame (cloud desktop, profiled) → ask for it behind the card, as a join does (#3221) | 0 | open, not tried | E65 |
-| The first time the rider leaves the Cyclone, the blaster (shape and shader) and the pilot's four-bone painted shadow shader are made in play (#4469) → make both behind the card | 1 | open until merged (PR #4471): links in play `2 -> 0`, the two frames `136-159 -> 97-110 ms` | E66 |
-| One broken prop makes every kind of Invid's map of the town again in one step (#4470); E37 measured Scouts only | 0 | open, for a builder: about 15 ms warm in Node for all kinds, 4 ms for Scouts alone | E67 |
+| The window dolls' view is first made about 1.5 s into a plain city start: one shader and a 63-83 ms frame (cloud desktop, profiled) → ask for it behind the card, as a join does (#3221) | 0 | closed, nothing changed: with the loading card on, the view is made at frame 1 behind the black; one shader and a 29-36 ms frame fall in the fade | E71 |
+| The first time the rider leaves the Cyclone, the blaster (shape and shader) and the pilot's four-bone painted shadow shader are made in play (#4469) → make both behind the card | 1 | kept (PR #4471, merged 2027-01-01): links in play `2 -> 0`, the two frames `136-159 -> 97-110 ms` | E66 |
+| One broken prop makes every kind of Invid's map of the town again in one step (#4470); E37 measured Scouts only | 1 | kept (a builder's PR #4474, checked by Mach): each later break 15-17 -> 1.7-1.8 ms in Node, the first about 5 ms dearer | E67 |
 | The endless waves of #4360 (up to 4 Battloids, 16 Invid out) cost more than the old wave 11 (#4445, #3414) | 0 | closed on cloud CPU: waves 9, 14 and 16 cost less; real phone unmeasured | E68 |
 | `noticed` events cause David's phone hitches (#3414) | 0 | closed: it is a state set on every step an Invid sees a pilot on foot; capture fix is #4472 | E66 |
+| A fight in the hive's chamber (#4367, PR #4484) costs a phone more than a street fight | 0 | closed on cloud CPU and software pixels: p95 10.6-12.5 against 17.2-19.5 ms, 70 draws against 124; real phone owed | E69 |
+| Flying the Alpha (#4488) slows Earth or hitches | 0 | closed on cloud CPU: p95 7.6-11.0 ms, boarding one 29-40 ms frame, losing it one 41 ms frame, 0 shaders when boarded the normal way; real phone owed | E70 |
 
 ## Experiments
 
@@ -1524,3 +1526,36 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### Nights on David's PC, 2026-12-31 to 2027-01-01 (set 1 to 2, so a guide only)
 
 - City stills 4.4-5.0 -> 3.0-3.4 ms; space work 4.0 -> 2.4; barrage p95 15.9 -> 15.6 (over 13.33), its longest 32 -> 16; Scouts p95 11.8 -> 12.6 (ranges overlap); fall p95 9.7 -> 11.8 (ranges overlap); Soldier 9.3 -> 9.2.
+
+### E66 and E67, update — kept
+
+- E66: PR #4471 merged 2027-01-01 15:21Z. E67: PR #4474 merged 16:37Z (`695b77eb8`).
+- **E67, its parent against it, 3 pairs in turn, seed 5, all kinds, ms:** warm median 15.1 17.1 17.1 -> 1.8 1.7 1.8; second break 25.6 33.2 21.3 -> 4.3 4.2 3.8; first break 74.1 76.3 64.7 -> 85.8 75.3 69.8 (means 72 -> 77). The first one in the bench also pays for building the maps and for cold code.
+
+### E69 — A fight in the hive's chamber (#4367, Tower's request)
+
+- **Status:** no-change (measured only) · **Commit:** `bd26b7f20`
+- **Device / profile:** cloud, headless Chromium, phone page at DPR 0.5, GL draws skipped, readable build, no profiler, two loads at once (one of each side)
+- **Prior attempts:** never tried.
+- **Chamber:** `&wave=2&alphahives=on&shotpilot=-112:0:-293.3:255`, `PLAN="look:60,land:1100:+KeyZ,fight:350:+KeyD,fight:350:-KeyD:+KeyA"`, read from frame 1181. 12 Invid up, 8 of them guards on the alert, 6 within 80 m. Wave 7 or later reaches the cap of 16 by itself, so no guard is called.
+- **Street:** `&wave=2&alphahives=on&shotdrive=whole&saddlegun=off&shotbunch=8`, armour on and salvos, read from the card opening.
+- **Chamber, 3 loads:** p50 8.5 7.7 7.4, p95 12.5 11.2 10.6, p99 17.7 15.4 14.5, draws 69 70 71, triangles 340-353k, longest 30 39 29, 0 links.
+- **Street, 3 loads:** p50 12.3 10.0 10.3, p95 19.5 18.2 17.2, p99 24.5 26.0 24.3, draws 124-125, triangles 334-350k, longest 32 40 34, 0 links.
+- **Pixels, really drawn in software (`interleave.ts`, `biome=earth`, portrait Pixel 7), held pose, 6 rounds:** street 409 ms (365-425), chamber toward the way out 289 (286-300), toward the wall 285 (280-303).
+- **My mistakes:** KeyQ does not fire on foot, KeyZ does, so the first two sets had nobody fighting (thrown out). Use `harness/fight.cjs` to see who is alert before reading a fight, and `harness/open.cjs` to leave out the card's frames.
+- **Weakness:** the two fights are not the same fight (on foot with the blaster, against armour and salvos).
+- **Next action:** a real phone in the hive, from `npm run timings`; then the last box of #4367.
+
+### E70 — Flying the Alpha (#4488)
+
+- **Status:** no-change (measured only) · **Commit:** `bd26b7f20`; same profile as E69, wave 7
+- **Over the town (`shothangar=over`), 3 loads:** p50 5.9 5.5 5.2, p95 11.0 10.4 9.4, draws 67-71, longest in flight 20-30 ms; one 55 ms frame in one load, not explained.
+- **Boarded and lifted (`shothangar=ready`, KeyF after the card opens), 2 loads:** p50 4.8 4.9, p95 7.6 7.9, draws 89-91; the boarding frames 31 and 29 ms (one uploads 4.5 MB); 0 links.
+- **A false alarm:** in one load started in the air, losing the jet took 134 + 72 ms and built 2 shaders, one of them the pilot's. Started in the air, the pilot had never been drawn. Boarded the normal way and flown into the town (2 loads, death on and off): one 41 ms frame, 0 links. Nothing filed.
+- **Not covered:** the graphics card, a real phone, the Alpha's other forms (#4486).
+
+### E71 — E65 closed: the dolls' view with the loading card on
+
+- **Status:** closed, nothing changed · **Commit:** `bd26b7f20`; phone page, city 5, `at=chase`, card on, 2 loads
+- The view is made at frame 1, behind the black. One shadow-depth shader (`COVER`, `THIN_INSTANCES`) links at frames 73 and 75 in a 29 and 36 ms frame; the card fades from 35 to 131. After it opens: 0 links, longest frame 22 and 25 ms. E65's readings did not wait for the card.
+- **Trend:** reviewed to `313833060`. Draws flat at 189. Three p95 flags (`46f8c325e`, `4c6ad50b4`, `313833060`) on slow runners, an unflagged run between the first two.
