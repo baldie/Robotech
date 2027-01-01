@@ -104,5 +104,45 @@ export default {
 		frame: 36
 	}),
 	'earth-alpha-far': at('far', 'Too far out: told to return (#4473)', { hud: true, frame: 36 }),
-	'earth-alpha-high-phone': at('high', '...on a phone', { device: 'phone', hud: true, frame: 36 })
+	'earth-alpha-high-phone': at('high', '...on a phone', { device: 'phone', hud: true, frame: 36 }),
+	'earth-pile-door': at(
+		'pile',
+		'In its doorway: the canisters brought home, stacked on the bench (#4368)',
+		{ camera: 'pilot,0,~18,2' }
+	),
+	'earth-pile-bench': at('bench', 'At the bench, seven canisters stored: Take canister (#4368)', {
+		hud: true
+	}),
+	'earth-alpha-guns': at(
+		'guns',
+		'At the Alpha’s guns, enough stored for the first level: Get in, Upgrade guns (#4368)',
+		{ hud: true }
+	),
+	'earth-alpha-missiles': at('missiles', 'At its missiles, the same (#4368)', { hud: true }),
+	'earth-alpha-shields': at('shields', 'At its shields, the same (#4368)', { hud: true }),
+	'earth-alpha-poor': at('poor', 'At its guns with two canisters stored: what it needs (#4368)', {
+		hud: true
+	}),
+	'earth-alpha-poor-phone': at('poor', '...and on a phone (#4368)', { hud: true, device: 'phone' }),
+	'earth-alpha-plain': at(
+		'ready',
+		'The Alpha with nothing bought for it, to set beside the next two (#4368)',
+		{ camera: JET }
+	),
+	'earth-alpha-half': at('half', 'The first level of its guns, missiles and shields (#4368)', {
+		camera: JET
+	}),
+	'earth-alpha-full': at('full', 'The big level of all three, and a big pile (#4368)', {
+		camera: JET
+	}),
+	'earth-alpha-fullflown': at('fullflown', 'The big level of all three, in the air (#4368)', {
+		hud: true,
+		frame: 60,
+		camera: 'craft,16,~150,-12'
+	}),
+	'earth-alpha-guns-phone': at(
+		'guns',
+		'At its guns on a phone, enough stored: Get in, Upgrade guns (#4368)',
+		{ hud: true, device: 'phone' }
+	)
 } satisfies Record<string, Scenario>;

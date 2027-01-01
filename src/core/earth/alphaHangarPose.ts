@@ -6,6 +6,9 @@
  * stage of the repair done; `short`: uncovered, with no scrap on them, the Cyclone
  * parked beside them and a canister for it on their belt (#4437); `lying`: at the jet,
  * covered, the Cyclone beside them and a repair kit lying at their feet (#4468);  `beta`: before the bigger shape behind it.
+ * With Protoculture brought home (#4368): `pile`, in the doorway, 14 canisters on the bench; `bench`, at it; `guns`, `missiles`,
+ * `shields`: at that part of the repaired jet, enough there for its first level; `poor`: at its guns, too little; `half` and `full`:
+ * at the jet with each part at its first level, and its big one; `fullflown`: that one, flown.
  * In the Alpha (#4473), the Cyclone left where it is: `apron`, out before the doorway on its wheels; `flown`, low over the
  * ruins on its way home, a landing offered; `over`, above the roofs looking across the town at the hangar; `high`, as
  * high as the climb goes; `far`, too far out, told to come back.
@@ -16,7 +19,7 @@ import type { Run, RunRules } from '../run';
 import { multiply } from '../math';
 import { levelAt, TAKEOFF } from '../spare/takeoff';
 import { ALPHA_FLIGHT } from './alphaFlight';
-import { ALPHA_HANGAR } from './alphaHangar';
+import { ALPHA_HANGAR, HANGAR_BENCH } from './alphaHangar';
 import { CELLS } from './cells';
 import { spotFrom } from './garage';
 
@@ -32,6 +35,15 @@ const STATES = [
 	'short',
 	'lying',
 	'beta',
+	'pile',
+	'bench',
+	'guns',
+	'missiles',
+	'shields',
+	'poor',
+	'half',
+	'full',
+	'fullflown',
 	'apron',
 	'flown',
 	'over',
@@ -58,7 +70,31 @@ const DONE: Partial<Record<HangarState, number>> = {
 	mend1: 1,
 	mend2: 2,
 	ready: 3,
-	short: 0
+	short: 0,
+	pile: 0,
+	bench: 3,
+	guns: 3,
+	missiles: 3,
+	shields: 3,
+	poor: 3,
+	half: 3,
+	full: 3
+};
+/** How many canisters are on the bench in each, and how good all of the jet is. */
+const STORED: Partial<Record<HangarState, number>> = {
+	pile: 14,
+	bench: 7,
+	guns: 7,
+	missiles: 7,
+	shields: 7,
+	poor: 2,
+	half: 3,
+	full: 40
+};
+const LEVEL: Partial<Record<HangarState, number>> = { half: 1, full: 2, fullflown: 2 };
+const levelled = (state: HangarState) => {
+	const n = LEVEL[state];
+	return n ? { levels: { guns: n, missiles: n, shields: n } } : {};
 };
 const LONG_AGO = 60_000;
 
@@ -67,13 +103,16 @@ const FLOWN: Partial<Record<HangarState, readonly [number, number, number, numbe
 	apron: [0, 0, 0, 0],
 	flown: [230, 60, 4, 60],
 	over: [430, 150, 14, 90],
+	fullflown: [430, 150, 0, 90],
 	high: [640, 560, 32, 120],
 	far: [2950, 220, 2, 90]
 };
-function flownPose(run: Run, rules: RunRules, [out, up, down, speed]: readonly number[]): Run {
+function flownPose(run: Run, rules: RunRules, state: HangarState): Run {
+	const [out, up, down, speed] = FLOWN[state]!;
 	const { at, flight } = rules.alphaHangar!;
 	const h = {
 		...run.alphaHangar!,
+		...levelled(state),
 		stage: 3,
 		paid: 0,
 		uncoveredAt: run.clock - LONG_AGO,
@@ -86,15 +125,15 @@ function flownPose(run: Run, rules: RunRules, [out, up, down, speed]: readonly n
 	const { run: aboard } = flight.boarded({ ...walks, alphaHangar: h }, rules, 1);
 	const far = Math.hypot(before.x, before.z) || 1;
 	const [tx, tz] = [-before.x / far, -before.z / far];
-	const yaw = out! ? Math.atan2(-tx, -tz) : at.yaw;
+	const yaw = out ? Math.atan2(-tx, -tz) : at.yaw;
 	const craft = {
 		position: {
-			x: before.x + tx * out!,
-			y: out! ? up! : TAKEOFF.rideHeight,
-			z: before.z + tz * out!
+			x: before.x + tx * out,
+			y: out ? up : TAKEOFF.rideHeight,
+			z: before.z + tz * out
 		},
-		orientation: multiply(levelAt(yaw), levelDown((down! * Math.PI) / 180)),
-		speed: speed!
+		orientation: multiply(levelAt(yaw), levelDown((down * Math.PI) / 180)),
+		speed: speed
 	};
 	const { home: _, ...jet } = aboard.alphaHangar!.jet!;
 	void _;
@@ -103,8 +142,8 @@ function flownPose(run: Run, rules: RunRules, [out, up, down, speed]: readonly n
 		clock: run.clock,
 		craft,
 		craftBefore: craft,
-		...(out! ? { wheels: null, gear: { down: false, extension: 0 } } : {}),
-		alphaFlight: { phase: out! ? 'fly' : 'wheels' },
+		...(out ? { wheels: null, gear: { down: false, extension: 0 } } : {}),
+		alphaFlight: { phase: out ? 'fly' : 'wheels' },
 		alphaHangar: {
 			...aboard.alphaHangar!,
 			jet: { ...jet, position: craft.position, orientation: craft.orientation }
@@ -142,14 +181,21 @@ export function hangarPose(run: Run, rules: RunRules, { state }: HangarStage): R
 	const kit = rules.alphaHangar;
 	if (!kit || !run.alphaHangar) return run;
 	const { deep, alpha, beta } = ALPHA_HANGAR;
-	if (state in FLOWN) return flownPose(run, rules, FLOWN[state]!);
+	if (state in FLOWN) return flownPose(run, rules, state);
 	const stage = DONE[state];
 	const { clock } = run;
 	const ago = state === 'reveal' ? clock : clock - LONG_AGO;
 	const alphaHangar =
 		stage === undefined
 			? run.alphaHangar
-			: { stage, paid: 0, uncoveredAt: ago, ...(stage ? { stageAt: ago } : {}) };
+			: {
+					stage,
+					paid: 0,
+					uncoveredAt: ago,
+					...(stage ? { stageAt: ago } : {}),
+					...(STORED[state] ? { pile: STORED[state] * CELLS.cell } : {}),
+					...levelled(state)
+				};
 	const posed: Run = {
 		...run,
 		alphaHangar,
@@ -160,12 +206,17 @@ export function hangarPose(run: Run, rules: RunRules, { state }: HangarStage): R
 	const spot =
 		state === 'street'
 			? { right: 0, out: deep / 2 + 16 }
-			: state === 'door'
+			: state === 'door' || state === 'pile'
 				? { right: 0, out: deep / 2 + 1 }
 				: state === 'beta'
 					? { right: 5.9, out: beta }
-					: { right: 0, out: alpha + 5.13 + 0.9 };
+					: state === 'bench'
+						? { right: -6.35, out: HANGAR_BENCH.out[1] + 0.7 }
+						: state === 'missiles' || state === 'shields'
+							? { right: 3.2, out: alpha + (state === 'shields' ? 1.8 : 0.2) }
+							: { right: 0, out: alpha + 5.13 + 0.9 };
 	const { x, z } = spotFrom(kit.at, spot.right, spot.out);
-	const yaw = kit.at.yaw + (state === 'beta' ? -Math.PI / 2 : Math.PI);
+	const side = state === 'beta' || state === 'missiles' || state === 'shields';
+	const yaw = kit.at.yaw + (side ? -Math.PI / 2 : Math.PI);
 	return placePilot(posed, rules, { x, y: 0, z }, yaw);
 }

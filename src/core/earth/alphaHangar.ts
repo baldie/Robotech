@@ -22,6 +22,7 @@ import type { Quat, Vec3 } from '../math';
 import type { PlayerId } from '../players/id';
 import { once, rectApart, rectFrom, within } from './garage';
 import { outwards } from './land';
+import type { AlphaLevels, AlphaPart } from './alphaPile';
 import { atMesa } from './mesa';
 import { RUIN_BOUNDS } from './ruinBlocks';
 
@@ -253,10 +254,14 @@ export const BETA_BODY: readonly HangarBox[] = [
 	...both({ right: [3.1, 4.7], up: [0, 8.2], out: [-4.7, 0.4] })
 ];
 
-/** What of it is solid: its walls, its roof, and the two jets, cloths and all. */
+/** The bench the Protoculture brought home stands on (#4368), to one side inside the doorway: clear of an Enforcer's way in, and seen from it. */
+export const HANGAR_BENCH: HangarBox = { right: [-7.3, -5.4], up: [0, 0.9], out: [8.4, 9.4] };
+
+/** What of it is solid: its walls, its roof, the bench, and the two jets, cloths and all. */
 export interface HangarSolids {
 	readonly walls: readonly Box[];
 	readonly roof: readonly Box[];
+	readonly bench: Box;
 	readonly alpha: readonly Box[];
 	readonly beta: readonly Box[];
 }
@@ -277,6 +282,7 @@ export function hangarSolids(h: HangarPlace): HangarSolids {
 	all = {
 		walls: HANGAR_WALLS.map(stood()),
 		roof: ROOF.map(stood()),
+		bench: stood()(HANGAR_BENCH),
 		alpha: ALPHA_BODY.map(stood(ALPHA_HANGAR.alpha)),
 		beta: BETA_BODY.map(stood(ALPHA_HANGAR.beta))
 	};
@@ -296,6 +302,10 @@ export interface AlphaHangar {
 	readonly stirredAt?: number;
 	/** The Alpha itself (#4473, ./alphaFlight), from the first time somebody gets in. Absent: in its stall, whole, its tank full. */
 	readonly jet?: AlphaJet;
+	/** The Protoculture brought home (#4368, ./alphaPile), in ticks as a belt's is. Absent: none yet. */
+	readonly pile?: number;
+	/** What of the jet has been made better with it. Absent: nothing. */
+	readonly levels?: AlphaLevels;
 }
 
 /** The Alpha Fighter once it has been flown (#4473): one for everybody. */
@@ -332,4 +342,9 @@ export interface HangarTold {
 	readonly stage?: number;
 	/** The Beta's cloth stirred. */
 	readonly stirred?: true;
+	/** Protoculture put on the pile, in ticks (#4368), or a canister taken off it. */
+	readonly stored?: number;
+	readonly took?: true;
+	/** The part of the jet just made better, and to what level. */
+	readonly fitted?: { readonly part: AlphaPart; readonly level: number };
 }

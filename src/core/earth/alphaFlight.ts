@@ -58,7 +58,7 @@ export const ALPHA_FLIGHT = {
 	down: { across: 36, accel: 30, sink: 9, soft: 2.5 },
 	/** A stick past this takes it back. */
 	takes: 0.25,
-	/** What it takes before it is lost, in pilots: a Scout's claw is a third of one. */
+	/** What it takes before it is lost, in pilots: a Scout's claw is a third of one. As it is found: better shields take more (./alphaPile). */
 	hull: 3,
 	/** Flying into something: no harm under this speed into it (m/s), one pilot's worth for each so much more, and no more for so long (ms). */
 	crash: { from: 14, each: 45, gapMs: 700 },
@@ -68,7 +68,7 @@ export const ALPHA_FLIGHT = {
 	bail: { high: 45, sink: 9, safeMs: 6500 },
 	/** The Invid feel it from here (m): the whole map (Canon.md: a transforming fighter, from kilometres away). */
 	felt: 6000,
-	/** Its gun: a round's worth on an Invid, and how wide of one the help still has it hit (degrees). */
+	/** Its gun, as it is found (./alphaPile): a round's worth on an Invid, and how wide of one the help still has it hit (degrees). */
 	gun: { damage: 1, assistDeg: 2.5, range: 600 },
 	/** Its salvo. */
 	salvo: {

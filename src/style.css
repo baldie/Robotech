@@ -1371,6 +1371,17 @@ body:not([data-prompts])
 	left: auto;
 	right: calc(100% + 0.5rem);
 }
+/* Narrow screens: a long word (what an upgrade needs, #4368) wraps, and stays on the screen. */
+@media (max-width: 640px) {
+	:is(#repair-radial, #use-hold):not(.corner) .say {
+		width: max-content;
+		max-width: calc(50vw - 0.5 * clamp(4.75rem, 13vmin, 6.5rem) - 0.5rem);
+		box-sizing: border-box;
+		white-space: normal;
+		line-height: 1.1;
+		border-radius: 0 1.1rem 1.1rem 0;
+	}
+}
 /* Narrow screens: the instruments fill the bottom left, so the prompt rises over them. */
 @media (max-width: 640px) {
 	:is(#repair-radial, #use-hold).corner {

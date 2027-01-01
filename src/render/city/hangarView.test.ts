@@ -3,6 +3,7 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -16,9 +17,15 @@ import {
 import { spotFrom } from '../../core/earth/garage';
 import { auditShadows } from '../shadowPolicy';
 import { clothAt, layCloth } from './clothShape';
+import { ALPHA_PARTS } from '../../core/earth/alphaPile';
+import { HANGAR_BENCH } from '../../core/earth/alphaHangar';
+import { createAlphaUpgrades } from './alphaUpgrades';
 import { coplanarOverlaps } from './coplanar';
+import { PILE, pileSpot } from './hangarPile';
 import { createHangarView } from './hangarView';
+import { CELL_SIZE } from './cellView';
 import { CITY_LOOK } from './looks';
+import type { Geometry } from './supplyView';
 
 const place = { x: 120, z: -90, yaw: Math.PI / 2 };
 const engine = new NullEngine();
@@ -168,5 +175,49 @@ describe('a cloth over a jet (#4362)', () => {
 		);
 		v.frame(out, undefined, 0, EYE);
 		expect(stand.position.equalsWithEpsilon(home)).toBe(true);
+	});
+});
+
+describe('what is brought home, drawn (#4368)', () => {
+	it('stacks the canisters on the bench, none in another, the first ones on its top', () => {
+		const spots = Array.from({ length: PILE.across * PILE.high * PILE.deep }, (_, k) =>
+			pileSpot(place, k)
+		);
+		const { center, half } = hangarSolids(place).bench;
+		const r = (CELL_SIZE.across * PILE.size) / 2;
+		for (const [k, a] of spots.entries()) {
+			expect(Math.abs(a.x - center.x)).toBeLessThan(half.x - r + 0.01);
+			expect(Math.abs(a.z - center.z)).toBeLessThan(half.z - r + 0.01);
+			expect(a.y).toBeGreaterThan(HANGAR_BENCH.up[1] - 1e-6);
+			if (k < PILE.across) expect(a.y).toBeCloseTo(center.y + half.y);
+			for (const b of spots.slice(0, k))
+				expect(
+					Math.hypot(a.x - b.x, a.z - b.z) > 2 * r || Math.abs(a.y - b.y) > CELL_SIZE.tall
+				).toBe(true);
+		}
+	});
+
+	it('hangs the one set each part has been taken to on the jet, and no two faces in one plane', () => {
+		const scene = new Scene(engine);
+		const faces = new Map<string, Geometry>();
+		const ups = createAlphaUpgrades((name, g) => {
+			faces.set(name, g);
+			return new Mesh(name, scene);
+		});
+		const on = () => ups.meshes.filter((m) => m.isEnabled(false)).map((m) => m.name);
+		ups.show({ guns: 1, missiles: 0, shields: 2 }, true);
+		expect(on()).toEqual(['Hangar: Alpha guns 1', 'Hangar: Alpha shields 2']);
+		ups.show({ guns: 1, missiles: 0, shields: 2 }, false);
+		expect(on()).toEqual([]);
+		ups.show(undefined, true);
+		expect(on()).toEqual([]);
+		expect(faces.size).toBe(ALPHA_PARTS.length * 2);
+		for (const level of [1, 2]) {
+			const at = ALPHA_PARTS.flatMap((p) => faces.get(`Hangar: Alpha ${p} ${level}`)!.positions);
+			const every = at.slice(0, at.length / 3).map((_, i) => i);
+			expect(coplanarOverlaps(at, every, { limit: 10 })).toEqual([]);
+			// Clear of the ground it rolls on.
+			expect(Math.min(...at.filter((_, i) => i % 3 === 1))).toBeGreaterThan(0.6);
+		}
 	});
 });

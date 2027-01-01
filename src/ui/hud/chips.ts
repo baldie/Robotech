@@ -27,7 +27,16 @@ import type { InputDevice } from '../../core/input/intent';
 import { driveLabel, type DriveOffer } from './driveButton';
 import type { ExitOffer } from './exitButton';
 import type { RadialView } from './repairRadial';
-import { buttonKey, mashWord, mendWord, useGlyph, useLabel } from './usePrompt';
+import {
+	buttonKey,
+	mashWord,
+	mendWord,
+	partWord,
+	pileWord,
+	useGlyph,
+	useLabel,
+	type PileSays
+} from './usePrompt';
 
 /**
  * `?glyphs=keys|pad|touch` (`view`, capture and debug only): the glyphs drawn
@@ -93,7 +102,9 @@ export function useChips(
 	/** What `drive` offers is a bike (#2894). */
 	bike = false,
 	/** What the Alpha Fighter's repair still asks for, in scrap (#4362). */
-	price: number | null = null
+	price: number | null = null,
+	/** ...and what its hangar has to say (#4368). */
+	pile: PileSays | null = null
 ): ChipView[] {
 	const key = useGlyph(device);
 	const chip = (word: string, role: ChipRole, extra: Partial<ChipView> = {}): ChipView => ({
@@ -106,9 +117,9 @@ export function useChips(
 		role,
 		...extra
 	});
-	// The beacon off a roof takes no press, nor the Alpha with no scrap (#4437): the car beside you may have the Use.
-	if ((!offer || offer === 'roof' || offer === 'mendShort') && (drive === 'in' || drive === 'dead'))
-		return [chip(driveLabel(drive, bike), 'press')];
+	// The beacon off a roof takes no press, nor the Alpha with no scrap (#4437) or its bench (#4368): the car beside you may have the Use.
+	const hint = !offer || offer === 'roof' || offer === 'mendShort' || offer === 'pileIs';
+	if (hint && (drive === 'in' || drive === 'dead')) return [chip(driveLabel(drive, bike), 'press')];
 	if (!offer) return [];
 	if (offer === 'roof') return [chip('Needs a rooftop', 'none', { dim: true })];
 	// The grapple's mash (#2418): each press fills the ring round the cap, the foe drains it.
@@ -148,6 +159,21 @@ export function useChips(
 		const hold = mendWord(offer === 'pickMend' ? 'mendAlpha' : 'uncover', price);
 		return [chip('Pick up', 'tap'), chip(hold, 'pressHold', { fill, held })];
 	}
+	// The canisters stored by it, and its parts made better (#4368): a hold, over a tap that gets in or picks up.
+	const stored = pile?.stored ?? 0;
+	if (offer === 'pileIs') return [chip(pileWord(stored, false), 'none', { dim: true })];
+	if (offer === 'takeCan' || offer === 'pickTakeCan') {
+		const take = chip(pileWord(stored, true), 'pressHold', { fill, held });
+		return offer === 'pickTakeCan' ? [chip('Pick up', 'tap'), take] : [...ride, take];
+	}
+	if (offer === 'upgrade' || offer === 'pickUpgrade') {
+		const word = pile?.part ? partWord(pile.part, stored) : 'Upgrade';
+		const tap = chip(offer === 'upgrade' ? 'Get in' : 'Pick up', 'tap');
+		return [tap, chip(word, 'pressHold', { fill, held })];
+	}
+	// ...and with too little for one, what it would take.
+	if (offer === 'in' && pile?.part)
+		return [chip('Get in', 'press'), chip(partWord(pile.part, stored), 'none', { dim: true })];
 	// The Alpha Fighter over its hangar (#4473), for as long as it is held.
 	if (offer === 'landAlpha') return [chip('Land', 'hold', { fill, held })];
 	// Beside the Cyclone with something to pour (#3436): a tap gets on, or picks up what lies there.

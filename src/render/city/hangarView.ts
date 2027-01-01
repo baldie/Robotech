@@ -15,6 +15,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import { pileCans } from '../../core/earth/alphaPile';
 import {
 	ALPHA_BODY,
 	ALPHA_HANGAR,
@@ -33,6 +34,8 @@ import { TAKEOFF } from '../../core/spare/takeoff';
 import { WORLD_GROUP } from '../groups';
 import { castShadow } from '../shadowPolicy';
 import { engines } from './alphaPreview';
+import { createAlphaUpgrades } from './alphaUpgrades';
+import { benchBoxes, createHangarPile } from './hangarPile';
 import { alphaGear } from './fighterGear';
 import { createAlphaModel, loadAlpha, type AlphaModel } from './alphaModel';
 import { clothAt, layCloth, type Cloth, type ClothMove } from './clothShape';
@@ -147,6 +150,9 @@ function shed(h: HangarPlace): Geometry {
 	slab([-w + wall / 2, w - wall / 2], [-0.02, 0.045], [-d + wall / 2, d - 0.04], LOOK.slab);
 	slab([-gap, gap], [-0.02, 0.03], [d - 0.04, d + 6], LOOK.slab);
 	slab([-0.12, 0.12], [0.045, 0.085], [-3.5, d - 0.08], LOOK.line);
+
+	// The bench the Protoculture is stacked on (#4368).
+	benchBoxes(slab);
 
 	// A kerb round the foot of its walls, inside.
 	for (const s of [-1, 1]) {
@@ -592,7 +598,14 @@ export function createHangarView(
 	});
 	const panels = doors.map((p) => p.hinge);
 	const small = [open, ...doors.map((p) => p.m)];
-	castShadow(scene, [walls, alpha.mesh, beta.mesh, ...small]);
+	// What has been bought for it (#4368), on it wherever it is.
+	const upgrades = createAlphaUpgrades((name, g) => {
+		const m = mesh(name, g);
+		m.parent = alphaStand;
+		return m;
+	});
+	castShadow(scene, [walls, alpha.mesh, beta.mesh, ...small, ...upgrades.meshes]);
+	const pile = createHangarPile(scene, place);
 
 	let jet: Jet | null = null;
 	let asked = false;
@@ -627,7 +640,7 @@ export function createHangarView(
 		alphaStand.position.set(p.x - under.x, p.y - under.y, p.z - under.z);
 	};
 	return {
-		meshes: [walls, alpha.mesh, beta.mesh, ...small],
+		meshes: [walls, alpha.mesh, beta.mesh, ...small, ...upgrades.meshes],
 		frame(h, hold, clock, eye, flown = null) {
 			eyeAt.set(eye.x, eye.y, eye.z);
 			mat.setVector3('eye', eyeAt);
@@ -648,6 +661,8 @@ export function createHangarView(
 			clothStand.setEnabled(near);
 			betaStand.setEnabled(near);
 			put(flown);
+			if (off < NEAR.load) pile.load();
+			pile.show(near ? pileCans(h) : 0);
 			if (!near && !flown) return;
 			const { clothMs, stirMs } = ALPHA_HANGAR;
 			const from = h?.uncoveredAt;
@@ -659,6 +674,7 @@ export function createHangarView(
 			const stir = stirred === undefined ? 1 : clamp((clock - stirred) / stirMs, 0, 1);
 			// Nothing of the jet shows through its cloth, nor costs anything under it until it is wanted.
 			for (const m of small) m.setEnabled(drag > 0.7);
+			upgrades.show(h?.levels, drag > 0.7 && !!jet);
 			const stage = h?.stage ?? 0;
 			const k = h?.stageAt === undefined ? 1 : clamp((clock - h.stageAt) / STAGE_MS, 0, 1);
 			// Drawn from the first tug at the cloth, so its paint is ready as it comes off.
@@ -674,7 +690,8 @@ export function createHangarView(
 		dispose() {
 			disposed = true;
 			jet?.dispose();
-			for (const m of [walls, alpha.mesh, beta.mesh, ...small]) m.dispose();
+			pile.dispose();
+			for (const m of [walls, alpha.mesh, beta.mesh, ...small, ...upgrades.meshes]) m.dispose();
 			for (const n of [alphaStand, clothStand, betaStand, ...panels]) n.dispose();
 			mat.dispose();
 		}
