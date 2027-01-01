@@ -116,7 +116,11 @@ export interface Flowers {
 	readonly torn: readonly (number | null)[];
 }
 
+/** `n` patches, all ripe. The hive's (#4365) come after the town's and are never torn: a run keeps nothing of them. */
 export const ripeFlowers = (n: number): Flowers => ({ torn: Array<null>(n).fill(null) });
+/** How many of `patches` can be torn: the hive's cannot. */
+export const podsIn = (patches: readonly Patch[]): number =>
+	patches.filter((p) => p.kind !== 'hive').length;
 
 /** How long ago patch `k` was torn (ms); null for one that never was. */
 export function tornFor(f: Flowers | undefined, k: number, clock: number): number | null {
@@ -172,9 +176,13 @@ export function shelterOf(
 	patches: readonly Patch[],
 	f: Flowers | undefined,
 	clock: number,
-	t: FlowerTuning = FLOWERS
+	t: FlowerTuning = FLOWERS,
+	/** The hive is calm (#4365): alarmed, its own flowers hide nobody. */
+	calm = true
 ): Shelter | undefined {
-	const up = patches.filter((_, k) => grown(f, k, clock, t) >= t.shelters);
+	const up = patches.filter(
+		(p, k) => (calm || p.kind !== 'hive') && grown(f, k, clock, t) >= t.shelters
+	);
 	if (!up.length) return undefined;
 	return (from, at) => {
 		if (at.y >= PATCH.tall[1]) return false;
@@ -316,7 +324,10 @@ export function layFlowers(town: FlowerTown): Patch[] {
 	const wide = RINGS.spine + RINGS.sand[0];
 	const lane = main.width / 2 - SITES.kerb;
 	/** Each kind's spots: where one is tried, and whether it is such a place. */
-	const sites: Record<Exclude<PatchKind, 'hive'>, { try: () => Spot; is: (at: Spot) => boolean }> = {
+	const sites: Record<
+		Exclude<PatchKind, 'hive'>,
+		{ try: () => Spot; is: (at: Spot) => boolean }
+	> = {
 		street: {
 			try: () => ({
 				x: range(main.from, main.to),
@@ -360,7 +371,7 @@ export function layFlowers(town: FlowerTown): Patch[] {
 }
 
 /** A patch's stalks, in a ring round its pod, none quite where it should be. */
-function stalksOf(range: (from: number, to: number) => number): Stalk[] {
+export function stalksOf(range: (from: number, to: number) => number): Stalk[] {
 	const turn = range(0, 2 * Math.PI);
 	return Array.from({ length: PATCH.stalks }, (_, k) => {
 		const a = turn + ((k + range(-0.15, 0.15)) / PATCH.stalks) * 2 * Math.PI;

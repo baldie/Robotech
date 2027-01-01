@@ -32,6 +32,7 @@ import type { Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import type { Run, RunRules, RunStep } from '../run';
 import { NO_EVENTS, type Waves } from '../waves/waves';
+import { HIVE } from './hive';
 import { RINGS } from './land';
 import { royalAt, type RoyalHue } from './royal';
 import { SCOUT, scoutAt, scoutUp, withEdge, type Scout, type ScoutWorld } from './scout';
@@ -286,6 +287,7 @@ function arrivals(
 	const green = lacks('green', greenCount(index));
 	const edge = invidEdge(index);
 	const fallen = rules.ruins?.fallen;
+	const hive = rules.hive?.at;
 	const came = spots.map((p, k) => {
 		// The Soldiers (#3424), each in a Scout's place: the first of one bunch, then of the other.
 		const nth = k === 0 ? 0 : k === one.spots.length ? 1 : Infinity;
@@ -309,8 +311,10 @@ function arrivals(
 		if (hue) {
 			const far = Math.hypot(p.x, p.z) || 1;
 			const { out, up } = rules.invid!.tuning.royal;
-			const over = { x: p.x * (1 + out / far), z: p.z * (1 + out / far) };
-			return withEdge(royalAt(world, over, facing, next + k, up, hue, fallen), edge);
+			// Out of the hive's crown (#4365), where there is one.
+			const over = hive ?? { x: p.x * (1 + out / far), z: p.z * (1 + out / far) };
+			const high = hive ? HIVE.launch.up : up;
+			return withEdge(royalAt(world, over, facing, next + k, high, hue, fallen), edge);
 		}
 		const s =
 			nth < wanted
@@ -321,7 +325,9 @@ function arrivals(
 					: last < diggers
 						? trooperAt(world, p, facing, next + k, true, fallen)
 						: scoutAt(world, p, facing, next + k, fallen);
-		return fromSky(withEdge(s, edge), k < one.spots.length ? k : k - one.spots.length);
+		const turn = k < one.spots.length ? k : k - one.spots.length;
+		// With a hive they leave it one after another, all of them (#4365).
+		return fromSky(withEdge(s, edge), hive ? k : turn, hive);
 	});
 	// Further out than a plant is felt, they still set out for one torn as they come (#3227).
 	const plant = rules.flowers?.code.tornPulses(run, rules)[0]?.at;
@@ -423,7 +429,11 @@ export function strays(run: Run, rules: RunRules): readonly Vec3[] {
 
 /** What `RunRules.invid` brings with it, for `stepRun` and the page. */
 export const INVID_WAVE_CODE = {
-	begun,
+	/** ...and the hive's guards about it (#4365), where there is one. */
+	begun(run: Run, rules: RunRules, seed: number, chase?: boolean): Run {
+		const out = begun(run, rules, seed, chase);
+		return rules.hive?.code.begun(out, rules) ?? out;
+	},
 	wavesStep,
 	lastCounted,
 	lullLeft,

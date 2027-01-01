@@ -60,7 +60,9 @@ function byFlower(run: Run, rules: RunRules): boolean {
 	const near = kit.tuning.near + (rules.decoy?.tuning.flower ?? 0);
 	return kit.at.some(
 		(f, k) =>
-			Math.hypot(f.x - p.x, f.z - p.z) <= near && grown(run.flowers, k, run.clock, kit.tuning) >= 1
+			f.kind !== 'hive' &&
+			Math.hypot(f.x - p.x, f.z - p.z) <= near &&
+			grown(run.flowers, k, run.clock, kit.tuning) >= 1
 	);
 }
 

@@ -2490,7 +2490,9 @@ export function createRun(
 		// ...and every truck (#2903).
 		...(rules.trucks ? { trucks: rules.trucks.code.shutTrucks(rules.trucks.at.length) } : {}),
 		// ...and every Flower of Life ripe (#3227).
-		...(rules.flowers ? { flowers: rules.flowers.code.ripeFlowers(rules.flowers.at.length) } : {}),
+		...(rules.flowers
+			? { flowers: rules.flowers.code.ripeFlowers(rules.flowers.code.podsIn(rules.flowers.at)) }
+			: {}),
 		// ...and every flock of birds on its first perch (#3239).
 		...(rules.birds ? { birds: rules.birds.code.flocksAtStart(rules.birds.at) } : {}),
 		// The way in open again if a run starts beyond it (#2905), a retry too.
@@ -2507,7 +2509,9 @@ export function createRun(
 	// The opening on Earth (#2913): its waves wait for the town.
 	if (rules.opening) return rules.opening.code.begun(run, rules, invidSeed);
 	// Earth's waves begun (#2906), a retry too.
-	return rules.invid?.code.begun(run, rules, invidSeed) ?? run;
+	const waves = rules.invid?.code.begun(run, rules, invidSeed) ?? run;
+	// ...and the hive's guards about it (#4365), on a visit too.
+	return rules.hive?.code.begun(waves, rules) ?? waves;
 }
 
 /**
@@ -2962,7 +2966,7 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		? flown
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
-			: blasted(gasGoes(minesGo(scouted(flown, rules), rules, was.clock), rules));
+			: blasted(gasGoes(minesGo(scouted(hived(flown, rules), rules), rules, was.clock), rules));
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
@@ -6835,6 +6839,14 @@ function regisTold(
 	return { ...step, run: seen, ...(said.length ? { regis: said } : {}) };
 }
 
+/** The Invid hive (#4365, earth/hiveStep), set off or settling, before its guards move. */
+function hived(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!rules.hive || !run.hive) return step;
+	const players = [bodyAt(run), ...othersAt(run)];
+	return rules.hive.code.hiveStep(step, pulsesOf(step, rules), players, rules);
+}
+
 /**
  * The Invid Scouts' step (#2895, core/earth/scout): each after the
  * player's body in the world, which is handed to it, with the protoculture at work. A claw that lands is a hit on the pilot,
@@ -6868,20 +6880,31 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	// What each has its mind on, off what it sensed of the last step (#4059).
 	const minded = rules.scouts.colony?.curious?.code.attending(run, rules, rumbles, fallen);
 	const invid = minded?.scouts ?? run.scouts;
-	const now = [...(soldiers?.heeding(invid) ?? invid)];
+	const keeps = rules.hive?.code;
+	const heeded = soldiers?.heeding(invid) ?? invid;
+	const now = keeps ? heeded.map((s) => (s.hive ? keeps.untold(s) : s)) : [...heeded];
+	// In the hive's own flowers, and it calm (#4365), none of them sees anybody.
+	const hidden = !!keeps?.hides(run, rules, quarry.position);
 	// The experiment (#3507) sees them all as the step began, and never `now`, which changes as each one goes.
 	const picks = trial?.code.picksOf(trial, run.scouts, world, rules.storm?.stormHides);
 	const went = now.map((s, k): SoldierStep & TrooperStep & EnforcerStep & RoyalStep => {
 		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
-		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
-		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
+		const lost = hidden || !!rules.storm?.stormHides(s.position, quarry.position);
+		// A guard of the hive's (#4365) has places and a reach of its own.
+		const guards = s.hive && keeps ? keeps : null;
+		const home = guards ? rules.hive!.world : world;
+		const feels = guards?.guardPulses(run, rules, pulses) ?? pulses;
+		const taken = now.flatMap((o, i) =>
+			i !== k && scoutUp(o) && o.hive === s.hive ? (o.mind.place ?? []) : []
+		);
 		const plants = rules.flowers?.code.plantsNow(run, rules, now, k);
 		const peeked = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.peek ?? []) : []));
-		const seen = lost ? null : quarry;
+		const seen = lost || guards?.strays(rules, quarry.position) ? null : quarry;
 		const others = now.filter((o, i) => i !== k && scoutUp(o));
 		const out =
 			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
 			rules.invid?.code.comesDown(s, run, rules, now) ??
+			guards?.idles(s, run, rules, players) ??
 			her?.holds(s, speaks, now, world, rumbles) ??
 			(s.royal && royals
 				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
@@ -6892,13 +6915,13 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 								s,
 								seen,
 								quarry.position,
-								world,
+								home,
 								shakes,
 								others,
 								fallen,
 								rumbles,
 								shelter,
-								pulses,
+								feels,
 								troopers.graspOf(run)
 							)
 						: s.kind && soldiers
@@ -6917,10 +6940,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 							: stepScout(
 									s,
 									seen,
-									world,
+									home,
 									STEP_MS,
 									fallen,
-									pulses,
+									feels,
 									taken,
 									plants,
 									peeked,

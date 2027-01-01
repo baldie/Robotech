@@ -3,19 +3,25 @@
 // that rise out of it.
 import { describe, expect, it } from 'vitest';
 import { pickAlphaHives } from '../earth/alphaHives';
-import { riding, rulesOf, steps, STILL } from '../earth/armourSkid.checks';
+import { riding, steps, STILL } from '../earth/armourSkid.checks';
 import { inSky } from '../earth/arrivals';
 import { HIVE, type Hive } from '../earth/hive';
 import { outwards, RINGS } from '../earth/land';
 import { scoutUp, type Scout } from '../earth/scout';
+import { dataOf, townOf } from '../earth/scout.checks';
 import { EXPERIMENTS } from '../experiments';
 import { STEP_MS } from '../loop';
 import { placePilot } from '../onfoot/placePilot';
 import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import type { Run, RunRules } from '../run';
+import { code } from '../players/hands.checks';
+import { buildCityRules } from './cityRules';
 import { startRun } from './start';
 
 const SEED = 5;
+/** The rules of its town, by the switches `more`, the town laid by them too. */
+const rulesOf = (seed: number, more = '') =>
+	buildCityRules(dataOf(seed, more), code, { sim: townOf(seed, more).sim });
 const ON = rulesOf(SEED, '&alphahives=on');
 const WAVES = rulesOf(SEED, '&alphahives=on&at=chase&wave=2');
 const OFF = rulesOf(SEED);

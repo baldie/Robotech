@@ -34,6 +34,7 @@ import { placeRect } from '../city/prefabs';
 import { builtOn } from '../city/ruin';
 import { atAlphaWreck } from './alphaWreck';
 import { atFlowers } from './flowers';
+import { atHive } from './hive';
 import { garageApron, garagePlan, moundRect, toRect, within } from './garage';
 import { greenAt, landTop, outwards, RINGS, sandAt } from './land';
 import { atMesa, atYard } from './mesa';
@@ -405,7 +406,7 @@ export function layEarthNature(
 
 	/** Whether a solid nature prop of radius `r` may stand at (x, z). */
 	const canPlaceSolid = (x: number, z: number, r: number, pad = 1.8): boolean => {
-		if (atYard(x, z) || atMesa(x, z, r + 6)) return false;
+		if (atYard(x, z) || atMesa(x, z, r + 6) || atHive(layout.hive, x, z, r)) return false;
 		if (inWayOut(layout, x, z, r)) return false;
 		if (nearRect(roads, x, z, r + 1.6)) return false;
 		if (nearRect(houses, x, z, r + 2.6) || nearRect(ruins, x, z, r + 4.5)) return false;
@@ -429,7 +430,7 @@ export function layEarthNature(
 		z: number,
 		{ allowRoad = false, isFlower = false }: { allowRoad?: boolean; isFlower?: boolean } = {}
 	): boolean => {
-		if (atYard(x, z) || atMesa(x, z, 3)) return false;
+		if (atYard(x, z) || atMesa(x, z, 3) || atHive(layout.hive, x, z)) return false;
 		if (!allowRoad && nearRect(roads, x, z, 0.25)) return false;
 		if (nearRect(houses, x, z, 0.25) || nearRect(ruins, x, z, 1.5)) return false;
 		if (nearRect(mounds, x, z, 0.6)) return false;

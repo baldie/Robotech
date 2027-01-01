@@ -15,6 +15,7 @@ import { SIDEWALK, type Building, type Rect, type Street } from '../city/layout'
 import { PREFAB, prefabBuilding } from '../city/prefabs';
 import type { Side } from '../depot/depots';
 import { middleOf } from './homeBlocks';
+import { HIVE, hiveRects, type Hive } from './hive';
 import { outwards } from './land';
 import { atMesa } from './mesa';
 import { ruinFootSize, type RuinId } from './ruinPlans';
@@ -129,6 +130,21 @@ function outerCandidate(
 	return { lot: { x0, x1: cm(x0 + dx), z0, z1: cm(z0 + dz) }, side };
 }
 
+/** An outskirts lot by the hive's crater (#4365): something to come up behind. */
+function craterCandidate(
+	rnd: Rnd,
+	id: RuinId,
+	crater: { readonly x: number; readonly z: number }
+): { readonly lot: Rect; readonly side: Side } {
+	const a = rnd() * 2 * Math.PI;
+	const r = HIVE.reach + range(rnd, 14, 60);
+	const side = pick(rnd, ['x0', 'x1', 'z0', 'z1'] as const);
+	const { dx, dz } = lotSize(id, side);
+	const x0 = cm(crater.x + Math.sin(a) * r - dx / 2);
+	const z0 = cm(crater.z + Math.cos(a) * r - dz / 2);
+	return { lot: { x0, x1: cm(x0 + dx), z0, z1: cm(z0 + dz) }, side };
+}
+
 /** Whether `lot` stands clear of the middle blocks, streets, approach corridor, mesa and other buildings. */
 function fits(
 	lot: Rect,
@@ -167,11 +183,13 @@ export function layRuins(
 	roads: readonly Rect[],
 	existing: readonly Building[],
 	/** The gas stations stand whole (#4019). */
-	wholeGas = false
+	wholeGas = false,
+	/** The Invid hive (#4365), for them to keep off and fill in round. */
+	hive?: Hive
 ): Building[] {
 	const rnd = seeded((seed ^ 0x3405_a1) >>> 0);
 	const middle = middleOf(sides);
-	const taken: Rect[] = existing.map((b) => b.lot);
+	const taken: Rect[] = [...existing.map((b) => b.lot), ...(hive ? hiveRects(hive) : [])];
 	const out: Building[] = [];
 	// Spread outskirts ruins across all four quadrants in a shuffled cycle.
 	const quads = [0, 1, 2, 3];
@@ -188,7 +206,9 @@ export function layRuins(
 			const cand =
 				ring === 'edge' && k < 300
 					? edgeCandidate(rnd, id, main, sides, middle)
-					: outerCandidate(rnd, id, k < 250 ? q : Math.floor(rnd() * 4));
+					: hive && ring === 'outer' && k < 200
+						? craterCandidate(rnd, id, hive)
+						: outerCandidate(rnd, id, k < 250 ? q : Math.floor(rnd() * 4));
 			const checkRing = ring === 'edge' && k < 300 ? 'edge' : 'outer';
 			if (fits(cand.lot, middle, roads, taken, checkRing)) placed = cand;
 		}

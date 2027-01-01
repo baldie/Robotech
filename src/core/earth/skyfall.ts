@@ -30,6 +30,7 @@ import { STEP_MS } from '../loop';
 import type { Run, RunRules } from '../run';
 import { isGone, type World } from '../world/world';
 import { reachOf } from '../collision/reach';
+import { HIVE } from './hive';
 import { outwards, RINGS } from './land';
 import { ENFORCER_WINGS, SOLDIER_WINGS } from './bigFly';
 import { atMesa } from './mesa';
@@ -118,18 +119,23 @@ export const openSand = (rules: RunRules, cars: readonly Spot[], p: Spot): boole
 export const sandIn = (run: Run, rules: RunRules): ((p: Spot) => boolean) =>
 	sandOf(rules.scouts!.world, run.cars ?? [], rules.ruins?.fallen);
 
-/** `s`, that would stand at its own spot, up in the sky over it instead: the `nth` of its bunch. */
-export function fromSky(s: Scout, nth: number): Scout {
+/**
+ * `s`, that would stand at its own spot, up in the sky over it instead: the `nth` of its
+ * bunch. With a `hive` (#4365) it starts at the crown of that, and goes up and over from there.
+ */
+export function fromSky(s: Scout, nth: number, hive?: Spot): Scout {
 	const { ms, then } = ARRIVALS[s.kind ?? 'scout'];
 	if (then === 'flies') return s;
 	const leftMs = ms + nth * SKYFALL.lateMs;
 	const { x, y, z } = s.position;
 	const away = Math.hypot(x, z) || 1;
-	const position = {
-		x: x + (x / away) * SKYFALL.slant,
-		y: y + heightAt(leftMs),
-		z: z + (z / away) * SKYFALL.slant
-	};
+	const position = hive
+		? { x: hive.x, y: HIVE.launch.up, z: hive.z }
+		: {
+				x: x + (x / away) * SKYFALL.slant,
+				y: y + heightAt(leftMs),
+				z: z + (z / away) * SKYFALL.slant
+			};
 	return {
 		...s,
 		position,
@@ -141,7 +147,7 @@ export function fromSky(s: Scout, nth: number): Scout {
 			vy: -sinkAt(leftMs),
 			// A Scout flies with its legs out behind it; a Soldier comes down standing.
 			legs: s.kind ? 0 : 1,
-			sky: { leftMs }
+			sky: { leftMs, ...(hive ? { rises: true as const } : {}) }
 		}
 	};
 }
@@ -206,7 +212,7 @@ export function comesDown(
 		return { scout: stood };
 	}
 	const { position: here } = was;
-	const { leftMs: had } = flight.sky;
+	const { leftMs: had, rises } = flight.sky;
 	const leftMs = Math.max(0, had - STEP_MS);
 	let to: Spot = flight.to;
 	const player = run.drive ?? run.foot?.position;
@@ -226,14 +232,18 @@ export function comesDown(
 			(p) => others.every((o) => apart(o, p) >= SKYFALL.apart) && sand(p)
 		);
 	}
+	// Out of the hive (#4365) each waits its turn in there, then goes straight up before it goes along.
+	const { straightMs, speed: rise } = HIVE.launch;
+	const late = had - ARRIVALS[kind].ms;
+	const waits = !!rises && late > 0;
 	// Along, so as to be over its spot as it gets down to it.
-	const k = had > 0 ? Math.min(1, STEP_MS / had) : 1;
+	const k = rises && late > -straightMs ? 0 : had > 0 ? Math.min(1, STEP_MS / had) : 1;
 	const ground = openGroundOf(world.layout, world.world, fallen).height(to.x, to.z);
 	const up = heightAt(leftMs);
 	const position = {
 		x: here.x + (to.x - here.x) * k,
 		// Its spot moved onto higher ground: it stops sinking till it is as it should be.
-		y: Math.min(here.y, ground + up),
+		y: Math.min(here.y + (rises && !waits ? (rise * STEP_MS) / 1000 : 0), ground + up),
 		z: here.z + (to.z - here.z) * k
 	};
 	const down = leftMs === 0;
@@ -254,7 +264,7 @@ export function comesDown(
 				to,
 				vy: down ? 0 : -sinkAt(leftMs),
 				legs,
-				sky: { leftMs }
+				sky: { leftMs, ...(rises ? { rises } : {}) }
 			}
 		},
 		...(down

@@ -799,7 +799,8 @@ export function scoutPlaces(layout: CityLayout, ground: OpenGround): ScoutPlaces
 	}
 	// ...and one round each Flower of Life (#3227), looking out from it: whoever tore it is not far off.
 	const { round, off } = PLACES.plant;
-	const flowers = layout.flowers ?? [];
+	// The hive's own (#4365) are its guards' to see to.
+	const flowers = (layout.flowers ?? []).filter((p) => p.kind !== 'hive');
 	const plants = flowers.flatMap((p) =>
 		Array.from({ length: round }, (_, k) => {
 			const a = ((k + p.seed) / round) * 2 * Math.PI;
@@ -1915,7 +1916,8 @@ export function mindedBy(scouts: readonly Scout[], k: number, places: ScoutPlace
 	const me = scouts[k]!;
 	const mine = bound(me);
 	return scouts.flatMap((s, i) => {
-		const p = i === k ? undefined : bound(s);
+		// A guard of the hive's (#4365) has rounds of its own, and sees to none of the town's.
+		const p = i === k || s.hive ? undefined : bound(s);
 		if (p?.plant === undefined) return [];
 		if (p !== mine) return [p.plant];
 		const by = apart(s.position, p) - apart(me.position, p);

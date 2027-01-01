@@ -22,6 +22,7 @@ import { isLampItem } from '../city/streetProps';
 import { reachOf } from '../collision/reach';
 import { alphaPlacement, atAlphaWreck } from './alphaWreck';
 import { atFlowers } from './flowers';
+import { atHive } from './hive';
 import { atGarage } from './garage';
 import { PUMP_SPOTS } from './gasStation';
 import { homeGaps } from './homeInterior';
@@ -179,6 +180,7 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 		!atGarage(layout.garages, p.x, p.z, r) &&
 		!atTruck(layout.trucks, p.x, p.z, r) &&
 		!atFlowers(layout.flowers, p.x, p.z, r + 1) &&
+		!atHive(layout.hive, p.x, p.z, r) &&
 		!atOfficeStair(layout.officeStair, p.x, p.z, r + 0.8) &&
 		!atAlphaWreck(layout.alpha, p.x, p.z, r + 0.8) &&
 		(layout.land ?? []).every(({ box: b }) => {

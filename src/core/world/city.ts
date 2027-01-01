@@ -260,6 +260,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// (Its Flowers of Life are no solid, #3371: whatever comes to one pushes through, core/earth/flowerStep.)
 	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).
 	out.push(...(layout.mesa?.built ?? []));
+	// The Invid hive's dome and roots (#4365): its crater is `layout.land`'s.
+	out.push(...(layout.hive?.built ?? []));
 	// Large Earth rocks and formations (#3407): boulders, mesa rocks, sandstone outcrops, rock arches.
 	for (const b of structureBoxes(placements)) out.push({ box: b, layers: LAYER.STRUCTURE });
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,

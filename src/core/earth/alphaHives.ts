@@ -4,4 +4,5 @@
  *
  * On its own, since the town's layout and the rules both read it.
  */
-export const pickAlphaHives = (_search: string): boolean => false;
+export const pickAlphaHives = (search: string): boolean =>
+	new URLSearchParams(search).get('alphahives')?.trim().toLowerCase() === 'on';

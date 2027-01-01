@@ -32,7 +32,7 @@ export const ARRIVALS: Readonly<Record<InvidKind, Arrival>> = {
 };
 
 export type SkyFlight = NonNullable<Scout['flight']> & {
-	readonly sky: { readonly leftMs: number };
+	readonly sky: NonNullable<NonNullable<Scout['flight']>['sky']>;
 };
 /** `s`'s way down out of the sky, its feet just down among it; null for any other. */
 export const skyOn = (s: Scout): SkyFlight | null =>
