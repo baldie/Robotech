@@ -93,8 +93,8 @@ const SITES = {
 	way: 22
 } as const;
 
-/** Where a patch grew: up through the main street, in a yard, or out among the ruins. */
-export type PatchKind = 'street' | 'yard' | 'ruins';
+/** Where a patch grew: up through the main street, in a yard, out among the ruins, or round the hive (#4365), which has no pod. */
+export type PatchKind = 'street' | 'yard' | 'ruins' | 'hive';
 
 type Spot = { readonly x: number; readonly z: number };
 
@@ -316,7 +316,7 @@ export function layFlowers(town: FlowerTown): Patch[] {
 	const wide = RINGS.spine + RINGS.sand[0];
 	const lane = main.width / 2 - SITES.kerb;
 	/** Each kind's spots: where one is tried, and whether it is such a place. */
-	const sites: Record<PatchKind, { try: () => Spot; is: (at: Spot) => boolean }> = {
+	const sites: Record<Exclude<PatchKind, 'hive'>, { try: () => Spot; is: (at: Spot) => boolean }> = {
 		street: {
 			try: () => ({
 				x: range(main.from, main.to),
@@ -344,7 +344,7 @@ export function layFlowers(town: FlowerTown): Patch[] {
 	};
 	const laid: Patch[] = [];
 	/** The spot of `kind` that `score` likes best, the first of those it likes the same. */
-	const lay = (kind: PatchKind, score: (at: Spot) => number) => {
+	const lay = (kind: Exclude<PatchKind, 'hive'>, score: (at: Spot) => number) => {
 		const { try: spot, is } = sites[kind];
 		const spots = Array.from({ length: SITES.tries }, spot).filter((at) => is(at) && clear(at));
 		if (!spots.length) return;

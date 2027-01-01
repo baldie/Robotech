@@ -13,6 +13,7 @@ import type { AlphaWreck } from '../earth/alphaWreck';
 import type { OfficeStair } from '../earth/officeStair';
 import type { Patch } from '../earth/flowers';
 import type { Truck } from '../earth/trucks';
+import type { Hive } from '../earth/hive';
 import type { Mound } from '../earth/land';
 import type { Mesa } from '../earth/mesa';
 import type { Locale } from '../world/locale';
@@ -639,6 +640,8 @@ export interface CityLayout {
 	readonly barricades?: true;
 	/** The Earth town's mesa on the way into the Earth town (#2905, core/earth/mesa). Absent elsewhere. */
 	readonly mesa?: Mesa;
+	/** The Invid hive in its crater out in the ruins (#4365, core/earth/hive; Experimental `?alphahives=on`). Absent elsewhere. */
+	readonly hive?: Hive;
 	/** The corporate office's exterior metal stair to its roof (#3444, core/earth/officeStair). Absent elsewhere. */
 	readonly officeStair?: OfficeStair;
 	/** The wrecked grey Alpha Fighter out in the ruins (#3444, core/earth/alphaWreck). Absent elsewhere. */

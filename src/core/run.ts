@@ -324,6 +324,8 @@ import type { DoorSwing, SwingDoor } from './earth/swingDoors';
 import type { SwingDoorRules } from './earth/swingDoorStep';
 import type { FallenBox } from './worldStep';
 import type { Pumps, PumpsTold } from './earth/gasPumps';
+import type { HiveRun } from './earth/hive';
+import type { HiveRules } from './earth/hiveStep';
 import type { GasPumpRules } from './earth/gasPumpStep';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
@@ -740,6 +742,8 @@ export interface RunRules {
 	} | null;
 	/** The gas stations' pumps, which blow and bring them down (#4019, earth/gasPumpStep; Experimental `?gaspumps=on`). Absent or null: none do. */
 	readonly pumps?: GasPumpRules | null;
+	/** The Invid hive in its crater (#4365, earth/hiveStep; Experimental `?alphahives=on`). Absent or null: none. */
+	readonly hive?: HiveRules | null;
 	/**
 	 * The sandstorm that ends the world (#2899, core/earth/storm): its own code, as `drive`'s
 	 * is, so only a run on Earth loads it. Absent or null: none.
@@ -1578,6 +1582,8 @@ export interface Run {
 	readonly mines?: Mines;
 	/** What the gas stations' pumps have been through (#4019, earth/gasPumps). Absent: nothing. */
 	readonly pumps?: Pumps;
+	/** The Invid hive (#4365, earth/hive): calm, or alarmed. Absent without its rules. */
+	readonly hive?: HiveRun;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
 	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules. The server's alone: no page is sent it. */

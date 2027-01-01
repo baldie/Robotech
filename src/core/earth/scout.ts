@@ -496,6 +496,8 @@ export interface Scout {
 	readonly told?: Told;
 	/** Here for "Meet one now" (#3424): what it is worth is not the score's. */
 	readonly guest?: true;
+	/** It guards the hive (#4365, ./hiveStep): a guest that keeps to the crater. */
+	readonly hive?: true;
 	/** Endless edge past the phone cap (#3411): sharper senses/chase/strike first, tougher hull later. Absent or 0: base. */
 	readonly edge?: number;
 	/** What it sensed of the last step (#4052, ./colony): its own to go by, and no other's. Absent: nothing, or a run without that. */
