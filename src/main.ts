@@ -557,7 +557,7 @@ import { FLASH_SIZE } from './core/earth/beamScorch';
 import { tremorFelt } from './core/earth/tremors';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
-import { GAME_VARIANT, transformVariant } from './render/gameAssets';
+import { transformVariant } from './render/gameAssets';
 import { pickNewVeritech, WINGTIP } from './render/newVeritech';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
@@ -1136,8 +1136,7 @@ const game = await createScene(engine, overlay?.progress, {
 	search,
 	// Guardian loads the hero with its transformation kept (tools/assets, #218);
 	// Battloid, with the whole of it (#219); a low-power device, their lite forms (#258).
-	craftVariant:
-		guardianTuning || pickNewVeritech(search) ? transformVariant(heroLite) : GAME_VARIANT,
+	craftTransforms: !!guardianTuning,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 // The shadow audit (#1650, tools/shot/shadows.ts): every standing, opaque mesh

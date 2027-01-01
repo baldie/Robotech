@@ -4,13 +4,12 @@ import { SHOT_CITY, type Scenario } from './common.ts';
 export const order = 4282;
 
 /**
- * The New Veritech (#4282, `?newveritech=on`) changing over part by part, both
+ * The New Veritech (#4282, what everyone flies since #4342) changing over part by part, both
  * ways and turned back midway, the eye riding close by it: `--frames 7 --every 4`
- * is the strip. `--query newveritech=off` is today's Veritech at the same moment.
+ * is the strip. `--query newveritech=off` is the old Veritech at the same moment.
  */
-const ON = 'death=off&newveritech=on';
-const STREET = `${SHOT_CITY}&at=guardianstreet&${ON}`;
-const FLYING = `${SHOT_CITY}&at=chase&${ON}`;
+const STREET = `${SHOT_CITY}&at=guardianstreet&death=off`;
+const FLYING = `${SHOT_CITY}&at=chase&death=off`;
 const FRONT = 'craft,24,~150,-6';
 
 const hold = (frame: number): Step[] => [

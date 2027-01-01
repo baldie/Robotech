@@ -32,7 +32,7 @@ export interface RemoteCraftModel {
 type Shade = (meshes: readonly AbstractMesh[]) => void;
 type StandIn = (meshes: readonly AbstractMesh[], root: TransformNode) => () => void;
 
-/** The low-power Veritech every other player is drawn as: the new one where this page has it on (#4282). */
+/** The low-power Veritech every other player is drawn as: the new one (#4282, #4342), or the old by this page's own link. */
 export function fetchRemoteCraft(scene: Scene): Promise<AssetContainer> {
 	const isNew = pickNewVeritech(globalThis.location?.search ?? '');
 	const model = isNew ? NEW_VERITECH_MODEL : CRAFTS[PLAYER_CRAFT].model;
