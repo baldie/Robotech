@@ -1,7 +1,8 @@
 // `npm run a11y` (#1435): axe-core on the built game's title screen, its
 // pause menu (the settings dialog) and a HUD frame in flight. Fails on serious
 // or critical violations only (judge.ts); lesser ones are printed. Contrast is
-// not checked (#1494); Tab reach is.
+// not checked (#1494); Tab reach is. Then the phone's buttons (#4311,
+// visual/touchTargets.ts): each 48 px, 6 px apart, on screen.
 //
 //   npm run build && npm run a11y
 //
@@ -25,6 +26,7 @@ import {
 	type AxeViolation
 } from './judge.ts';
 import { noCard } from '../visual/noCard.ts';
+import { touchTargetFaults } from '../visual/touchTargets.ts';
 
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 
@@ -195,13 +197,20 @@ async function main(): Promise<number> {
 			for (const line of lines) console.log(line);
 			if (unsure.length) console.log(`  undecided by axe: ${unsure.join(', ')}`);
 		}
+		// Tap targets (#4311): every phone button 48 px, 6 px apart, on screen, everywhere.
+		const faults = await touchTargetFaults(browser);
+		console.log(
+			`touch targets (phone buttons in every place, on six screens, turned): ${faults.length ? '' : 'clean'}`
+		);
+		for (const fault of faults) console.log(`FAIL touch targets: ${fault}`);
+		fatal += faults.length;
 	} finally {
 		await browser.close();
 		await served.close();
 	}
 	console.log(
 		fatal
-			? `a11y: ${fatal} serious or critical violation(s)`
+			? `a11y: ${fatal} serious or critical violation(s) or touch target fault(s)`
 			: 'a11y: no serious or critical violations'
 	);
 	return fatal ? 1 : 0;

@@ -3,8 +3,9 @@
 // controls each moment shows un-hidden, at small and large screens in both
 // holds and after turning from one to the other. No game boots (no build, no
 // GPU): the layout is CSS alone, so this takes seconds.
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname, join, normalize, resolve } from 'node:path';
 import type { Browser } from 'playwright';
 import { devices } from 'playwright';
 import { readTouchControls, touchLayoutProblems, touchTargetProblems } from './touchLayout.ts';
@@ -92,6 +93,35 @@ export function hudPage(moment: Moment): string {
 	return html.replace('</body>', `<script>${set}</script></body>`);
 }
 
+/** The page's html at `/`, the repo's own files (the style sheets) for the rest, on a port the OS picks. */
+export async function serveHud(html: string): Promise<{ url: string; close(): Promise<void> }> {
+	const server = createServer((req, res) => {
+		const path = (req.url ?? '/').split('?')[0]!;
+		if (path === '/') {
+			res.setHeader('content-type', 'text/html; charset=utf-8');
+			res.end(html);
+			return;
+		}
+		const file = join(ROOT, normalize(path));
+		if (!file.startsWith(ROOT) || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
+			res.statusCode = 404;
+			res.end();
+			return;
+		}
+		res.setHeader(
+			'content-type',
+			extname(file) === '.css' ? 'text/css' : 'application/octet-stream'
+		);
+		createReadStream(file).pipe(res);
+	});
+	await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+	const { port } = server.address() as { port: number };
+	return {
+		url: `http://127.0.0.1:${port}/`,
+		close: () => new Promise<void>((ok) => server.close(() => ok()))
+	};
+}
+
 /**
  * Every fault of every moment on every screen, as "moment, screen: fault". Each
  * moment is also turned: upright to sideways and back on the one page, the
@@ -99,13 +129,12 @@ export function hudPage(moment: Moment): string {
  */
 export async function touchTargetFaults(
 	browser: Browser,
-	serve: (html: string) => Promise<{ url: string; close(): Promise<void> }>,
 	moments: readonly Moment[] = MOMENTS,
 	screens: typeof SCREENS = SCREENS
 ): Promise<string[]> {
 	const faults: string[] = [];
 	for (const moment of moments) {
-		const served = await serve(hudPage(moment));
+		const served = await serveHud(hudPage(moment));
 		const context = await browser.newContext({
 			...devices['Pixel 7']!,
 			viewport: { width: 360, height: 640 },
