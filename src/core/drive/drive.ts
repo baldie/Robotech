@@ -41,11 +41,14 @@ import type { Blaster } from '../onfoot/blaster';
 import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
 import {
 	foldingAway,
+	foldsAtRest,
 	foldTurn,
 	holdsWheels,
 	inArmour,
+	reachesOut,
 	stillLoading,
 	type Armour,
+	wedgedTurn,
 	type ArmourTuning
 } from './armour';
 import { crestThrow, heapsIn, heldDown, onHeap, rideFloor, RUBBLE_FROM } from './rubbleRamp';
@@ -1485,7 +1488,9 @@ function stepOnce(
 	let z = d.z + vz * dt;
 	// Walls, posts, parked cars: whatever stands taller than a kerb, the body pushed out of it.
 	const radius = car.hw;
-	const circles = bodyCircles(x, z, heading, car.hw, car.hd);
+	// Folding out of its armour, it is only as long yet as the fold has made it (#4450).
+	const hd = reachesOut(d.armour, car.hd, k.armour);
+	const circles = bodyCircles(x, z, heading, car.hw, hd);
 	// The street's light props (#1343): run into fast enough, broken and driven through.
 	const reach = Math.max(car.hd + 2, SLOPE_REACH);
 	const near = world.near(x, z, reach, d.y - SLOPE_DROP, d.y + car.h + 1);
@@ -1512,7 +1517,7 @@ function stepOnce(
 		vz *= keeps;
 		x = d.x + vx * dt;
 		z = d.z + vz * dt;
-		const again = bodyCircles(x, z, heading, car.hw, car.hd);
+		const again = bodyCircles(x, z, heading, car.hw, hd);
 		circles[0] = again[0]!;
 		circles[1] = again[1]!;
 	}
@@ -1546,7 +1551,7 @@ function stepOnce(
 	const room = lawnRoom(
 		fenced,
 		fence?.lawns,
-		bodyCircles(d.x, d.z, d.heading, car.hw, car.hd),
+		bodyCircles(d.x, d.z, d.heading, car.hw, hd),
 		d.y + t.kerb,
 		d.y + car.h,
 		radius,
@@ -1556,6 +1561,8 @@ function stepOnce(
 	let px = 0,
 		pz = 0;
 	let walled = false;
+	const atRest = folding && foldsAtRest({ vx, vz });
+	let wedged = 0;
 	// Where the body touched a wall: the circle's edge toward it.
 	let touch: { x: number; z: number } | null = null;
 	for (const c of circles) {
@@ -1580,11 +1587,17 @@ function stepOnce(
 		for (const [b, r] of room) if (r > 0) pushClear([b], c, d.y + t.kerb, d.y + car.h, r);
 		const ox = c.x - was.x,
 			oz = c.z - was.z;
-		if (ox * ox + oz * oz > px * px + pz * pz) {
+		// Folded at rest where there is no room for its length (#4450): between the two, and round to lie along them.
+		if (atRest && ox * px + oz * pz < -1e-12) {
+			wedged = wedgedTurn(heading, ox, oz, dt);
+			px += ox;
+			pz += oz;
+		} else if (ox * ox + oz * oz > px * px + pz * pz) {
 			px = ox;
 			pz = oz;
 		}
 	}
+	heading += wedged;
 	let bump: number | undefined;
 	let ram: DriveEvent['ram'];
 	let scrape: DriveScrape | undefined;
@@ -1639,11 +1652,12 @@ function stepOnce(
 		const side = nose.x * -nz + nose.z * nx >= 0 ? 1 : -1;
 		const along = Math.atan2(-nz * side, nx * side);
 		const off = Math.atan2(Math.sin(along - heading), Math.cos(along - heading));
-		if (Math.abs(off) < Math.PI / 2 && !loose) heading += off * Math.min(1, dt * 4);
+		// Let out of a wall as it folds at rest (#4450), it scrapes nothing: its rider's view stays put.
+		if (Math.abs(off) < Math.PI / 2 && !loose && !atRest) heading += off * Math.min(1, dt * 4);
 	}
 	// No room to swing there (#3587): one end pushed clear puts the other into something. It stops where it stood (#3703).
 	if (swung && walled) {
-		const into = bodyCircles(x, z, heading, car.hw, car.hd).some((c) => {
+		const into = bodyCircles(x, z, heading, car.hw, hd).some((c) => {
 			const was = { x: c.x, z: c.z };
 			const own = climbed(rideOn, { x, y: d.y, z }, c, t.kerb, looks);
 			pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
