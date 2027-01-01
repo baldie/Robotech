@@ -13,7 +13,6 @@ import { floorIndex, type FloorIndex } from '../collision/floor';
 import { nearBoxes } from '../collision/near';
 import type { Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
-import { pilotKilled } from '../death/death';
 import { struckBy, scoutOut } from '../drive/armourStep';
 import { missileWay } from '../drive/armourWay';
 import {
@@ -737,16 +736,18 @@ function flown(run: Run, input: RunInput, rules: RunRules): RunStep {
 		...(Object.keys(landing).length ? { landing } : {}),
 		...(Object.keys(told).length ? { alphaFlight: { at: at2, ...told } } : {})
 	};
-	return (outMs ?? 0) >= T.backMs && inAlpha(next) ? missing(step) : step;
+	return (outMs ?? 0) >= T.backMs && inAlpha(next) ? missing(step, rules) : step;
 }
 
-/** Too far out for too long: missing in action, and the jet with them. */
-function missing(step: RunStep): RunStep {
-	const { run } = step;
-	const death = pilotKilled(run.death, run.clock, run.craft.position);
+/** Too far out for too long: missing in action, by the one damage path, and the jet with them. */
+function missing(step: RunStep, rules: RunRules): RunStep {
+	const { alphaFlight } = step.run;
+	// No jet takes this one for them.
+	const out = without(stageDown(step.run), 'alphaFlight');
+	const { run } = applyHit(out, { victim: { kind: 'pilot' }, damage: 1, through: true }, rules);
 	return {
 		...step,
-		run: { ...stageDown(run), death },
+		run: alphaFlight ? { ...run, alphaFlight } : run,
 		death: { hull: false, mia: true }
 	};
 }
