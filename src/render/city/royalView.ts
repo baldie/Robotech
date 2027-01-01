@@ -214,7 +214,7 @@ interface Drawn {
 	up: boolean;
 }
 /** Whose paint each is in. */
-const PAINT = { pink: 'Sera', green: 'Corg' } as const satisfies Record<RoyalHue, RoyalPaint>;
+const PAINT = { pink: 'Sera', green: 'Corg', black: 'Corg' } as const satisfies Record<RoyalHue, RoyalPaint>;
 
 /** `load` is a test's; the game fetches them. */
 export function createRoyalView(
@@ -227,7 +227,7 @@ export function createRoyalView(
 	let balls: Ball[] = [];
 	const drawn = new Map<number, Drawn>();
 	/** Bodies let go of, in each paint. */
-	const spare: Record<RoyalHue, Drawn[]> = { pink: [], green: [] };
+	const spare: Record<RoyalHue, Drawn[]> = { pink: [], green: [], black: [] };
 	const ready = Promise.all(
 		(['pink', 'green'] as const).map((hue) =>
 			load(PAINT[hue]).then(

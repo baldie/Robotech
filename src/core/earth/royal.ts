@@ -162,6 +162,16 @@ export interface Hue {
 	/** It will not fire at somebody in or behind one of its own plants (#3586). David: "except for the green royal commander". */
 	readonly spares: boolean;
 }
+const CORGS = {
+	eyes: INVID_ROYAL_GREEN,
+	feels: 0.35,
+	hears: 60,
+	waits: false,
+	high: 22,
+	quick: 1.15,
+	drives: true,
+	spares: false
+} as const satisfies Hue;
 export const HUES = {
 	pink: {
 		eyes: INVID_ROYAL_PINK,
@@ -173,16 +183,9 @@ export const HUES = {
 		drives: false,
 		spares: true
 	},
-	green: {
-		eyes: INVID_ROYAL_GREEN,
-		feels: 0.35,
-		hears: 60,
-		waits: false,
-		high: 22,
-		quick: 1.15,
-		drives: true,
-		spares: false
-	}
+	green: CORGS,
+	// A stand-in till it has numbers of its own (#4359).
+	black: CORGS
 } as const satisfies Record<string, Hue>;
 export type RoyalHue = keyof typeof HUES;
 
