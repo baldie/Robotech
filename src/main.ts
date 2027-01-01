@@ -1488,7 +1488,8 @@ if (overlay) {
 									playersHere = () =>
 										Math.max(1, joined.client.roster.filter((r) => !r.held).length);
 									hullHits = worldHits(seed);
-									if (rules.waves) downed = sharedMod?.createDowned(joined.client) ?? null;
+									if (rules.waves)
+										downed = sharedMod?.createDowned(joined.client, rules.places) ?? null;
 									sharedMod?.worldMenu(joined.client);
 									// The server gone: back to the title. The seat's token gets the craft back for a while.
 									joined.link.onClose(() => location.reload());
