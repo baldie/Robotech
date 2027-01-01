@@ -67,6 +67,8 @@ export const ROOK_CYCLONE_MODEL = 'rook-cyclone';
 export const RAND_CYCLONE_MODEL = 'rand-cyclone';
 /** The Alpha Fighter (#3251), parked, in three paints: render/city/alphaModel. */
 export const ALPHA_FIGHTER_MODEL = 'alpha-fighter';
+/** The same craft in all three forms (#4361). */
+export const ALPHA_VERITECH_MODEL = 'alpha-veritech';
 /** The Beta Fighter (#3252), parked, in three paints: render/city/betaModel. */
 export const BETA_FIGHTER_MODEL = 'beta-fighter';
 /** The Veritech in Rick Hunter's white and red (#4281), in captures only until #4282: render/city/vf1jModel. */

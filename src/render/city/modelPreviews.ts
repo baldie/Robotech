@@ -122,17 +122,17 @@ export const PREVIEWS: readonly Preview[] = [
 	{
 		word: 'alpha',
 		label: 'Alpha Fighter, red',
-		load: async (scene) => (await import('./alphaPreview')).default('Red')(scene)
+		load: async (scene) => (await import('./alphaVeritechPreview')).default('Red')(scene)
 	},
 	{
 		word: 'alphablue',
 		label: 'Alpha Fighter, blue',
-		load: async (scene) => (await import('./alphaPreview')).default('Blue')(scene)
+		load: async (scene) => (await import('./alphaVeritechPreview')).default('Blue')(scene)
 	},
 	{
 		word: 'alphagreen',
 		label: 'Alpha Fighter, green',
-		load: async (scene) => (await import('./alphaPreview')).default('Green')(scene)
+		load: async (scene) => (await import('./alphaVeritechPreview')).default('Green')(scene)
 	},
 	{
 		word: 'beta',

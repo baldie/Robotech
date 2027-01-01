@@ -1115,6 +1115,16 @@ in the game it is only ever the **Alpha Fighter**. From the three official pages
   10.25 m long, 7.72 across (the print's) and 3.78 high on short landing legs (#4336;
   4.6 before), which fold away in flight. No page mentions legs or wheels; the print is
   3.1 m high without them.
+- **Its other two forms** (`alpha-veritech`, #4361, in "Model preview"), from the three
+  Battloid drawings and the Guardian ones. Battloid: the head between two tall shoulder
+  boxes, a finned pod on the right shoulder, round intakes on the chest, the gun pod in the
+  right hand, the nose and the wings folded down its back. Guardian: the fighter's nose
+  ahead, dipping, the head and the pod up behind the canopy between the shoulder boxes,
+  the wings drooping, the arms out ahead and the knees forward over flat feet. Ours is
+  8.75 m to the top of the Battloid's shoulders (its fins reach 9.45) and 5.72 m to the
+  Guardian's: no page says what its height is measured to. **[ours]:** how it changes; that
+  the gun pod is out of sight in the fighter; and which panels the missiles are behind,
+  shoulders, forearms and shins (the pages say only "along the body").
 - **The Alpha under a cloth (#4362) [ours]:** with Options > Experimental > Alpha and
   hives, one stands in a hangar in the Earth town, to be found and repaired: the
   standard green one. The hangar, its chequer and its windsock are ours, and so is a
