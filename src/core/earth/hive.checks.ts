@@ -165,7 +165,7 @@ export function checkSneak(seed: number, k: number): void {
 	// Now a shot, by the very button, from a clear head: the flowers' own spell (#3713) disarms.
 	const clear: { -readonly [K in keyof Run]: Run[K] } = { ...run };
 	delete clear.hallucination;
-	const shot = stepRun(clear, hands({ fire: () => true }), r).run;
+	const shot = stepRun(clear, hands({ shoot: () => true }), r).run;
 	expect(shot.hive!.alarm, `seed ${seed}: a shot sets it off`).not.toBeNull();
 	const shelter = r.flowers!.code.shelterNow(shot, r);
 	expect(shelter?.(mine[0]!.position, shot.foot!.position) ?? false).toBe(false);
