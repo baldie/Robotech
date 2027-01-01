@@ -337,6 +337,22 @@ export function groundAt(layout: CityLayout, x: number, z: number): number {
 	return y;
 }
 
+/**
+ * The top of a road ramp or a flight of stairs at (x, z), as drawn
+ * (render/city/build `ramp`): a road ramp smooth from its foot to its top, a
+ * flight's treads each a riser over the one below (world/structure `steps`).
+ * Null off its plan. What a loose thing lies on there (#4491, the brass).
+ */
+export function rampTopAt(r: Ramp, x: number, z: number): number | null {
+	if (x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) return null;
+	const [a, b, s] = r.high[0] === 'x' ? [r.x0, r.x1, x] : [r.z0, r.z1, z];
+	const t = Math.min(1, Math.max(0, r.high[1] === '1' ? (s - a) / (b - a) : (b - s) / (b - a)));
+	if (r.kind === 'road') return r.y0 + (r.y1 - r.y0) * t;
+	const n = Math.max(1, Math.ceil((r.y1 - r.y0) / r.riser - 1e-9));
+	const k = Math.min(n - 1, Math.floor(t * n));
+	return r.y0 + ((k + 1) * (r.y1 - r.y0)) / n;
+}
+
 const inside = (r: Rect, x: number, z: number, slack = 0) =>
 	x >= r.x0 - slack && x <= r.x1 + slack && z >= r.z0 - slack && z <= r.z1 + slack;
 const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;

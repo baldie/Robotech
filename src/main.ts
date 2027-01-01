@@ -664,6 +664,7 @@ import {
 	type CasingPool
 } from './core/gun/casings';
 import { createCasingView, type CasingView } from './render/casingView';
+import { brassFloor, type BrassFloor } from './render/brassFloor';
 import { seeded } from './core/breach/random';
 import type { CasingsAudio } from './ui/casingsAudio';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
@@ -3366,6 +3367,8 @@ let brass: {
 	view: CasingView | null;
 	random: () => number;
 	lastPort: Vec3 | null;
+	/** What it lay on last frame (#4491): how fast a lift's deck under it moves, and that it just stopped. */
+	floor: BrassFloor | null;
 } | null = null;
 /** Rounds sound where they land off the buildings, and from their side (#561); `?impactsfx=off` (debug) for as before. */
 const impactSound = pickImpactSound(search);
@@ -7555,13 +7558,15 @@ engine.runRenderLoop(() => {
 				for (const c of brass.pool.casings) c.live = false;
 				brass.view.draw(brass.pool);
 			}
+			if (brass) brass.floor = null;
 			mpTabs?.brass(null);
 		} else {
 			brass ??= {
 				pool: createCasingPool(isLowPower() ? CASING.cap.lowPower : CASING.cap.desktop),
 				view: null,
 				random: seeded(2310),
-				lastPort: null
+				lastPort: null,
+				floor: null
 			};
 			brass.view ??= createCasingView(game.scene, brass.pool.casings.length);
 			const muzzle = held ? game.muzzle(pose.position) : null;
@@ -7572,6 +7577,11 @@ engine.runRenderLoop(() => {
 			const fallT: FallT | undefined = kit?.ruins.fallenIds().length
 				? (id) => (kit.ruins.fallen(id) ? kit.collapse(id).fallT : null)
 				: undefined;
+			// What it lies on (#4491): the roofs and ground, the ramps and stairs, the hangar's lift as drawn.
+			const was = brass.floor;
+			const floor = brassFloor({ layout: activeCity.layout, fallT, lift: run.spacy ?? null }, was);
+			brass.floor = floor;
+			const { floorAt } = floor;
 			let port: Vec3 | null = null;
 			if (muzzle && barrel) {
 				const pod = podPort({ muzzle, barrel, size: game.gunSize() });
@@ -7585,21 +7595,18 @@ engine.runRenderLoop(() => {
 								z: (port.z - last.z) / dtS
 							})
 						: undefined;
-				const floorY = roofOrGroundUnder(activeCity.layout, port, fallT);
+				const floorY = floorAt(port.x, port.z, port.y);
 				for (let i = 0; i < casingShots; i++)
 					ejectCasing(brass.pool, port, pod.right, floorY, brass.random, carry);
 			}
 			brass.lastPort = port;
-			const layout = activeCity.layout;
-			const floorAt = (x: number, z: number, y: number) =>
-				roofOrGroundUnder(layout, { x, y, z }, fallT);
-			const strikes = stepCasings(brass.pool, dtS, [], floorAt, !!fallT);
+			const strikes = stepCasings(brass.pool, dtS, [], floorAt, floor.moving);
 			// The other players' (#3007), seen and not heard, as their guns are.
 			const theirs = mpTabs?.brass({
 				dtS,
 				cap: brass.pool.cap,
 				floorAt,
-				floorsMove: !!fallT,
+				floorsMove: floor.moving,
 				eye: eyeNow
 			});
 			brass.view.draw(brass.pool, ...(theirs ?? []));

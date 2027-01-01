@@ -78,7 +78,8 @@ export function createCasingView(scene: Scene, slots: number): CasingView {
 					if (!c.live) continue;
 					const s = casingScale(c);
 					scale.set(s, s, s);
-					Quaternion.RotationYawPitchRollToRef(c.yaw, c.pitch, 0, turn);
+					// Roll turns it about its long axis as it rolls along the floor (#4491).
+					Quaternion.RotationYawPitchRollToRef(c.yaw, c.pitch, c.roll, turn);
 					at.set(c.x, c.y, c.z);
 					Matrix.ComposeToRef(scale, turn, at, m);
 					m.copyToArray(buffer, n * 16);
