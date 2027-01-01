@@ -151,6 +151,8 @@ export interface Casing {
 	rolling: boolean;
 	/** Lying on the floor: still, or going with it (`vy`) as the floor under it moves. */
 	resting: boolean;
+	/** On a deck that carries it (`FloorAt.deckSpeed`, #4491): it goes where that goes. */
+	carried: boolean;
 	/** Strikes so far. */
 	strikes: number;
 	ageMs: number;
@@ -190,6 +192,7 @@ export function createCasingPool(cap: number): CasingPool {
 			roll: 0,
 			rolling: false,
 			resting: false,
+			carried: false,
 			strikes: 0,
 			ageMs: 0,
 			fadingMs: null
@@ -262,33 +265,54 @@ export function ejectCasing(
 	slot.roll = 0;
 	slot.rolling = false;
 	slot.resting = false;
+	slot.carried = false;
 	slot.strikes = 0;
 	slot.ageMs = 0;
 	slot.fadingMs = null;
 }
 
 /** The floor under a point (m): the street, or the roof or deck below `y` there. */
-export type FloorAt = (x: number, z: number, y: number) => number;
+export interface FloorAt {
+	(x: number, z: number, y: number): number;
+	/**
+	 * How fast (m/s, up) the floor there is going, where it is a deck that
+	 * carries what lies on it (a lift's, #4491); null on any other floor. The
+	 * deck's own speed, never the change since the last frame: the run moves it
+	 * on the 60 Hz tick, so a frame may see none of its steps, or two.
+	 */
+	readonly deckSpeed?: (x: number, z: number, y: number) => number | null;
+}
 
 /**
- * A casing on its floor, whose floor is now at `floorY`: held on it as it
- * sinks (or steps down no more than `hold`), pushed up with it as it rises,
- * or falling after it if it sinks faster than a casing falls.
+ * A casing on its floor, whose floor is now at `floorY`. On a deck that carries
+ * it (`deck` its speed, else null) it lies on that wherever it is now. On any
+ * other it is held on it as it sinks (or steps down no more than `hold`),
+ * pushed up with it as it rises, or falls after it if it sinks faster than a
+ * casing falls.
  */
-function ride(c: Casing, dtS: number, floorY: number, pull: number) {
+function ride(c: Casing, dtS: number, floorY: number, pull: number, deck: number | null) {
 	const sunk = Math.min(0, floorY - c.floorY) / dtS;
 	c.floorY = floorY;
 	const lie = floorY + CASING.radius;
-	if (c.y === lie) {
-		c.vy = 0;
+	if (c.carried && deck !== null) {
+		c.y = lie;
+		c.vy = deck;
 		return;
 	}
-	c.vy -= pull * dtS;
-	c.y += c.vy * dtS;
-	if (c.y > lie + CASING.hold) return;
-	c.y = lie;
-	// On it: down as fast as the floor goes, so it leaves the floor only when that drops away.
-	c.vy = Math.max(c.vy, sunk);
+	c.carried = false;
+	if (c.y === lie) c.vy = 0;
+	else {
+		c.vy -= pull * dtS;
+		c.y += c.vy * dtS;
+		if (c.y > lie + CASING.hold) return;
+		c.y = lie;
+		// On it: down as fast as the floor goes, so it leaves the floor only when that drops away.
+		c.vy = Math.max(c.vy, sunk);
+	}
+	if (deck !== null) {
+		c.carried = true;
+		c.vy = deck;
+	}
 }
 
 /** How far apart (m) the floor is read either side of a casing for its slope. */
@@ -329,7 +353,7 @@ function settle(c: Casing) {
  */
 function roll(c: Casing, dtS: number, pull: number, floorAt: FloorAt | undefined) {
 	const here = floorAt ? floorAt(c.x, c.z, c.y) : c.floorY;
-	ride(c, dtS, here, pull);
+	ride(c, dtS, here, pull, floorAt?.deckSpeed?.(c.x, c.z, c.y) ?? null);
 	if (c.y !== here + CASING.radius) {
 		// The floor fell away faster than it falls: in the air after it.
 		c.rolling = false;
@@ -388,17 +412,15 @@ function roll(c: Casing, dtS: number, pull: number, floorAt: FloorAt | undefined
  * goes with the floor under it, flat and unheard, down onto the wreck or the
  * hall's floor and back up.
  *
- * `floorWas`, the lookup as it was the step before, tells how fast a moving
- * floor goes: brass that lands on a lift's deck riding down strikes it as
- * hard as it closed on it, not as hard as it fell, and goes down with it.
+ * Brass that lands on a deck that carries it (`FloorAt.deckSpeed`) strikes it
+ * as hard as it closed on it, not as hard as it fell, and goes with it.
  */
 export function stepCasings(
 	pool: CasingPool,
 	dtS: number,
 	strikes: CasingStrike[] = [],
 	floorAt?: FloorAt,
-	floorsMove = false,
-	floorWas?: FloorAt
+	floorsMove = false
 ) {
 	if (dtS <= 0) return strikes;
 	const dtMs = dtS * 1000;
@@ -414,27 +436,33 @@ export function stepCasings(
 			}
 		} else if (c.ageMs >= CASING.lifeMs) c.fadingMs = 0;
 		if (c.resting) {
-			if (floorAt && floorsMove) ride(c, dtS, floorAt(c.x, c.z, c.y), pull);
+			// Still falling after a floor that left it, it looks until it lies on one.
+			if (floorAt && (floorsMove || c.vy < 0))
+				ride(c, dtS, floorAt(c.x, c.z, c.y), pull, floorAt.deckSpeed?.(c.x, c.z, c.y) ?? null);
 			continue;
 		}
 		if (c.rolling) {
 			roll(c, dtS, pull, floorAt);
 			continue;
 		}
+		const from = c.y;
 		c.vy -= pull * dtS;
 		c.x += c.vx * dtS;
 		c.y += c.vy * dtS;
 		c.z += c.vz * dtS;
-		if (floorAt) c.floorY = floorAt(c.x, c.z, c.y);
+		// From where it fell from, so a long step does not take it past a thin floor (a lift's leaves).
+		const fell = Math.max(from, c.y);
+		if (floorAt) c.floorY = floorAt(c.x, c.z, fell);
 		const lie = c.floorY + CASING.radius;
 		if (c.y > lie) {
 			c.pitch += c.spin * dtS;
 			continue;
 		}
-		// On the floor: it struck, or it rolls on from here. A floor that moves (a
-		// lift's deck) is struck as hard as the two closed.
+		// On the floor: it struck, or it rolls on from here. A deck that carries it
+		// is struck as hard as the two closed.
 		c.y = lie;
-		const rise = floorWas && floorsMove ? (c.floorY - floorWas(c.x, c.z, c.y)) / dtS : 0;
+		const deck = floorAt?.deckSpeed?.(c.x, c.z, fell) ?? null;
+		const rise = deck ?? 0;
 		if (c.vy < rise) {
 			const speed = rise - c.vy;
 			if (speed >= CASING.heard)
@@ -450,7 +478,8 @@ export function stepCasings(
 		}
 		// It lies on its side, long axis flat: the tumble settles, and it rolls,
 		// going down with its floor as fast as that goes.
-		c.vy = Math.min(0, rise);
+		c.vy = rise;
+		c.carried = deck !== null;
 		c.pitch = 0;
 		c.spin = 0;
 		c.rolling = true;

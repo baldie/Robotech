@@ -7593,7 +7593,7 @@ engine.runRenderLoop(() => {
 					ejectCasing(brass.pool, port, pod.right, floorY, brass.random, carry);
 			}
 			brass.lastPort = port;
-			const strikes = stepCasings(brass.pool, dtS, [], floorAt, floor.moving, was?.floorAt);
+			const strikes = stepCasings(brass.pool, dtS, [], floorAt, floor.moving);
 			// The other players' (#3007), seen and not heard, as their guns are.
 			const theirs = mpTabs?.brass({
 				dtS,

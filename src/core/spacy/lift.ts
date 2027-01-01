@@ -122,6 +122,15 @@ export function deckTop(h: SpacyHangar, deck: number): number {
 	return h.ground + (h.floor - h.ground) * ease(Math.min(1, Math.max(0, deck)));
 }
 
+/** How fast the deck goes now (m/s, up): 0 at a stop, and while a ride up waits under its door. */
+export function deckSpeed(h: SpacyHangar, lift: SpacyLift, t: LiftTuning = LIFT): number {
+	if (!lift.ride || (lift.ride === 'up' && lift.door < 1)) return 0;
+	const k = Math.min(1, Math.max(0, lift.deck));
+	// `ease`'s slope, over the ride.
+	const down = ((h.floor - h.ground) * 6 * k * (1 - k) * 1000) / t.rideMs;
+	return lift.ride === 'down' ? down : -down;
+}
+
 /** What the lift sees of the player this tick. */
 export interface LiftSees {
 	/** The machine's pivot, or null with nobody in it (the pilot on foot). */
