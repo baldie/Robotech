@@ -18,6 +18,7 @@
 import type { CityLayout } from '../city/layout';
 import { groundSurface } from '../city/surface';
 import type { Vec3 } from '../math';
+import { onStreet } from '../smoke/dustRaised';
 import { CITY_CLIPS, cityGain, type CityClip } from './city';
 import { DRIVE_CLIPS, driveGain, type DriveClip, type DriveHeard } from './drive';
 import { filmGain, type FilmClip } from './film';
@@ -283,17 +284,13 @@ export function armourGround(layout: CityLayout, at: Vec3): ArmourGround {
 /**
  * What the armour's boots skid across at `at` (#3372): `'road'` on a paved
  * street (matching dustView's `paved` / `onStreet` and carRams's sparks),
- * `'dirt'` off the road (grass and sand).
+ * `'dirt'` off the road (grass, sand and unpaved dirt streets).
  */
 export function armourSkidSurface(
 	layout: Pick<CityLayout, 'streets'>,
-	{ x, z }: Vec3
+	at: Vec3
 ): ArmourSkidSurface {
-	const paved = layout.streets.some((s) => {
-		const [along, across] = s.axis === 'x' ? [x, z] : [z, x];
-		return Math.abs(across - s.at) < s.width / 2 && along > s.from && along < s.to;
-	});
-	return paved ? 'road' : 'dirt';
+	return onStreet(layout, at) ? 'road' : 'dirt';
 }
 
 /** Extracts the active skid scrape from a step's `drive` event, or null if not skidding on the ground. */

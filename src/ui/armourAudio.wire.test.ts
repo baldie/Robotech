@@ -42,9 +42,11 @@ const framed = (over: object = {}) =>
 		ended: null,
 		...over
 	}) as unknown as SoundFrameCtx;
-const street = { streets: [{ axis: 'x', at: 0, width: 10, from: -50, to: 50 }] };
-const skidding = (z: number) => ({
-	drive: { step: { skid: true, scrape: { at: { x: 0, y: 0, z }, speed: 12 } } }
+const street = {
+	streets: [{ axis: 'x', at: 0, width: 10, from: -50, to: 50, paved: [-15, 15] }]
+};
+const skidding = (x: number, z: number) => ({
+	drive: { step: { skid: true, scrape: { at: { x, y: 0, z }, speed: 12 } } }
 });
 const loaded = async () => {
 	const w = wire();
@@ -68,15 +70,17 @@ describe('wireArmourAudio (#3448, #3721)', () => {
 		expect(audio.blow).toHaveBeenCalledTimes(1);
 	});
 
-	it('skids on the road or in the dirt, and stops with the skid, a pause, an ending or a new run', async () => {
+	it('skids on paved road or in dirt (including unpaved streets), and stops with the skid, a pause, an ending or a new run', async () => {
 		const w = await loaded();
-		w.step!(stepped(skidding(0), street));
-		w.step!(stepped(skidding(30), street));
+		w.step!(stepped(skidding(0, 0), street));
+		w.step!(stepped(skidding(-30, 0), street));
+		w.step!(stepped(skidding(0, 30), street));
 		w.step!(stepped({}, street));
 		w.frame!(framed({ paused: true }));
 		w.frame!(framed({ ended: 0 }));
 		expect(audio.skid.mock.calls).toEqual([
 			[{ surface: 'road', speed: 12 }],
+			[{ surface: 'dirt', speed: 12 }],
 			[{ surface: 'dirt', speed: 12 }],
 			[null],
 			[null],
