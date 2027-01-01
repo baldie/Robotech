@@ -84,6 +84,7 @@ import {
 	flightTo,
 	FLY,
 	flyOn,
+	heightAt,
 	placed,
 	skyOf,
 	type Flight,
@@ -1367,7 +1368,8 @@ export function stepScout(
 	const goes = w.bleeds && isSmoking(was.health) ? pace * BLEED.limp : pace;
 
 	/** Whom it keeps clear of where it lands: the rest of them, and its quarry. */
-	const clearOf: Taken[] = !was.flight && was.flyMs !== undefined ? [] : others.flatMap(landsBy);
+	const clearOf: Taken[] =
+		!was.flight && was.flyMs !== undefined ? [] : others.flatMap((o) => landsBy(sky, was, o, 0.2));
 	if (has) clearOf.push({ ...alert.at!, by: SCOUT.stand + 0.8 });
 	if (shelteredAt)
 		clearOf.push({ x: shelteredAt.x, y: 0, z: shelteredAt.z, by: FLOWERS.shelterRadius + 0.8 });
@@ -1656,14 +1658,25 @@ export const floorUnder = (
 	fallen?: (building: number) => boolean
 ): number => under(skyOf(w.layout, w.world, fallen), p);
 
-/** Where `s` is, and where it is about to land, for another to keep clear of (#3301). */
-function landsBy(s: Scout): Taken[] {
-	const by = SCOUT.apart.least + 0.2;
-	const at = { ...s.position, by };
-	if (!s.flight) return [at];
-	// It lands about as high as it flies, or lower: near enough for whoever else makes for there.
-	const { x, z } = s.flight.to;
-	return [at, { x, y: s.position.y, z, by }];
+/** How far apart the middles of `a` and `b` are kept (m): out from under an Enforcer's feet (#3426), and a Shock Trooper's elbows. */
+const keptApart = (a: Scout, b: Scout): number =>
+	a.enforcer || b.enforcer
+		? SCOUT.apart.giant
+		: SCOUT.apart.least + ((a.trooper ? 1 : 0) + (b.trooper ? 1 : 0)) * TROOPER_ELBOW;
+
+/**
+ * Where `s` is, and where it is about to land, for `me` to keep clear of (#3301), by `more` than
+ * `scoutsApart` would shove it off from there: landing any nearer, it never gets its feet down (#4346).
+ */
+export function landsBy(sky: Sky, me: Scout, s: Scout, more: number): Taken[] {
+	const by = keptApart(me, s) + more;
+	const { flight, position } = s;
+	if (!flight || flight.phase === 'out') return [{ ...position, by, left: 0 }];
+	const { to } = flight;
+	return [
+		{ ...position, by },
+		{ x: to.x, y: heightAt(sky, to), z: to.z, by, left: apart(position, to) }
+	];
 }
 
 /** `s` with nothing of its flight, its roof or its discs on it, for this step to say again. */
@@ -1781,7 +1794,12 @@ function apartSplit(a: Scout, b: Scout, held?: number): readonly [number, number
 	// Two of those are as good as two Scouts to each other (#3967), but one half out of the ground stays over its hole.
 	const holed = (s: Scout) => !!s.trooper && s.trooper.phase !== 'up';
 	if (holed(a) || holed(b)) return [holed(a) ? 0 : 1, holed(b) ? 0 : 1];
-	// Stationary or airborne bodies share the shove symmetrically.
+	// In the air too (#4346): of two up there, the one nearer where it lands keeps its line.
+	if (a.flight?.phase === 'air' && b.flight?.phase === 'air') {
+		const diff = apart(a.position, a.flight.to) - apart(b.position, b.flight.to);
+		return (Math.abs(diff) > 1e-6 ? diff < 0 : a.id < b.id) ? [0, 1] : [1, 0];
+	}
+	// Stationary bodies share the shove symmetrically, and one in the air with one that is not.
 	if (a.speed <= 0.1 || b.speed <= 0.1 || !a.mind.way.length || !b.mind.way.length)
 		return [0.5, 0.5];
 	const diff = wayLeft(a) - wayLeft(b);
@@ -1802,7 +1820,7 @@ export function scoutsApart(
 	/** The one the Regis is in (#3916), which nobody shoves along. */
 	held?: number
 ): readonly Scout[] {
-	const { least: one, giant, give } = SCOUT.apart;
+	const { give } = SCOUT.apart;
 	const by = scouts.map(() => ({ x: 0, z: 0 }));
 	let any = false;
 	scouts.forEach((a, i) => {
@@ -1810,9 +1828,7 @@ export function scoutsApart(
 		for (let j = i + 1; j < scouts.length; j++) {
 			const b = scouts[j]!;
 			const d = apart(a.position, b.position);
-			// Out from under an Enforcer's feet (#3426).
-			const elbows = ((a.trooper ? 1 : 0) + (b.trooper ? 1 : 0)) * TROOPER_ELBOW;
-			const least = a.enforcer || b.enforcer ? giant : one + elbows;
+			const least = keptApart(a, b);
 			if (!scoutUp(b) || b.flight?.sky || buried(b) || d >= least || indoors(a) || indoors(b))
 				continue;
 			// One clear over the other (#3301).
