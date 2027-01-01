@@ -73,7 +73,6 @@ import { createRemoteSmoke } from './remoteSmoke';
 import { pickFootPoses } from '../../core/onfoot/footPoses';
 import { pickHandJobs } from '../../core/onfoot/handJobs';
 import { pickReactions } from '../../core/onfoot/reactions';
-import { pickClimb } from '../climb';
 import { createRemotePilot, type SeatOf } from './remotePilot';
 
 /** Where the player's name is kept between visits. */
@@ -435,7 +434,6 @@ export function startMpTabs(
 	};
 	const smallPoses = pickFootPoses(globalThis.location?.search ?? '');
 	const reactions = pickReactions(globalThis.location?.search ?? '');
-	const climbs = pickClimb(globalThis.location?.search ?? '');
 	const handJobs = pickHandJobs(globalThis.location?.search ?? '');
 	/** Whether a pilot's load is watched or has been: the notice says a failure once. */
 	let pilotWatched = false;
@@ -464,7 +462,7 @@ export function startMpTabs(
 			}
 		};
 	}
-	const view = createRemoteSeats(makers, takesAim, weighs, answers, climbs);
+	const view = createRemoteSeats(makers, takesAim, weighs, answers);
 	/** What their pilots hold (#3037). */
 	const inHands = createRemoteHeld(scene);
 	/** Their damaged Veritechs' smoke (#3038), as this page's own is. */

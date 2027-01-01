@@ -57,6 +57,39 @@ const vf1j = Object.fromEntries(
 	)
 );
 
+/**
+ * The Beta and Alpha Fighters side by side (#4336), on their wheels and in flight with them
+ * away. Abreast, but one ahead of the other from the side, so neither hides the other.
+ */
+const FIGHTER_MOMENTS = {
+	parked: { at: 'parked,0.5', y: 2, seen: 'parked' },
+	folding: { at: 'takeoff,0.35', y: 5.5, seen: 'taking off, their wheels folding' },
+	flying: { at: 'fly,0.5', y: 14, seen: 'in flight, their wheels away' }
+} as const;
+/** Out in the open behind where a run starts, clear of the town's walls. */
+const ABREAST = '&previewon=-45,-5&previewwith=alphablue,0,14';
+const fighters = Object.fromEntries(
+	Object.entries(FIGHTER_MOMENTS).flatMap(([moment, { at, y, seen }]) =>
+		(
+			[
+				['front', ABREAST, `-341:${y}:-2,24,90,-3`],
+				['side', '&previewon=-39,0&previewwith=alphablue,-13,0', `-341:${y}:0,24,0,-3`],
+				['below', ABREAST, `-341:${y}:-2,24,60,25`]
+			] as const
+		)
+			.filter(([view]) => view !== 'below' || moment === 'flying')
+			.map(([view, where, camera]) => [
+				`preview-fighters-${moment}-${view}`,
+				show(
+					'beta',
+					`The Beta and Alpha Fighters side by side, ${seen}: ${view} (#4336)`,
+					`&previewat=${at}${where}`,
+					{ camera }
+				)
+			])
+	)
+);
+
 export default {
 	'preview-shock-trooper': show(trooper, 'The Shock Trooper in the Earth town (#3246)', '', {
 		hud: true
@@ -253,5 +286,6 @@ export default {
 		'&previewat=burn,0.5',
 		{ camera: '-164:3:0,13,245,-8' }
 	),
+	...fighters,
 	...vf1j
 } satisfies Record<string, Scenario>;

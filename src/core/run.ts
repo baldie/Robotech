@@ -335,6 +335,7 @@ import {
 	setMine,
 	settingMine
 } from './earth/mineStep';
+import { dropMine, mineRideNow, rideHold } from './earth/mineSaddle';
 import {
 	burn,
 	createTank,
@@ -734,6 +735,8 @@ export interface RunRules {
 		readonly tuning: MineTuning;
 		readonly start: readonly Vec3[];
 		readonly house: (building: number) => FallenBox | null;
+		/** One in hand drops off the back of the Cyclone (#4017, Experimental `?ridemine=on`, earth/mineSaddle). Absent: none does. */
+		readonly saddle?: true;
 	} | null;
 	/** The gas stations' pumps, which blow and bring them down (#4019, earth/gasPumpStep; Experimental `?gaspumps=on`). Absent or null: none do. */
 	readonly pumps?: GasPumpRules | null;
@@ -4182,6 +4185,8 @@ export type UseOffer =
 	| 'raise'
 	// A mine in hand (#2901): a short hold plants it.
 	| 'mine'
+	// ...and off the back of the Cyclone (#4017), for as long as the Use is down.
+	| 'dropMine'
 	// A canister on the belt, or a pod in hand (#2900): a short hold throws it, with something at the pilot's feet for a tap or not.
 	| 'throw'
 	| 'pickThrow'
@@ -4218,6 +4223,7 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 	const salvage = rules.scrap?.code.salvageHold(run, rules);
 	if (salvage) return salvage;
 	if (run.mines?.pressed && mineNow(run, rules)) return mineHoldNow();
+	if (run.mines?.saddle && mineRideNow(run, rules)) return mineHoldNow();
 	return (
 		fillHold(run, rules) ??
 		rules.decoy?.code.throwHold(run, rules) ??
@@ -4629,7 +4635,8 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	const { foot: rider } = run;
 	if (rider?.tumble) return null;
 	// In a car (#810) the Use gets out (#1383): the car's own prompt says so (`driveOffer`).
-	if (run.drive) return null;
+	// ...but for the hold that drops a mine behind it (#4017), while that runs.
+	if (run.drive) return run.mines?.saddle && mineRideNow(run, rules) ? 'dropMine' : null;
 	// The tram (#932), first as its press is: beside the waiting train, Board;
 	// riding, Get off at a stop, nothing between.
 	const tram = tramNow(run, rules);
@@ -9061,6 +9068,14 @@ function stepBody(
 		!watching && !offer && !fix && !signal && !salvaging?.offered && mineNow(run, rules);
 	const mineHeld = mineHold(run, mining, pressed, holding, tap);
 	run = mineHeld.run;
+	// ...and one in hand in the Cyclone's saddle (#4017): held, it drops behind, and only a tap gets off.
+	const fromSaddle = rideHold(run, rules, {
+		pressed: used,
+		held: holding,
+		tapped,
+		down: input.exitDown?.() ?? true
+	});
+	run = fromSaddle.run;
 	// A cell in hand (#2900), the same: held, the Use throws it, so what a press would pick up waits for the tap.
 	const throwing = rules.decoy?.code.holdThrow(run, rules, free, elsewhere, tap);
 	if (throwing) run = throwing.run;
@@ -9110,7 +9125,7 @@ function stepBody(
 	// car beside the pilot is the Use's last job, after the tram, the tape, the
 	// repair, a pickup, the beacon and getting into the Veritech.
 	const carPress =
-		(used && inCar) ||
+		(inCar && (fromSaddle.offered ? fromSaddle.taps : used)) ||
 		(!inCar &&
 			!offer &&
 			!handPress &&
@@ -9467,7 +9482,8 @@ function stepBody(
 				? { ...placed, run: owing(placed.run, true) }
 				: placed;
 		const asks = !!rules.drive?.code.asksGas(footIntent, rules.drive.tuning);
-		return tankStep(spent, asks, filling?.told ?? {}, run, rules);
+		const laid = fromSaddle.drops && spent.run.drive ? dropMine(spent, rules) : spent;
+		return tankStep(laid, asks, filling?.told ?? {}, run, rules);
 	}
 	let climbing = false;
 	const pilot = rules.autopilot;

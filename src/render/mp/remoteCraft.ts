@@ -219,9 +219,7 @@ export function createRemoteSeats(
 	makers: SeatMakers,
 	takesAim = true,
 	weighs = true,
-	answers = true,
-	/** Their pilots climb out of the Veritech and in (#4084): `?climbout=on`. */
-	climbs = false
+	answers = true
 ): RemoteCraft {
 	interface Held {
 		copy: CraftCopy;
@@ -276,11 +274,11 @@ export function createRemoteSeats(
 				let held = copies.get(id);
 				// Out of the craft or back in it: the other body's copy. A new colour: a new
 				// copy, since the pilot's colour is in its materials (#1737).
-				const up = climbs ? climberOf(id) : null;
+				const up = climberOf(id);
 				if (held && (held.body !== pose.body || held.colour !== colour)) {
 					// Getting in (#4084), the pilot's copy is kept until they are up; out again, it is theirs.
-					const kept = held.colour === colour ? up?.turn(held, pose) : undefined;
-					if (up?.ghost === held) copies.delete(id);
+					const kept = held.colour === colour ? up.turn(held, pose) : undefined;
+					if (up.ghost === held) copies.delete(id);
 					else drop(id);
 					held = kept ?? undefined;
 					if (held) copies.set(id, held);
@@ -310,7 +308,7 @@ export function createRemoteSeats(
 					const make = makers[pose.body];
 					if (!make) {
 						// Nothing to climb into (#4084): the pilot goes, as ever.
-						up?.dispose();
+						up.dispose();
 						continue;
 					}
 					held = {
@@ -327,7 +325,7 @@ export function createRemoteSeats(
 					copies.set(id, held);
 				}
 				held.copy.fade?.(alpha);
-				const climb = up?.step(held, pose, alpha) ?? null;
+				const climb = up.step(held, pose, alpha);
 				if (held.body === 'craft') {
 					const gearState = height && held.gear.step(pose, height);
 					const back = wingsBack({

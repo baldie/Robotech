@@ -152,6 +152,7 @@ import { pickShotEnforcer } from './core/earth/enforcerPose';
 import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
+import { mineRideNow } from './core/earth/mineSaddle';
 import { CELLS, emptyWords } from './core/earth/cells';
 import { loadFullTank, saveFullTank } from './core/earth/fullTank';
 import { armourSalvoOf, truckLevel } from './core/earth/trucks';
@@ -312,7 +313,7 @@ import type { Carrier, DepotView } from './render/city/depotView';
 import { pilotHarm } from './core/onfoot/pilotHealth';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
-import { pickClimb, type Way } from './render/climb';
+import type { Way } from './render/climb';
 import { beaconFrom } from './render/city/setDown';
 import type { wireBlaster } from './render/blaster.wire';
 import type { SupplyView } from './render/city/supplyView';
@@ -365,7 +366,7 @@ import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
 import { wireSounds } from './ui/soundWires';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
-import { armourBars, armourLoaded } from './ui/hud/armourBars';
+import { armourLoaded, cycloneBars } from './ui/hud/armourBars';
 import type { GearAudio } from './ui/gearAudio';
 import { gearStepWarm } from './ui/gearWarm';
 import type { ShopAudio } from './ui/shopAudio';
@@ -2909,7 +2910,6 @@ const padReplay = createPadReplay();
  */
 let footStage: FootStage | null = null;
 /** Out of the Veritech or into it since the last frame (#4084), for the climb to be drawn. */
-const climbOn = pickClimb(search);
 let climbs: Way | null = null;
 /** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
 let ownLivery: Livery = 'red';
@@ -6543,7 +6543,7 @@ engine.runRenderLoop(() => {
 	const onFeet = playerMode === 'foot' && !ownEyes && down === null && !gunOut;
 	const getsOff = cityHere()?.drive?.leaving(onFeet ? pilotNow : null, run.cars, fxClock) ?? false;
 	footStage?.leaving(getsOff);
-	const boarded = climbOn && down === null ? run.mode : null;
+	const boarded = down === null ? run.mode : null;
 	footStage?.climb(
 		boarded && { at: pose.position, turn: pose.orientation, stand: boarded.stand },
 		climbs
@@ -7034,8 +7034,10 @@ engine.runRenderLoop(() => {
 	);
 	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
 	// Input prompts (#1480): getting in is centred with the other context actions; getting out stays here.
+	// Off the ground there is no getting off, but the button stays for the mine its hold drops (#4017).
+	const offers = drive === 'slow' && mineRideNow(run, rules) ? 'out' : drive;
 	driveButton.show(
-		chips && (drive === 'in' || drive === 'dead') ? null : drive,
+		chips && (offers === 'in' || offers === 'dead') ? null : offers,
 		!!drive && offersBike(run, rules)
 	);
 	input.setArmed(armed || armourArmed, caps.input.map === 'flight');
@@ -8414,8 +8416,8 @@ engine.runRenderLoop(() => {
 					podTicks(run.wallet, rules.economy)
 				)
 			: // The Cyclone's own, in armour (#2915, #3439).
-				rider && live && rules.drive!.code.inArmour(rider.drive)
-				? armourBars(
+				rider && live
+				? cycloneBars(
 						rider.drive,
 						rider.health,
 						rider.armour,

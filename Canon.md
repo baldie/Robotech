@@ -1073,9 +1073,10 @@ in the game it is only ever the **Alpha Fighter**. From the three official pages
 - **Paint:** the main colour over white, blue-grey intakes, yellow marks at the knees
   and shoulders, a white-in-black triangle on each arm (the Battloids' pictures). The
   pages have no colour picture of the fighter.
-- **In the game** (`alpha-fighter`, #3251) it is only a parked model in "Model
-  preview": 10.25 m long, 7.72 across (the print's) and 4.6 high on landing legs. No
-  page mentions legs or wheels; the print is 3.1 m high without them.
+- **In the game** (`alpha-fighter`, #3251) it is only a model in "Model preview":
+  10.25 m long, 7.72 across (the print's) and 3.78 high on short landing legs (#4336;
+  4.6 before), which fold away in flight. No page mentions legs or wheels; the print is
+  3.1 m high without them.
 - **Wrecked grey Alpha on Earth (#3444) [ours]:** one per Earth town, out in the
   ruins in a different place each run, back half only poking up out of a dirt and
   rock mound with the nose and cockpit buried and omitted (no pilot inside, per
@@ -1104,8 +1105,9 @@ The Alpha's big, heavy partner, VF/B-9, one pilot. In the game it is only ever t
   a Battloid: white body, arms and wings, blue shins, thighs and forearm panels,
   red-brown missile tips. The drawings add two bands near each wing's end and a
   triangle on each arm. The page has no colour picture of the fighter.
-- **In the game** (`beta-fighter`, #3252) it is only a parked model in "Model
-  preview": 19.5 m across, 10.33 long and 4.86 high (the print's), on its own wheels.
+- **In the game** (`beta-fighter`, #3252) it is only a model in "Model preview":
+  19.5 m across, 10.33 long and 4.61 high on its own wheels, shortened (#4336; the
+  print's 4.86 before), which fold away in flight.
 
 ### The protoculture canister
 
