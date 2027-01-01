@@ -482,6 +482,11 @@ body[data-usekey='old'] #drop {
 #drive {
 	--thumb-slot: 3;
 }
+/* On the Cyclone (#4311) Get off sits right over Accelerate: the empty slot between
+   them was a button's height the short screens could not spare. */
+body:not([data-foot='in']) #transform:not([hidden]) ~ #fire:not([hidden]) ~ #drive {
+	--thumb-slot: 3;
+}
 /* Accelerate (#3294), at the wheel: where Jump is on foot, under Get out. On the Cyclone
    it goes over Transform and Fire, their slots kept whether they show or not, so the thumb finds it. */
 #gas {
@@ -506,7 +511,7 @@ body[data-usekey='old'] #drop {
 	-webkit-tap-highlight-color: transparent;
 	position: fixed;
 	right: max(1rem, env(safe-area-inset-right));
-	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) * (56px + 0.6rem));
+	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) * (60px + 0.6rem));
 	min-height: 56px;
 	min-width: 6.5rem;
 	padding: 0 1.2rem;
@@ -1392,7 +1397,7 @@ body:not([data-prompts])
 :root:root body[data-prompts] #transform {
 	bottom: calc(
 		var(--hud-bottom, max(1.1rem, env(safe-area-inset-bottom))) + var(--thumb-slot, 0) *
-			(var(--hud-thumb, 56px) + 0.6rem)
+			(var(--hud-thumb, 56px) + 4px + var(--thumb-gap, 0.6rem))
 	);
 }
 /* A plate (#1480 option C) pads the word off the cap's far side. */
@@ -1792,9 +1797,10 @@ body.ended #carried {
 	:root:root {
 		--hud-x: max(0.85rem, calc(env(safe-area-inset-left) + 0.35rem));
 		--hud-right: max(0.7rem, calc(env(safe-area-inset-right) + 0.35rem));
-		--hud-bottom: max(0.85rem, calc(env(safe-area-inset-bottom) + 0.35rem));
+		--hud-bottom: max(0.6rem, calc(env(safe-area-inset-bottom) + 0.35rem));
 		/* A thumb button: Android's 48 dp minimum, never under it. */
 		--hud-thumb: 48px;
+		--thumb-gap: 0.4rem;
 	}
 	:root:root #instruments {
 		bottom: var(--hud-bottom);
@@ -1861,7 +1867,7 @@ body.ended #carried {
 	:root:root nav {
 		top: max(0.5rem, env(safe-area-inset-top));
 		right: var(--hud-right);
-		gap: 0.3rem;
+		gap: 0.5rem;
 	}
 	/* The thumb column: shorter and closer to the edge, every button still
 	   --hud-thumb tall. */
@@ -1874,10 +1880,33 @@ body.ended #carried {
 	}
 	:root:root :is(#battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive, #gas) {
 		right: var(--hud-right);
-		bottom: calc(var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 0.4rem));
+		bottom: calc(
+			var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 4px + var(--thumb-gap))
+		);
 		min-height: var(--hud-thumb);
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
+	}
+}
+
+/* On the narrowest upright phones (320 px) the centre's Use prompt would sit under the
+   thumb column's chips, so it stands left of centre (#4311). */
+@media (pointer: coarse) and (max-width: 340px) and (orientation: portrait) {
+	#repair-radial:not(.corner) {
+		left: 40%;
+	}
+}
+/* Every touch target is 48 px at least (#4311), Android's minimum, not 44. */
+@media (pointer: coarse) {
+	:root:root {
+		--ui-target: max(48px, 3rem);
+	}
+}
+/* On a screen under 340 px tall (an iPhone SE on its side) the thumb column of five
+   reaches up to the top plates, so they stand left of it instead (#4311). */
+@media (pointer: coarse) and (max-height: 340px) {
+	:root:root nav {
+		right: calc(var(--hud-right) + 10.5rem);
 	}
 }
 

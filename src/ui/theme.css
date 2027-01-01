@@ -1946,11 +1946,11 @@ body[data-telemetry='boot'] #lock {
 	:root:root #meters {
 		--shield-line: 1px;
 	}
-	/* RESTART PASS and MENU: the plate is drawn inside a 44 px target (::after
+	/* RESTART PASS and MENU: the plate is drawn inside a 48 px target (::after
 	   the frame, ::before the fill), so it can be small and still easy to hit. */
 	:root:root nav button {
 		--ui-cut: 0.4rem;
-		--hud-plate-inset: 8px;
+		--hud-plate-inset: 10px;
 		clip-path: none;
 		background: transparent;
 		padding: 0 0.6rem;
