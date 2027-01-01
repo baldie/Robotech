@@ -32,6 +32,8 @@ export interface AlphaPrice {
 export const ALPHA_PILE = {
 	/** How near the bench the pilot takes one from it (m). */
 	reach: 1.4,
+	/** With less than this in its tank, in ticks (a third of it), a canister the jet comes near goes there and not home. */
+	low: 6,
 	/** The first level of any of the three, and the big one. */
 	prices: [
 		{ cans: 5, scrap: 0 },

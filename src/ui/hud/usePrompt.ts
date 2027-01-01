@@ -29,6 +29,7 @@
  */
 import { keyOf, padOf } from '../../core/input/bindings';
 import type { InputDevice } from '../../core/input/intent';
+import type { PartOffer } from '../../core/earth/alphaPile';
 import type { ExitOffer } from './exitButton';
 import type { RadialView } from './repairRadial';
 
@@ -93,6 +94,12 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	pickUncover: 'Pick up · Hold: Pull the cloth',
 	pickMend: 'Pick up · Hold: Repair',
 	mendShort: 'Needs scrap',
+	// Its parts made better (#4368), and the Protoculture stored for it, their words from `partWord` and `pileWord`.
+	upgrade: 'Get in · Hold: Upgrade',
+	pickUpgrade: 'Pick up · Hold: Upgrade',
+	takeCan: 'Hold: Take canister',
+	pickTakeCan: 'Pick up · Hold: Take canister',
+	pileIs: 'Canisters stored',
 	// The Alpha Fighter over its hangar (#4473).
 	landAlpha: 'Hold: Land',
 	// In a Shock Trooper's claw (#4073).
@@ -152,6 +159,10 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'mendAlpha' ||
 	offer === 'pickUncover' ||
 	offer === 'pickMend' ||
+	offer === 'upgrade' ||
+	offer === 'pickUpgrade' ||
+	offer === 'takeCan' ||
+	offer === 'pickTakeCan' ||
 	offer === 'landAlpha';
 
 /**
@@ -173,6 +184,33 @@ const mendLabel = (offer: ExitOffer, price: number | null) => {
 	if (offer === 'pickMend') return `Pick up · Hold: ${mendWord('mendAlpha', price)}`;
 	return offer === 'mendShort' ? mendWord(offer, price) : null;
 };
+
+/** What the hangar has to say (#4368): how many canisters are stored in it, and what the part of the jet beside the pilot would cost. */
+export interface PileSays {
+	readonly stored: number;
+	readonly part: PartOffer | null;
+}
+const cans = (n: number) => `${n} canister${n === 1 ? '' : 's'}`;
+/** What making that part better costs: an offer, or what it needs and how much of that there is. */
+export function partWord({ part, cans: n, scrap, short }: PartOffer, stored: number): string {
+	const price = `${cans(n)}${scrap ? ` + ${scrap} scrap` : ''}`;
+	if (!short) return `Upgrade ${part} · ${price}`;
+	return `Upgrade ${part}: needs ${price}${stored < n ? ` (${stored} stored)` : ''}`;
+}
+/** What is on the bench, at it: with nothing there, what it is for. */
+export const pileWord = (stored: number, takes: boolean): string => {
+	if (takes) return `Take canister · ${stored} stored`;
+	return stored ? `${cans(stored)} stored` : 'Bring Protoculture here';
+};
+function pileLabel(offer: ExitOffer, { stored, part }: PileSays): string | null {
+	if (offer === 'pileIs') return pileWord(stored, false);
+	if (offer === 'takeCan') return `Hold: ${pileWord(stored, true)}`;
+	if (offer === 'pickTakeCan') return `Pick up · Hold: ${pileWord(stored, true)}`;
+	if (!part) return null;
+	if (offer === 'in') return `Get in · ${partWord(part, stored)}`;
+	if (offer === 'upgrade') return `Get in · Hold: ${partWord(part, stored)}`;
+	return offer === 'pickUpgrade' ? `Pick up · Hold: ${partWord(part, stored)}` : null;
+}
 
 /** The mash's words on touch (#2355), where the prompt itself is tapped. */
 export const TAP_TO_THROW = 'Tap fast to throw';
@@ -201,11 +239,14 @@ export function useView(
 	fill: number,
 	mash: number | null = null,
 	/** What the Alpha Fighter's repair still asks for, in scrap (#4362). */
-	price: number | null = null
+	price: number | null = null,
+	/** ...and what its hangar has to say (#4368). */
+	pile: PileSays | null = null
 ): RadialView | null {
 	// On touch the prompt is the button (#2355): no key to mash, so it says tap.
 	const mashes = mashWord(offer, device);
-	const label = mashes ?? mendLabel(offer, price) ?? useLabel(offer);
+	const label =
+		mashes ?? mendLabel(offer, price) ?? (pile && pileLabel(offer, pile)) ?? useLabel(offer);
 	if (!label) return null;
 	if (mashes && mash !== null)
 		return { fill: mash, held: true, key: useGlyph(device), label, ring: true };

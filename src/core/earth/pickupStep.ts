@@ -26,6 +26,7 @@ import {
 } from '../run';
 import { fallenBox } from '../worldStep';
 import { ALPHA_FLIGHT } from './alphaFlight';
+import { ALPHA_PILE } from './alphaPile';
 import { CELLS, tankFull, withCells, type Cells } from './cells';
 import { beadsOf, BELT, fits, PICKUP, spent, strewn, type Droplet, type Flying } from './pickups';
 
@@ -303,7 +304,9 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 	let level = store.level;
 	let { belt, whole } = cells;
 	const riding = !!taker?.riding;
-	const room = () => (riding ? store.max - level : BELT - belt);
+	// A canister the Alpha comes near goes home on the belt (#4368), unless its tank is low.
+	const room = (can: boolean) =>
+		(riding ? store.max - level : 0) + (!riding || (alpha && can) ? BELT - belt : 0);
 	const got = { cans: 0, beads: 0 };
 
 	// What is on its way.
@@ -328,13 +331,14 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 			flying.push({ ...f, before: f.at, at });
 			continue;
 		}
-		const taken = Math.min(f.ticks, Math.max(0, room()));
 		const can = f.downAt === undefined;
-		if (riding) level += taken;
-		else {
-			belt += taken;
-			if (can) whole += taken;
-		}
+		const taken = Math.min(f.ticks, Math.max(0, room(can)));
+		const home = alpha && can && level >= ALPHA_PILE.low;
+		const fills = riding ? Math.min(home ? taken - (BELT - belt) : taken, store.max - level) : 0;
+		const kept = taken - Math.max(0, fills);
+		level += taken - kept;
+		belt += kept;
+		if (can) whole += kept;
 		if (can) got.cans++;
 		else got.beads++;
 		// The rest of one that only part fitted is loose at their feet.
@@ -345,14 +349,14 @@ export function gather(step: RunStep, rules: RunRules): RunStep {
 	}
 
 	// What comes to them now, with the room there is once all that has arrived.
-	let free = room() - flying.reduce((n, f) => n + f.ticks, 0);
+	let coming = flying.reduce((n, f) => n + f.ticks, 0);
 	const comes = (at: Vec3, ticks: number, can: boolean): boolean => {
-		if (!taker || !fits(ticks, can, free)) return false;
+		if (!taker || !fits(ticks, can, room(can) - coming)) return false;
 		const { feet, reach, to } = taker;
 		if (Math.abs(at.y - feet.y) > (taker.level ?? PICKUP.level)) return false;
 		if (Math.hypot(at.x - feet.x, at.z - feet.z) > reach) return false;
 		if (!clearWay(world(), lifted(at), to)) return false;
-		free -= ticks;
+		coming += ticks;
 		return true;
 	};
 	const leaves = (at: Vec3, ticks: number, downAt?: number) => {

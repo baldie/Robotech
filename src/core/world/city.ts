@@ -247,8 +247,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	});
 	// Its hangar (#4362), and the two jets under their cloths in it: built, and no building's, so nothing brings it down.
 	if (layout.hangar) {
-		const { walls, roof, alpha, beta } = hangarSolids(layout.hangar);
-		for (const b of [...walls, ...roof, ...alpha, ...beta])
+		const { walls, roof, bench, alpha, beta } = hangarSolids(layout.hangar);
+		for (const b of [...walls, ...roof, bench, ...alpha, ...beta])
 			out.push({ box: b, layers: LAYER.STRUCTURE });
 	}
 	// Its trucks (#2903), the same, and each one's pole: no building's, so nothing brings one down.

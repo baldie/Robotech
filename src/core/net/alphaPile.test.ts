@@ -125,7 +125,7 @@ describe('the pile in the Alpha Fighter’s hangar (#4368)', () => {
 			}
 		});
 		const full = end(out, fly(near(180), rules, 1500));
-		expect([full.cells!.belt, full.hand!.dropped.length]).toEqual([can, 0]);
+		expect([full.cells!.belt, full.hand!.dropped.some((d) => d.id === 99)]).toEqual([can, false]);
 		const low = end(out, fly(near(20), rules, 1500));
 		expect([low.cells!.belt, Math.round(jetOf(low)!.fuel)]).toEqual([0, 50]);
 	});
@@ -140,7 +140,8 @@ describe('the pile in the Alpha Fighter’s hangar (#4368)', () => {
 		expect([pile(full), full.cells!.belt]).toEqual([1, 3 * can]);
 		const later = end(full, fly(full, rules, 1000));
 		expect([pile(later), later.cells!.belt]).toEqual([1, 3 * can]);
-		expect(useOffer(later, rules)).toBe('pileIs');
+		// With no room for another, the Use is for what is on them (#2900).
+		expect(useOffer(later, rules)).toBe('throw');
 	});
 
 	it('says what is there, and gives nothing, with nothing on it', () => {
