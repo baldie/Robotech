@@ -144,7 +144,7 @@ describe('new scrap (#3438)', () => {
 		const lit = all.spots.filter(shining);
 		expect(lit.length).toBeGreaterThan(0);
 		// Emptied in the order of the list, out of doors and in: the first of each go first.
-		const outdoors = town.places.filter((p) => 'part' in p).length;
+		const outdoors = town.places.filter((p) => 'part' in p && !p.wreck).length;
 		for (const s of lit) expect([s.place < 3, s.place - outdoors < 3]).toContain(true);
 		expect(all.spots).toHaveLength(every.length);
 	});

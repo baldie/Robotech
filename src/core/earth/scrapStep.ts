@@ -42,7 +42,7 @@ export interface ScrapRules {
 	/** Everywhere it can be: `ScrapSpot.place` is one's index here. */
 	readonly places: readonly ScrapPlace[];
 	readonly houses: HouseParts;
-	/** Your last wreck (#4018, ./lastWreck, `?lastwreck=on`). Absent: a lost run leaves nothing. */
+	/** Your last wreck (#4018, ./lastWreck). Absent: a lost run leaves nothing. */
 	readonly wreck?: WreckRules;
 }
 

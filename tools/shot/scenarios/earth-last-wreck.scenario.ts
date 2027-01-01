@@ -2,10 +2,10 @@ import { EARTH, type Scenario } from './common.ts';
 
 export const order = 4018;
 
-/** Your last wreck (#4018, `?lastwreck=on`): the burnt-out Cyclone a lost run leaves the next. */
+/** Your last wreck (#4018, standard since #4343): the burnt-out Cyclone a lost run leaves the next. */
 const at = (state: string, about: string, camera: string, frame: number): Scenario => ({
 	about: `${about} (#4018)`,
-	query: `${EARTH}&scout=off&lastwreck=on&shotscrap=cyclone${state}`,
+	query: `${EARTH}&scout=off&shotscrap=cyclone${state}`,
 	frameMs: 100,
 	steps: [],
 	frame,

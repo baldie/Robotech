@@ -2,10 +2,10 @@ import { EARTH, type Scenario } from './common.ts';
 
 export const order = 1905;
 
-/** The sun goes down (#4264, `?sundown=on`), the town's main street or a look into the sun: opened on the wave whose light it is. */
+/** The sun goes down (#4264, standard since #4344; `?sundown=off` holds the afternoon), the town's main street or a look into the sun: opened on the wave whose light it is. */
 const light = (about: string, rest: string, more: Partial<Scenario> = {}): Scenario => ({
 	about,
-	query: `${EARTH}&at=chase&sundown=on&${rest}`,
+	query: `${EARTH}&at=chase&${rest}`,
 	frame: 40,
 	...more
 });
