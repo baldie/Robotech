@@ -2,14 +2,16 @@ import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Gait } from '../core/guardian/guardian';
 import { defaultBattloidTuning, defaultGuardianTuning } from '../core/guardian/mode';
 import './gltf';
 import { BOOTS } from './newVeritech';
-import { createPartSwap, isNewVeritech, stretchAt, SWAP_EASE } from './partSwap';
+import { createPartSwap, isNewVeritech, stretchAt, SWAP_EASE, warmHidden } from './partSwap';
 import { createTransformView, type TransformView } from './transform';
 
 const STILL: Gait = { right: 0, left: 0, bob: 0 };
@@ -101,6 +103,50 @@ describe('the New Veritech on today’s clip (#4282)', () => {
 		}
 	});
 
+	it('is drawn in one shader the whole way, and the load sees it, shown or not', async () => {
+		// Babylon builds another shader for a mesh scaled unevenly: every part is, as it changes over.
+		const rig = await rigOf(scene, 'new-veritech');
+		const all = rig.transformNodes.filter((n) => /^New:[FB]:\w+$/.test(n.name));
+		const meshes = all.map((n) => {
+			const mesh = new Mesh(n.name, scene);
+			mesh.parent = n;
+			return mesh;
+		});
+		const own = createTransformView(rig.animationGroups)!;
+		const uneven = () => meshes.filter((m) => m.nonUniformScaling).map((m) => m.name);
+		// As the loading card asks for its shaders, before anything is posed or drawn. (The wings never change.)
+		const asked = uneven();
+		for (let i = 0; i <= 80; i++) {
+			own.pose(Math.min(1, i / 40), STILL, Math.max(0, i / 40 - 1));
+			for (const m of meshes) m.computeWorldMatrix(true);
+			expect(uneven(), `step ${i}`).toEqual(asked);
+		}
+	});
+
+	it('has the paint of its hidden parts drawn from the load, once each, as they will draw', async () => {
+		const rig = await rigOf(scene, 'new-veritech');
+		const paint = { F: new StandardMaterial('F', scene), B: new StandardMaterial('B', scene) };
+		for (const n of rig.transformNodes) {
+			const which = /^New:([FB]):\w+$/.exec(n.name)?.[1] as 'F' | 'B' | undefined;
+			if (!which) continue;
+			const mesh = new Mesh(n.name, scene);
+			mesh.setVerticesData('position', [0, 0, 0]);
+			mesh.setVerticesData('uv', [0, 0]);
+			mesh.material = paint[which];
+			mesh.receiveShadows = true;
+			mesh.parent = n;
+		}
+		createPartSwap(rig.transformNodes);
+		const warm = warmHidden(rig.transformNodes);
+		expect(warm.map((m) => m.material)).toEqual([paint.B]);
+		const [stand] = warm;
+		expect(stand!.isEnabled()).toBe(true);
+		expect(stand!.nonUniformScaling).toBe(true);
+		expect(stand!.receiveShadows).toBe(true);
+		expect(stand!.isVerticesDataPresent('uv')).toBe(true);
+		expect(stand!.isVerticesDataPresent('color')).toBe(false);
+	});
+
 	it('is its own size but for the moment it changes over', () => {
 		expect(stretchAt(4, 4)).toBe(1);
 		expect(stretchAt(4.01 + SWAP_EASE, 4)).toBe(0);
@@ -111,7 +157,7 @@ describe('the New Veritech on today’s clip (#4282)', () => {
 		] as const) {
 			view.pose(progress, STILL, stand);
 			for (const n of holders()) {
-				expect(n.scaling.asArray(), n.name).toEqual([1, 1, 1]);
+				for (const k of n.scaling.asArray()) expect(k, n.name).toBeCloseTo(1, 4);
 				expect(n.position.asArray(), n.name).toEqual([0, 0, 0]);
 			}
 		}

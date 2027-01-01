@@ -7,7 +7,7 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import './gltf';
 import { GAME_MODELS, GAME_VARIANT, NEW_VERITECH_MODEL, variantRoot } from './gameAssets';
 import { craftNozzles, pickNewVeritech } from './newVeritech';
-import { createPartSwap } from './partSwap';
+import { createPartSwap, warmHidden } from './partSwap';
 import { setCraftMeshes } from './casters';
 import { createCraftHold } from './craftHold';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
@@ -602,6 +602,8 @@ export async function createScene(
 			);
 		}
 	]);
+	/** What stands unseen in the paint of the New Veritech's hidden parts (#4325). */
+	let warmed: ReturnType<typeof warmHidden> = [];
 	function fit(
 		parts: readonly AbstractMesh[],
 		nodes: readonly TransformNode[],
@@ -620,7 +622,7 @@ export async function createScene(
 		craftFade.fit(meshes);
 		dropCanopy();
 		// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
-		dropCanopy = tuneCanopy(scene, meshes, canopyLook, mission.masked);
+		dropCanopy = tuneCanopy(scene, meshes, canopyLook, mission.masked, () => warmed);
 		tagWorld(meshes);
 		lighting.shade(meshes);
 		// The craft's pixels carry its stencil bit, for the reticle's depth test (#983).
@@ -639,6 +641,9 @@ export async function createScene(
 		transform = make ? make(groups) : null;
 		// The New Veritech's own model is one for every form: with nothing to transform it, a Fighter.
 		if (!transform) createPartSwap(nodes);
+		const were = warmed;
+		warmed = warmHidden(nodes);
+		for (const mesh of were) mesh.dispose();
 		// Its torso and arms turn as it takes aim (#4077): merged each on its own pivot.
 		if (takesAim && transform?.turning) letBodyTurn(meshes, transform.turning);
 		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
