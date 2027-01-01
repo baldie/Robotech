@@ -1,8 +1,7 @@
 /**
  * `?shotregis=<kind>:<m>` (#3916, capture and test only; `sim`): the pilot on foot in the
  * Earth town's main street, and one Invid that far up it that has them in sight, the Regis
- * just come into it to say so. `<kind>`: `soldier`, `trooper`, `enforcer` or `scout`. With
- * `?regis=on`, or there is no Regis.
+ * just come into it to say so. `<kind>`: `soldier`, `trooper`, `enforcer` or `scout`.
  * `first`: a Soldier, three Scouts round it, and her first line of the run a tick off, to see it shown (#4164).
  */
 import { placePilot } from '../onfoot/placePilot';
