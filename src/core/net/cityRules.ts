@@ -18,6 +18,7 @@ import { pickAlphaHives } from '../earth/alphaHives';
 import { atHive } from '../earth/hive';
 import { guardWorld, HIVE_CODE, type HiveRules } from '../earth/hiveStep';
 import { ALPHA_HANGAR, atHangar } from '../earth/alphaHangar';
+import { ALPHA_FLIGHT_CODE } from '../earth/alphaFlightStep';
 import { ALPHA_HANGAR_CODE } from '../earth/alphaHangarStep';
 import { GAS_PUMPS, pickGasPumps } from '../earth/gasPumps';
 import { GAS_PUMP_CODE, gasStations } from '../earth/gasPumpStep';
@@ -487,7 +488,12 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 					: null,
 				// The hangar with the Alpha Fighter in it (#4362, Experimental `?alphahives=on`): off, there is none.
 				alphaHangar: sim.layout.hangar
-					? { tuning: ALPHA_HANGAR, code: ALPHA_HANGAR_CODE, at: sim.layout.hangar }
+					? {
+							tuning: ALPHA_HANGAR,
+							code: ALPHA_HANGAR_CODE,
+							at: sim.layout.hangar,
+							flight: ALPHA_FLIGHT_CODE
+						}
 					: null,
 				mines: {
 					tuning: MINE,

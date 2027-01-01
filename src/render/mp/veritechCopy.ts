@@ -31,9 +31,12 @@ function podOf(gun: TransformNode): Pod {
 	for (const n of chain.reverse()) n.computeWorldMatrix(true);
 	const { x, y, z } = barrelOf(gun, new Vector3());
 	const at = gun.getAbsolutePosition();
+	const size = gun.scaling.x;
+	const reach = MUZZLE_REACH * size;
 	return {
 		barrel: { x, y, z },
-		muzzle: { x: at.x + x * MUZZLE_REACH, y: at.y + y * MUZZLE_REACH, z: at.z + z * MUZZLE_REACH }
+		muzzle: { x: at.x + x * reach, y: at.y + y * reach, z: at.z + z * reach },
+		size
 	};
 }
 

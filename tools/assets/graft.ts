@@ -41,6 +41,10 @@ export interface Graft {
 export interface Grip {
 	readonly gun: RegExp;
 	readonly hand: RegExp;
+	/** How much bigger the gun is drawn than its part was cut (#4479). The game reads it off the pivot's own scale. */
+	readonly size: number;
+	/** How far (metres) its pivot goes under the wing at that size, off where today's clip has it: the barrels still end in one place. */
+	readonly stow: readonly [number, number, number];
 	/** Seconds in the clip: the gun leaves the wing, and the hand has it. */
 	readonly taken: readonly [number, number];
 	/** How far (metres) it dips on its way from the one to the other, to clear the wing. */
@@ -49,6 +53,11 @@ export interface Grip {
 	readonly rises: readonly [number, number];
 	/** The gun's pivot off the hand's, in the hand's own frame (metres). */
 	readonly at: readonly [number, number, number];
+	/** The same as the hand first has it, still closing, and the seconds in the clip between which it settles to `at` (#4479). */
+	readonly caught: {
+		readonly at: readonly [number, number, number];
+		readonly settles: readonly [number, number];
+	};
 }
 
 export interface Cockpit {
@@ -152,10 +161,13 @@ const eased = ([from, to]: readonly [number, number], t: number) => {
 	return k * k * (3 - 2 * k);
 };
 
-/** Keeps the gun under the wing, then in the hand, all through the clip. Returns how many keys the hand has it for. */
+/** Makes the gun its size, and keeps it under the wing, then in the hand, all through the clip. Returns how many keys the hand has it for. */
 export function holdGun(doc: Document, graft: Graft): number {
-	const { gun, hand, taken, dip, rises, at: grip } = graft.grip;
-	const { scale } = rigOf(doc, graft);
+	const { gun, hand, size, stow, taken, dip, rises, at: grip, caught: loose } = graft.grip;
+	const { scale, pivots } = rigOf(doc, graft);
+	const pod = pivots.find((n) => gun.test(n.getName()));
+	if (!pod) throw new Error('graft: the model has no gun');
+	pod.setScale([size, size, size]);
 	const channels = doc
 		.getRoot()
 		.listAnimations()
@@ -182,16 +194,24 @@ export function holdGun(doc: Document, graft: Graft): number {
 	const inHand = (i: number) => quat(turn.getOutput()!, i).conjugate().multiply(quat(way, i));
 	const keyAt = (t: number) => [...times.getArray()!].findIndex((x) => x >= t - 1e-3);
 	const [from, to] = [inHand(keyAt(rises[0])), inHand(keyAt(rises[1]))];
-	const off = Vector3.FromArray(grip).scaleInPlace(1 / scale);
+	const off = (t: number) =>
+		Vector3.Lerp(
+			Vector3.FromArray(loose.at),
+			Vector3.FromArray(grip),
+			eased(loose.settles, t)
+		).scaleInPlace(1 / scale);
 	/** Where the hand has the gun, and how it is turned there, at key `i`. */
 	const held = (i: number) => {
 		const wrist = quat(turn.getOutput()!, i);
 		return {
-			at: off.applyRotationQuaternion(wrist).add(vec(at.getOutput()!, i)),
+			at: off(times.getScalar(i)).applyRotationQuaternion(wrist).add(vec(at.getOutput()!, i)),
 			way: wrist.multiply(Quaternion.Slerp(from, to, eased(rises, times.getScalar(i))))
 		};
 	};
-	const stowed = { at: vec(place, 0), way: quat(way, 0) };
+	const under = Vector3.FromArray(stow).scaleInPlace(1 / scale);
+	const stowed = { at: vec(place, 0).addInPlace(under), way: quat(way, 0) };
+	// And so at rest, with no clip playing.
+	pod.setTranslation(stowed.at.asArray());
 	const caught = held(keyAt(taken[1]));
 	let carried = 0;
 	for (let i = 0; i < times.getCount(); i++) {

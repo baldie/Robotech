@@ -318,10 +318,14 @@ const NEW_VERITECH: Graft = {
 	grip: {
 		gun: /GUN_Bone/,
 		hand: /Wrist_STATIC\.R_/,
+		// A fifth bigger than the old gun, which looked undersized on this craft (#4479).
+		size: 1.2,
+		stow: [0, -0.05, 0.482],
 		taken: [3.4, 3.9],
 		dip: 0.55,
 		rises: [6.6, 8.7],
-		at: [0.11, 1.336, 0.655]
+		at: [0.098, 1.543, 0.753],
+		caught: { at: [0.06, 1.551, 0.633], settles: [4.2, 4.6] }
 	}
 };
 

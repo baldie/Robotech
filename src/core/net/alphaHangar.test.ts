@@ -151,8 +151,8 @@ describe('the Alpha Fighter’s hangar in a run (#4362)', () => {
 			have.push(run.scrap!.have);
 		}
 		expect(have).toEqual([27, 17, 5]);
-		// Ready: there is no more to do to it.
-		expect(useOffer(run, rules)).toBeNull();
+		// Ready: there is no more to do to it but get in (#4473).
+		expect(useOffer(run, rules)).toBe('in');
 		expect(told(play(run, LONG, HOLD()))).toEqual([]);
 	});
 

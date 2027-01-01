@@ -91,14 +91,14 @@ describe('every kind the radar always shows, marked from the cockpit (#998)', ()
 
 	it('marks each in every form, far off and out of view on the screen edge pointing its way', () => {
 		const marked = ALWAYS_SHOWN_KINDS.flatMap((k) => FLIGHT_MARK[k] ?? []);
-		expect([...marked].sort()).toEqual(['beacon', 'disc', 'stereo']);
+		expect([...marked].sort()).toEqual(['alpha', 'beacon', 'disc', 'stereo']);
 		for (const form of FORMS) {
 			// In the Veritech, whatever its form, the pilot is not on foot: flying.
 			// The disc on its shelf, then the stereo once it is carried (#2312).
 			const shown = [
 				...new Set([
 					...shopMarks('shelf', { flying: true, beacon: 'shelf' }),
-					...shopMarks('carried', { flying: true, beacon: 'shelf' })
+					...shopMarks('carried', { flying: true, beacon: 'shelf', hangar: true })
 				])
 			];
 			expect(shown, form).toEqual(expect.arrayContaining(marked));

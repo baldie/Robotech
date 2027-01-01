@@ -6,6 +6,7 @@ import {
 	createCasingPool,
 	drawn,
 	ejectCasing,
+	podPort,
 	standing,
 	stepCasings,
 	type CasingStrike
@@ -15,6 +16,16 @@ const PORT = { x: 0, y: 8, z: 0 };
 const RIGHT = { x: 1, y: 0, z: 0 };
 
 describe('the GU-11 brass (#2310)', () => {
+	it('leaves a bigger gun as far along its side as the gun is bigger (#4479)', () => {
+		const pod = { muzzle: { x: 1, y: 2, z: 3 }, barrel: { x: 0, y: 0, z: 1 } };
+		const { port } = podPort(pod);
+		expect(port).toEqual({ x: 1 + CASING.portOut, y: 2, z: 3 - CASING.portBack });
+		expect(podPort({ ...pod, size: 1 }).port).toEqual(port);
+		const big = podPort({ ...pod, size: 1.2 }).port;
+		expect(big.x - 1).toBeCloseTo(CASING.portOut * 1.2);
+		expect(3 - big.z).toBeCloseTo(CASING.portBack * 1.2);
+	});
+
 	it('arcs out of the port, strikes the floor, bounces and comes to rest', () => {
 		const pool = createCasingPool(8);
 		ejectCasing(pool, PORT, RIGHT, 0, seeded(1));

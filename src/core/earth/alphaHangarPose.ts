@@ -5,11 +5,17 @@
  * the cloth just coming off; `bare`, `mend1`, `mend2`, `ready`: uncovered, each
  * stage of the repair done; `short`: uncovered, with no scrap on them, the Cyclone
  * parked beside them and a canister for it on their belt (#4437); `lying`: at the jet,
- * covered, the Cyclone beside them and a repair kit lying at their feet (#4468); `beta`: before the bigger shape behind it.
+ * covered, the Cyclone beside them and a repair kit lying at their feet (#4468);  `beta`: before the bigger shape behind it.
+ * In the Alpha (#4473), the Cyclone left where it is: `apron`, out before the doorway on its wheels; `flown`, low over the
+ * ruins on its way home, a landing offered; `over`, above the roofs looking across the town at the hangar; `high`, as
+ * high as the climb goes; `far`, too far out, told to come back.
  */
 import { drop } from '../hand/hand';
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
+import { multiply } from '../math';
+import { levelAt, TAKEOFF } from '../spare/takeoff';
+import { ALPHA_FLIGHT } from './alphaFlight';
 import { ALPHA_HANGAR } from './alphaHangar';
 import { CELLS } from './cells';
 import { spotFrom } from './garage';
@@ -25,7 +31,12 @@ const STATES = [
 	'ready',
 	'short',
 	'lying',
-	'beta'
+	'beta',
+	'apron',
+	'flown',
+	'over',
+	'high',
+	'far'
 ] as const;
 export type HangarState = (typeof STATES)[number];
 export interface HangarStage {
@@ -50,6 +61,58 @@ const DONE: Partial<Record<HangarState, number>> = {
 	short: 0
 };
 const LONG_AGO = 60_000;
+
+/** In the Alpha (#4473): how far out from the hangar, toward the middle of town, and how high (m), nose down by this (degrees), and how fast. */
+const FLOWN: Partial<Record<HangarState, readonly [number, number, number, number]>> = {
+	apron: [0, 0, 0, 0],
+	flown: [230, 60, 4, 60],
+	over: [430, 150, 14, 90],
+	high: [640, 560, 32, 120],
+	far: [2950, 220, 2, 90]
+};
+function flownPose(run: Run, rules: RunRules, [out, up, down, speed]: readonly number[]): Run {
+	const { at, flight } = rules.alphaHangar!;
+	const h = {
+		...run.alphaHangar!,
+		stage: 3,
+		paid: 0,
+		uncoveredAt: run.clock - LONG_AGO,
+		stageAt: run.clock - LONG_AGO
+	};
+	const before = spotFrom(at, 0, ALPHA_HANGAR.deep / 2 + ALPHA_FLIGHT.stands);
+	// Off the Cyclone, if the run opened riding.
+	const { drive: _d, ...walks } = run;
+	void _d;
+	const { run: aboard } = flight.boarded({ ...walks, alphaHangar: h }, rules, 1);
+	const far = Math.hypot(before.x, before.z) || 1;
+	const [tx, tz] = [-before.x / far, -before.z / far];
+	const yaw = out! ? Math.atan2(-tx, -tz) : at.yaw;
+	const craft = {
+		position: {
+			x: before.x + tx * out!,
+			y: out! ? up! : TAKEOFF.rideHeight,
+			z: before.z + tz * out!
+		},
+		orientation: multiply(levelAt(yaw), levelDown((down! * Math.PI) / 180)),
+		speed: speed!
+	};
+	const { home: _, ...jet } = aboard.alphaHangar!.jet!;
+	void _;
+	return {
+		...aboard,
+		clock: run.clock,
+		craft,
+		craftBefore: craft,
+		...(out! ? { wheels: null, gear: { down: false, extension: 0 } } : {}),
+		alphaFlight: { phase: out! ? 'fly' : 'wheels' },
+		alphaHangar: {
+			...aboard.alphaHangar!,
+			jet: { ...jet, position: craft.position, orientation: craft.orientation }
+		}
+	};
+}
+/** A nose `by` radians down. */
+const levelDown = (by: number) => ({ x: Math.sin(by / 2), y: 0, z: 0, w: Math.cos(by / 2) });
 
 /** The Cyclone parked by the jet's nose, half a tank in it, and a canister on the pilot. */
 function bikeBy(run: Run, rules: RunRules): Partial<Run> {
@@ -79,6 +142,7 @@ export function hangarPose(run: Run, rules: RunRules, { state }: HangarStage): R
 	const kit = rules.alphaHangar;
 	if (!kit || !run.alphaHangar) return run;
 	const { deep, alpha, beta } = ALPHA_HANGAR;
+	if (state in FLOWN) return flownPose(run, rules, FLOWN[state]!);
 	const stage = DONE[state];
 	const { clock } = run;
 	const ago = state === 'reveal' ? clock : clock - LONG_AGO;

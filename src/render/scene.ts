@@ -242,6 +242,8 @@ export interface GameScene {
 	 * drawn; null without the pod's bone. The same object every call.
 	 */
 	barrel(): Vec3 | null;
+	/** How big that gun is drawn (#4479): what its muzzle and its ejection port are measured by. */
+	gunSize(): number;
 	/**
 	 * The gun reticle in the world (#983, render/reticle): hidden by the
 	 * player's craft where it is nearer, by nothing else. Null without a
@@ -767,9 +769,10 @@ export async function createScene(
 			const world = gunBone.getWorldMatrix();
 			barrelOf(gunBone, barrel);
 			const p = world.getTranslationToRef(breech);
-			muzzleAt.x = p.x + barrel.x * MUZZLE_REACH;
-			muzzleAt.y = p.y + barrel.y * MUZZLE_REACH;
-			muzzleAt.z = p.z + barrel.z * MUZZLE_REACH;
+			const reach = MUZZLE_REACH * gunBone.scaling.x;
+			muzzleAt.x = p.x + barrel.x * reach;
+			muzzleAt.y = p.y + barrel.y * reach;
+			muzzleAt.z = p.z + barrel.z * reach;
 			if (craftAt) {
 				muzzleAt.x += craftAt.x - fighter.position.x;
 				muzzleAt.y += craftAt.y - fighter.position.y;
@@ -781,6 +784,7 @@ export async function createScene(
 			if (!gunBone) return null;
 			return barrelOf(gunBone, barrel);
 		},
+		gunSize: () => gunBone?.scaling.x ?? 1,
 		reticle,
 		showCraft: (on) => fighter.setEnabled(on),
 		tiltBattle: (radians) => battle.tilt(radians),
