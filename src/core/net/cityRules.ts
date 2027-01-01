@@ -34,7 +34,7 @@ import { TROOPER_CODE } from '../earth/trooperStep';
 import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { pickRegis, REGIS_CODE } from '../earth/regis';
-import { ARM_BLADE, pickArmBlade } from '../drive/armBlade';
+import { ARM_BLADE } from '../drive/armBlade';
 import { pickSaddleDrop, SADDLE_DROP } from '../drive/saddleDrop';
 import { BOOT_DROP, pickBootDrop } from '../drive/bootDrop';
 import { BRAKE_SLIDE, pickBrakeSlide } from '../drive/brakeSlide';
@@ -828,11 +828,10 @@ function footRules(
 						const skid = !!bike && pickSkid(search);
 						const bootDrop = !!bike && pickBootDrop(search);
 						const slide = !!bike && pickBrakeSlide(search);
-						const blade = !!bike && pickArmBlade(search);
 						const thrown = !!bike && pickThrown(search);
 						const saddleDrop = !!bike && pickSaddleDrop(search);
-						const moves = wheelie || skid || bootDrop || slide || blade || thrown || saddleDrop;
-						return air && gasButton && !moves
+						const moves = wheelie || skid || bootDrop || slide || thrown || saddleDrop;
+						return air && gasButton && !moves && !bike
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
@@ -848,8 +847,8 @@ function footRules(
 									...(slide ? { slide: BRAKE_SLIDE } : {}),
 									// Thrown off it by a claw or a hard crash, into a roll (#4093; `?thrown=off`): off, only a wheelie gone over does.
 									...(thrown ? { thrown: THROWN } : {}),
-									// The armour's arm blade (#3817, Experimental: `?armblade=on`): off, Fire is always the gun.
-									...(blade ? { blade: ARM_BLADE } : {}),
+									// The armour's arm blade (#3817), on for everyone since #4298.
+									...(bike ? { blade: ARM_BLADE } : {}),
 									// A fall onto the parked Cyclone ends in its saddle (#4263, Experimental: `?saddlejump=on`): off, on their feet.
 									...(saddleDrop ? { saddleDrop: SADDLE_DROP } : {})
 								};

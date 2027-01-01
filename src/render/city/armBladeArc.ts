@@ -26,7 +26,7 @@ const ARC = {
 	up: 1.3,
 	ahead: 0.05,
 	/** Its two points, past the blade's tip to what it cuts (m). */
-	radius: 2.2,
+	radius: ARM_BLADE.reach + 0.2,
 	/**
 	 * How far its outer and inner edges bow off the line between its points at their most, in that
 	 * line's lengths: over it, and square to it as the chase camera sees it. The blade's own way is

@@ -81,6 +81,17 @@ describe('the slash from behind (#3996)', () => {
 		}
 	});
 
+	it('is drawn out to what the blade cuts at its furthest (#4298)', () => {
+		let far = 0;
+		for (const ms of frames) {
+			arc.frame(ms, { x: 0, y: 0, z: 0 });
+			const at = arc.mesh.getVerticesData(VertexBuffer.PositionKind)!;
+			for (let i = 0; i < at.length; i += 3) far = Math.max(far, Math.hypot(at[i]!, at[i + 2]!));
+		}
+		// Past where a cut lands that no claw could answer.
+		expect(far).toBeGreaterThan(Math.max(ARM_BLADE.reach, 2.7));
+	});
+
 	it('is gone in about a quarter of a second', () => {
 		expect(seen(280)).toBeNull();
 	});
