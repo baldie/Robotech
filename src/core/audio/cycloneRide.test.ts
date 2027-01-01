@@ -103,8 +103,8 @@ describe('cycloneSurface on the Earth town (#3450)', () => {
 				const at = { ...spotFrom({ x, z, yaw }, 5, out), y: 0 };
 				expect(cycloneSurface(town, at), `seed ${seed}, ${out} m out`).toBe('road');
 			}
-			// The town is as it was without it.
-			expect(cycloneSurface({ ...town, hangar: undefined }, { x, y: 0, z })).toBe('grass');
+			// With none there, it is grass.
+			expect(cycloneSurface(townLayout(seed), { x, y: 0, z })).toBe('grass');
 		}
 	});
 });
