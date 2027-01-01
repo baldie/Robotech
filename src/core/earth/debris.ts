@@ -26,6 +26,7 @@ import { isLampItem } from '../city/streetProps';
 import type { Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { atFlowers } from './flowers';
+import { atHive, HIVE } from './hive';
 import { atGarage } from './garage';
 import { outwards, RINGS, type Mound } from './land';
 import { atMesa } from './mesa';
@@ -133,8 +134,11 @@ function thingsOf(layout: CityLayout, standing: readonly Placement[]): Thing[] {
 /** Whether a site has room for its row, and beside one end of it a way round. */
 function roomIn(layout: CityLayout, things: readonly Thing[]): (s: Site) => boolean {
 	const { lane, run, room } = DEBRIS;
+	// The hive's flowers (#4365) are all within its own ground, which the whole site keeps off.
+	const flowers = layout.flowers?.filter((p) => p.kind !== 'hive');
 	return (s) => {
 		const far = Math.hypot(s.span / 2 + lane, run) + 1;
+		if (atHive(layout.hive, s.x, s.z, far + HIVE.strewnOut)) return false;
 		const near = things.filter(
 			(t) => Math.hypot(t.x - s.x, t.z - s.z) < far + Math.hypot(t.hx, t.hz)
 		);
@@ -151,7 +155,7 @@ function roomIn(layout: CityLayout, things: readonly Thing[]): (s: Site) => bool
 				}) &&
 				!atTruck(layout.trucks, x, z, by) &&
 				!atGarage(layout.garages, x, z, by) &&
-				!atFlowers(layout.flowers, x, z, by) &&
+				!atFlowers(flowers, x, z, by) &&
 				!atMesa(x, z, by)
 			);
 		};

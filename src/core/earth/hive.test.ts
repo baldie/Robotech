@@ -1,7 +1,7 @@
 // The Invid hive's place and its crater (#4365): two seeds here, ten in hive.sweep.test.ts.
 // What a run does with it is core/net/hive.test.ts's.
 import { describe, expect, it } from 'vitest';
-import { checkHive, checkWalks, hiveTown } from './hive.checks';
+import { checkHive, checkSneak, checkWalks, hiveTown } from './hive.checks';
 import { townLayout } from './town';
 
 describe('the Invid hive, laid (#4365)', () => {
@@ -10,6 +10,8 @@ describe('the Invid hive, laid (#4365)', () => {
 	});
 
 	it('has a rim to climb or go in through, and a dome that stops you', () => checkWalks(5));
+
+	it('lets you creep in through the flowers unseen, until a shot', () => checkSneak(5, 0));
 
 	it('moves between towns, and is the same for the same one', () => {
 		const at = [1, 2, 3].map((s) => townLayout(s, false, true, true, false, true).hive!);

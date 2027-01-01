@@ -132,3 +132,41 @@ export function checkWalks(seed: number): void {
 	expect(off).toBeLessThan(HIVE.rim.inner);
 	expect(off).toBeGreaterThan(HIVE.dome.half - 1);
 }
+
+/**
+ * The pilot goes in by way `k`, from the outermost flower to the one by the dome, its guards
+ * about as they are in play. Nobody notices. Then a shot, and the same flowers hide nobody.
+ */
+export function checkSneak(seed: number, k: number): void {
+	const r = hiveRulesOf(seed);
+	const hive = r.hive!.at;
+	const lane = laneOf(hive, r.flowers!.at, k);
+	const first = lane[0]!;
+	const start = startRun(r, { from: 'deck', speed: 0, stages: [] });
+	const mine = start.scouts!.filter((s) => s.hive);
+	let run: Run = {
+		...placePilot(start, r, { x: first.x, y: 0, z: first.z }, hive.gaps[k]! + Math.PI),
+		scouts: mine
+	};
+	let ticks = 0;
+	for (const next of lane.slice(1)) {
+		for (let t = 0; gap(run.foot!.position, next) > 0.6; t++) {
+			expect(t, `seed ${seed}: stuck on the way in`).toBeLessThan(600);
+			const { x, z } = run.foot!.position;
+			const yaw = Math.atan2(next.x - x, next.z - z);
+			run = { ...run, foot: { ...run.foot!, yaw, facing: yaw } };
+			run = stepRun(run, hands({ foot: () => ({ ...STAND_STILL, forward: 1 }) }), r).run;
+			ticks++;
+			expect(run.hive!.alarm, `seed ${seed}: noticed after ${ticks} ticks`).toBeNull();
+		}
+	}
+	expect(fromHive(hive, run.foot!.position)).toBeLessThan(HIVE.dome.half + 5);
+	expect(run.death.mia).toBeNull();
+	// Now a shot, by the very button, from a clear head: the flowers' own spell (#3713) disarms.
+	const clear: { -readonly [K in keyof Run]: Run[K] } = { ...run };
+	delete clear.hallucination;
+	const shot = stepRun(clear, hands({ fire: () => true }), r).run;
+	expect(shot.hive!.alarm, `seed ${seed}: a shot sets it off`).not.toBeNull();
+	const shelter = r.flowers!.code.shelterNow(shot, r);
+	expect(shelter?.(mine[0]!.position, shot.foot!.position) ?? false).toBe(false);
+}

@@ -7780,6 +7780,8 @@ engine.runRenderLoop(() => {
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
+	// The Invid hive (#4365), its light up as a wave is on its way.
+	cityHere()?.hive?.frame(run.hive, run.waves, fxClock, eyeNow);
 	// The spare's bay doors (#451), made the first time a bay opens.
 	const bay = run.hangar?.bay ?? null;
 	const spareKit = cityHere()?.spare ?? null;

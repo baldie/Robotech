@@ -21,6 +21,7 @@ import { builtOn } from '../../core/city/ruin';
 import { atFlowers } from '../../core/earth/flowers';
 import { atGarage, garagePlan, within } from '../../core/earth/garage';
 import { atTruck, truckPlan } from '../../core/earth/trucks';
+import { atHive } from '../../core/earth/hive';
 import { greenAt, landTop, RINGS, sandAt, type Mound } from '../../core/earth/land';
 import { YARD, YARD_MIDDLE } from '../../core/earth/passage';
 import { rotateVector, type Vec3 } from '../../core/math';
@@ -252,7 +253,8 @@ function stones(layout: CityLayout, tile: (x: number, z: number) => Geo, n: numb
 			built.some((l) => x > l.x0 - 1 && x < l.x1 + 1 && z > l.z0 - 1 && z < l.z1 + 1) ||
 			atGarage(layout.garages, x, z, 0.5) ||
 			atTruck(layout.trucks, x, z, 0.5) ||
-			atFlowers(layout.flowers, x, z, 0.3)
+			atFlowers(layout.flowers, x, z, 0.3) ||
+			atHive(layout.hive, x, z)
 		)
 			continue;
 		const g = tile(x, z);
@@ -327,6 +329,8 @@ export function drawLand(
 	if (!layout.land) return;
 	for (const m of layout.land) {
 		const { center: c } = m.box;
+		// The hive's rim (#4365) is ./hiveView's.
+		if (m.kind === 'crater') continue;
 		if (m.kind === 'dune') {
 			dune(hold, m, ground);
 			continue;
@@ -409,7 +413,7 @@ export function wildGrass(layout: CityLayout, lowPower: boolean): Blades[] {
 				z = gz + rnd() * every;
 			const [keep, own] = [rnd(), rnd()];
 			const green = greenAt(x, z);
-			if (keep >= green * 0.95) continue;
+			if (keep >= green * 0.95 || atHive(layout.hive, x, z, -6)) continue;
 			const clump = ease(Math.min(Math.max((noise(x, z) - 0.36) / 0.3, 0), 1));
 			let likely = green * (0.05 + 0.9 * clump);
 			let short = 1;

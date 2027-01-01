@@ -31,6 +31,7 @@ import { pickSearchEye } from '../../core/earth/peek';
 import { createSearchLight, type SearchLight } from './searchLight';
 import { createThrustView, type ThrustView } from './thrustView';
 import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
+import { createHiveView, type HiveView } from './hiveView';
 import { createMesaView, type MesaView } from './mesaView';
 import { pickArmourFall } from './armourFall';
 import { pickArmourMoves } from './armourMoves';
@@ -335,6 +336,8 @@ export interface CityBiome {
 	readonly modelPreview: ModelPreview | null;
 	/** The mesa on the way into the Earth town (#2905); null elsewhere. */
 	readonly mesa: MesaView | null;
+	/** The Invid hive in its crater (#4365, Experimental `?alphahives=on`); null without. */
+	readonly hive: HiveView | null;
 	/**
 	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
 	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
@@ -828,7 +831,9 @@ export function loadCityBiome(
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
 	if (garages) props.holdSettle?.(garages.ready);
 	if (trucks) props.holdSettle?.(trucks.ready);
-	const flowers = createFlowerView(scene, layout.flowers ?? [], look, lowPower);
+	// The hive's own flowers (#4365) are drawn with it, many at once.
+	const pods = (layout.flowers ?? []).filter((p) => p.kind !== 'hive');
+	const flowers = createFlowerView(scene, pods, look, lowPower);
 	const birds =
 		!aboard && pickBirds(search) ? createBirdView(scene, birdPerches(sim), look, lowPower) : null;
 	// Before the biome card lifts, though the Scouts' own view comes later: the load builds its shaders.
@@ -847,6 +852,7 @@ export function loadCityBiome(
 		? createModelPreview(scene, previewed, { x: start.x, z: start.z, heading: Math.PI / 2 }, search)
 		: null;
 	const mesa = createMesaView(scene, layout.mesa, look);
+	const hive = createHiveView(scene, layout, look, lowPower);
 	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
 	const shafts = dress && air && !lowPower ? createLightShaftsView(scene, dress, look) : null;
 	const view: CityView = {
@@ -881,6 +887,7 @@ export function loadCityBiome(
 			...(birds ? [birds.mesh] : []),
 			...(swingDoors?.meshes ?? []),
 			...(mesa?.meshes ?? []),
+			...(hive?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(ruinStages?.meshes ?? []),
 			...(ruinInside?.meshes ?? []),
@@ -972,6 +979,7 @@ export function loadCityBiome(
 		searchLight,
 		modelPreview,
 		mesa,
+		hive,
 		relief,
 		roofPlant: plantView,
 		ceilingDust,

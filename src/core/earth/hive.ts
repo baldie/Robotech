@@ -33,8 +33,8 @@ import type { Spot } from './openGround';
 export const HIVE = {
 	/** From its middle to the foot of the crater's outer slope (m). */
 	reach: CRATER,
-	/** The dome: across its foot by half, and how tall (m). Half as tall again as the tallest house downtown. */
-	dome: { half: 42, tall: 40 },
+	/** The dome: across its foot by half, and how tall (m). Twice the tallest house downtown, so it shows over them. */
+	dome: { half: 42, tall: 54 },
 	/** The rim: the foot of its inner slope, its crest from and to, the foot of its outer slope, all from the middle, and how high (m). */
 	rim: { inner: 54, crest: [63, 65.5], outer: 79, tall: 6 },
 	/** The rim is this many lengths, and this many of them are missing: the ways in. */
@@ -47,6 +47,8 @@ export const HIVE = {
 	/** ...and how many more lie about the floor and the crater's foot, no nearer another than this (m). */
 	strewn: 16,
 	strewnApart: 7,
+	/** ...and none of them further out from the crater's foot than this (m). */
+	strewnOut: 24,
 	/** How far out of the middle of town it stands (m, land `outwards`): among the ruins, past the streets and short of the sand. */
 	out: [225, 300],
 	/** No nearer than this to where a run starts (m), nor to the way the chase comes in. */
@@ -68,7 +70,7 @@ export const HIVE = {
 	/** Set off, where that was calls its guards for this long (ms). */
 	callMs: 6000,
 	/** A wave leaves by its crown, this high (m), straight up at first, for this long (ms), at this speed (m/s). */
-	launch: { up: 38, straightMs: 3500, speed: 24 }
+	launch: { up: 52, straightMs: 3500, speed: 24 }
 } as const;
 
 /** A hive as the town's layout carries it. */
@@ -178,39 +180,56 @@ function solid(
 	};
 }
 
-/** How many sides the dome has, and how far up it each ring of its plates faces (radians over the level). */
-export const DOME = { sides: 16, rings: [0.12, 0.42, 0.72, 1.02, 1.3] } as const;
+/**
+ * The dome's plates, foot to crown: how far up it each ring of them faces (radians over the
+ * level), and how many. None sits quite where it should (`astray`, a share of its place, and
+ * radians up or down): it grew. Only the foot's are all at one height, so it stands true.
+ */
+export const DOME = {
+	rings: [
+		[0.1, 15],
+		[0.34, 15],
+		[0.58, 14],
+		[0.82, 12],
+		[1.06, 8],
+		[1.3, 5]
+	],
+	astray: [0.3, 0.07]
+} as const;
 /** How far under the ground what stands goes (m). */
 const SUNK = 1;
 
-/** The dome: flat plates against an egg, each ring turned half a plate on from the one under it. */
-function dome(at: Spot, turn: number): { box: Box; plan: Spot[] } {
+/** The dome: flat plates laid against an egg, and its outline on the ground. */
+function dome(at: Spot, seed: number): { box: Box; plan: Spot[] } {
+	const rnd = seeded((seed ^ 0x4365_c3) >>> 0);
 	const { half: a, tall: b } = HIVE.dome;
-	const planes = DOME.rings.flatMap((t, ring) =>
-		Array.from({ length: DOME.sides }, (_, k) =>
-			plane(
-				turn + ((k + (ring % 2) / 2) / DOME.sides) * TURN,
-				Math.cos(t) / a,
-				Math.sin(t) / b,
-				a * Math.cos(t),
-				b * Math.sin(t)
-			)
-		)
-	);
-	const corner = a / Math.cos(Math.PI / DOME.sides);
-	return {
-		box: solid(
-			at,
-			planes,
-			{ x: 0, y: (b - SUNK) / 2, z: 0 },
-			{ x: corner + 1, y: (b + SUNK) / 2, z: corner + 1 }
-		),
-		// Anticlockwise from above with z up the page, as ./openGround asks.
-		plan: Array.from({ length: DOME.sides }, (_, k) => {
-			const t = turn - ((k + 0.5) / DOME.sides) * TURN;
-			return { x: at.x + Math.sin(t) * corner, z: at.z + Math.cos(t) * corner };
-		})
+	const foot: Cut[] = [];
+	const planes = DOME.rings.flatMap(([up, many], ring) => {
+		const turn = rnd() * TURN;
+		return Array.from({ length: many }, (_, k) => {
+			const [aside, over] = [(rnd() * 2 - 1) * DOME.astray[0], (rnd() * 2 - 1) * DOME.astray[1]];
+			const t = ring ? up + over : up;
+			const [c, s] = [Math.cos(t), Math.sin(t)];
+			const cut = plane(turn + ((k + aside) / many) * TURN, c / a, s / b, a * c, b * s);
+			if (!ring) foot.push(cut);
+			return cut;
+		});
+	});
+	/** Where two of the foot's plates meet on the ground. */
+	const corner = ({ normal: p, offset: m }: Cut, { normal: q, offset: n }: Cut): Spot => {
+		const det = p.x * q.z - p.z * q.x;
+		return { x: at.x + (m * q.z - n * p.z) / det, z: at.z + (p.x * n - q.x * m) / det };
 	};
+	// Anticlockwise from above with z up the page, as ./openGround asks: the plates go round the other way.
+	const plan = foot.map((cut, k) => corner(cut, foot[(k + 1) % foot.length]!)).reverse();
+	const reach = Math.max(...plan.map((p) => gap(p, at))) + 1;
+	const box = solid(
+		at,
+		planes,
+		{ x: 0, y: (b - SUNK) / 2, z: 0 },
+		{ x: reach, y: (b + SUNK) / 2, z: reach }
+	);
+	return { box, plan };
 }
 
 /** One root: a fin leaning on the dome, `a` round it. */
@@ -301,7 +320,7 @@ export function layHive(seed: number, at: Spot, off: readonly Rect[] = []): Laid
 		land.push({ kind: 'crater', box: { ...box, gentle: true }, seed: own });
 	}
 
-	const egg = dome(at, turn);
+	const egg = dome(at, seed);
 	const built: WorldBox[] = [{ box: egg.box, layers: LAYER.STRUCTURE, plan: egg.plan }];
 	const { many } = HIVE.roots;
 	for (let k = 0; k < many; k++) {
@@ -340,7 +359,7 @@ function flowersOf(at: Spot, gaps: readonly number[], rnd: () => number): Patch[
 		const r =
 			rnd() < 0.5
 				? range(roots.out + 1, rim.inner - PATCH.spread + 1)
-				: range(rim.outer + PATCH.spread, rim.outer + 24);
+				: range(rim.outer + PATCH.spread, rim.outer + HIVE.strewnOut - PATCH.spread);
 		const p = { x: at.x + Math.sin(a) * r, z: at.z + Math.cos(a) * r };
 		if (r < egg.half + PATCH.spread || out.some((o) => gap(o, p) < strewnApart)) continue;
 		grow(a, r);
