@@ -16,6 +16,22 @@ const OUT: Step[] = [
 	{ frame: 3, up: ['KeyF'] }
 ];
 
+/** A Battloid stood up out of Guardian, holding the trigger for over a second (#4479). */
+const firing = (about: string, camera: string): Scenario => ({
+	about,
+	query: STREET,
+	frameMs: 100,
+	steps: [
+		{ frame: 2, down: ['KeyX'] },
+		{ frame: 8, up: ['KeyX'] },
+		{ frame: 24, mouse: { x: 0.5, y: 0.45 } },
+		{ frame: 26, down: ['KeyQ'] }
+	],
+	frame: 38,
+	viewport: { width: 1920, height: 1080 },
+	camera
+});
+
 const side = (about: string, camera: string): Scenario => ({
 	about,
 	query: PARKED,
@@ -62,6 +78,16 @@ export default {
 		frame: 12,
 		camera: 'craft,20,~-120,20'
 	},
+	'gun-fire-left': firing(
+		'A Battloid in sustained fire (#4479): the left hand under the barrels, from its left',
+		'craft,21,~92,3,0.5'
+	),
+	'gun-fire-right': firing(
+		'The same from its right and ahead: the flash at the barrels, the brass off its side',
+		'craft,21,~-130,0,0.5'
+	),
+	'gun-fire-front': firing('The same from ahead', 'craft,21,~-160,-6,0.5'),
+	'gun-fire-under': firing('The same from below', 'craft,21,~-140,10,0.5'),
 	'gun-transform': {
 		about: 'The GU-11 off the wing and into the fist, Fighter to Guardian (#4386), from its right',
 		query: FLYING,

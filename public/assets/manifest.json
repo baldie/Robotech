@@ -485,7 +485,7 @@
 			"textures/housing2.004_7_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 2432754,
+		"bytes": 2432818,
 		"sourceTriangles": 231189,
 		"triangles": 112320,
 		"primitives": 76,
@@ -582,6 +582,12 @@
 				"grip": {
 					"gun": {},
 					"hand": {},
+					"size": 1.2,
+					"stow": [
+						0,
+						-0.05,
+						0.482
+					],
 					"taken": [
 						3.4,
 						3.9
@@ -592,10 +598,21 @@
 						8.7
 					],
 					"at": [
-						0.11,
-						1.336,
-						0.655
-					]
+						0.098,
+						1.543,
+						0.753
+					],
+					"caught": {
+						"at": [
+							0.06,
+							1.551,
+							0.633
+						],
+						"settles": [
+							4.2,
+							4.6
+						]
+					}
 				}
 			},
 			"vertexColours": {
@@ -649,7 +666,7 @@
 			"textures/housing2.004_7_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 2145646,
+		"bytes": 2145710,
 		"sourceTriangles": 231189,
 		"triangles": 112320,
 		"primitives": 76,
@@ -746,6 +763,12 @@
 				"grip": {
 					"gun": {},
 					"hand": {},
+					"size": 1.2,
+					"stow": [
+						0,
+						-0.05,
+						0.482
+					],
 					"taken": [
 						3.4,
 						3.9
@@ -756,10 +779,21 @@
 						8.7
 					],
 					"at": [
-						0.11,
-						1.336,
-						0.655
-					]
+						0.098,
+						1.543,
+						0.753
+					],
+					"caught": {
+						"at": [
+							0.06,
+							1.551,
+							0.633
+						],
+						"settles": [
+							4.2,
+							4.6
+						]
+					}
 				}
 			},
 			"vertexColours": {
