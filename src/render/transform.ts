@@ -17,7 +17,16 @@ import { defaultGuardianTuning, tuningAt } from '../core/guardian/mode';
 import { smoothstep } from '../core/math';
 import { ARMS_AT_EASE } from './armRest';
 import { HEAD_PART, legOf, WING_PART } from './craftPose';
-import { AIM_KICK, AIM_REACH, solveHold, WIDE_FEET, type GunHold, type Joints } from './gunHold';
+import {
+	AIM_KICK,
+	AIM_REACH,
+	GU11_HOLD,
+	GUN_HOLD,
+	solveHold,
+	WIDE_FEET,
+	type GunHold,
+	type Joints
+} from './gunHold';
 import { AHEAD, easeHead, headTurnTo, type HeadLook, type HeadTurn } from './headLook';
 
 import { BOOT_FLAT, BOOTS, NEW_KNEEL } from './newVeritech';
@@ -683,7 +692,8 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			stood.gun,
 			stood.free,
 			pod ? at(pod) : stood.gun.wrist,
-			Vector3.FromArray(PALM)
+			Vector3.FromArray(PALM),
+			swap ? GU11_HOLD : GUN_HOLD
 		);
 		const shoulders = Vector3.Center(stood.gun.shoulder, stood.free.shoulder);
 		return { body, arms, gun, free, hold, stood, shoulders };

@@ -38,6 +38,14 @@ export const GUN_HOLD: HoldAt = {
 	elbow: { gun: [0.7, -1, 0.2], free: [-0.6, -1, 0.1] }
 };
 
+/** The New Veritech's (#4386): its GU-11 is thicker, its hands and chest are others. Held by ./transform.grip.test. */
+export const GU11_HOLD: HoldAt = {
+	...GUN_HOLD,
+	gun: [-0.3, -0.25, -6.35],
+	under: { along: 1.3, down: 1.3 },
+	palm: 105 * RAD
+};
+
 /** How far it goes after the aim. */
 export const AIM_REACH = {
 	/** Radians the torso turns over the hips after an aim to either side, past the hold's own turn. */

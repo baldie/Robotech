@@ -64,11 +64,12 @@ export const GUN = {
  * Where the pod's muzzle rides in Fighter (#547), metres in the craft's own
  * frame: right of the centreline, below the pivot, ahead of it. Canon.md puts
  * the pod under the central fuselage; this is where the hero rig's own clip
- * holds it at the Fighter end (its gun bone, plus ./casings MUZZLE_REACH
- * along the nose), measured headless, so the core's line starts where the
- * tracer is drawn from.
+ * holds it at the Fighter end, measured headless. The line starts a little
+ * ahead of the barrels as drawn, and stays there: it is the rules' (#4386).
  */
 export const FIGHTER_MUZZLE = { right: 2.7, up: -0.4, ahead: 2.2 } as const;
+/** Where the barrels end as drawn, on that same line (#4386): what the flash and the tracers leave. */
+export const FIGHTER_BARRELS = { ...FIGHTER_MUZZLE, ahead: 0.37 } as const;
 
 export type GunTuning = typeof GUN;
 
@@ -210,9 +211,12 @@ export function gunReady(mode: ModeState | null, fighter = false): boolean {
 	return mode.progress >= 1;
 }
 
-/** The pod's muzzle in Fighter (#547), world space: `FIGHTER_MUZZLE` on the craft. */
-export function fighterMuzzle(pose: FlightState): Vec3 {
-	const { right, up, ahead } = FIGHTER_MUZZLE;
+/** The pod's muzzle in Fighter (#547), world space: `FIGHTER_MUZZLE` on the craft, or `FIGHTER_BARRELS`. */
+export function fighterMuzzle(
+	pose: FlightState,
+	at: typeof FIGHTER_MUZZLE | typeof FIGHTER_BARRELS = FIGHTER_MUZZLE
+): Vec3 {
+	const { right, up, ahead } = at;
 	return add(pose.position, rotateVector(pose.orientation, { x: right, y: up, z: ahead }));
 }
 

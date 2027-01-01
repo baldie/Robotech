@@ -472,11 +472,12 @@
 		"outputs": [
 			"baseColor_1.webp",
 			"baseColor_2.webp",
+			"baseColor_3.webp",
+			"license-gun.txt",
 			"license-parts.txt",
 			"license.txt",
 			"scene.bin",
 			"scene.gltf",
-			"textures/housing2.004_0_baseColor.webp",
 			"textures/housing2.004_13_baseColor.webp",
 			"textures/housing2.004_2_baseColor.webp",
 			"textures/housing2.004_3_baseColor.webp",
@@ -484,10 +485,10 @@
 			"textures/housing2.004_7_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 2440865,
+		"bytes": 2432754,
 		"sourceTriangles": 231189,
-		"triangles": 119102,
-		"primitives": 77,
+		"triangles": 112320,
+		"primitives": 76,
 		"images": 9,
 		"settings": {
 			"targetTriangles": 90000,
@@ -504,12 +505,18 @@
 				"housing2.004_14": 0.5
 			},
 			"graft": {
-				"parts": "assets/source/vf1j-veritech/parts.glb",
+				"parts": [
+					{
+						"file": "assets/source/vf1j-veritech/parts.glb",
+						"credit": "license-parts.txt"
+					},
+					{
+						"file": "assets/source/gu11/gun.glb",
+						"credit": "license-gun.txt"
+					}
+				],
 				"maxTextureSize": 2048,
 				"keep": [
-					{
-						"pivot": {}
-					},
 					{
 						"pivot": {}
 					},
@@ -571,6 +578,23 @@
 							-2.9
 						]
 					}
+				},
+				"grip": {
+					"gun": {},
+					"hand": {},
+					"taken": [
+						4.1,
+						4.8
+					],
+					"rises": [
+						6.6,
+						8.7
+					],
+					"at": [
+						0.11,
+						1.336,
+						0.655
+					]
 				}
 			},
 			"vertexColours": {
@@ -611,11 +635,12 @@
 		"outputs": [
 			"baseColor_1.webp",
 			"baseColor_2.webp",
+			"baseColor_3.webp",
+			"license-gun.txt",
 			"license-parts.txt",
 			"license.txt",
 			"scene.bin",
 			"scene.gltf",
-			"textures/housing2.004_0_baseColor.webp",
 			"textures/housing2.004_13_baseColor.webp",
 			"textures/housing2.004_2_baseColor.webp",
 			"textures/housing2.004_3_baseColor.webp",
@@ -623,10 +648,10 @@
 			"textures/housing2.004_7_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 2153757,
+		"bytes": 2145646,
 		"sourceTriangles": 231189,
-		"triangles": 119102,
-		"primitives": 77,
+		"triangles": 112320,
+		"primitives": 76,
 		"images": 9,
 		"settings": {
 			"targetTriangles": 90000,
@@ -643,12 +668,18 @@
 				"housing2.004_14": 0.5
 			},
 			"graft": {
-				"parts": "assets/source/vf1j-veritech/parts.glb",
+				"parts": [
+					{
+						"file": "assets/source/vf1j-veritech/parts.glb",
+						"credit": "license-parts.txt"
+					},
+					{
+						"file": "assets/source/gu11/gun.glb",
+						"credit": "license-gun.txt"
+					}
+				],
 				"maxTextureSize": 1024,
 				"keep": [
-					{
-						"pivot": {}
-					},
 					{
 						"pivot": {}
 					},
@@ -710,6 +741,23 @@
 							-2.9
 						]
 					}
+				},
+				"grip": {
+					"gun": {},
+					"hand": {},
+					"taken": [
+						4.1,
+						4.8
+					],
+					"rises": [
+						6.6,
+						8.7
+					],
+					"at": [
+						0.11,
+						1.336,
+						0.655
+					]
 				}
 			},
 			"vertexColours": {

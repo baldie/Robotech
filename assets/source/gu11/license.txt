@@ -1,0 +1,17 @@
+Model Information:
+* title:	Macross/Robotech Howard GU-11 Gun Pod
+* source:	https://sketchfab.com/3d-models/macrossrobotech-howard-gu-11-gun-pod-8180c99d197342faa9da4a02ed56b763
+* author:	SianavaIV
+
+Model License:
+* license type:	CC BY (Creative Commons Attribution); the maker named no version
+* requirements:	Author must be credited.
+* where from:	SianavaIV gave David (the owner of this project) the file directly, and told him it is CC BY. The public page shows no licence and no download.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Macross/Robotech Howard GU-11 Gun Pod" (https://sketchfab.com/3d-models/macrossrobotech-howard-gu-11-gun-pod-8180c99d197342faa9da4a02ed56b763) by SianavaIV, licensed under CC BY
+
+howard.glb and textures/ are the model as it came, the .glb under a shorter name. gun.glb is a
+modified version (#4386), made by tools/assets/blender/gu11.py: sized and placed for the game's
+Veritech, its "U.N. Spacy" lettering turned the right way up on both sides, its colour smoothed,
+lightened and made smaller. The other three maps are not used.

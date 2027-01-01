@@ -417,7 +417,7 @@ import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
 import { NO_GAINS, type MaxGains } from './core/meters/gains';
-import { fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
+import { FIGHTER_BARRELS, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -5266,11 +5266,14 @@ function hullBoom(at: Vec3, atMs: number, always: boolean) {
 /** The gap between the gun's small explosions on a bare hull (#796), ms, and how far off the body's centre they pop, metres. */
 const HULL_BOOM_MS = 110;
 const HULL_BOOM_SPREAD = 3.5;
-function muzzleOf(now: Run): Vec3 | null {
+/** Where the gun's barrels end as drawn: what the flash, the tracers and the sound leave. */
+function muzzleOf(now: Run, craft = now.craft): Vec3 | null {
 	// In space (#905), with or without Guardian, the Fighter's line is space's gun.
 	const fighterLine =
 		!rules.guardian || rules.guardian.space ? rules.spaceGun : rules.guardian.fighterAim;
-	return playerModeOf(now) === 'fighter' && fighterLine ? fighterMuzzle(now.craft) : game.muzzle();
+	return playerModeOf(now) === 'fighter' && fighterLine
+		? fighterMuzzle(craft, FIGHTER_BARRELS)
+		: game.muzzle(craft.position);
 }
 /** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
 function sightNow(): Sight | null {
@@ -7349,7 +7352,7 @@ engine.runRenderLoop(() => {
 		const t = DAMAGE_TRACERS[levelOf(run.wallet, 'damage')] ?? DAMAGE_TRACERS[0]!;
 		gunView.tint(t.rim, t.core);
 	}
-	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
+	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle(), muzzleOf(run, pose));
 	// In armour (#2915) the same sight reads its gun; shot colour follows the weapon's bought level (#3439).
 	const shotLevel = armoured
 		? truckLevel(run.trucks, 'gun')
@@ -7485,7 +7488,7 @@ engine.runRenderLoop(() => {
 				lastPort: null
 			};
 			brass.view ??= createCasingView(game.scene, brass.pool.casings.length);
-			const muzzle = held ? game.muzzle() : null;
+			const muzzle = held ? game.muzzle(pose.position) : null;
 			const barrel = held ? game.barrel() : null;
 			const dtS = frozen || paused ? 0 : fxDt / 1000;
 			// Where the buildings that came down are now (#2721): none, and lying brass need not look.
