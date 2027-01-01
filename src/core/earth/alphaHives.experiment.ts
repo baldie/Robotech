@@ -1,7 +1,7 @@
 import { toggle } from '../experimentEntry';
 
 // `?alphahives=on` (./alphaHives pickAlphaHives; net/cityRules): `sim`. One switch for every Alpha and hive ticket (#4362, #4365).
-export const order = 290;
+export const order = 288;
 
 export default toggle({
 	param: 'alphahives',

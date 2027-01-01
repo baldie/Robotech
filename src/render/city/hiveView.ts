@@ -30,7 +30,6 @@ import { castShadow, noShadow } from '../shadowPolicy';
 import { FLOWER_LIGHT } from './flowerView';
 import { bloomShape, patchShape, type BloomState } from './flowerShape';
 import { rgb, scaleRGB, type V3 } from './geometry';
-import { cityHaze } from './hazePlugin';
 import { facesOver } from './land';
 import type { CityLook } from './looks';
 import { geometry, material, type Geometry } from './supplyView';
@@ -66,6 +65,8 @@ export const HIVE_LOOK = {
 		[9, 14],
 		[2.2, 2.6]
 	],
+	/** How much of the town's haze it takes, as a share. */
+	hazed: 0.5,
 	/** Its flowers are this many shapes. To each: how many stalks and flowers, and how far off it is still drawn (m); then a weak device's. */
 	shapes: 3,
 	flowers: { stalks: 3, blooms: 22, reach: 260 },
@@ -336,11 +337,14 @@ export function createHiveView(
 	const { hive } = layout;
 	if (!hive) return null;
 	const paint = material(scene, look, 'Invid hive', undefined, true);
+	// It shows from across the map: the air takes less of it than of the town, and its light comes through.
+	const [near0, far0, most] = look.hazeRange;
+	paint.setVector3('hazeRange', new Vector3(near0, far0, most * HIVE_LOOK.hazed));
 	const petals = material(scene, look, 'Hive flowers', undefined, true);
 	petals.setVector3('ink', new Vector3(look.ink * 0.8, look.inkWidth * 0.8, FLOWER_LIGHT.inkFade));
 	const ground = material(scene, look, 'Hive floor', undefined, true);
 	coplanar(ground, 'hiveFloor');
-	const light = cityHaze(new StandardMaterial('Hive light', scene));
+	const light = new StandardMaterial('Hive light', scene);
 	light.diffuseColor = Color3.Black();
 	light.specularColor = Color3.Black();
 	light.disableLighting = true;
