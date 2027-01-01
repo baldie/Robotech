@@ -267,6 +267,13 @@ describe('switches David has decided (#302)', () => {
 		expect(experimentSearch('', stored)).toBe('');
 		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('legswing');
 	});
+	it('drops the Arm blade switch David kept on 2026-12-31 (#4140), harmlessly', () => {
+		const stored = loadExperiments(memory(JSON.stringify({ armblade: 'on' })));
+		expect(stored).toEqual({});
+		// No word reaches the link: everyone has the blade now.
+		expect(experimentSearch('', stored)).toBe('');
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('armblade');
+	});
 });
 
 describe('the experiment registry (#255)', () => {

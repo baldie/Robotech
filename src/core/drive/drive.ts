@@ -179,7 +179,7 @@ export interface DriveTuning {
 	readonly skid?: SkidTuning;
 	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, standard on Earth since #3731, `?bootdrop=off`, ./bootDrop). Absent: landing does nothing to them. */
 	readonly bootDrop?: BootDropTuning;
-	/** Fire at a sprint swings the armour's arm blade at an Invid close in front (#3817, Experimental, `?armblade=on`, ./armBlade). Absent: Fire is always the gun. */
+	/** Fire at a sprint swings the armour's arm blade at an Invid close in front (#3817, ./armBlade): on Earth. Absent: Fire is always the gun. */
 	readonly blade?: ArmBladeTuning;
 	/** A fall from a storey up that ends on a parked Cyclone ends in its saddle (#4263, Experimental, `?saddlejump=on`, ./saddleDrop). Absent: they land on their feet. */
 	readonly saddleDrop?: SaddleDropTuning;

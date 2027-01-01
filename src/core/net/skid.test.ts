@@ -4,6 +4,7 @@ import {
 	BOOT_DROP,
 	BRAKE_SLIDE,
 	CYCLONE_FLAT_OUT,
+	ARM_BLADE,
 	DRIVE,
 	SKID,
 	THROWN,
@@ -64,7 +65,8 @@ describe('Transform at speed (#3372)', () => {
 			skid: SKID,
 			bootDrop: BOOT_DROP,
 			slide: BRAKE_SLIDE,
-			thrown: THROWN
+			thrown: THROWN,
+			blade: ARM_BLADE
 		});
 		expect(OFF.drive!.tuning).not.toHaveProperty('skid');
 		expect(EXPERIMENTS.find((e) => e.param === 'skid')).toBeUndefined();
