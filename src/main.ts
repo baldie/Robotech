@@ -6359,6 +6359,7 @@ engine.runRenderLoop(() => {
 	worldCover.frame(covers);
 	// How long the player waits for a place (#3864): over once nothing covers it and the run moves.
 	if (timings.live) {
+		timings.live.covered = worldCover.on;
 		const cardUp = cardHolds(covers.card);
 		timings.live.frame({
 			title: covers.title,

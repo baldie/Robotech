@@ -205,6 +205,12 @@ export function mountTimings(page: TimingsPage): TimingsRecorder {
 		set idle(idle) {
 			recorder.idle = idle;
 		},
+		get covered() {
+			return recorder.covered;
+		},
+		set covered(covered) {
+			recorder.covered = covered;
+		},
 		frame(frame) {
 			const load = waits.frame(frame, performance.now());
 			if (load && loads.length < TIMINGS.loads) loads.push(load);

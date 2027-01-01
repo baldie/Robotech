@@ -235,6 +235,12 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 				roll();
 				return false;
 			}
+			if (recorder.covered) {
+				// The next frame's interval is this one's length: that goes too, and no more.
+				settle = Math.max(settle, 1);
+				roll();
+				return false;
+			}
 			if (settle > 0 || !(intervalMs > 0)) {
 				settle = Math.max(0, settle - 1);
 				roll();
