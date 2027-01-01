@@ -2231,20 +2231,42 @@ const TOUCHDOWN_DUST: SmokeTuning = {
 };
 const touchdownPuffs = createPuffs(TOUCHDOWN_DUST);
 const touchdownView = createSmokeView(game.scene, touchdownPuffs);
+/**
+ * A Scout's own touchdown (#4501): the opening's lander and a wave's Scouts (#3431)
+ * kick up a brief, low puff at the feet, never the wave ring's billows (#4333 keeps
+ * those for the larger Invid). Taste call (colour-lighting, pacing): a guess.
+ */
+const SCOUT_LANDS_SMOKE: SmokeTuning = {
+	lifeMs: 800,
+	spacing: 0,
+	capacity: isLowPower() ? 8 : 16,
+	radius: [0.25, 0.9],
+	rise: 0.5
+};
+const scoutLandsPuffs = createPuffs(SCOUT_LANDS_SMOKE);
+const scoutLandsView = createSmokeView(game.scene, scoutLandsPuffs);
 /** Its ring: this many puffs, this far out from its centre on plan, metres. */
 const TOUCHDOWN_RING = { puffs: 6, radius: 7 } as const;
 /** ...an Invid's (#3431), a twelfth the weight, and a crowd of them one on another's heels. */
 const INVID_LANDS_DUST = { puffs: 2, radius: 1.5 } as const;
+/** A Scout's (#4501): a low ring of small puffs right at its feet, in its own small pool. */
+const SCOUT_LANDS_DUST = { puffs: 4, radius: 0.5, small: true } as const;
 function touchdownDust(
 	feet: Vec3,
-	{ puffs, radius }: { readonly puffs: number; readonly radius: number } = TOUCHDOWN_RING
+	{
+		puffs,
+		radius,
+		small
+	}: { readonly puffs: number; readonly radius: number; readonly small?: boolean } = TOUCHDOWN_RING
 ) {
+	const pool = small ? scoutLandsPuffs : touchdownPuffs;
+	const lift = small ? 0.2 : 1.5;
 	for (let i = 0; i < puffs; i++) {
 		const a = (i / puffs) * Math.PI * 2;
-		touchdownPuffs.last = null;
+		pool.last = null;
 		emitPuff(
-			touchdownPuffs,
-			{ x: feet.x + Math.cos(a) * radius, y: feet.y + 1.5, z: feet.z + Math.sin(a) * radius },
+			pool,
+			{ x: feet.x + Math.cos(a) * radius, y: feet.y + lift, z: feet.z + Math.sin(a) * radius },
 			run.clock
 		);
 	}
@@ -4727,6 +4749,7 @@ function reset(again = false, inWorld = false) {
 	clearTrail(leadTrail);
 	clearPuffs(smokePuffs);
 	clearPuffs(touchdownPuffs);
+	clearPuffs(scoutLandsPuffs);
 	clearPuffs(woundPuffs);
 	woundSpacing.reset();
 	gunSmokeSpacing.reset();
@@ -5633,7 +5656,7 @@ engine.runRenderLoop(() => {
 			// One of a wave down on the sand out there (#3431): a far thud, and what it throws up. A stand-in sound.
 			for (const at of step.scouts.touched ?? []) {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
-				touchdownDust(at, INVID_LANDS_DUST);
+				touchdownDust(at, SCOUT_LANDS_DUST);
 			}
 			// An Enforcer or a Battloid goes down in David's own sound once loaded (#3956).
 			const big = (invidMoments.plays('bigDown') && step.scouts.bigDown) || [];
@@ -5663,7 +5686,7 @@ engine.runRenderLoop(() => {
 		// The opening's (#2913), coming down out of the sky past the crates: its weight, and the sand it throws.
 		if (step.opening?.landed) {
 			foeHeard.push({ kind: 'step', at: step.opening.landed, loud: 1 });
-			touchdownDust(step.opening.landed);
+			touchdownDust(step.opening.landed, SCOUT_LANDS_DUST);
 		}
 		// Every foe's footfall swings the shotengai's lanterns near it, by its weight (#1056).
 		const lanterns = lanternsNow();
@@ -6714,6 +6737,7 @@ engine.runRenderLoop(() => {
 		});
 	woundView.frame(fxClock);
 	touchdownView.frame(fxClock);
+	scoutLandsView.frame(fxClock);
 	gunSmoke?.view.frame(fxClock);
 	// A damaged hull (#441), with no bar: smoke once hit, and one hit from MIA
 	// sparks too (its alarm repeats through step.alarm, #1173). Not once MIA: the world holds.
