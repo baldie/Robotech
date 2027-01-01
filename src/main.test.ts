@@ -504,6 +504,10 @@ describe('down and watching a teammate (#3193)', () => {
 		expect(source).toContain('shelterOf(world, listener.soles)');
 		expect(source).toContain('inTunnel(tunnel, listener.at)');
 	});
+
+	it('passes the city places to createDowned so a teammate below in a hangar is never watched (#4428)', () => {
+		expect(source).toContain('sharedMod?.createDowned(joined.client, rules.places)');
+	});
 });
 
 describe('spatial audio listener on Earth and on foot (#3644)', () => {

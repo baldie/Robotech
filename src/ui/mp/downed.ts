@@ -7,6 +7,7 @@ import type { BoomCast, ChaseView } from '../../core/camera/chase';
 import type { MpClient, RemotePlayer } from '../../core/net/mp/client';
 import { createWatch, upIn } from '../../core/net/mp/watch';
 import type { View } from '../../core/net/view';
+import type { PlaceWorld } from '../../core/place/place';
 import type { MiaWait } from '../hud/mia';
 
 export interface Downed {
@@ -31,7 +32,11 @@ export interface Downed {
 	wait(run: View): MiaWait;
 }
 
-export function createDowned(mp: Pick<MpClient, 'remotes' | 'roster'>): Downed {
+export function createDowned(
+	mp: Pick<MpClient, 'remotes' | 'roster'>,
+	_places: PlaceWorld | null = null
+): Downed {
+	void _places;
 	const watch = createWatch();
 	return {
 		frame: (run, ms, nowMs, dtMs, cast) =>

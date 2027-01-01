@@ -69,6 +69,18 @@ describe('whom a player who is down watches (#3032)', () => {
 		const players = { a: { ...at, mia: false }, b: { ...at, mia: true } };
 		expect([...upIn(players, roster)]).toEqual([1]);
 	});
+
+	it('excludes a teammate down in a U.N. Spacy hangar (#4428)', () => {
+		const at = { foot: null, car: null, boost: false };
+		const roster = ['a', 'b', 'c'].map((player, i) => ({
+			id: i + 1,
+			name: player,
+			colour: '#ffffff',
+			player
+		}));
+		const players = { a: { ...at, mia: false }, b: { hangar: 0 }, c: { ...at, mia: true } };
+		expect([...upIn(players, roster)]).toEqual([1]);
+	});
 });
 
 describe('the eye behind them (#3032)', () => {
