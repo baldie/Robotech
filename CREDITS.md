@@ -288,7 +288,8 @@ The maker gave permission for this game. It is not an open licence: to use the
 model anywhere else, ask the maker. The files here and in the game are a
 **modified version**: rounded, cut at its joints, its feet, knees, elbows, palms,
 pod covers and missiles made or cut free, its paint cleaned and lifted, also
-**recoloured** in dark green and orange (#3429), and made to move.
+**recoloured** in dark green and orange (#3429), recoloured again in black and
+purple as the game draws it (#4359), and made to move.
 
 ### Invid Soldier (#3255)
 

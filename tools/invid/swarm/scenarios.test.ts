@@ -18,7 +18,7 @@ import {
 	type Pair,
 	type Row
 } from './scenarios';
-import { illegal, leaks } from './scenarios.events';
+import { illegal, leaks, pulsesIn } from './scenarios.events';
 import { BUILDERS, CROWD, type Site } from './scenarios.sites';
 import { VALIDATION } from './scenarios.validation';
 
@@ -216,6 +216,21 @@ describe('what no Scout may have', () => {
 		const felt = { at: told.alert.at, reach: 30 };
 		expect(leaks(s, told, [felt], [], rules)).toEqual([]);
 		expect(leaks(s, told, [{ ...felt, reach: 5 }], [], rules)).toHaveLength(1);
+		// A Cyclone rolling on after its rider jumped off (#3816, #4068) is a real pulse in `others`, not a leak.
+		const bike = { x: told.alert.at.x, y: 0, z: told.alert.at.z, running: true };
+		const looseRules = {
+			...rules,
+			drive: {
+				...rules.drive!,
+				code: { ...rules.drive!.code, runsLoose: (c: { running?: boolean }) => !!c.running }
+			}
+		} as unknown as typeof rules;
+		const { quarry, others } = pulsesIn({ run: { cars: [bike] } } as never, looseRules);
+		expect(quarry).toEqual([]);
+		expect(others).toEqual([
+			{ at: { x: bike.x, y: 0, z: bike.z }, reach: 260, runs: true, empty: true }
+		]);
+		expect(leaks(s, told, quarry, others, rules)).toEqual([]);
 	});
 
 	it('is illegal if its body cannot do it', () => {

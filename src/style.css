@@ -483,6 +483,11 @@ body[data-usekey='old'] #drop {
 #drive {
 	--thumb-slot: 3;
 }
+/* On the Cyclone (#4311) Get off sits right over Accelerate: the empty slot between
+   them was a button's height the short screens could not spare. */
+body:not([data-foot='in']) #transform:not([hidden]) ~ #fire:not([hidden]) ~ #drive {
+	--thumb-slot: 3;
+}
 /* Accelerate (#3294), at the wheel: where Jump is on foot, under Get out. On the Cyclone
    it goes over Transform and Fire, their slots kept whether they show or not, so the thumb finds it. */
 #gas {
@@ -507,7 +512,10 @@ body[data-usekey='old'] #drop {
 	-webkit-tap-highlight-color: transparent;
 	position: fixed;
 	right: max(1rem, env(safe-area-inset-right));
-	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) * (56px + 0.6rem));
+	bottom: calc(
+		max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) *
+			(var(--hud-thumb, 56px) + var(--thumb-extra, 0px) + var(--thumb-gap, 0.6rem))
+	);
 	min-height: 56px;
 	min-width: 6.5rem;
 	padding: 0 1.2rem;
@@ -1424,7 +1432,7 @@ body:not([data-prompts])
 :root:root body[data-prompts] #transform {
 	bottom: calc(
 		var(--hud-bottom, max(1.1rem, env(safe-area-inset-bottom))) + var(--thumb-slot, 0) *
-			(var(--hud-thumb, 56px) + 0.6rem)
+			(var(--hud-thumb, 56px) + var(--thumb-extra, 0px) + var(--thumb-gap, 0.6rem))
 	);
 }
 /* A plate (#1480 option C) pads the word off the cap's far side. */
@@ -1851,9 +1859,10 @@ body.ended #carried {
 	:root:root {
 		--hud-x: max(0.85rem, calc(env(safe-area-inset-left) + 0.35rem));
 		--hud-right: max(0.7rem, calc(env(safe-area-inset-right) + 0.35rem));
-		--hud-bottom: max(0.85rem, calc(env(safe-area-inset-bottom) + 0.35rem));
+		--hud-bottom: max(0.6rem, calc(env(safe-area-inset-bottom) + 0.35rem));
 		/* A thumb button: Android's 48 dp minimum, never under it. */
 		--hud-thumb: 48px;
+		--thumb-gap: 0.4rem;
 	}
 	:root:root #instruments {
 		bottom: var(--hud-bottom);
@@ -1920,7 +1929,7 @@ body.ended #carried {
 	:root:root nav {
 		top: max(0.5rem, env(safe-area-inset-top));
 		right: var(--hud-right);
-		gap: 0.3rem;
+		gap: 0.5rem;
 	}
 	/* The thumb column: shorter and closer to the edge, every button still
 	   --hud-thumb tall. */
@@ -1933,10 +1942,137 @@ body.ended #carried {
 	}
 	:root:root :is(#battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive, #gas) {
 		right: var(--hud-right);
-		bottom: calc(var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 0.4rem));
+		bottom: calc(
+			var(--hud-bottom) + var(--thumb-slot) *
+				(var(--hud-thumb) + var(--thumb-extra) + var(--thumb-gap))
+		);
 		min-height: var(--hud-thumb);
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
+	}
+}
+
+/* On the narrowest upright phones (320 px) the centre's Use prompt would sit under the
+   thumb column's chips, so it stands left of centre (#4311). */
+@media (pointer: coarse) and (max-width: 340px) and (orientation: portrait) {
+	:is(#repair-radial, #use-hold):not(.corner) {
+		left: 40%;
+	}
+	/* Restart pass clear of the radar. */
+	:root:root nav button {
+		padding-inline: 0.4rem;
+	}
+}
+/* Every touch target is 48 px at least (#4311), Android's minimum, not 44. */
+@media (pointer: coarse) {
+	:root:root {
+		--ui-target: max(48px, 3rem);
+		/* A chip is its cap plus its 2 px border both sides: the column's stride counts it. */
+		--thumb-extra: 4px;
+	}
+	/* As wide as that too: a short word (Chat, Ready) in a condensed face is under it. */
+	:root:root :is(nav button, #economy .chip) {
+		min-width: var(--ui-target);
+	}
+	:root:root #economy .ready {
+		justify-content: center;
+		padding-inline: 0.6rem;
+	}
+}
+/* The shortest upright phones (568 px): the thumb column at its sideways size, or its top
+   buttons reach Ready and the open store. */
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 600px) {
+	:root:root {
+		--hud-thumb: 48px;
+		--thumb-gap: 0.4rem;
+	}
+}
+/* On a screen up to 370 px tall (most phones on their side) the thumb column of five
+   reaches up to the top plates, the more so over an iPhone's home bar (21 px), so they
+   stand left of it instead (#4311). The wave pips, which were where the plates now
+   are, go to the left corner beside the frame rate. */
+@media (pointer: coarse) and (max-height: 370px) {
+	:root:root nav {
+		right: calc(var(--hud-right) + 10.5rem);
+	}
+	:root:root #waves {
+		left: calc(max(0.75rem, env(safe-area-inset-left)) + 6.1rem);
+		transform: none;
+	}
+}
+/* The words at the top of a phone on its side (#4311) all stand in the middle under the
+   plates' row, --words-top, and step down for each other: the empty tank's words, always
+   one row, come first; the mission text, the countdown, the shut truck's hint or the
+   barrage's alert go under them, and the alert under the countdown too. They are a size
+   down, for three rows of mission text to stay over the middle of a short screen. */
+@media (pointer: coarse) and (max-height: 540px) {
+	:root:root body {
+		--words-row: calc(max(0.5rem, env(safe-area-inset-top)) + var(--ui-target) + 0.2rem);
+		--words-top: var(--words-row);
+	}
+	:root:root body:has(#tank-words:not([hidden])) {
+		--words-top: calc(var(--words-row) + 2rem);
+	}
+	:root:root #tank-words {
+		top: var(--words-row);
+		padding-block: var(--ui-space-1);
+		font-size: var(--ui-step-0);
+		white-space: nowrap;
+	}
+	:root:root :is(#mission-line, #barrage-alert, #economy .countdown, #economy .shut) {
+		top: var(--words-top);
+	}
+	:root:root #mission-line {
+		padding-block: var(--ui-space-1);
+		line-height: 1.2;
+	}
+	:root:root #mission-line strong {
+		font-size: var(--ui-step-0);
+	}
+	:root:root #mission-line span {
+		font-size: var(--ui-step--1);
+	}
+	/* Ready beside the clock, not under it, where it would reach the Use prompt; a
+	   button's space (6 px) under the plates. */
+	:root:root #economy .countdown {
+		top: calc(var(--words-top) + 0.25rem);
+		flex-direction: row;
+		width: max-content;
+	}
+	:root:root #barrage-alert {
+		width: max-content;
+		box-sizing: border-box;
+		max-width: 50vw;
+		padding-block: var(--ui-space-1);
+	}
+	:root:root #barrage-alert :is(strong, .arrow) {
+		font-size: var(--ui-step-0);
+	}
+	:root:root body:has(#economy:not([hidden]) .countdown:not([hidden])) #barrage-alert {
+		top: calc(var(--words-top) + var(--ui-target) + 0.4rem);
+	}
+}
+/* On the narrowest sideways (568 px) Chat leaves no room for both: the pips take the
+   frame rate's place, as they do upright with the store open. */
+@media (pointer: coarse) and (max-height: 370px) and (max-width: 600px) {
+	:root:root body:has(.mp-chat-open:not([hidden])) #waves {
+		left: max(0.75rem, env(safe-area-inset-left));
+	}
+	:root:root body:has(.mp-chat-open:not([hidden])) #fps {
+		visibility: hidden;
+	}
+	/* The barrage's alert on one row there, clear of the fourth thumb button. */
+	:root:root #barrage-alert :is(strong, .arrow) {
+		font-size: var(--ui-step--1);
+	}
+}
+/* Get out is a sixth button in Battloid: on a screen up to 430 px tall (every phone on
+   its side) it stands at the foot, beside the column, rather than reach up to the top
+   plates (#4311). */
+@media (pointer: coarse) and (max-height: 430px) {
+	:root:root #exit {
+		right: calc(var(--hud-right) + 10.5rem);
+		bottom: var(--hud-bottom);
 	}
 }
 
@@ -2159,6 +2295,93 @@ body[data-intro='title'] main > h1.visually-hidden {
 	}
 	body:has(#economy[data-store='open']:not([hidden])) #fps {
 		visibility: hidden;
+	}
+}
+/* The open store on touch (#4311): 6 px between its chips and round the Use cap, as
+   between every two buttons, and the whole list on the screen, clear of the rest. */
+@media (pointer: coarse) {
+	#economy .store {
+		--store-gap: max(6px, 0.4rem);
+		/* Over the radar, which an upright phone's list reaches. */
+		z-index: 2;
+		gap: var(--store-gap);
+		top: calc(50% + var(--use-cap) / 2 + var(--store-gap));
+	}
+}
+@media (pointer: coarse) and (orientation: portrait) {
+	#economy .store {
+		top: auto;
+		bottom: calc(50% + var(--use-cap) / 2 + var(--store-gap));
+	}
+}
+/* A short upright phone: three to a row, or the list runs up under Restart pass and Menu. */
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 680px) {
+	#economy .store {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	#economy .store .chip {
+		padding-right: 0.35rem;
+		font-size: 0.66rem;
+	}
+}
+/* Upright, Chat hangs under Menu, where a depot's open list reaches: it takes the empty
+   cell after the seventh line instead. */
+@media (pointer: coarse) and (orientation: portrait) {
+	body:has(#economy[data-store='open']:not([hidden], [data-money='scrap'])) nav > .mp-chat-open {
+		position: fixed;
+		top: auto;
+		right: max(0.75rem, env(safe-area-inset-right));
+		bottom: calc(50% + clamp(4.75rem, 13vmin, 6.5rem) / 2 + max(6px, 0.4rem));
+	}
+}
+/* The narrowest upright phones, where the Use cap stands at 40%. */
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 340px) {
+	#economy[data-store='open'] .countdown {
+		width: calc(40% - var(--use-cap) / 2 - 1.15rem);
+	}
+}
+/* A phone on its side: two rows under the Use cap, all the height there is, so the depot's
+   seven lines go four to a row. Centred, and no wider than the thumb column leaves. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 30rem) {
+	#economy .store {
+		--column: 8.2rem;
+		--beside: calc(var(--hud-right, 1rem) + var(--column));
+		grid-template-columns: repeat(4, minmax(0, max-content));
+		max-width: calc(100vw - 2 * var(--beside));
+	}
+	/* The Cyclone's buttons, whose words are longer, can be up at a truck. */
+	#economy[data-money='scrap'] .store {
+		--column: 13.4rem;
+		grid-template-columns: repeat(3, minmax(0, max-content));
+	}
+	/* Its title takes no row: it stands at the list's top left, where a depot's wallet is. */
+	#economy[data-money='scrap'] .store .title {
+		position: absolute;
+		left: 0;
+		bottom: calc(100% + 0.2rem);
+		white-space: nowrap;
+	}
+}
+/* The narrow ones have no room to centre it: it fills the space left of the column. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 30rem) and (max-width: 700px) {
+	#economy .store {
+		left: var(--hud-x, 0.85rem);
+		right: var(--beside);
+		transform: none;
+		width: auto;
+		max-width: none;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+	}
+}
+/* A truck's, with the longer words beside it, sooner. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 30rem) and (max-width: 900px) {
+	#economy[data-money='scrap'] .store {
+		left: var(--hud-x, 0.85rem);
+		right: var(--beside);
+		transform: none;
+		width: auto;
+		max-width: none;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
 #economy .store .title {
