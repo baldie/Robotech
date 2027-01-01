@@ -21,6 +21,7 @@ import {
 	type HangarPlace,
 	type HangarTold
 } from './alphaHangar';
+import type { AIR_CODE } from './airHunt';
 import type { ALPHA_FLIGHT_CODE } from './alphaFlightStep';
 import { withCells } from './cells';
 import { spotFrom } from './garage';
@@ -34,6 +35,8 @@ export interface AlphaHangarRules {
 	readonly at: HangarPlace;
 	/** The jet's own (#4473). */
 	readonly flight: typeof ALPHA_FLIGHT_CODE;
+	/** The Invid that go up after it (#4364). Absent: none does. */
+	readonly air?: typeof AIR_CODE;
 }
 
 /** What the Use would do at the Alpha: pull its cloth off, or put scrap into it. */

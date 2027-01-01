@@ -1620,6 +1620,8 @@ export interface Around {
 	readonly quarry: Quarry;
 	/** Nothing goes for them or hurts them now: still arriving, or stepped by nobody. */
 	readonly safe?: true;
+	/** Up in the air in the Alpha Fighter (#4364, earth/airborne). */
+	readonly flies?: true;
 }
 
 /** What the foes fired this step: where it goes, whoever it reaches (#3031). To the players after the first, the barrage's rounds are in it (#3033). */

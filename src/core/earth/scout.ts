@@ -42,6 +42,7 @@
  */
 import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
+import type { Wing } from './airHunt';
 import type { Attention } from './colony/attention';
 import type { Sensed } from './colony/evidence';
 import type { Shows } from './colony/shown';
@@ -482,6 +483,8 @@ export interface Scout {
 	readonly discs?: ScoutGun;
 	/** Killed in the air, it falls: m/s down. */
 	readonly drop?: number;
+	/** Up after a jet, or coming down from it (#4364, ./airHunt). Absent: it gets about as it ever did. */
+	readonly wing?: Wing;
 	/** What it is, if not a Scout (#3424): one of theirs with a mind of its own (./soldier). */
 	readonly kind?: 'soldier' | 'shockTrooper' | 'enforcer' | 'royalCommand';
 	/** A Soldier's own: its arm, its laser. */
@@ -526,6 +529,8 @@ export interface ScoutQuarry {
 	readonly afoot: boolean;
 	/** Held up, dropped or thrown (#4220), and on nothing, whatever they are as high as. */
 	readonly aloft?: true;
+	/** Up in the air in a jet (#4364): `position` is the jet's middle. Absent: on the ground, or not in one. */
+	readonly flying?: true;
 	/** Which way they face (radians), for one that sees them and would know (#3432). */
 	readonly facing?: number;
 }
