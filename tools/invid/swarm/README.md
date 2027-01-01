@@ -26,6 +26,8 @@ apart from the game.
 | **Colony v2** | [`colony-v2.md`](colony-v2.md), [`v2/colony.md`](v2/colony.md) | Five minutes with no player in the run, quiet or disturbed on a script, and the development baseline (#4053) |
 | **Colony cases** | [`v2/trial.md`](v2/trial.md), `v2/trial.*` | The second study's cases staged and played in the real town, the metrics adapter, chains of three, and what is no swarm's doing (#4063) |
 | **Pilot** | [`v2/pilot.md`](v2/pilot.md), `v2/pilot.*` | What each weight changes, the gates before the second study may be locked, and the lock (#4297); [`v2/pilot.first.md`](v2/pilot.first.md) is the first, a no go (#4067) |
+| **Colony search** | [`../../colony-search/README.md`](../../colony-search/README.md), `../../colony-search/*` | Second-study evolutionary search and validation (#4068): one challenger rejected, nothing exported |
+| **Colony eval** | [`v2/final.md`](v2/final.md), `v2/final.{ts,report.ts,worker.ts,test.ts}`, [`v2/final.results.json`](v2/final.results.json) | Frozen readiness gate, development-only diagnosis with 2×2 social × orders crossing, chains, over-cap stress probes, and split-script rehearsal (#4069) |
 
 ## Runner commands
 
