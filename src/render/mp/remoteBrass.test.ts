@@ -78,6 +78,14 @@ describe("another player's gun pod (#3007)", () => {
 			const { muzzle } = pod!;
 			const reach = Vector3.Distance(new Vector3(muzzle.x, muzzle.y, muzzle.z), from);
 			expect(reach).toBeCloseTo(MUZZLE_REACH, 2);
+			expect(pod!.size).toBeCloseTo(1, 5);
+			// The New Veritech's gun is bigger, and says so on its bone (#4479).
+			bone.scaling.setAll(1.2);
+			const big = seats.pod(3)!;
+			const far = Vector3.Distance(new Vector3(big.muzzle.x, big.muzzle.y, big.muzzle.z), from);
+			expect(far).toBeCloseTo(MUZZLE_REACH * 1.2, 2);
+			expect(big.size).toBeCloseTo(1.2, 5);
+			bone.scaling.setAll(1);
 			expect(Math.hypot(muzzle.x - x, muzzle.z - 5)).toBeLessThan(14);
 		}
 	});

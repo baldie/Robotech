@@ -7498,7 +7498,7 @@ engine.runRenderLoop(() => {
 				: undefined;
 			let port: Vec3 | null = null;
 			if (muzzle && barrel) {
-				const pod = podPort({ muzzle, barrel });
+				const pod = podPort({ muzzle, barrel, size: game.gunSize() });
 				port = pod.port;
 				const last = brass.lastPort;
 				const carry =

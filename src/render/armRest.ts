@@ -26,6 +26,12 @@ export const ARMS_AT_EASE: { readonly gun: ArmPose; readonly free: ArmPose } = {
 	free: { upper: [-0.12, -1, -0.05], fore: [-0.04, -0.89, 0.45] }
 };
 
+/** With the New Veritech's bigger gun (#4479): the elbow further ahead, so the gun's tail clears the chest. */
+export const GU11_AT_EASE: typeof ARMS_AT_EASE = {
+	...ARMS_AT_EASE,
+	gun: { upper: [0.16, -1, 0.5], fore: [0.28, 0.7, 0.68] }
+};
+
 /** How the arms get there and back. Taste guesses (silhouettes). */
 export const ARM_REST = {
 	/** Ms after the last round before the gun comes back up: a burst's gaps never wave it about. */

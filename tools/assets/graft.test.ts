@@ -22,13 +22,13 @@ describe.each(['battloid', 'battloid-lite'])('the committed new-veritech %s', (v
 	const doc = read(`new-veritech/${variant}`);
 	const today = read('vermillion/battloid');
 
-	it('has every pivot of today’s, in the same place', () => {
+	it('has every pivot of today’s, in the same place, but the bigger gun’s (#4479)', () => {
 		const pivots = (d: Doc) => {
 			const root = d.nodes.find((n) => n.name === 'AssetRoot')!;
 			return Object.fromEntries(
 				root
 					.children!.map((i) => d.nodes[i]!)
-					.filter((n) => /^(Transform:|Gear)/.test(n.name))
+					.filter((n) => /^(Transform:|Gear)/.test(n.name) && !/GUN_Bone/.test(n.name))
 					.map((n) => [n.name, (n.translation ?? [0, 0, 0]).map((x) => Number(x.toFixed(4)))])
 			);
 		};
@@ -83,8 +83,11 @@ describe.each(['new-veritech', 'vermillion'] as const)('the gun of %s', (model) 
 			.listNodes()
 			.find((n) => /GUN_Bone/.test(n.getName()))!;
 		const [x, y, z] = bone.getWorldTranslation();
+		// As the game reads it, off the bone (#4479).
+		const size = bone.getScale()[0];
 		// As `vertices` has them: z toward the nose, which is where the barrels point at rest.
 		return {
+			size,
 			bone: [x, y, -z] as V,
 			at: vertices(doc, 0, (n) => n.getParentNode() === bone)
 		};
@@ -93,9 +96,9 @@ describe.each(['new-veritech', 'vermillion'] as const)('the gun of %s', (model) 
 		(Math.min(...at.map((p) => p[i])) + Math.max(...at.map((p) => p[i]))) / 2;
 
 	it('has its barrels end where the flash and the tracers start', async () => {
-		const { bone, at } = await ofGun();
+		const { size, bone, at } = await ofGun();
 		const end = Math.max(...at.map((p) => p[2]));
-		expect(end - bone[2]).toBeCloseTo(MUZZLE_REACH, 1);
+		expect(end - bone[2]).toBeCloseTo(MUZZLE_REACH * size, 1);
 		expect(end).toBeCloseTo(FIGHTER_BARRELS.ahead, 1);
 		const rim = at.filter((p) => p[2] > end - 0.02);
 		expect(Math.hypot(middle(rim, 0) - bone[0], middle(rim, 1) - bone[1])).toBeLessThan(0.1);
@@ -103,12 +106,19 @@ describe.each(['new-veritech', 'vermillion'] as const)('the gun of %s', (model) 
 		expect(middle(rim, 1)).toBeCloseTo(FIGHTER_BARRELS.up, 1);
 	});
 
+	it('is a fifth bigger on the New Veritech, and the old one as it was (#4479)', async () => {
+		const { size, at } = await ofGun();
+		expect(size).toBeCloseTo(model === 'new-veritech' ? 1.2 : 1, 5);
+		const long = Math.max(...at.map((p) => p[2])) - Math.min(...at.map((p) => p[2]));
+		expect(long).toBeCloseTo(3.91 * size, 1);
+	});
+
 	it('has the brass leave its side', async () => {
-		const { bone, at } = await ofGun();
-		const port = bone[2] + MUZZLE_REACH - CASING.portBack;
+		const { size, bone, at } = await ofGun();
+		const port = bone[2] + (MUZZLE_REACH - CASING.portBack) * size;
 		expect(port).toBeGreaterThan(Math.min(...at.map((p) => p[2])));
 		const wide = Math.max(...at.map((p) => p[0])) - Math.min(...at.map((p) => p[0]));
-		expect(CASING.portOut).toBeGreaterThan(wide / 2 - 0.06);
-		expect(CASING.portOut).toBeLessThan(wide / 2 + 0.06);
+		expect(CASING.portOut * size).toBeGreaterThan(wide / 2 - 0.06);
+		expect(CASING.portOut * size).toBeLessThan(wide / 2 + 0.06);
 	});
 });
