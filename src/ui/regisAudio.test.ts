@@ -86,6 +86,11 @@ describe('createRegisAudio (#3917)', () => {
 		await settle();
 		return audio;
 	};
+	it('fetches the opening’s order with no press to play yet, and says when it is in (#4500)', async () => {
+		await make(false).warm(true);
+		expect(fetched).toHaveLength(1);
+	});
+
 	it('fetches the opening’s order alone, then the rest once (#4330)', async () => {
 		const audio = make();
 		audio.warm(true);

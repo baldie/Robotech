@@ -67,6 +67,26 @@ describe('the Regis’s voice, wired (#3917)', () => {
 		expect(audio.warm).toHaveBeenLastCalledWith(false);
 	});
 
+	it('has the opening’s line in before its card lifts (#4500), with no press yet and nothing under way', async () => {
+		bus = null;
+		const wire = wireRegisAudio(deps);
+		let landed!: () => void;
+		audio.warm.mockReturnValueOnce(new Promise<void>((resolve) => (landed = resolve)));
+		let ready = false;
+		void wire.ready({ opening: { phase: 'land' }, clock: 0 } as never).then(() => (ready = true));
+		await settle();
+		expect(audio.warm.mock.calls).toEqual([[true]]);
+		expect(ready).toBe(false);
+		landed();
+		await settle();
+		expect(ready).toBe(true);
+	});
+
+	it('asks for nothing ahead of a run with no opening', async () => {
+		await wireRegisAudio(deps).ready({ clock: 0 } as never);
+		expect(audio.made).not.toHaveBeenCalled();
+	});
+
 	it('hands on her words, where her Invid is, and a pause; and stops with the run', async () => {
 		const wire = wireRegisAudio(deps);
 		wire.frame?.(frame(on));
