@@ -47,7 +47,7 @@ export interface Watch {
 	readonly many: boolean;
 }
 
-/** The seats whose players `view` has in the world and not missing in action. */
+/** The seats whose players `view` has in the shared world (not below in a hangar) and not missing in action. */
 export function upIn(
 	players: View['players'],
 	roster: readonly RosterEntry[]
@@ -55,7 +55,7 @@ export function upIn(
 	const up = new Set<SeatId>();
 	for (const { id, player } of roster) {
 		const p = player === undefined ? undefined : players?.[player];
-		if (p && ('hangar' in p || !p.mia)) up.add(id);
+		if (p && !('hangar' in p) && !p.mia) up.add(id);
 	}
 	return up;
 }
