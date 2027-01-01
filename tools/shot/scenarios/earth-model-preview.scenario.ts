@@ -90,6 +90,23 @@ const fighters = Object.fromEntries(
 	)
 );
 
+/** The three Royal Command Battloids abreast (#4359): Sera's, the black one between, and Corg's, in each of Earth's lights (#4264). */
+const ROYAL_LIGHTS = { afternoon: 1, gold: 2, sunset: 3 } as const;
+const ROYAL_VIEWS = { front: '16,90,0', back: '16,270,0', far: '60,90,-3' } as const;
+const royals = Object.fromEntries(
+	Object.entries(ROYAL_LIGHTS).flatMap(([light, wave]) =>
+		Object.entries(ROYAL_VIEWS).map(([view, eye]) => [
+			`preview-royals-${light}-${view}`,
+			show(
+				'royal',
+				`The three Royal Command Battloids side by side, ${light}: ${view} (#4359)`,
+				`&at=chase&sundown=on&wave=${wave}&previewat=stand,0&previewon=189,-8&previewwith=royalblack,0,8;royalgreen,0,16`,
+				{ camera: `-341:4.6:0,${eye}`, frame: 60 }
+			)
+		])
+	)
+);
+
 export default {
 	'preview-shock-trooper': show(trooper, 'The Shock Trooper in the Earth town (#3246)', '', {
 		hud: true
@@ -286,6 +303,7 @@ export default {
 		'&previewat=burn,0.5',
 		{ camera: '-164:3:0,13,245,-8' }
 	),
+	...royals,
 	...fighters,
 	...vf1j
 } satisfies Record<string, Scenario>;

@@ -18,7 +18,7 @@
 import type { Vec3 } from '../math';
 import { chinOf, LIGHTS_MS, muzzleOf, type EnforcerStep } from './enforcer';
 import { DISCS } from './invidDiscs';
-import { muzzleAt, ROYAL, type RoyalStep } from './royal';
+import { HUES, muzzleAt, type RoyalStep } from './royal';
 import { scoutUp, type Scout } from './scout';
 import { notchesAt } from './scoutDiscs';
 import { SOLDIER, type SoldierStep } from './soldier';
@@ -130,7 +130,7 @@ function activeCharges(s: Scout): readonly {
 		return out;
 	}
 	if (s.kind === 'royalCommand' && s.royal?.act?.kind === 'gun' && !s.royal.act.fired)
-		return [{ weapon: 'royalGun', who: 'royalCommand', chargeMs: ROYAL.gun.warnMs }];
+		return [{ weapon: 'royalGun', who: 'royalCommand', chargeMs: HUES[s.royal.hue].warnMs }];
 	return [];
 }
 

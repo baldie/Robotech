@@ -8,6 +8,7 @@ import { isCraftCel } from '../craftCel';
 import { auditShadows } from '../shadowPolicy';
 import { isCityHazed } from './hazePlugin';
 import { amiss, paintOn, royal, wrongs, type Royal } from './royal.checks';
+import { blackIn, isRoyalBlack } from './royalBlack';
 import { ROYAL_JOINTS, ROYAL_PAINTS } from './royalModel';
 import { ACTS, poseAt, ROYAL_ACTS, SHOTS, type RoyalAct } from './royalMoves';
 
@@ -50,9 +51,9 @@ describe('the Royal Command Battloid’s model', () => {
 	});
 });
 
-describe('the Royal Command Battloid’s two paints (#3429)', () => {
-	it('are one model, each all in its own sheet, with the other let go of', async () => {
-		const both = [];
+describe('the Royal Command Battloid’s paints (#3429, #4359)', () => {
+	it('are one model, each all in one sheet, with the other let go of: the black one in Sera’s, made black', async () => {
+		const all = [];
 		for (const paint of ROYAL_PAINTS) {
 			const { scene, file, model, hold, parts } = await royal(paint);
 			const sheets = new Set(
@@ -66,16 +67,51 @@ describe('the Royal Command Battloid’s two paints (#3429)', () => {
 			const [sheet] = sheets;
 			expect(file.textures.map((t) => t.name)).toEqual([sheet!.name]);
 			hold('fire', SHOTS[0]);
-			both.push({
+			expect(isRoyalBlack(model.meshes.find((m) => m.name.endsWith('shell'))!.material)).toBe(
+				paint === 'Black'
+			);
+			all.push({
 				sheet: sheet!.name,
 				meshes: model.meshes.map((m) => [m.name, m.getTotalVertices(), m.isVisible]),
 				boxes: [...parts()].map(([name, { box }]) => [name, box])
 			});
 			scene.getEngine().dispose();
 		}
-		const [sera, corg] = both;
+		const [sera, corg, black] = all;
 		expect(corg!.sheet).not.toBe(sera!.sheet);
 		expect({ ...corg, sheet: '' }).toEqual({ ...sera, sheet: '' });
+		expect(black).toEqual(sera);
+	});
+});
+
+describe('the black paint (#4359)', () => {
+	const linear = (v: number) => (v <= 10.31 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+	const light = ([r, g, b]: readonly number[]) => 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+	const of = (...rgb: [number, number, number]) => {
+		const hers = rgb.map(linear) as [number, number, number];
+		return { hers, now: blackIn(hers) };
+	};
+
+	it('makes her navy black, no darker than it was, and keeps its shade', () => {
+		const { hers, now } = of(74, 62, 112);
+		expect(Math.max(...now) / Math.min(...now)).toBeLessThan(1.3);
+		expect(light(now)).toBeGreaterThan(light(hers));
+		expect(light(now)).toBeLessThan(0.1);
+		expect(light(of(50, 42, 76).now)).toBeLessThan(0.75 * light(now));
+	});
+
+	it('makes her pink purple, and the darker pink a darker one', () => {
+		for (const pink of [of(232, 126, 172), of(170, 90, 125)]) {
+			const [r, g, b] = pink.now;
+			expect(b).toBeGreaterThan(1.3 * r);
+			expect(r).toBeGreaterThan(2.5 * g);
+		}
+		expect(light(of(170, 90, 125).now)).toBeLessThan(0.6 * light(of(232, 126, 172).now));
+	});
+
+	it('leaves the steel as it is', () => {
+		const { hers, now } = of(122, 114, 116);
+		now.forEach((v, k) => expect(v).toBeCloseTo(hers[k]!, 2));
 	});
 });
 

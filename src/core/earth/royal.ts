@@ -3,7 +3,7 @@
  * that hunts you. David: "The pink one can find you easier, but will hesitate and not
  * shoot if you don't shoot. The green one will not hesitate but cannot find you as easy.
  * Both fly. Both are cunning and will direct others to your position. They do not take
- * orders from soldiers." What sets the two apart is `HUES`; all the rest is the same.
+ * orders from soldiers." What sets them apart is `HUES`; all the rest is the same.
  *
  * By Decision 0021 it is given senses, things it can do and things it cares about:
  *
@@ -27,6 +27,10 @@
  * look (`sends`), goes where any of them has somebody, and brings down a house it saw them go
  * into or its crowd is round (`razes`), by damage, as anything that can does (./houseHarm).
  *
+ * **The black one** (#4359) is nobody's in particular: the green one's brain with a worse pilot
+ * in it, and it brings no house down. David: "it'll be more like Korg, but just not as strong."
+ * There may be several, and they take the other two's orders (./invidOrders `BLACK_RANK`).
+ *
  * It is one of `Run.scouts`, by `kind`, its own state on its record (`Scout.royal`). Its
  * quarry is handed to `stepRoyal`. Engine-free, on the fixed tick, nothing random.
  *
@@ -46,7 +50,7 @@ import { clamp, type Quat, type Vec3 } from '../math';
 import type { Pulse } from './feel';
 import { holdsFire, type Shelter } from './flowers';
 import { beside, shakenBy, type Rumble } from './houseHarm';
-import { housePosts, RANK, type Order } from './invidOrders';
+import { housePosts, rankOf, type Order } from './invidOrders';
 import { outwards, RINGS } from './land';
 import type { Spot } from './openGround';
 import { flyStep } from './royalFly';
@@ -106,9 +110,9 @@ export const ROYAL = {
 	calmMs: 10_000,
 	/** Its arm comes up and it calls (ms), then it points for as long as it sees them, saying so this often. Lost, it is this long till it points again. */
 	point: { raiseMs: 900, againMs: 500, restMs: 2500 },
-	/** The big gun: inside this (m), a ball that grows `warnMs`, following them for all but the last `lockMs`; then a rest. */
+	/** The big gun: inside this (m), a ball that grows `warnMs` (but for `Hue.warnMs`), following them for all but the last `lockMs`; then a rest. */
 	gun: { reach: 48, warnMs: 1100, lockMs: 250, afterMs: 350, restMs: 1500 },
-	/** The pods: open `openMs`, a missile every `everyMs` (./royalSwarm `SWARM.count`), shut in `shutMs`, and `restMs` to load. */
+	/** The pods: open `openMs`, a missile every `everyMs` (`Hue.missiles` of them), shut in `shutMs`, and `restMs` to load (but for `Hue.loadMs`). */
 	missiles: { near: 21, far: 75, openMs: 950, everyMs: 70, shutMs: 550, restMs: 9000 },
 	/** Both shields: missiles nearer than `sees` (m) in front of it, `reactMs` to put them up, down again `keepMs` after the last. They cover this far either side (radians). */
 	guard: { sees: 60, reactMs: 220, keepMs: 450, arc: 1.2 },
@@ -132,7 +136,7 @@ export const ROYAL = {
 	/** Sending the others to look (`Hue.drives`): not again for this long (ms). */
 	sends: { restMs: 11_000 },
 	/**
-	 * Bringing a house down (`Hue.drives`): it saw somebody at its walls, no further off than
+	 * Bringing a house down (`Hue.razes`): it saw somebody at its walls, no further off than
 	 * `by` (m), and has lost them; or this many of its own are after somebody that near it. It
 	 * gives up on one after `lastsMs`, fires at this high on its wall and from this far off (m),
 	 * with nothing in the way till this near it (`short`, m). One of its own that feels an engine
@@ -145,7 +149,7 @@ export const ROYAL = {
 	humMs: 420
 } as const;
 
-/** What sets the two of them apart. */
+/** What sets them apart. */
 export interface Hue {
 	readonly eyes: Senses;
 	/** It feels a running engine this many times as far off as a Scout does (./feel). */
@@ -157,10 +161,19 @@ export interface Hue {
 	/** How high it goes on its rounds (m), and how fast it goes against `ROYAL.speed`. */
 	readonly high: number;
 	readonly quick: number;
-	/** It sends the others to look at the places on its rounds, and fires at a house it has reason to think somebody is in. */
+	/** It sends the others to look at the places on its rounds. */
 	readonly drives: boolean;
+	/** It brings down a house it has reason to think somebody is in. */
+	readonly razes: boolean;
 	/** It will not fire at somebody in or behind one of its own plants (#3586). David: "except for the green royal commander". */
 	readonly spares: boolean;
+	/** What it takes to put down. */
+	readonly health: number;
+	/** How many missiles it lets go at a time, and how long it is loading the next (ms). */
+	readonly missiles: number;
+	readonly loadMs: number;
+	/** The ball at its big gun grows this long before it fires (ms). */
+	readonly warnMs: number;
 }
 const CORGS = {
 	eyes: INVID_ROYAL_GREEN,
@@ -170,7 +183,12 @@ const CORGS = {
 	high: 22,
 	quick: 1.15,
 	drives: true,
-	spares: false
+	razes: true,
+	spares: false,
+	health: ROYAL.health,
+	missiles: SWARM.count,
+	loadMs: ROYAL.missiles.restMs,
+	warnMs: ROYAL.gun.warnMs
 } as const satisfies Hue;
 export const HUES = {
 	pink: {
@@ -181,11 +199,25 @@ export const HUES = {
 		high: ROYAL.high.rounds,
 		quick: 1,
 		drives: false,
-		spares: true
+		razes: false,
+		spares: true,
+		health: ROYAL.health,
+		missiles: SWARM.count,
+		loadMs: ROYAL.missiles.restMs,
+		warnMs: ROYAL.gun.warnMs
 	},
 	green: CORGS,
-	// A stand-in till it has numbers of its own (#4359).
-	black: CORGS
+	/** Corg's brain with a worse pilot in it (#4359). Scout's picks; that it spares its plants is David's, who let the green one alone fire there. */
+	black: {
+		...CORGS,
+		quick: 1,
+		razes: false,
+		spares: true,
+		health: 40,
+		missiles: 5,
+		loadMs: 11_000,
+		warnMs: 1400
+	}
 } as const satisfies Record<string, Hue>;
 export type RoyalHue = keyof typeof HUES;
 
@@ -288,6 +320,8 @@ export interface RoyalStep extends ScoutStep {
 		readonly from: Vec3;
 		readonly at: Vec3;
 		readonly heading: number;
+		/** How many there are in the swarm. */
+		readonly of: number;
 		/** At a wall, and not at somebody. */
 		readonly close?: true;
 	};
@@ -338,7 +372,7 @@ export function royalAt(
 		kind: 'royalCommand',
 		position,
 		before: { position, heading },
-		health: { max: ROYAL.health, left: ROYAL.health },
+		health: { max: HUES[hue].health, left: HUES[hue].health },
 		flight: { phase: 'air', ms: 0, to: spot, vy: 0, legs: 0 },
 		royal: { ...FRESH, hue }
 	};
@@ -707,7 +741,7 @@ export function stepRoyal(
 		alert = createAlert();
 		known = null;
 	}
-	if (hue.drives && !razes && !sees && !breaks && was.mind.thinkMs <= 0) {
+	if (hue.razes && !razes && !sees && !breaks && was.mind.thinkMs <= 0) {
 		const house = besieged(w, known && saw ? { saw, known } : null, known ? [] : mates, fallen);
 		if (house !== null) razes = { house, ms: 0 };
 	}
@@ -731,7 +765,7 @@ export function stepRoyal(
 	if (barred && act?.kind === 'gun' && !act.fired) {
 		act = null;
 		rest.gun = t.gun.restMs;
-	} else if (barred && act?.kind === 'pods' && act.gone < SWARM.count) act = null;
+	} else if (barred && act?.kind === 'pods' && act.gone < hue.missiles) act = null;
 	// Something has come between it and the wall it was about to fire at, or it is down.
 	if ((act?.kind === 'gun' && act.wall && !act.fired) || (act?.kind === 'pods' && act.at))
 		if (!wall) act = null;
@@ -740,9 +774,9 @@ export function stepRoyal(
 		act = { ...act, idleMs: coming ? 0 : act.idleMs + dtMs };
 		if (act.idleMs > t.guard.keepMs) act = null;
 	} else if (act?.kind === 'gun') {
-		if (sees && act.ms < t.gun.warnMs - t.gun.lockMs)
+		if (sees && act.ms < hue.warnMs - t.gun.lockMs)
 			act = { ...act, at: over(quarry.position, 1.1) };
-		if (!act.fired && act.ms >= t.gun.warnMs) {
+		if (!act.fired && act.ms >= hue.warnMs) {
 			fired++;
 			more = {
 				fires: {
@@ -753,13 +787,13 @@ export function stepRoyal(
 				}
 			};
 			act = { ...act, fired: true };
-		} else if (act.ms >= t.gun.warnMs + t.gun.afterMs) {
+		} else if (act.ms >= hue.warnMs + t.gun.afterMs) {
 			act = null;
 			rest.gun = t.gun.restMs;
 		}
 	} else if (act?.kind === 'pods') {
 		const { openMs, everyMs, shutMs } = t.missiles;
-		if (act.gone < SWARM.count && act.ms >= openMs + act.gone * everyMs) {
+		if (act.gone < hue.missiles && act.ms >= openMs + act.gone * everyMs) {
 			const from = podAt(was, act.gone % 2 ? 1 : -1);
 			const nth = act.gone;
 			more = {
@@ -769,12 +803,13 @@ export function stepRoyal(
 					from,
 					at: act.at ?? over(saw ?? round3(here, was.heading), 1),
 					heading: was.heading,
+					of: hue.missiles,
 					...(act.at ? { close: true as const } : {})
 				}
 			};
 			act = { ...act, gone: nth + 1 };
-			if (act.gone === SWARM.count) fired++;
-		} else if (act.ms >= openMs + SWARM.count * everyMs + shutMs) act = null;
+			if (act.gone === hue.missiles) fired++;
+		} else if (act.ms >= openMs + hue.missiles * everyMs + shutMs) act = null;
 	} else if (coming && phase !== 'lifts') act = { kind: 'guard', ms: 0, idleMs: 0 };
 	else if (
 		fights &&
@@ -809,8 +844,8 @@ export function stepRoyal(
 		} else if (pods) {
 			act = { kind: 'pods', ms: 0, gone: 0, ...(sees ? {} : { at: chest }) };
 			more = { ...more, warns: over(here, t.eye) };
-			const { openMs, everyMs, shutMs, restMs } = t.missiles;
-			rest.pods = openMs + SWARM.count * everyMs + shutMs + restMs;
+			const { openMs, everyMs, shutMs } = t.missiles;
+			rest.pods = openMs + hue.missiles * everyMs + shutMs + hue.loadMs;
 		}
 	}
 
@@ -825,7 +860,7 @@ export function stepRoyal(
 		if (point.ms >= t.point.raiseMs) {
 			more = {
 				...more,
-				order: { by: was.id, rank: RANK.royalCommand, at: point.at, leave: [] },
+				order: { by: was.id, rank: rankOf(was), at: point.at, leave: [] },
 				looks: true
 			};
 			rest.point = t.sends.restMs;
@@ -850,7 +885,7 @@ export function stepRoyal(
 				...more,
 				order: {
 					by: was.id,
-					rank: RANK.royalCommand,
+					rank: rankOf(was),
 					at: known!,
 					leave: wise ? lures.map((p) => p.at) : [],
 					...(posts ? { posts } : {})
@@ -950,6 +985,12 @@ export function stepRoyal(
 			if (!razes && known && chose && place === null && apart(chose.by, known) > t.anew)
 				goal = null;
 			if (!razes && known && place !== null && noise.length > 0 && alert.ms === 0) {
+				place = null;
+				seen = [];
+				goal = null;
+			}
+			// Sent somewhere else (#4359): what it was looking through is no use to it there.
+			if (was.told && known && place !== null && apart(w.places.hiding[place]!, known) > 50) {
 				place = null;
 				seen = [];
 				goal = null;
