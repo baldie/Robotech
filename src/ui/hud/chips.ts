@@ -27,7 +27,7 @@ import type { InputDevice } from '../../core/input/intent';
 import { driveLabel, type DriveOffer } from './driveButton';
 import type { ExitOffer } from './exitButton';
 import type { RadialView } from './repairRadial';
-import { buttonKey, mashWord, useGlyph, useLabel } from './usePrompt';
+import { buttonKey, mashWord, mendWord, useGlyph, useLabel } from './usePrompt';
 
 /**
  * `?glyphs=keys|pad|touch` (`view`, capture and debug only): the glyphs drawn
@@ -91,7 +91,9 @@ export function useChips(
 	fill: number,
 	mash: number | null = null,
 	/** What `drive` offers is a bike (#2894). */
-	bike = false
+	bike = false,
+	/** What the Alpha Fighter's repair still asks for, in scrap (#4362). */
+	price: number | null = null
 ): ChipView[] {
 	const key = useGlyph(device);
 	const chip = (word: string, role: ChipRole, extra: Partial<ChipView> = {}): ChipView => ({
@@ -138,6 +140,10 @@ export function useChips(
 		const salvage = chip('Salvage', 'pressHold', { fill, held });
 		return offer === 'pickSalvage' ? [chip('Pick up', 'tap'), salvage] : [...ride, salvage];
 	}
+	// The Alpha Fighter in its hangar (#4362): its cloth, then its repair, for what is still to pay.
+	if (offer === 'mendShort') return [chip(mendWord(offer, price), 'none', { dim: true })];
+	if (offer === 'uncover' || offer === 'mendAlpha')
+		return [...ride, chip(mendWord(offer, price), 'pressHold', { fill, held })];
 	// Beside the Cyclone with something to pour (#3436): a tap gets on, or picks up what lies there.
 	if (offer === 'fill' || offer === 'pickFill') {
 		const pour = chip('Fill tank', 'hold', { fill, held });

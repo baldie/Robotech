@@ -14,6 +14,7 @@ import {
 	dustGround,
 	dustSpec,
 	dustTrailPuffs,
+	onStreet,
 	pickDustTrails,
 	type DustSource
 } from './dustTrails';
@@ -125,6 +126,32 @@ describe('dust trails (#3238)', () => {
 		expect(dustGround(OPEN, { x: SAND_X, y: 4, z: 0 })).toBe(0);
 		const road = town.streets.find((s) => s.axis === 'x')!;
 		expect(at(road.to - 1, road.at)).toBe(0);
+		// Paved stretches count as onStreet; unpaved dirt stretches do not (#4394).
+		expect(onStreet(town, { x: 0, y: 0, z: road.at })).toBe(true);
+		expect(onStreet(town, { x: road.from + 1, y: 0, z: road.at })).toBe(false);
+		expect(onStreet(town, { x: road.to - 1, y: 0, z: road.at })).toBe(false);
+		const dirtSide = town.streets.find((s) => s.paved === null)!;
+		expect(
+			onStreet(
+				town,
+				dirtSide.axis === 'x'
+					? { x: (dirtSide.from + dirtSide.to) / 2, y: 0, z: dirtSide.at }
+					: { x: dirtSide.at, y: 0, z: (dirtSide.from + dirtSide.to) / 2 }
+			)
+		).toBe(false);
+		// In the sand ring, a paved street suppresses dust while an unpaved dirt street does not.
+		const pavedSandRoad = {
+			land: [],
+			streets: [{ axis: 'z' as const, at: SAND_X, width: 8, median: 0, from: -50, to: 50 }]
+		};
+		const dirtSandRoad = {
+			land: [],
+			streets: [
+				{ axis: 'z' as const, at: SAND_X, width: 8, median: 0, from: -50, to: 50, paved: null }
+			]
+		};
+		expect(dustGround(pavedSandRoad, { x: SAND_X, y: 0, z: 0 })).toBe(0);
+		expect(dustGround(dirtSandRoad, { x: SAND_X, y: 0, z: 0 })).toBeGreaterThan(0);
 		// Macross City has no land.
 		expect(dustGround({ streets: [] }, { x: SAND_X, y: 0, z: 0 })).toBe(0);
 		expect(ride(50, { x: 20, seconds: 2 }).puffs).toHaveLength(0);

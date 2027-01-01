@@ -8,6 +8,7 @@ import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
 import type { SpacyHangar } from './spacyHangar';
 import type { PlaceDef } from '../place/kinds';
+import type { HangarPlace } from '../earth/alphaHangar';
 import type { Garage } from '../earth/garage';
 import type { AlphaWreck } from '../earth/alphaWreck';
 import type { OfficeStair } from '../earth/officeStair';
@@ -629,6 +630,8 @@ export interface CityLayout {
 	readonly spacyHangars?: readonly SpacyHangar[];
 	/** The Earth town's garages (#2902, core/earth/garage), one of which holds a spare Cyclone. Absent elsewhere. */
 	readonly garages?: readonly Garage[];
+	/** The Earth town's hangar with the Alpha Fighter in it (#4362, core/earth/alphaHangar; Experimental `?alphahives=on`). Absent: there is none. */
+	readonly hangar?: HangarPlace;
 	/** The Earth town's trucks (#2903, core/earth/trucks), where scrap is spent (#3438). Absent elsewhere. */
 	readonly trucks?: readonly Truck[];
 	/** The Earth town's Flowers of Life (#3227, core/earth/flowers), each with a pod of Protoculture. Absent elsewhere. */

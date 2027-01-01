@@ -15,14 +15,7 @@
 import { spawn } from 'node:child_process';
 import process from 'node:process';
 
-import {
-	changedFiles,
-	diskTests,
-	parseChanged,
-	parseNoTests,
-	parseShard,
-	planTasks
-} from './fast-plan.mjs';
+import { parseNoTests, parseShard, planTasks } from './fast-plan.mjs';
 
 // `--shard <n>/<count>` (#3680) runs one slice of the quick tests, so CI can
 // split them over machines; the other checks run on shard 1 only. Without it
@@ -33,41 +26,17 @@ const argv = process.argv.slice(2);
 const tdd = argv.indexOf('--tdd');
 let shard;
 let noTests;
-let changed;
 try {
 	// Whatever follows `--tdd` belongs to the gate.
 	const own = tdd >= 0 ? argv.slice(0, tdd) : argv;
 	shard = parseShard(own);
 	noTests = parseNoTests(own);
-	changed = parseChanged(own);
 } catch (e) {
 	console.error(`ci:fast: ${e.message}`);
 	process.exit(2);
 }
-// `--changed` (#4310), the builder's loop: the quick tests whose imports reach a
-// file changed since origin/main, and every one that reads the disk. The PR's CI
-// runs them all. If origin/main cannot be compared, so does this, and says so.
-const BASE = 'origin/main';
-let related = null;
-if (changed) {
-	const files = changedFiles(BASE);
-	const disk = diskTests();
-	const list = [...new Set([...(files ?? []), ...disk])];
-	// Windows takes no command line over 32,767 characters.
-	const fits = process.platform !== 'win32' || list.join(' ').length < 30_000;
-	if (files && fits) {
-		related = list;
-		console.log(
-			`ci:fast --changed: ${files.length} changed file${files.length === 1 ? '' : 's'} since ${BASE}; running the tests that import them and the ${disk.length} that read the disk`
-		);
-	} else {
-		const why = files ? `too many files changed since ${BASE}` : `cannot compare with ${BASE}`;
-		console.log(`ci:fast --changed: ${why}; running every quick test`);
-	}
-}
 const TASKS = planTasks({
 	shard,
-	related,
 	tests: !noTests,
 	tdd: tdd >= 0 ? argv.slice(tdd + 1) : null,
 	pullRequest: process.env.GITHUB_EVENT_NAME === 'pull_request'
@@ -76,9 +45,7 @@ const NAME = shard
 	? `ci:fast shard ${shard.index}/${shard.count}`
 	: noTests
 		? 'ci:fast --no-tests'
-		: changed
-			? 'ci:fast --changed'
-			: 'ci:fast';
+		: 'ci:fast';
 
 const started = Date.now();
 const seconds = (since) => ((Date.now() - since) / 1000).toFixed(1);
@@ -113,9 +80,7 @@ console.log(
 			? `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Only this shard's tests: the others run the rest`
 			: noTests
 				? `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). No test ran`
-				: related
-					? `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Only the tests a change can reach: the PR's ci runs them all`
-					: `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Before you push: npm run ci`
+				: `${NAME}: all ${TASKS.length} passed (${seconds(started)}s). Before you push: npm run ci`
 );
 // Not process.exit(): on a pipe (CI) stdout is written asynchronously, and exiting
 // at once cut a failing stage's output off before its failure was printed (#1315).

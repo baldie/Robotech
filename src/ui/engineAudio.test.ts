@@ -1126,6 +1126,26 @@ describe('space ambience (#228)', () => {
 		probe().level('ambience');
 		expect(ctx().analysers).toHaveLength(1);
 	});
+
+	it('fades the battle ambience out on wave endings and back in when resuming (#4395)', async () => {
+		const { audio, ambience } = space();
+		audio.resume();
+		await settle();
+		expect(ambience().gain.target).toBeCloseTo(AMBIENCE_GAIN);
+		audio.ambience(false);
+		expect(ambience().gain.target).toBe(0);
+		audio.ambience(true);
+		expect(ambience().gain.target).toBeCloseTo(AMBIENCE_GAIN);
+
+		// Turned off before the loop decodes: stays silent until turned back on.
+		const early = space();
+		early.audio.ambience(false);
+		early.audio.resume();
+		await settle();
+		expect(early.ambience().gain.target).toBeNull();
+		early.audio.ambience(true);
+		expect(early.ambience().gain.target).toBeCloseTo(AMBIENCE_GAIN);
+	});
 });
 
 describe('the MIA hush (#637)', () => {

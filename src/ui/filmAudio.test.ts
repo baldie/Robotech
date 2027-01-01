@@ -331,6 +331,15 @@ describe('createFilmAudio (#310)', () => {
 		expect(ctx.sources).toHaveLength(0);
 	});
 
+	it('holds distant battle fire silent while battleOn is false and resumes when true (#4395)', async () => {
+		const { film, ctx, attach } = setup({ random: () => 0.9 });
+		await attach();
+		for (let i = 0; i < 400; i++) film.frame(false, 50, false);
+		expect(ctx.sources).toHaveLength(0);
+		for (let i = 0; i < 400; i++) film.frame(false, 50, true);
+		expect(ctx.sources.length).toBeGreaterThan(0);
+	});
+
 	it('keeps the kill seam playable, takes turns with extra_explosion (#3743), and counts each use', async () => {
 		const { film, attach, played } = setup({ ambience: null });
 		await attach();
