@@ -145,6 +145,12 @@ export const RANK: Readonly<Record<InvidKind, number>> = {
 	royalCommand: 2
 };
 
+/**
+ * A black Royal Command Battloid's (#4359), the rank and file's: over a Soldier, and under
+ * Corg's and Sera's, whose orders it takes. Scout's pick.
+ */
+export const BLACK_RANK = 1.5;
+
 /** What is said: go to `at`, where the quarry was last seen or heard, and leave what lies at each of `leave` alone. */
 export interface Order {
 	/** Who gave it, and how high they stand. */
@@ -185,7 +191,8 @@ export interface Caller {
 }
 
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
-export const rankOf = (s: Scout): number => RANK[s.kind ?? 'scout'];
+export const rankOf = (s: Scout): number =>
+	s.royal?.hue === 'black' ? BLACK_RANK : RANK[s.kind ?? 'scout'];
 
 /** Its quarry is right in front of it: nothing anybody says matters more. */
 const atHand = (s: Scout) =>

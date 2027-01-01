@@ -846,7 +846,8 @@ in episode 76, "Metamorphosis". The official pictures show two, piloted by Corg 
 
 **Looks** (the official still): one green and orange, one purple and pink. The purple
 and pink one is Sera's, after the model's own name for it; the green and orange one is
-Corg's (David, 2026-12-27: it matches his colouring). The game has both (#3429). On screen it is **Royal
+Corg's (David, 2026-12-27: it matches his colouring). The game has both (#3429), and a
+third of its own, below. On screen it is **Royal
 Command Battloid**, never the Japanese name, and nobody is seen inside. In the game:
 `royal-command-battloid` (#3427), 8.75 m high, 6.62 wide (its maker's broad shoulders
 and shields) and 3.82 deep. Both fight (#3432, off by default).
@@ -864,6 +865,10 @@ and shields) and 3.82 deep. Both fight (#3432, off by default).
   does not shoot if you don't, the green one does not hesitate and finds you less easily,
   both fly, both direct the others to you, and neither takes orders from a Soldier. None
   of the pages above says which finds you better.
+- **The black and purple one is our invention** (#4359; David, on a call, 2026-12-31: "kind
+  of a generic royal armor, it's not Korg's, it's not Sarah's"). The official pictures show
+  two. It is the rank and file's: many pilots, none of them named, fighting as Corg does but
+  not as well, and under his and Sera's orders.
 - **Invented:** that the green one sends the others to look and fires at a house it thinks
   somebody is in; and of both, that the swarm is ten missiles and not 106, that its pods must open first,
   and that a cracked cell of Protoculture fools it only once.
