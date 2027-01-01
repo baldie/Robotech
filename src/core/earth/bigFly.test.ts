@@ -261,7 +261,7 @@ describe('in a run of the Earth town (#4163)', () => {
 			expect(flight?.phase).toBe(phase);
 			const hit = { victim: { kind: 'scout' as const, id }, damage: health.max * 4 };
 			const { steps } = play(applyHit(now, hit, rules).run, 1, () => false);
-				const body = steps.at(-1)!.run.scouts![0]!;
+			const body = steps.at(-1)!.run.scouts![0]!;
 			expect(body.fell).toBe(true);
 			expect(body.flight).toBeUndefined();
 		}
