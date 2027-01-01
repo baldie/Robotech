@@ -330,11 +330,20 @@ function afoot(run: Run): Run {
 	};
 }
 
-/** It has stopped somewhere its pilot can get out. */
-const stands = (run: Run): boolean =>
+/** On the ground, and still. */
+const stopped = (run: Run): boolean =>
 	inAlpha(run) &&
 	(run.alphaFlight.phase === 'stall' || run.alphaFlight.phase === 'wheels') &&
 	Math.abs(run.craft.speed) < 1;
+
+/**
+ * Stopped out in the storm (#2899), where nothing is seen: it turns whoever is on foot
+ * round to face the town, so they could never walk back to it. Nobody gets out there.
+ */
+const stormbound = (run: Run): boolean =>
+	stopped(run) && stormOut(run.craft.position.x, run.craft.position.z) > STORM.blind;
+/** It has stopped somewhere its pilot can get out, and come back to it. */
+const stands = (run: Run): boolean => stopped(run) && !stormbound(run);
 
 function gotOut(run: Run, rules: RunRules): Run | null {
 	const { foot, guardian } = rules;
@@ -1015,6 +1024,7 @@ export const ALPHA_FLIGHT_CODE = {
 	tankOf,
 	withTank,
 	elsewhere,
+	stormbound,
 	/** Seconds left to turn back in; null where it is not too far out. */
 	backIn: (run: Run): number | null =>
 		inAlpha(run) && run.alphaFlight.outMs !== undefined

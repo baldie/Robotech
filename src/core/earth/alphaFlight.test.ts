@@ -2,6 +2,7 @@
 // and what the Invid do with it over them. Flying it is net/alphaFlight.test.ts's.
 import { describe, expect, it } from 'vitest';
 import { startRun } from '../net/start';
+import { useOffer, type Run } from '../run';
 import { ALPHA_FLIGHT, ALPHA_SHAPE } from './alphaFlight';
 import {
 	besideJet,
@@ -74,6 +75,45 @@ describe('the Alpha Fighter in its town (#4473)', () => {
 		expect(on.every((s) => !s.street)).toBe(true);
 		expect(end(start, on).street?.damage).toEqual(start.street?.damage);
 	});
+
+	it('is never left where the storm would keep its pilot from it', () => {
+		const code = rules.alphaHangar!.flight;
+		const out = rolledOut(rules);
+		const on = (x: number, z: number): Run => {
+			const craft = { ...out.craft, position: { ...out.craft.position, x, z } };
+			const jet = { ...jetOf(out)!, position: craft.position };
+			return { ...out, craft, craftBefore: craft, alphaHangar: { ...out.alphaHangar!, jet } };
+		};
+		for (const [x, z] of [
+			[-1100, 0],
+			[-1200, 0],
+			[0, -1000],
+			[0, -1300],
+			[1900, 900]
+		] as const) {
+			const run = on(x, z);
+			const after = end(run, fly(run, rules, 300, press()));
+			expect(useOffer(run, rules), `${x}, ${z}`).toBeNull();
+			expect(after.foot, `${x}, ${z}`).toBeNull();
+			expect(code.stormbound(after), `${x}, ${z}`).toBe(true);
+			// Nor by whoever leaves the world from there: it is back in its hangar.
+			expect(code.left(run).alphaHangar!.jet).toBeUndefined();
+			// It still takes off.
+			const up = fly(
+				run,
+				rules,
+				30_000,
+				() => ({ stick: { throttle: 1 } }),
+				(r) => phaseOf(r) === 'fly'
+			);
+			expect(phaseOf(end(run, up)), `${x}, ${z}`).toBe('fly');
+		}
+		// Short of it, they get out and back in.
+		const near = on(-700, -500);
+		expect(code.stormbound(near)).toBe(false);
+		expect(useOffer(near, rules)).toBe('out');
+		expect(end(near, fly(near, rules, 300, press())).foot).toBeTruthy();
+	}, 30_000);
 
 	it('takes its boxes with it, and is solid where it is left', () => {
 		const home = besideJet(rules);

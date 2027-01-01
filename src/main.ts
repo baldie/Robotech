@@ -4732,6 +4732,7 @@ function alphaWords(): string | null {
 	const flight = rules.alphaHangar?.flight;
 	const left = flight?.backIn(run) ?? null;
 	if (left !== null) return `Return to the area · ${Math.ceil(left)}`;
+	if (flight?.stormbound(run)) return 'No getting out in the storm';
 	return flight?.fuelOf(run) === 0 ? 'Protoculture empty · Land at the hangar' : null;
 }
 /** Over the storm (#4473): in the air there is none, so it is drawn for an eye that much nearer town. */
