@@ -7,10 +7,10 @@ contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
 Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
-must be credited. Eleven are not. The large Zentraedi warships, the three
+must be credited. Twelve are not. The large Zentraedi warships, the three
 other riders in Cyclone armour and the white and red Battloid are **CC-BY-NC-SA**: credited,
 never used commercially, and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
-copies shared under the same licence. The Invid Shock Trooper's guns, the Invid
+copies shared under the same licence, and so is the Alpha Fighter in its three forms. The Invid Shock Trooper's guns, the Invid
 Enforcer, the Invid Soldier and the Alpha Fighter are **MIT**: their copyright line and licence text,
 both below, travel with every copy. The Royal Command Battloid is used **with its
 maker's permission**, given for this game only: anyone else should ask the maker.
@@ -368,6 +368,22 @@ green, and given landing legs and lights in its engines.
 > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
+
+### Alpha Fighter in its three forms (#4361)
+
+`assets/source/alpha-veritech` — CC BY-SA (https://creativecommons.org/licenses/by-sa/4.0/)
+
+> "Alpha Battloid" (`alpha_battloid.stl`) by VertexNebula, from Cults (https://cults3d.com), licensed under CC BY-SA
+
+> "LEGIOSS-AFC-01" (Z, H and I) by Nico_3D, from Cults (https://cults3d.com), licensed under MIT; the copyright line and licence text are in "Alpha Fighter (#3251)" above
+
+The Battloid is VertexNebula's, the fighter Nico_3D's, and the Guardian is made from both. The
+title is the downloaded file's; neither maker's own page is known, and the Cults page named the
+licence without its version. The files here and in the game (`public/assets/alpha-veritech/`) are a
+**modified version**: the Battloid slimmed from 111,358 triangles, cut at its joints, its gun cut
+free, sized, and painted red, blue and green; the fighter cut to match; both on one skeleton. That
+modified version is shared under the same licence, **CC BY-SA** (ShareAlike). This covers the model,
+not the game's code.
 
 ### Beta Fighter (#3252)
 

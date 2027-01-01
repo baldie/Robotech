@@ -545,4 +545,5 @@ def write(path, made, fits, sheets):
 	print('new_veritech: %d pieces, %d triangles, %d bytes' % (len(made), total, os.path.getsize(path)))
 
 
-main()
+if __name__ == '__main__':
+	main()
