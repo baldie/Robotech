@@ -140,7 +140,7 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 		expect(continued).toEqual(marked);
 
 		// 3. Boot Earth via continueSearch (into the opening behind the mesa).
-		const earthRules = buildRules(`${continueSearch('?toearth=on')}&cityseed=5`, false);
+		const earthRules = buildRules(`${continueSearch('')}&cityseed=5`, false);
 		let earth = startRun(earthRules, {
 			from: 'deck',
 			speed: 0,
@@ -210,13 +210,13 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 
 describe('speedrun eligibility (#3750)', () => {
 	it('allows only a normal single-player finish with clean link words, and disqualifies direct Earth, staged waves, debug/sim switches, endless, death, quit and multiplayer (#3750)', () => {
-		// Clean links: empty, Earth toggle, player graphics/control prefs, custom relay URL.
+		// Clean links: empty, Earth's old switch (#3413: it does nothing), player graphics/control prefs, custom relay URL.
 		for (const ok of [
 			'',
 			'?toearth=on',
 			'?pitch=invert&wheel=normal&touch=drag',
 			'?shadows=off&cityshadows=off&bloom=off&cityfilm=off&shafts=off',
-			'?toearth=on&scores=http://localhost:4188/scores&fps=on'
+			'?scores=http://localhost:4188/scores&fps=on'
 		]) {
 			expect(cleanSpeedrunLink(ok), ok).toBe(true);
 		}
@@ -249,7 +249,7 @@ describe('speedrun eligibility (#3750)', () => {
 
 		const base = {
 			fromNormalStart: true,
-			search: '?toearth=on',
+			search: '',
 			multiplayer: false,
 			why: 'won' as const,
 			endless: false,
@@ -258,8 +258,8 @@ describe('speedrun eligibility (#3750)', () => {
 		expect(isSpeedrunEligible(base)).toBe(true);
 		expect(isSpeedrunEligible({ ...base, fromNormalStart: false })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, search: '?biome=earth&at=chase' })).toBe(false);
-		expect(isSpeedrunEligible({ ...base, search: '?wave=3&toearth=on' })).toBe(false);
-		expect(isSpeedrunEligible({ ...base, search: '?waves=off&toearth=on' })).toBe(false);
+		expect(isSpeedrunEligible({ ...base, search: '?wave=3' })).toBe(false);
+		expect(isSpeedrunEligible({ ...base, search: '?waves=off' })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, multiplayer: true })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, why: 'mia' })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, why: 'quit' })).toBe(false);
@@ -271,7 +271,7 @@ describe('speedrun eligibility (#3750)', () => {
 		const at = (wave: number) =>
 			isSpeedrunEligible({
 				fromNormalStart: true,
-				search: '?toearth=on',
+				search: '',
 				multiplayer: false,
 				why: 'won',
 				endless: false,
@@ -290,14 +290,14 @@ describe('speedrun eligibility (#3750)', () => {
 				endless: false,
 				wave: EARTH_WAVES
 			});
-		// Every word of every entry in the menu, stored beside Earth as a player has it.
+		// Every word of every entry in the menu, stored as a player has it.
 		const words = EXPERIMENTS.flatMap((e) =>
 			e.options.flatMap((o) =>
 				o.value === null ? [] : [{ param: e.param, value: o.value, tag: e.tag }]
 			)
 		);
 		for (const { param, value, tag } of words) {
-			const search = experimentSearch('', { toearth: 'on', [param]: value });
+			const search = experimentSearch('', { [param]: value });
 			expect(cleanSpeedrunLink(search), search).toBe(tag === 'view');
 			expect(finished(search), search).toBe(tag === 'view');
 		}
@@ -317,7 +317,7 @@ describe('speedrun eligibility (#3750)', () => {
 		const earthRules = buildRules('?biome=earth&at=opening&scout=off', false);
 		const base = {
 			fromNormalStart: true,
-			search: '?toearth=on',
+			search: '',
 			multiplayer: false,
 			why: 'won' as const,
 			endless: false,
