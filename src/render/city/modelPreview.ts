@@ -17,7 +17,8 @@ export const pickPreview = (search: string): Preview | null =>
  * `?previewat=<act>,<k>` (capture only; `view`) holds it at one moment, on its own spot, and
  * `?previews=<n>` stands that many of them in rows, to measure a crowd, and
  * `?previewon=<ahead>,<right>` stands it there from the start (m), beside something else;
- * `?previewwith=<word>,<ahead>,<right>` stands another of them that far from it, for size (#3427).
+ * `?previewwith=<word>,<ahead>,<right>` stands another of them that far from it, for size (#3427),
+ * and more with a `;` between (#4359).
  */
 export function pickPreviewAt(search: string): { act: string; k: number } | null {
 	const [act = '', k = '0.5'] = word(search, 'previewat').split(',');
@@ -35,13 +36,17 @@ export function pickPreviewOn(search: string): { ahead: number; right: number } 
 		: null;
 }
 
-export function pickPreviewWith(search: string): PreviewFile['beside'] | null {
-	const [name, ahead = 0, right = 0] = word(search, 'previewwith').split(',');
-	const [on, across] = [Number(ahead), Number(right)];
-	const other = PREVIEWS.find((p) => p.word === name);
-	return other && Number.isFinite(on) && Number.isFinite(across)
-		? { preview: other.load, ahead: on, right: across }
-		: null;
+export function pickPreviewWith(search: string): readonly NonNullable<PreviewFile['beside']>[] {
+	return word(search, 'previewwith')
+		.split(';')
+		.flatMap((one) => {
+			const [name, ahead = 0, right = 0] = one.split(',');
+			const [on, across] = [Number(ahead), Number(right)];
+			const other = PREVIEWS.find((p) => p.word === name);
+			return other && Number.isFinite(on) && Number.isFinite(across)
+				? [{ preview: other.load, ahead: on, right: across }]
+				: [];
+		});
 }
 
 /** Which act the show is in, `seconds` into it. */
@@ -99,8 +104,9 @@ export function createModelPreview(
 				const right = baseRight + PLACE.apart * ((n % PLACE.row) - (inRow - 1) / 2);
 				bodies.push({ body: loaded.make(), acts: loaded.acts, ...place(ahead, right) });
 			}
-			const beside = pickPreviewWith(search) ?? loaded.beside;
-			if (beside && count === 1) {
+			const asked = pickPreviewWith(search);
+			const others = asked.length ? asked : loaded.beside ? [loaded.beside] : [];
+			for (const beside of count === 1 ? others : []) {
 				const companion = await beside.preview(scene);
 				if (disposed) return companion.dispose();
 				files.push(companion);
