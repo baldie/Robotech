@@ -205,7 +205,7 @@ Add to this each run; do not redo it. Link sources.
 
 ## What the code already has (2026-12-31)
 - Get on needs feet on the ground (`pilot.grounded`, `core/run.ts`) and a car within 1.6 m (`DRIVE.reach`).
-- Earth is won after wave 3 (`EARTH_WAVES`, `core/earth/waveCounts.ts`); Soldiers come from wave 4, Shock Troopers from 7, an Enforcer from 10. A friend's first run meets Scouts only.
+- Earth is won after wave 8 (#4358, `EARTH_WAVES`, `core/earth/waveCounts.ts`); a Soldier comes in wave 3, Shock Troopers in 4, an Enforcer in 6, the pink Royal Command Battloid in 7 and the green one in 8. Endless is from wave 9.
 - The town's sun never moves: `TOWN_LIGHT` (`render/city/townLight.ts`) and `render/sky/daySky.ts`. Its direction is given to about 20 materials once, as they are made.
 - Held by a Shock Trooper, every press but the Use is thrown away (`gripped`, `core/earth/trooperGrab.ts`); breaking free gives 1.5 s in which nothing hurts the pilot. Setting `goesAt` on a mine makes it go off at that moment.
 - **Pictures for cards:** `?shotpilot=` coordinates in older Earth scenarios are from before the bigger town (#3815), so the parked Cyclone is not where they say. Walking from the run's own start works.

@@ -238,7 +238,7 @@ describe('one wave after another (#2906)', () => {
 		expect(quitRun(beaten)).toBe(beaten);
 		const endless = begin(rulesFor('&at=chase&wave=endless'));
 		expect(stepRun(quitRun(endless), STILL, rulesFor('&at=chase&wave=endless')).over).toMatchObject(
-			{ why: 'quit', wave: 4, endless: true }
+			{ why: 'quit', wave: 9, endless: true }
 		);
 	});
 });

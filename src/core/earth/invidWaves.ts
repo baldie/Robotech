@@ -50,6 +50,7 @@ import {
 	OPENING_MOST,
 	pinkCount,
 	soldierCount,
+	THREE_WAVES,
 	trooperCount
 } from './waveCounts';
 
@@ -82,6 +83,8 @@ export interface InvidWaveRules {
 	readonly code: typeof INVID_WAVE_CODE;
 	/** Whether a run starts riding in, with the first behind. */
 	readonly chase: boolean;
+	/** How many waves win it (`pickEarthWaves`). */
+	readonly last: number;
 	/** The wave it opens on, 0 the first, and whether in the lull, won, or endless (`pickOpening`). */
 	readonly opening: {
 		readonly index: number;
@@ -105,23 +108,30 @@ const startWord = (search: string) =>
 /** Where a run that opens with the chase starts (#2734 beat 8): on the sand, west of the ruins, the town ahead. */
 export const chaseStart = () => ({ x: -RINGS.spine - INVID_WAVES.chase.out, z: 0 });
 
-/** `?wave=3` (capture, test and the Dev section's Start on Wave #, core/startWave; `sim`) opens on that wave, `?wave=lull` in the lull after wave 1, `?wave=won` on Victory after wave 3, `?wave=endless` on wave 4 endless. */
+/** How many waves a run has before it is won (#4358): eight, or three with `?earthwaves=3` (`sim`, the kill switch), those three Scouts alone as they were. */
+export function pickEarthWaves(search: string): number {
+	const word = new URLSearchParams(search).get('earthwaves')?.trim();
+	return word === String(THREE_WAVES) ? THREE_WAVES : EARTH_WAVES;
+}
+
+/** `?wave=3` (capture, test and the Dev section's Start on Wave #, core/startWave; `sim`) opens on that wave, `?wave=lull` in the lull after wave 1, `?wave=won` on Victory after the last wave, `?wave=endless` on the first of endless. */
 export function pickOpening(search: string): InvidWaveRules['opening'] {
 	const word = new URLSearchParams(search).get('wave')?.trim().toLowerCase();
+	const last = pickEarthWaves(search);
 	if (word === 'lull') return { index: 0, lull: true };
-	if (word === 'won') return { index: EARTH_WAVES - 1, lull: false, won: true };
-	if (word === 'endless') return { index: EARTH_WAVES, lull: false, endless: true };
+	if (word === 'won') return { index: last - 1, lull: false, won: true };
+	if (word === 'endless') return { index: last, lull: false, endless: true };
 	const n = Math.floor(Number(word));
 	return { index: n >= 2 && n <= OPENING_MOST ? n - 1 : 0, lull: false };
 }
 
 /** `run` as it starts, its waves begun: with the chase, on the Cyclone and hunted. `chase`: as the opening leaves it (#2913), too. */
 function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.chase): Run {
-	const { opening, tuning } = rules.invid!;
+	const { last, opening, tuning } = rules.invid!;
 	const waveSeed = seed >>> 0;
 	// A shared world's (#3411, `coopRules`) go on from the first, as the city's do: nobody wins, nobody is asked.
 	const onward = !!rules.waves?.onward;
-	const endless = onward || opening.endless || opening.index >= EARTH_WAVES;
+	const endless = onward || opening.endless || opening.index >= last;
 	const waves: Waves = {
 		index: opening.index,
 		phase: opening.won ? 'won' : opening.lull ? 'quiet' : 'fighting',
@@ -277,7 +287,9 @@ function arrivals(
 	const next = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
 	const some = rules.invid!.bigger !== 'off';
 	const up = (kind: Scout['kind']) => counted.filter((s) => s.kind === kind).length;
-	const wanted = some ? Math.min(spots.length, soldierCount(index) - up('soldier')) : 0;
+	const wanted = some
+		? Math.min(spots.length, soldierCount(index, rules.invid!.last) - up('soldier'))
+		: 0;
 	const diggers = some ? trooperCount(index) - up('shockTrooper') : 0;
 	const giant = some && enforcerCount(index) > up('enforcer');
 	// One of each, and never two of one (#3432): what is up still is not sent again.
@@ -377,8 +389,8 @@ function wavesStep(step: RunStep, rules: RunRules): RunStep {
 	if (waves.phase === 'fighting') {
 		const wave = scouts.filter((s) => !s.guest);
 		if (wave.length && wave.every((s) => s.fell)) {
-			// Earth is won after wave 3 (#3411); endless waves have no last wave.
-			const last = !waves.endless && waves.index >= EARTH_WAVES - 1;
+			// Earth is won after its last wave (#3411, #4358); endless waves have no last wave.
+			const last = !waves.endless && waves.index >= kit.last - 1;
 			return {
 				...step,
 				// Won, the time stops here (`wonOver`): the stamp and the choice after it are not the run's.

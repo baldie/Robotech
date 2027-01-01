@@ -169,7 +169,7 @@ function setup(
 			if (init?.method === 'POST') {
 				postedUrls.push(url);
 				const posted = JSON.parse(String(init.body)) as { name: string; ms: number };
-				if (url.endsWith('/speed')) {
+				if (url.endsWith('/speed8')) {
 					return new Response(
 						JSON.stringify({
 							id: 'mine-speed',
@@ -218,7 +218,7 @@ function setup(
 					{ status: 201 }
 				);
 			}
-			return new Response(JSON.stringify(url.endsWith('/speed') ? SPEED_BOARD : BOARD), {
+			return new Response(JSON.stringify(url.endsWith('/speed8') ? SPEED_BOARD : BOARD), {
 				status: 200
 			});
 		});
@@ -228,7 +228,7 @@ function setup(
 			options.scoresUrl === undefined ? 'http://localhost:4188/scores/earth' : options.scoresUrl,
 		speedScoresUrl:
 			options.speedScoresUrl === undefined
-				? 'http://localhost:4188/scores/speed'
+				? 'http://localhost:4188/scores/speed8'
 				: options.speedScoresUrl,
 		fetch: fetchFn,
 		fetchCredits: async () => SAMPLE_CREDITS,
@@ -496,7 +496,7 @@ describe('Earth ending flow (#3411)', () => {
 });
 
 describe('Speedrun on Earth scores screen (#3750)', () => {
-	const SPEED_WON: RunOver = { ...WON, kills: 20, scouts: 13, worth: 120, ms: 214_560 };
+	const SPEED_WON: RunOver = { ...WON, kills: 81, scouts: 64, worth: 900, wave: 8, ms: 214_560 };
 
 	it('shows speedrun time, rank, personal best, and submits once to both Earth and Fastest runs boards for an eligible finish (#3750)', async () => {
 		const { ending, hud, store, postedUrls } = setup();
@@ -520,7 +520,7 @@ describe('Speedrun on Earth scores screen (#3750)', () => {
 		await flush();
 		expect(postedUrls.sort()).toEqual([
 			'http://localhost:4188/scores/earth',
-			'http://localhost:4188/scores/speed'
+			'http://localhost:4188/scores/speed8'
 		]);
 		expect(scores.all((e) => e.className === 'scores-entry')[0]!.hidden).toBe(true);
 		const listText = scores
@@ -554,8 +554,8 @@ describe('Speedrun on Earth scores screen (#3750)', () => {
 		scores.all((e) => e.id === 'earth-name-field')[0]!.value = 'Rand';
 		scores.all((e) => e.dataset['choice'] === 'save')[0]!.fire('click');
 		await flush();
-		expect(posted.some((u) => u.endsWith('/speed'))).toBe(true);
-		expect(posted.some((u) => !u.endsWith('/speed'))).toBe(true);
+		expect(posted.some((u) => u.endsWith('/speed8'))).toBe(true);
+		expect(posted.some((u) => !u.endsWith('/speed8'))).toBe(true);
 	});
 
 	it('keeps showing the player time and device best on a finished speedrun when the relay is unreachable, and never gets stuck (#3750)', async () => {
@@ -607,7 +607,7 @@ describe('Speedrun on Earth scores screen (#3750)', () => {
 		cleanField.value = 'Max';
 		clean.hud.all((e) => e.dataset['choice'] === 'save')[0]!.fire('click');
 		await flush();
-		expect(clean.postedUrls).toContain('http://localhost:4188/scores/speed');
+		expect(clean.postedUrls).toContain('http://localhost:4188/scores/speed8');
 		expect(clean.store.get(BEST_SPEED_KEY)).toBe('214560');
 	});
 
