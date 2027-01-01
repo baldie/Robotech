@@ -1,7 +1,8 @@
 // The Invid hive (#4365, Experimental `?alphahives=on`), drawn from the very solids it is
 // walked and shot against (core/earth/hive): a dome of swollen plates with light in the
-// seams between them, roots that hold it down, two mouths shut by a skin, the burnt rim of
-// its crater, and its Flowers of Life.
+// seams between them, roots that hold it down, two mouths to go in by, the burnt rim of
+// its crater, and its Flowers of Life. Its one chamber (#4366) is a plain stand-in, the
+// same plates from behind: #4367 makes it what it should look like.
 //
 // Render only reads. Its light climbs as a lull runs out and is at its brightest as the
 // wave leaves by the crown; alarmed, it beats, and the flowers shut: they hide nobody now.
@@ -20,7 +21,7 @@ import { seeded } from '../../core/breach/random';
 import type { CityLayout } from '../../core/city/layout';
 import { boxFaces } from '../../core/collision/cuts';
 import type { Box } from '../../core/collision/proxy';
-import { HIVE, type Hive, type HiveRun } from '../../core/earth/hive';
+import { HIVE, wallAt, type Hive, type HiveRun } from '../../core/earth/hive';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
 import type { Vec3 } from '../../core/math';
 import type { Waves } from '../../core/waves/waves';
@@ -39,9 +40,13 @@ export const HIVE_LOOK = {
 	shell: [rgb('#33264a'), rgb('#43305f'), rgb('#553d74'), rgb('#684c86'), rgb('#7d6097')],
 	under: rgb('#1d1528'),
 	root: rgb('#35293f'),
-	/** The skin over its mouths, and the lips round them. */
-	skin: rgb('#4a1f3c'),
+	/** The lips round its mouths, and how proud of the dome the big one's and the low one's are (m). */
 	lip: rgb('#5d4463'),
+	lips: [1.1, 0.4],
+	/** The chamber's wall, foot to crown, its floor, and how much of a plate its seams take. */
+	inside: [rgb('#4a3a66'), rgb('#3c2f55'), rgb('#2c2341'), rgb('#1e182e')],
+	insideFloor: rgb('#3a3040'),
+	insideSeam: 0.035,
 	/** The rim's burnt earth, and the floor's. */
 	rim: rgb('#665044'),
 	floor: rgb('#453838'),
@@ -60,11 +65,6 @@ export const HIVE_LOOK = {
 	/** It climbs over the last of the lull (ms), and is back down this long after a wave set out. */
 	wakesMs: 15_000,
 	leavesMs: 9000,
-	/** Its two mouths: half as wide, how tall (m). One a jet could come in by, and one a bike would have to duck through. */
-	mouths: [
-		[9, 14],
-		[2.2, 2.6]
-	],
 	/** How much of the town's haze it takes, as a share. */
 	hazed: 0.5,
 	/** Its flowers are this many shapes. To each: how many stalks and flowers, and how far off it is still drawn (m); then a weak device's. */
@@ -107,13 +107,63 @@ const faces = (b: Box) =>
 		}))
 		.filter(({ ring }) => ring.some((p) => p[1] > 0.01));
 
+type Plate = { readonly out: Vec3; readonly ring: readonly V3[] };
+/** `ring`'s part where `at` is no more than 0. */
+function clipped(ring: readonly V3[], at: (p: V3) => number): V3[] {
+	return ring.flatMap((p, i) => {
+		const q = ring[(i + 1) % ring.length]!;
+		const [a, b] = [at(p), at(q)];
+		const cross = (a < 0 && b > 0) || (a > 0 && b < 0) ? [toward(p, q, a / (a - b))] : [];
+		return a <= 0 ? [p, ...cross] : cross;
+	});
+}
+/** `plates`, less what is in the hive's ways in: one cut by a way is in pieces round it. */
+function opened(plates: readonly Plate[], hive: Hive): Plate[] {
+	const ways = HIVE.doors.map(({ gap, outline }) => {
+		const a = hive.gaps[gap]!;
+		const [s, c] = [Math.sin(a), Math.cos(a)];
+		const on = (p: V3) => [(p[0] - hive.x) * c - (p[2] - hive.z) * s, p[1]] as const;
+		/** How far out past each side of it a spot is. */
+		const sides = outline.slice(1).map(([u1, y1], k) => {
+			const [u0, y0] = outline[k]!;
+			const l = Math.hypot(u1 - u0, y1 - y0);
+			return (p: V3) => {
+				const [u, y] = on(p);
+				return (-(y1 - y0) * (u - u0) + (u1 - u0) * (y - y0)) / l;
+			};
+		});
+		return { sides, before: (p: V3) => (p[0] - hive.x) * s + (p[2] - hive.z) * c > 0 };
+	});
+	const real = (ring: readonly V3[]) => {
+		const c = ring.length > 2 ? mid(ring) : null;
+		return !!c && ring.some((p) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) > 0.4);
+	};
+	// Nothing of them under the ground.
+	const standing = plates
+		.map(({ out, ring }) => ({ out, ring: clipped(ring, (p) => -p[1]) }))
+		.filter(({ ring }) => real(ring));
+	return standing.flatMap((plate) => {
+		const way = ways.find(
+			({ sides, before }) =>
+				before(mid(plate.ring)) &&
+				real(sides.reduce<readonly V3[]>((r, side) => clipped(r, side), plate.ring))
+		);
+		if (!way) return [plate];
+		return way.sides.flatMap((side, k) => {
+			const past = clipped(plate.ring, (p) => -side(p));
+			const ring = way.sides.slice(0, k).reduce<readonly V3[]>((r, o) => clipped(r, o), past);
+			return real(ring) ? [{ out: plate.out, ring }] : [];
+		});
+	});
+}
+
 /** The dome: each plate swollen off the seam round it, and the seams themselves apart, for their light. */
 export function domeShape(hive: Hive): { shell: Geometry; seams: Geometry } {
 	const shell = geometry();
 	const seams = geometry();
 	const L = HIVE_LOOK;
 	const rnd = seeded(Math.floor(Math.abs(hive.x * 131 + hive.z * 17)) + 4365);
-	for (const { out, ring } of faces(hive.built[0]!.box)) {
+	for (const { out, ring } of opened(faces(hive.dome), hive)) {
 		const c = mid(ring);
 		const crown = out.y > 0.995;
 		const tone = scaleRGB(
@@ -172,75 +222,102 @@ export function domeShape(hive: Hive): { shell: Geometry; seams: Geometry } {
 	return { shell, seams };
 }
 
-/** How far out the dome's skin is, `y` up it (m). */
-const girth = (y: number) => HIVE.dome.half * Math.sqrt(Math.max(0, 1 - (y / HIVE.dome.tall) ** 2));
-
-/** A mouth at `a` round the dome: an arch of lip, and a skin drawn tight over it with light in its veins. */
-function mouth(shell: Paint, seams: Paint, hive: Hive, a: number, half: number, tall: number) {
+/** A mouth, as core has it: a thick lip round it, and its sides in through the wall. */
+function mouth(
+	shell: Paint,
+	hive: Hive,
+	{ gap, outline }: (typeof HIVE.doors)[number],
+	lip: number
+) {
 	const L = HIVE_LOOK;
-	/** A spot on the skin: `u` across (m), `y` up, `by` off it. */
-	const at = (u: number, y: number, by: number): V3 => {
-		const r = girth(y) + 1.7 + by;
-		const t = a + u / HIVE.dome.half;
-		return [hive.x + Math.sin(t) * r, y, hive.z + Math.cos(t) * r];
+	const a = hive.gaps[gap]!;
+	const [s, c] = [Math.sin(a), Math.cos(a)];
+	/** A spot `u` across and `y` up, `by` out from the dome's face there, or in from the chamber's. */
+	const at = (box: Box, [u, y]: readonly [number, number], by: number): V3 => {
+		const r = wallAt(box, hive, a, u, Math.max(0, y)) + by;
+		return [hive.x + s * r + c * u, y, hive.z + c * r - s * u];
 	};
-	const steps = half > 4 ? 14 : 8;
-	const arch = Array.from({ length: steps + 1 }, (_, i) => {
-		const t = (i / steps) * Math.PI;
-		return [-Math.cos(t) * half, Math.sin(t) ** 0.8 * tall] as const;
-	});
-	const heart = at(0, tall * 0.42, 0.1);
-	const out = { x: Math.sin(a), y: 0, z: Math.cos(a) };
-	const lip = half > 4 ? 1.1 : 0.4;
-	arch.slice(1).forEach(([u1, y1], i) => {
-		const [u0, y0] = arch[i]!;
-		const [p, q] = [at(u0, y0, 0), at(u1, y1, 0)];
-		const skin = facing([heart, p, q], out);
-		shell.tri(skin[0]!, skin[1]!, skin[2]!, scaleRGB(L.skin, i % 2 ? 1 : 1.18), [
-			false,
-			false,
-			false
-		]);
-		// A vein up every other fold.
-		if (i % 2) {
-			const w = 0.035;
-			const edge = toward(p, q, w * 3);
-			const vein = facing(
-				[toward(heart, p, 0.25), p, edge].map((v): V3 => [
-					v[0] + out.x * 0.12,
-					v[1],
-					v[2] + out.z * 0.12
-				]),
-				out
-			);
-			seams.tri(vein[0]!, vein[1]!, vein[2]!, [1, 1, 1]);
-		}
-		// The lip: proud of the dome, thick, rolled over.
-		const k = 1 + lip / half;
-		const ridge = [at(u0, y0, lip), at(u1, y1, lip)] as const;
-		const back = [at(u0 * k, y0 + (y0 ? lip : 0), -2.4), at(u1 * k, y1 + (y1 ? lip : 0), -2.4)];
-		for (const [ring, way] of [
-			[[p, q, ridge[1], ridge[0]], 0.8],
-			[[ridge[0], ridge[1], back[1]!, back[0]!], 1.1]
-		] as const) {
-			const [b, c, d, e] = facing(ring, out);
-			shell.quad(b!, c!, d!, e!, scaleRGB(L.lip, way));
+	const half = outline.at(-1)![0];
+	const tall = Math.max(...outline.map(([, y]) => y));
+	const wide = ([u, y]: readonly [number, number]) =>
+		[u * (1 + lip / half), y * (1 + lip / tall)] as const;
+	const proud = L.swells + 0.15;
+	outline.slice(1).forEach((q, i) => {
+		const p = outline[i]!;
+		const [pw, qw] = [wide(p), wide(q)];
+		// Into the opening, from each side of it.
+		const [du, dy] = [-(p[0] + q[0]) / 2, tall / 2 - (p[1] + q[1]) / 2];
+		const into = { x: c * du, y: dy, z: -s * du };
+		const way = { x: s, y: 0, z: c };
+		const ridge = [at(hive.dome, p, proud + lip), at(hive.dome, q, proud + lip)] as const;
+		const rings = [
+			// Its sides, from the chamber to the lip's edge.
+			[[at(hive.chamber, p, -0.15), at(hive.chamber, q, -0.15), ridge[1], ridge[0]], into, 0.75],
+			// The lip, rolled back on to the dome.
+			[[ridge[0], ridge[1], at(hive.dome, qw, -0.5), at(hive.dome, pw, -0.5)], way, 1.1]
+		] as const;
+		for (const [ring, out, tone] of rings) {
+			const [b, d, e, f] = facing(ring, out);
+			shell.quad(b!, d!, e!, f!, scaleRGB(L.lip, tone));
 		}
 	});
 }
 
-/** Its roots, its mouths and the rim of the crater, in flat faces. */
-function groundShape(shell: Paint, seams: Paint, hive: Hive): void {
+/** The chamber (#4366), a stand-in: its wall's plates from within, flat, light in the seams between them, and its floor. */
+export function chamberShape(hive: Hive): { wall: Geometry; seams: Geometry; floor: Geometry } {
+	const [wall, seams, floor] = [geometry(), geometry(), geometry()];
 	const L = HIVE_LOOK;
-	hive.built.slice(1).forEach(({ box }, k) => {
+	const rnd = seeded(Math.floor(Math.abs(hive.x * 53 + hive.z * 19)) + 4366);
+	const top = hive.chamber.center.y + hive.chamber.half.y;
+	const plates = opened(faces(hive.chamber), hive);
+	for (const { out, ring: outward } of plates) {
+		const ring = [...outward].reverse();
+		const c = mid(ring);
+		const tone = scaleRGB(
+			L.inside[Math.min(L.inside.length - 1, Math.floor((c[1] / top) * L.inside.length))]!,
+			0.9 + 0.2 * rnd()
+		);
+		const wide = L.insideSeam * (0.5 + rnd());
+		// Its plate stands a little proud of the seams, into the chamber.
+		const inner = ring.map((p): V3 => {
+			const q = toward(p, c, wide);
+			return [q[0] - out.x * 0.12, q[1] - out.y * 0.12, q[2] - out.z * 0.12];
+		});
+		// The light is a whole face behind it, of which its edge shows.
+		for (let i = 1; i + 1 < ring.length; i++) {
+			seams.tri(ring[0]!, ring[i]!, ring[i + 1]!, [0.7, 0.7, 0.7]);
+			wall.tri(inner[0]!, inner[i]!, inner[i + 1]!, tone, [true, i + 2 === ring.length, i === 1]);
+		}
+	}
+	// Flat to the wall's foot, and out under the two ways in to meet the crater's own.
+	const sides = 30;
+	const far = HIVE.dome.half - 1.9;
+	const spot = (k: number, r: number): V3 => {
+		const a = (k / sides) * 2 * Math.PI;
+		return [hive.x + Math.sin(a) * r, 0.02, hive.z + Math.cos(a) * r];
+	};
+	for (let k = 0; k < sides; k++) {
+		const tone = scaleRGB(L.insideFloor, 0.92 + 0.16 * rnd());
+		const [b, d, e] = facing([[hive.x, 0.02, hive.z], spot(k, far), spot(k + 1, far)], {
+			x: 0,
+			y: 1,
+			z: 0
+		});
+		floor.tri(b!, d!, e!, tone, [false, false, false]);
+	}
+	return { wall, seams, floor };
+}
+
+/** Its roots, its mouths and the rim of the crater, in flat faces. */
+function groundShape(shell: Paint, hive: Hive): void {
+	const L = HIVE_LOOK;
+	hive.roots.forEach((box, k) => {
 		const tone = scaleRGB(L.root, 0.88 + 0.06 * (k % 5));
 		for (const { ring } of faces(box))
 			for (let i = 1; i + 1 < ring.length; i++)
 				shell.tri(ring[0]!, ring[i]!, ring[i + 1]!, tone, [true, i + 2 === ring.length, i === 1]);
 	});
-	const [[wide, high], [narrow, low]] = L.mouths;
-	mouth(shell, seams, hive, hive.turn, wide, high);
-	mouth(shell, seams, hive, hive.gaps[1]!, narrow, low);
+	HIVE.doors.forEach((door, k) => mouth(shell, hive, door, L.lips[k]!));
 }
 
 /** The rim: its very solids, each length its own shade. */
@@ -370,14 +447,18 @@ export function createHiveView(
 		return m;
 	};
 	const { shell, seams } = domeShape(hive);
-	const [body, lit] = [geometry(), geometry()];
-	groundShape(body, lit, hive);
+	const body = geometry();
+	groundShape(body, hive);
+	const chamber = chamberShape(hive);
 	const dome = mesh('Invid hive', paint, shell, body);
-	const glow = mesh('Invid hive: light', light, seams, lit);
+	const glow = mesh('Invid hive: light', light, seams, chamber.seams);
 	const rim = mesh('Invid hive: crater', paint, rimShape(layout));
-	const floor = mesh('Invid hive: floor', ground, floorShape(hive));
-	castShadow(scene, [dome, rim]);
-	noShadow([glow], 'vfx');
+	const floor = mesh('Invid hive: floor', ground, floorShape(hive), chamber.floor);
+	const inside = mesh('Invid hive: chamber', paint, chamber.wall);
+	// Its seams too: no sun comes through them into the chamber.
+	castShadow(scene, [dome, rim, glow]);
+	// The dome round it casts its shadow for it.
+	noShadow([inside], 'interior-only');
 	noShadow([floor], 'ground');
 
 	// The flowers: each shape is one of the hive's own patches, and stands in for a third of them.
@@ -419,7 +500,7 @@ export function createHiveView(
 	const flowers = grown.flat();
 	castShadow(scene, flowers);
 
-	const meshes = [dome, glow, rim, floor, ...flowers];
+	const meshes = [dome, inside, glow, rim, floor, ...flowers];
 	const eyeAt = new Vector3();
 	const colour = new Color3();
 	const [r, g, b] = HIVE_LOOK.glow;

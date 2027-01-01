@@ -12,6 +12,9 @@
  * - **The crater** is a rim heaped up from the flat ground, not a hole in it: the ground is
  *   flat everywhere on Earth. Its solids are `CityLayout.land`'s, so it is walked on, driven
  *   over and shot at as a dune is. The rim is broken through in three places.
+ * - **The chamber** (#4366) is all of the dome's inside, one room about 80 m across, with two
+ *   ways in: one a jet fits through, and one a Cyclone does and no Invid. Its look is a plain
+ *   stand-in until #4367.
  * - **The flowers** run in through each of those and up to the dome, near enough to one
  *   another that somebody going from one to the next is never out of them, and more lie
  *   about. They are patches like the town's (./flowers), but with no pod.
@@ -21,7 +24,7 @@
  */
 import { seeded } from '../breach/random';
 import type { Rect } from '../city/layout';
-import type { Cut } from '../collision/cuts';
+import { facesOf, type Cut } from '../collision/cuts';
 import type { Box } from '../collision/proxy';
 import { LAYER } from '../world/layers';
 import type { WorldBox } from '../world/world';
@@ -37,6 +40,44 @@ export const HIVE = {
 	reach: HIVE_REACH,
 	/** The dome: across its foot by half, and how tall (m). Twice the tallest house downtown, so it shows over them. */
 	dome: { half: 42, tall: 54 },
+	/** How thick the dome is (m), and its crown, which the waves wait in. */
+	shell: { wall: 1.6, crown: 6, crownUp: 0.8 },
+	/**
+	 * The ways in through it (#4366), each at one of the `gaps`: its outline from foot to foot, across and up (m).
+	 * The big one takes a jet on its feet; the low one a Cyclone and its rider, and nothing of the Invid's.
+	 */
+	doors: [
+		{
+			gap: 0,
+			invid: true,
+			outline: [
+				[-9, 0],
+				[-9, 10.6],
+				[-5.5, 14],
+				[5.5, 14],
+				[9, 10.6],
+				[9, 0]
+			]
+		},
+		{
+			gap: 1,
+			invid: false,
+			outline: [
+				[-2, 0],
+				[-2, 1.8],
+				[-1.1, 2.6],
+				[1.1, 2.6],
+				[2, 1.8],
+				[2, 0]
+			]
+		}
+	],
+	/** Its canisters (#4366), in heaps of as many as a belt holds: how many, in heaps of how many, how far out from the middle, and how far each lies from its heap's (m). */
+	cans: { many: 15, heap: 3, out: 31, apart: 6 },
+	/** With somebody inside, the first more of its guards sets out after this long, and another this often (ms); never more up than this, nor more Invid in all. */
+	calls: { firstMs: 3000, everyMs: 8000, most: 8, mostInvid: 16 },
+	/** From this wave (0 the first) the town's own canisters come back at this share of their pace: the Invid are gathering them. */
+	gathers: { from: 3, pace: 0.45 },
 	/** The rim: the foot of its inner slope, its crest from and to, the foot of its outer slope, all from the middle, and how high (m). */
 	rim: { inner: 54, crest: [63, 65.5], outer: 79, tall: 6 },
 	/** The rim is this many lengths, and this many of them are missing: the ways in. */
@@ -64,8 +105,8 @@ export const HIVE = {
 	/** With everybody further off than this (m) for `calmMs`, it settles. */
 	away: 150,
 	calmMs: 20_000,
-	/** Its guards: how many Scouts, how many Shock Troopers. A few, for a phone thinks for these too. */
-	guards: { scouts: 3, troopers: 1 },
+	/** Its guards: how many Scouts, how many Shock Troopers, and how many of them all are in the chamber (#4366). A few, for a phone thinks for these too. */
+	guards: { scouts: 3, troopers: 1, inside: 2 },
 	/** They go round it this far out (m), and no further from it than this after anybody. */
 	round: 57,
 	leash: 170,
@@ -83,8 +124,12 @@ export interface Hive extends Spot {
 	readonly turn: number;
 	/** The ways through the rim (radians). */
 	readonly gaps: readonly number[];
-	/** What stands of it, for core/world/city, which imports nothing of Earth's own (#1432). */
+	/** What stands of it, for core/world/city, which imports nothing of Earth's own (#1432): the dome in pieces, then its roots. */
 	readonly built: readonly WorldBox[];
+	/** The dome whole, its chamber, and its roots, as they are drawn. */
+	readonly dome: Box;
+	readonly chamber: Box;
+	readonly roots: readonly Box[];
 }
 
 /** What a run knows of it: where it was last set off, and how long ago; null while it is calm. */
@@ -95,6 +140,12 @@ export interface HiveRun {
 		readonly ms: number;
 		readonly quietMs: number;
 	} | null;
+	/** Which of its canisters have been taken since it was last full (#4366), by their place in `cansOf`. */
+	readonly taken?: readonly number[];
+	/** How many waves had been beaten when it last filled up. */
+	readonly beaten?: number;
+	/** How long somebody has been inside (ms), and how many more guards that has brought. Absent: nobody is. */
+	readonly inside?: { readonly ms: number; readonly called: number };
 }
 
 export interface LaidHive {
@@ -205,44 +256,199 @@ export const DOME = {
 } as const;
 /** How far under the ground what stands goes (m). */
 const SUNK = 1;
+/** Whoever gets about by it is no taller than this (m): what leans out higher up is not in their way. */
+const FOOT = 6;
+/** Two of its plates can meet where the one looks at least this far along the other (the cosine between them): at 0 not a piece of it is another shape than with all of them tried. */
+const BESIDE = 0;
 
-/** The dome: flat plates laid against an egg, and its outline on the ground. */
-function dome(at: Spot, seed: number): { box: Box; plan: Spot[] } {
+const flip = ({ normal: n, offset }: Cut, by = 0): Cut => ({
+	normal: { x: -n.x, y: -n.y, z: -n.z },
+	offset: -(offset - by)
+});
+const FLOOR: Cut = { normal: { x: 0, y: -1, z: 0 }, offset: SUNK };
+
+/** What is round `p`, anticlockwise from above with z up the page, as ./openGround asks. */
+function outlineOf(points: readonly Spot[]): Spot[] {
+	const all = [...points].sort((a, b) => a.x - b.x || a.z - b.z);
+	const half = (of: readonly Spot[]) => {
+		const out: Spot[] = [];
+		for (const p of of) {
+			for (; out.length > 1; out.pop()) {
+				const [a, b] = [out.at(-2)!, out.at(-1)!];
+				if ((b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x) > 1e-3) break;
+			}
+			if (!out.length || gap(out.at(-1)!, p) > 1e-2) out.push(p);
+		}
+		return out.slice(0, -1);
+	};
+	return [...half(all), ...half([...all].reverse())];
+}
+
+/** How much ground is inside `plan` (m²). */
+const areaOf = (plan: readonly Spot[]): number =>
+	plan.reduce((sum, a, k) => {
+		const b = plan[(k + 1) % plan.length]!;
+		return sum + (a.x * b.z - b.x * a.z) / 2;
+	}, 0);
+
+/** The solid inside `planes`, in a box no bigger than it, with only those planes it has a face on; null for none. */
+function tight(
+	at: Spot,
+	planes: readonly Cut[]
+): { box: Box; plan: Spot[]; kept: readonly Cut[] } | null {
+	const faces = facesOf(planes);
+	const points = faces.flatMap((f) => f.ring);
+	if (faces.length < 4) return null;
+	const span = (of: (p: (typeof points)[number]) => number) => {
+		const all = points.map(of);
+		const [low, high] = [Math.min(...all), Math.max(...all)];
+		return [(low + high) / 2, (high - low) / 2] as const;
+	};
+	const [x, hx] = span((p) => p.x);
+	const [y, hy] = span((p) => p.y);
+	const [z, hz] = span((p) => p.z);
+	if (Math.min(hx, hy, hz) < 0.01) return null;
+	// It leans in over the chamber: by the ground it is where its foot is.
+	const kept = faces.map(({ normal, offset }) => ({ normal, offset }));
+	const low = facesOf([...kept, { normal: { x: 0, y: 1, z: 0 }, offset: FOOT }]);
+	const foot = low.length > 3 ? outlineOf(low.flatMap((f) => f.ring)) : [];
+	// One that hardly comes down that far has no outline there to speak of: it has all of its own.
+	const plan = areaOf(foot) > 0.05 ? foot : outlineOf(points);
+	// A sliver, thinner than a hair.
+	if (areaOf(plan) < 0.01) return null;
+	return {
+		box: solid(at, kept, { x, y, z }, { x: hx, y: hy, z: hz }),
+		plan: plan.map((p) => ({ x: at.x + p.x, z: at.z + p.z })),
+		kept
+	};
+}
+
+/** A way in, `a` round: each side of its outline as a plane facing out of it. */
+function doorSides(a: number, outline: readonly (readonly [number, number])[]): Cut[] {
+	const [s, c] = [Math.sin(a), Math.cos(a)];
+	return outline.slice(1).map(([u1, y1], k) => {
+		const [u0, y0] = outline[k]!;
+		const l = Math.hypot(u1 - u0, y1 - y0);
+		// Up one side, over, and down the other: out of it is to the left.
+		const [u, y] = [-(y1 - y0) / l, (u1 - u0) / l];
+		return { normal: { x: u * c, y, z: -u * s }, offset: u * u0 + y * y0 };
+	});
+}
+
+interface Dome {
+	readonly whole: Box;
+	readonly chamber: Box;
+	readonly pieces: WorldBox[];
+}
+
+/**
+ * The dome: flat plates laid against an egg, each as thick as the wall, and the ways in
+ * (`doors`) cut through those they meet. Each piece has its own outline on the ground, but
+ * for a way no Invid fits through: to them that is the wall it is in.
+ */
+function dome(at: Spot, seed: number, gaps: readonly number[]): Dome {
 	const rnd = seeded((seed ^ 0x4365_c3) >>> 0);
 	const { half: a, tall: b } = HIVE.dome;
-	const foot: Cut[] = [];
+	const { wall, crown, crownUp } = HIVE.shell;
 	const planes = DOME.rings.flatMap(([up, many], ring) => {
 		const turn = rnd() * TURN;
 		return Array.from({ length: many }, (_, k) => {
 			const [aside, over] = [(rnd() * 2 - 1) * DOME.astray[0], (rnd() * 2 - 1) * DOME.astray[1]];
 			const t = ring ? up + over : up;
 			const [c, s] = [Math.cos(t), Math.sin(t)];
-			const cut = plane(turn + ((k + aside) / many) * TURN, c / a, s / b, a * c, b * s);
-			if (!ring) foot.push(cut);
-			return cut;
+			return plane(turn + ((k + aside) / many) * TURN, c / a, s / b, a * c, b * s);
 		});
 	});
-	/** Where two of the foot's plates meet on the ground. */
-	const corner = ({ normal: p, offset: m }: Cut, { normal: q, offset: n }: Cut): Spot => {
-		const det = p.x * q.z - p.z * q.x;
-		return { x: at.x + (m * q.z - n * p.z) / det, z: at.z + (p.x * n - q.x * m) / det };
-	};
-	// Anticlockwise from above with z up the page, as ./openGround asks: the plates go round the other way.
-	const plan = foot.map((cut, k) => corner(cut, foot[(k + 1) % foot.length]!)).reverse();
-	const reach = Math.max(...plan.map((p) => gap(p, at))) + 1;
-	const box = solid(
-		at,
-		planes,
-		{ x: 0, y: (b - SUNK) / 2, z: 0 },
-		{ x: reach, y: (b + SUNK) / 2, z: reach }
-	);
-	return { box, plan };
+	const inner = planes.map((p): Cut => ({
+		normal: p.normal,
+		offset: p.offset - (p.normal.y > crownUp ? crown : wall)
+	}));
+	const top: Cut = { normal: { x: 0, y: 1, z: 0 }, offset: b };
+	const whole = tight(at, [...planes, top, FLOOR])!;
+	const chamber = tight(at, [...inner, top, FLOOR])!;
+	const doors = HIVE.doors.map(({ gap: k, outline, invid }) => {
+		const way = gaps[k]!;
+		// Only on its own side of the dome.
+		const near: Cut = {
+			normal: { x: -Math.sin(way), y: 0, z: -Math.cos(way) },
+			offset: 0
+		};
+		/** Whether a plate that looks along `n` could be anywhere by it. */
+		const faces = (n: Cut['normal']) => n.x * near.normal.x + n.z * near.normal.z < -BESIDE;
+		return { sides: doorSides(way, outline), near, invid, faces };
+	});
+	const pieces: WorldBox[] = [];
+	inner.forEach((back, i) => {
+		// Those that face anything like its way: no other comes near it, and to try them all takes ten times as long.
+		const beside = ({ normal: n }: Cut) =>
+			n.x * back.normal.x + n.y * back.normal.y + n.z * back.normal.z > BESIDE;
+		// What is out past its inner side and none before it's, so that no two share any of it.
+		const plate = [
+			...planes.filter(beside),
+			top,
+			FLOOR,
+			flip(back),
+			...inner.slice(0, i).filter(beside)
+		];
+		const one = tight(at, plate);
+		if (!one) return;
+		const door = doors.find(
+			(d) => d.faces(back.normal) && tight(at, [...one.kept, ...d.sides, d.near])
+		);
+		const add = (it: { box: Box; plan: Spot[] } | null) => {
+			if (it) pieces.push({ box: it.box, plan: it.plan, layers: LAYER.STRUCTURE });
+		};
+		if (!door) return add(one);
+		// What is past its first side, then what is past the next and not the first, and so on.
+		door.sides.forEach((side, j) => {
+			const cut = tight(at, [...one.kept, flip(side), ...door.sides.slice(0, j)]);
+			add(cut && !door.invid ? { box: cut.box, plan: one.plan } : cut);
+		});
+	});
+	return { whole: whole.box, chamber: chamber.box, pieces };
 }
 
+/** How far out (m) the faces of `box` are, from the middle of the hive `at`, `a` round: `u` across that and `y` up. */
+export function wallAt(box: Box, at: Spot, a: number, u: number, y: number): number {
+	const [s, c] = [Math.sin(a), Math.cos(a)];
+	const from = {
+		x: at.x + u * c - box.center.x,
+		y: y - box.center.y,
+		z: at.z - u * s - box.center.z
+	};
+	let out = Infinity;
+	for (const { normal: n, offset } of box.cuts ?? []) {
+		const along = n.x * s + n.z * c;
+		if (along < 1e-6) continue;
+		out = Math.min(out, (offset - n.x * from.x - n.y * from.y - n.z * from.z) / along);
+	}
+	return out;
+}
+
+/** Where its canisters lie (#4366): in heaps round the chamber, none of them before the big way in. */
+export function cansOf(hive: Pick<Hive, 'x' | 'z' | 'turn'>): Spot[] {
+	const { many, heap, out, apart } = HIVE.cans;
+	return Array.from({ length: many }, (_, k) => {
+		const nth = Math.floor(k / heap);
+		const a = hive.turn + ((nth + 0.5) / (many / heap)) * TURN;
+		const b = a + ((k % heap) / heap) * TURN;
+		return {
+			x: hive.x + Math.sin(a) * out + Math.sin(b) * apart,
+			z: hive.z + Math.cos(a) * out + Math.cos(b) * apart
+		};
+	});
+}
+
+/** Whether `p` is in the chamber of `hive`, or in a way into it. */
+export const inHive = (hive: Spot, p: { x: number; y: number; z: number }): boolean =>
+	gap(hive, p) < HIVE.dome.half - HIVE.shell.wall && p.y < HIVE.dome.tall;
+
 /** One root: a fin leaning on the dome, `a` round it. */
-function root(at: Spot, a: number): { box: Box; plan: Spot[] } {
+function root(at: Spot, a: number, chamber: Box): { box: Box; plan: Spot[] } {
 	const { out, up, half } = HIVE.roots;
 	const inner = HIVE.dome.half - 14;
+	// It ends in the thick of the wall: the chamber is clear of it.
+	const foot = Math.max(...[-half, 0, half].map((u) => wallAt(chamber, at, a, u, 0))) + 0.2;
 	const across = a + Math.PI / 2;
 	const planes: Cut[] = [
 		// Its back, from its tip on the ground up to the dome.
@@ -250,10 +456,10 @@ function root(at: Spot, a: number): { box: Box; plan: Spot[] } {
 		// Its sides, drawn in toward the top.
 		plane(across, 1, 0.07, half, 0),
 		plane(across + Math.PI, 1, 0.07, half, 0),
-		plane(a + Math.PI, 1, 0, -inner, 0)
+		plane(a + Math.PI, 1, 0, -foot, 0)
 	];
-	const mid = (inner + out) / 2;
-	const r = (out - inner) / 2 + half + 2;
+	const mid = (foot + out) / 2;
+	const r = (out - foot) / 2 + half + 2;
 	const box = solid(
 		at,
 		planes,
@@ -264,7 +470,7 @@ function root(at: Spot, a: number): { box: Box; plan: Spot[] } {
 		x: at.x + Math.sin(a) * along + Math.cos(a) * side,
 		z: at.z + Math.cos(a) * along - Math.sin(a) * side
 	});
-	const plan = [corner(inner, half), corner(out, half), corner(out, -half), corner(inner, -half)];
+	const plan = [corner(foot, half), corner(out, half), corner(out, -half), corner(foot, -half)];
 	return { box, plan };
 }
 
@@ -327,8 +533,9 @@ export function layHive(seed: number, at: Spot, off: readonly Rect[] = []): Laid
 		land.push({ kind: 'crater', box: { ...box, gentle: true }, seed: own });
 	}
 
-	const egg = dome(at, seed);
-	const built: WorldBox[] = [{ box: egg.box, layers: LAYER.STRUCTURE, plan: egg.plan }];
+	const egg = dome(at, seed, gaps);
+	const built: WorldBox[] = [...egg.pieces];
+	const roots: Box[] = [];
 	const { many } = HIVE.roots;
 	for (let k = 0; k < many; k++) {
 		// Never in the way of somebody coming in by a gap: to one side of it.
@@ -337,9 +544,12 @@ export function layHive(seed: number, at: Spot, off: readonly Rect[] = []): Laid
 			const off = a - g - TURN * Math.round((a - g) / TURN);
 			if (Math.abs(off) < HIVE.roots.aside) a += (off < 0 ? -1 : 1) * HIVE.roots.aside - off;
 		}
-		built.push({ ...root(at, a), layers: LAYER.STRUCTURE });
+		const fin = root(at, a, egg.chamber);
+		roots.push(fin.box);
+		built.push({ ...fin, layers: LAYER.STRUCTURE });
 	}
-	return { hive: { ...at, turn, gaps, built }, land, flowers: flowersOf(at, gaps, rnd) };
+	const hive = { ...at, turn, gaps, built, dome: egg.whole, chamber: egg.chamber, roots };
+	return { hive, land, flowers: flowersOf(at, gaps, rnd) };
 }
 
 /** The flowers round it: in through each gap in an unbroken line, and strewn about. */
