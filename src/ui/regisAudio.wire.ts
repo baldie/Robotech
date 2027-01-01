@@ -1,7 +1,7 @@
 /**
- * Page wiring for the Regis's voice (#3917, Experimental): nothing of it is fetched but in a run
- * she is in (`?regis=on`, on Earth), and only once it is under way. Earth's opening has one line
- * of hers in every run (#4330), and fetches that alone.
+ * Page wiring for the Regis's voice (#3917): nothing of it is fetched but in a run
+ * she is in (every one on Earth, #4340), and only once it is under way. Earth's opening has one
+ * line of hers before she takes anybody over (#4330), and fetches that alone.
  */
 import { lazySound } from './lazySound';
 import { frameSoundEnded, setDataset, type SoundWire, type SoundWireDeps } from './soundWire';

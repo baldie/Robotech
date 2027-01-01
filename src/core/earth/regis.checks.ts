@@ -3,7 +3,7 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { code, hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
-import { QUIET, REGIS_CODE, type RegisSaid } from './regis';
+import { herless, QUIET, REGIS_CODE, type RegisSaid } from './regis';
 import type { RegisStage } from './regisPose';
 import { dataOf, townOf } from './scout.checks';
 
@@ -17,12 +17,8 @@ export function handRules(safe = true): RunRules {
 	const rules = safe ? regisRules() : buildCityRules(dataOf(5), code, { sim });
 	return { ...rules, scouts: { ...rules.scouts!, regis: REGIS_CODE } };
 }
-/** `rules` without her: the Invid left to themselves. */
-export function herless(rules: RunRules): RunRules {
-	const { regis, ...scouts } = rules.scouts!;
-	void regis;
-	return { ...rules, scouts };
-}
+/** ...without her: the Invid left to themselves. */
+export { herless };
 export const start = (rules: RunRules, stages: readonly unknown[] = []): Run =>
 	startRun(rules, { from: 'deck', speed: 0, stages } as Parameters<typeof startRun>[1]);
 /** ...with nothing to keep her from speaking. */

@@ -6,6 +6,7 @@
 import { withColony } from '../../core/earth/colony';
 import { withCuriosity } from '../../core/earth/colony/attend';
 import { pickShotEnforcer } from '../../core/earth/enforcerPose';
+import { herless } from '../../core/earth/regis';
 import { pickShotRegis } from '../../core/earth/regisPose';
 import { ROYAL_SIZE, SCOUT, SOLDIER_SIZE, TROOPER_SIZE } from '../../core/earth/scout';
 import { ENFORCER } from '../../core/earth/enforcer';
@@ -114,7 +115,6 @@ export function replayTape(what: string, search: string, seed: number): PoseTape
 	// Whoever they are after lives through it, or it is over in a few seconds.
 	own.set('death', 'off');
 	for (const word of HEEDS) if (asked.has(word)) own.set(word, asked.get(word)!);
-	if (at?.word === 'regis') own.set('regis', 'on');
 	if (colony)
 		// A town keeps what broke in it, and two of these are to be held against each other.
 		return colonyTape(colony, seed, (more) => {
@@ -122,9 +122,11 @@ export function replayTape(what: string, search: string, seed: number): PoseTape
 			for (const [word, value] of Object.entries(more))
 				if (value === null) words.delete(word);
 				else words.set(word, value);
-			return freshRules(`?${words}`, seed);
+			return herless(freshRules(`?${words}`, seed));
 		});
-	const plain = rulesOf(`?${own}`, seed);
+	const whole = rulesOf(`?${own}`, seed);
+	// The Regis (#4340) stops nobody but in the replay that is hers.
+	const plain = at?.word === 'regis' ? whole : herless(whole);
 	if (!at) return curiousTape(curious!, plain);
 	const rules = 'minds' in STAGES[at.word] ? withCuriosity(withColony(plain)).rules : plain;
 	const minds = !!rules.scouts?.colony?.curious;
