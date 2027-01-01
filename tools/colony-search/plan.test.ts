@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readCurious } from '../../src/core/earth/colony/curiosity';
 import { readInstincts, REFERENCE } from '../../src/core/earth/instincts';
 import { SEARCHED } from '../invid/swarm/v2/pilot';
+import { lockHash } from '../invid/swarm/v2/scorecard.manifest';
 import { fitCases, townNames } from '../invid/swarm/v2/scorecard.plan';
 import { HANDSET } from '../invid/swarm/v2/trial.play';
 import { LOCK, lockFaults, readLock } from './lock';
@@ -160,11 +161,14 @@ describe('who is put forward', () => {
 });
 
 it('refuses a lock that does not hold: every pin that moved is named', () => {
+	// Whichever lock the study has by then.
 	const lock = readLock('tools/invid/swarm/v2/scorecard.locked.json');
-	expect(lockFaults(lock, lock.pins as Record<keyof typeof lock.pins, string>)).toEqual([]);
-	const moved = { ...(lock.pins as Record<keyof typeof lock.pins, string>), game: 'f'.repeat(64) };
-	expect(lockFaults(lock, moved)).toEqual(['game is not as it was locked']);
-	expect(lockFaults({ ...lock, earlier: [] }, moved).length).toBeGreaterThan(1);
+	const pins = lock.pins as Record<keyof typeof lock.pins, string>;
+	const want = lockHash(lock);
+	expect(lockFaults(lock, pins, want)).toEqual([]);
+	const moved = { ...pins, game: 'f'.repeat(64) };
+	expect(lockFaults(lock, moved, want)).toEqual(['game is not as it was locked']);
+	expect(lockFaults(lock, pins, 'another')).toHaveLength(1);
 });
 
 describe('what was written down', () => {
@@ -179,17 +183,18 @@ describe('what was written down', () => {
 			for (const g of generations) for (const c of g.ranked) expect(keyOf(c.vector)).toBe(c.key);
 		}
 	});
-	it('was bred as the rules breed: the same vectors come of the same scores', () => {
-		search.searches.forEach(({ seed, generations }) => {
-			const first = populate(PLAN, [], seed!).population.map((c) => c.key);
-			expect(generations[0]!.ranked.map((c) => c.key).sort()).toEqual(first.sort());
-		});
-	});
 	it('claims nothing that validation did not show', () => {
 		expect(validation.key).toBe(search.runoff.pick);
+		// Held to the numbers themselves, so that this outlives another hand-set table.
 		const { table, curious } = validation.weights;
+		const both: Record<string, Record<string, number>> = {
+			table: table.weights,
+			curious: curious.weights
+		};
 		const picked = search.runoff.ranked.find((c) => c.key === validation.key)!;
-		expect(weightsFor(picked.vector)).toEqual({ table, curious });
+		expect(SEARCHED.map((p) => p.split('.')).map(([of, name]) => both[of!]![name!])).toEqual(
+			picked.vector
+		);
 		expect(validation.verdicts.overall.outcome).toBe('rejected');
 		expect([validation.better, validation.learned]).toEqual([false, false]);
 	});

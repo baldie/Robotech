@@ -37,11 +37,11 @@ export function pinsNow(): Readonly<Record<Pin, string>> {
 }
 
 /** Why nothing may be played by `lock` here: nothing, if all of it is as it was locked. */
-export function lockFaults(lock: Manifest, pins = pinsNow()): string[] {
+export function lockFaults(lock: Manifest, pins = pinsNow(), wanted = LOCK): string[] {
 	const scripts = Object.fromEntries(SHUT.flatMap((s) => KIND_NAMES.map((k) => scriptHash(k, s))));
 	return [
 		...manifestFaults(lock, 'locked'),
-		...(lockHash(lock) === LOCK ? [] : [`it is lock ${lockHash(lock)}, not ${LOCK}`]),
+		...(lockHash(lock) === wanted ? [] : [`it is lock ${lockHash(lock)}, not ${wanted}`]),
 		...(Object.keys(pins) as Pin[]).flatMap((p) =>
 			pins[p] === lock.pins[p] ? [] : [`${p} is not as it was locked`]
 		),
