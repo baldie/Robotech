@@ -5892,7 +5892,12 @@ engine.runRenderLoop(() => {
 			// One of a wave down on the sand out there (#3431), or a big one from a flight (#4393): a thud, and what it throws up. A stand-in sound.
 			for (const at of step.scouts.touched ?? []) {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
-				touchdownDust(at, SCOUT_LANDS_DUST);
+				// Only a Scout's is the small puff (#4501): the bigger Invid keep theirs.
+				const scout = (step.tremors ?? []).some(
+					(t) =>
+						t.kind === 'land' && t.who === 'scout' && Math.hypot(t.at.x - at.x, t.at.z - at.z) < 0.5
+				);
+				touchdownDust(at, scout ? SCOUT_LANDS_DUST : INVID_LANDS_DUST);
 			}
 			// An Enforcer or a Battloid goes down in David's own sound once loaded (#3956).
 			const big = (invidMoments.plays('bigDown') && step.scouts.bigDown) || [];
