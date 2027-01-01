@@ -10,7 +10,7 @@ import type { Box } from '../collision/proxy';
 import { fromPress, stepHold, type Hold } from '../hold/hold';
 import { STEP_MS } from '../loop';
 import { clamp, type Vec3 } from '../math';
-import { facesPlace, type Run, type RunRules, type RunStep } from '../run';
+import { facesPlace, handNow, type Run, type RunRules, type RunStep } from '../run';
 import {
 	ALPHA_HANGAR,
 	coveredHangar,
@@ -103,6 +103,14 @@ function atAlpha(run: Run, rules: RunRules): HangarOffer | 'short' | null {
 function hangarOffer(run: Run, rules: RunRules): HangarOffer | null {
 	const on = atAlpha(run, rules);
 	return on === 'short' ? null : on;
+}
+
+const PICK = { uncover: 'pickUncover', mendAlpha: 'pickMend' } as const;
+
+/** What the prompt says of it: the hold alone, or a tap for what lies at the pilot's feet as well (#4468). */
+function hangarPrompt(run: Run, rules: RunRules) {
+	const on = hangarOffer(run, rules);
+	return on && handNow(run, rules) && !rules.useAtOnce ? PICK[on] : on;
 }
 
 /** Whether the pilot is at the jet with no scrap for it (#4437): a hint, which takes the Use from nothing. */
@@ -210,6 +218,7 @@ export const ALPHA_HANGAR_CODE = {
 	coveredHangar,
 	hangarOfferPrice,
 	hangarOffer,
+	hangarPrompt,
 	hangarShort,
 	hangarHold,
 	holdHangar,

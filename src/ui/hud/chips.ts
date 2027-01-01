@@ -144,6 +144,10 @@ export function useChips(
 	if (offer === 'mendShort') return [chip(mendWord(offer, price), 'none', { dim: true })];
 	if (offer === 'uncover' || offer === 'mendAlpha')
 		return [...ride, chip(mendWord(offer, price), 'pressHold', { fill, held })];
+	if (offer === 'pickUncover' || offer === 'pickMend') {
+		const hold = mendWord(offer === 'pickMend' ? 'mendAlpha' : 'uncover', price);
+		return [chip('Pick up', 'tap'), chip(hold, 'pressHold', { fill, held })];
+	}
 	// Beside the Cyclone with something to pour (#3436): a tap gets on, or picks up what lies there.
 	if (offer === 'fill' || offer === 'pickFill') {
 		const pour = chip('Fill tank', 'hold', { fill, held });

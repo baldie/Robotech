@@ -90,6 +90,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// The Alpha Fighter in its hangar (#4362): its cloth, then its repair, its price from `mendWord`.
 	uncover: 'Hold: Pull the cloth',
 	mendAlpha: 'Hold: Repair',
+	pickUncover: 'Pick up · Hold: Pull the cloth',
+	pickMend: 'Pick up · Hold: Repair',
 	mendShort: 'Needs scrap',
 	// In a Shock Trooper's claw (#4073).
 	struggle: 'Press repeatedly to break free'
@@ -145,7 +147,9 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'salvage' ||
 	offer === 'pickSalvage' ||
 	offer === 'uncover' ||
-	offer === 'mendAlpha';
+	offer === 'mendAlpha' ||
+	offer === 'pickUncover' ||
+	offer === 'pickMend';
 
 /**
  * The offers that move the prompt out of the screen's centre (#3820): a canister
@@ -162,6 +166,7 @@ export function mendWord(offer: 'uncover' | 'mendAlpha' | 'mendShort', price: nu
 }
 const mendLabel = (offer: ExitOffer, price: number | null) => {
 	if (offer === 'mendAlpha') return `Hold: ${mendWord(offer, price)}`;
+	if (offer === 'pickMend') return `Pick up · Hold: ${mendWord('mendAlpha', price)}`;
 	return offer === 'mendShort' ? mendWord(offer, price) : null;
 };
 
