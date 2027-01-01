@@ -4,7 +4,7 @@
  * `robotech.name` storage, and colour-fallback wording.
  */
 import { SEAT_COLOURS } from './colour';
-import type { Refusal } from './messages';
+import type { Refusal, SeatId } from './messages';
 
 export const NAME_STORAGE_KEY = 'robotech.name';
 export const WORLDS_TIMEOUT_MS = 2000;
@@ -127,7 +127,15 @@ export interface WorldInfo {
 	readonly playing: number;
 	readonly seats: number;
 	readonly taken: readonly string[];
+	/** Seats, counted in `playing`, kept for players whose connection is gone (#4429). */
+	readonly held?: readonly SeatId[];
 	readonly createdAt?: number;
+}
+
+/** The seat this tab last had, and the world it is in (#4429). */
+export interface OwnSeat {
+	readonly world: string;
+	readonly seat: SeatId;
 }
 
 export interface WorldsResponse {
@@ -170,7 +178,8 @@ export function formatWorldButton(world: WorldInfo, pingMs: number | null): stri
 }
 
 /** Derives the title row's concise heading and buttons for every state (§6.1). */
-export function worldsRowView(state: WorldsRowState): WorldsRowView {
+export function worldsRowView(state: WorldsRowState, own: OwnSeat | null = null): WorldsRowView {
+	void own;
 	switch (state.kind) {
 		case 'waking':
 			return { hidden: true, heading: 'MULTIPLAYER · waking up…', buttons: [] };

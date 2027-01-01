@@ -471,6 +471,35 @@ describe('many worlds on one server (#2214)', () => {
 		expect(await waitFor(kindOf(c, 'refused'))).toEqual({ kind: 'refused', why: 'full' });
 	});
 
+	it('a full world names the seat it keeps: a stranger is still refused, its token gets it back (#4429)', async () => {
+		const server = await serve({ seats: 2 });
+		const a = await dial(server.port);
+		const b = await dial(server.port);
+		a.send({ ...hello('P1'), world: 'world-1' });
+		const seated = (await waitFor(kindOf(a, 'welcome'))) as { you: number; token: string };
+		b.send({ ...hello('P2'), world: 'world-1' });
+		await waitFor(kindOf(b, 'welcome'));
+		const listed = async () => {
+			const { body } = await getWorlds(server.port, GAME);
+			return (JSON.parse(body) as { worlds: { id: string }[] }).worlds.find(
+				(w) => w.id === 'world-1'
+			);
+		};
+		expect(await listed()).not.toHaveProperty('held');
+		a.ws.terminate();
+		await sleep(100);
+		expect(await listed()).toMatchObject({ playing: 2, seats: 2, held: [seated.you] });
+
+		const stranger = await dial(server.port);
+		stranger.send({ ...hello('P3'), world: 'world-1' });
+		expect(await waitFor(kindOf(stranger, 'refused'))).toEqual({ kind: 'refused', why: 'full' });
+
+		const back = await dial(server.port);
+		back.send({ ...hello('P1'), world: 'world-1', token: seated.token });
+		expect(await waitFor(kindOf(back, 'welcome'))).toMatchObject({ you: seated.you });
+		expect(await listed()).not.toHaveProperty('held');
+	});
+
 	it('a join racing the last seat: one gets welcome, the other gets refused full', async () => {
 		const server = await serve({ seats: 1 });
 		const a = await dial(server.port);

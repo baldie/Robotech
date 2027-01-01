@@ -65,6 +65,8 @@ export interface Room {
 	tick(): RoomTick;
 	readonly ticks: number;
 	readonly roster: readonly RosterEntry[];
+	/** Seats kept for a player whose connection is gone, from the drop itself (#4429): only their tokens get them back. */
+	readonly dropped: readonly SeatId[];
 	/** Records waiting in a seat's queue. */
 	queued(seat: SeatId): number;
 	/** The seat's acknowledgement, as its snapshots carry it (null before its first record). */
@@ -831,6 +833,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 		},
 		get roster() {
 			return roster();
+		},
+		get dropped() {
+			return [];
 		},
 		get seed() {
 			return seed;

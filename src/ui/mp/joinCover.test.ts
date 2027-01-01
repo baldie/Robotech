@@ -113,6 +113,11 @@ describe('the Join click shows the loading at once (#2876)', () => {
 	});
 	/** The title mounted, with the join window open on the world. */
 	const openTitle = async () => {
+		await mountTitle();
+		expect(body.children[0]!.open).toBe(true);
+		FakeSocket.made = [];
+	};
+	const mountTitle = async () => {
 		body.children = [];
 		mountTitleJoin({
 			serverUrl: 'ws://localhost:1',
@@ -124,8 +129,6 @@ describe('the Join click shows the loading at once (#2876)', () => {
 			onPlaySinglePlayer: () => {}
 		});
 		await vi.advanceTimersByTimeAsync(10);
-		expect(body.children[0]!.open).toBe(true);
-		FakeSocket.made = [];
 	};
 	afterEach(() => {
 		vi.useRealTimers();
@@ -176,6 +179,59 @@ describe('the Join click shows the loading at once (#2876)', () => {
 		press('Join');
 		socket().emit('open');
 		expect(socket().sent.find((m) => m.kind === 'hello')?.token).toBe('second-seat');
+	});
+
+	describe('the connection drops in a full world (#4429)', () => {
+		const LABEL = 'City · wave 1 · 8/8 · your seat is held';
+		const LOCKED = 'City · wave 1 · 8/8 · full 🔒';
+		let kept: Map<string, string>;
+		/** Seated as 8 in w1, then the page starts over at a title whose list is `worlds`. */
+		const drop = async (world: object) => {
+			kept = new Map();
+			vi.stubGlobal('sessionStorage', {
+				getItem: (k: string) => kept.get(k) ?? null,
+				setItem: (k: string, v: string) => void kept.set(k, v)
+			});
+			press('Join');
+			socket().emit('open');
+			const welcome = { kind: 'welcome', v: 1, you: 8, tick: 0, roster: [], seed: 5 };
+			socket().emit('message', { ...welcome, token: 'seat-eight' });
+			vi.stubGlobal('fetch', async () => ({
+				ok: true,
+				json: async () => ({ worlds: [{ ...WORLD, playing: 8, ...world }] })
+			}));
+			intro.children = [];
+			await mountTitle();
+			FakeSocket.made = [];
+		};
+
+		it('the title opens it again, and Join sends the token', async () => {
+			await drop({ held: [8] });
+			expect(intro.find(LABEL)?.disabled).toBe(false);
+			// `?world=` opens the window by itself, as it does for a world with room.
+			expect(body.children[0]!.open).toBe(true);
+			press('Join');
+			socket().emit('open');
+			expect(socket().sent.find((m) => m.kind === 'hello')?.token).toBe('seat-eight');
+		});
+
+		it('refused all the same, it is locked like any full world', async () => {
+			await drop({ held: [8] });
+			expect(intro.find(LABEL)).not.toBeNull();
+			press('Join');
+			socket().emit('open');
+			socket().emit('message', { kind: 'refused', why: 'full' });
+			await vi.advanceTimersByTimeAsync(200);
+			expect(intro.find(LOCKED)?.disabled).toBe(true);
+		});
+
+		it('only the seat this tab had opens it: another player’s does not', async () => {
+			await drop({ held: [8] });
+			expect(intro.find(LABEL)?.disabled).toBe(false);
+			await drop({ held: [7] });
+			expect(intro.find(LOCKED)?.disabled).toBe(true);
+			expect(body.children[0]!.open).toBe(false);
+		});
 	});
 
 	it.each(['full', 'version'])('a join refused as %s takes it down', async (why) => {
