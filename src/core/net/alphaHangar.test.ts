@@ -230,6 +230,10 @@ describe('the Alpha Fighter’s hangar in a run (#4362)', () => {
 			startRun(rules, { from: 'deck', speed: 0, stages: [stage(v) as StartStage] });
 		expect(useOffer(posed('cloth'), rules)).toBe('uncover');
 		expect(useOffer(posed('mend1'), rules)).toBe('mendAlpha');
+		expect([useOffer(posed('short'), rules), driveOffer(posed('short'), rules)]).toEqual([
+			'fill',
+			'in'
+		]);
 		expect(posed('ready').alphaHangar).toMatchObject({ stage: 3 });
 	});
 });

@@ -4696,7 +4696,8 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 		if (signal === 'plant') return 'plant';
 		if (mineNow(run, rules)) return 'mine';
 		if (boardable(run, rules)) return 'in';
-		return signal;
+		// At the Alpha Fighter with no scrap (#4437), only with nothing else to do.
+		return rules.alphaHangar?.code.hangarShort(run, rules) ? 'mendShort' : signal;
 	}
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
