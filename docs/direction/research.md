@@ -209,3 +209,17 @@ Add to this each run; do not redo it. Link sources.
 - The town's sun never moves: `TOWN_LIGHT` (`render/city/townLight.ts`) and `render/sky/daySky.ts`. Its direction is given to about 20 materials once, as they are made.
 - Held by a Shock Trooper, every press but the Use is thrown away (`gripped`, `core/earth/trooperGrab.ts`); breaking free gives 1.5 s in which nothing hurts the pilot. Setting `goesAt` on a mine makes it go off at that moment.
 - **Pictures for cards:** `?shotpilot=` coordinates in older Earth scenarios are from before the bigger town (#3815), so the parked Cyclone is not where they say. Walking from the run's own start works.
+
+## Garden, fall and blade (2027-01-01)
+- **Source limits this run:** every line below is from search extracts or `Canon.md`; no page was opened. Recheck before building on a detail.
+- **No source found** for a Flower of Life growing where an Invid falls, an Invid crushing its own side, or a blade turning a disc back. All invented. That the plant takes hold in many soils is the fan essay's (`Canon.md`). (#4460, #4461, #4462)
+- **Falling giants:** *Helldivers 2* players tell stories of a dead one finishing off another, or throwing a player. https://www.destructoid.com/lucky-helldivers-2-player-kills-a-bile-titan-with-ragdoll-physics/ , https://fandomwire.com/most-painful-helldivers-2-death-diver-gets-ragdolled-by-bile-titan-corpse-then-literally-sliced-in-half-by-an-eagle-1/ (#4461)
+- **Sending a shot back:** *Assassin's Creed Valhalla*'s makers on their Missile Reversal, and how catching it too early or too late looked wrong. https://www.ubisoft.com/en-us/game/assassins-creed/valhalla/news-updates/1mkgJurofHwNWE5a0VbsY4/assassins-creed-valhalla-dev-blog-missile-reversal (#4462)
+
+## What the code already has (2027-01-01)
+- Canisters and droplets fly to a rider from 4.2 m (`PICKUP.ride`, `core/earth/pickups.ts`).
+- The town's Flowers of Life are fixed when it is laid (`Patch`, `core/earth/flowers.ts`); only when each was torn is the run's. The hive's have no pod (`podsIn`), and `biome.ts` leaves them out of the town's flower view.
+- A killed Enforcer's body lands 2.3 s later, 5 m ahead of its feet, told as `crash` (`core/earth/enforcerStep.ts`). It only shakes the ground.
+- The arm blade swings while Fire is held, at an Invid within 3.2 m, once each 0.5 s (`ARM_BLADE`, `core/drive/armBlade.ts`). A Scout's discs do nothing to the armour; a Shock Trooper's do.
+- The water tower stands only in the outer ring of ruins (`core/earth/ruinBlocks.ts`).
+- **Pictures for cards:** `earth-flower-street` no longer shows the flower: in town 5 the street's patch is at x -185 and the scene stands at -131, looking the other way.
