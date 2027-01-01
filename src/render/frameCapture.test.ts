@@ -87,9 +87,73 @@ describe('the frame capture (#1993)', () => {
 		c.frame(frame(66.7));
 		c.frame(frame(50));
 		const [first, second] = summarizeCapture(c.stop(), ctx).hitches;
-		expect(first).toEqual({ ms: 66.7, clockMs: 1000, events: 'gun foeDown' });
+		expect(first).toMatchObject({ ms: 66.7, clockMs: 1000, events: 'gun foeDown' });
 		// A step that fired nothing names no gun, and the clock is whole ms.
-		expect(second).toEqual({ ms: 50, clockMs: 1016, events: '' });
+		expect(second).toMatchObject({ ms: 50, clockMs: 1016, events: '' });
+	});
+
+	it("leaves states out of a hitch's events (#4472)", () => {
+		const c = createFrameCapture(64);
+		c.start();
+		c.frame(frame(16.7));
+		c.frame(frame(16.7));
+		const zone = { at: [0, 0, 0], radius: 40, warn: true, left: 900, inZone: null };
+		c.step(1000, {
+			run: {},
+			contact: null,
+			hit: null,
+			noticed: 0.6,
+			held: 'card',
+			barrage: zone,
+			foot: { aboard: true, exited: false }
+		});
+		c.step(1016, {
+			run: {},
+			noticed: 0.6,
+			gun: { shots: [1] },
+			barrage: { ...zone, siren: true },
+			foot: { aboard: true, footfall: true }
+		});
+		c.frame(frame(16.7));
+		c.frame(frame(66.7));
+		const [h] = summarizeCapture(c.stop(), ctx).hitches;
+		expect(h!.events).toBe('gun barrage foot');
+		expect(h!.events).not.toContain('noticed');
+		expect(h!.events).not.toContain('held');
+	});
+
+	it('does not tag a machine under the pilot, only what it did (#4472)', () => {
+		const c = createFrameCapture(64);
+		c.start();
+		c.frame(frame(16.7));
+		c.frame(frame(16.7));
+		const idle = { slide: 0 };
+		c.step(1000, { run: {}, full: [{}], drive: { step: idle, bike: true }, bolted: idle });
+		c.step(1016, { run: {}, drive: { step: { slide: 2, brake: 5, skid: true }, bike: true } });
+		c.frame(frame(16.7));
+		c.frame(frame(66.7));
+		expect(summarizeCapture(c.stop(), ctx).hitches[0]!.events).toBe('');
+		const d = createFrameCapture(64);
+		d.start();
+		d.frame(frame(16.7));
+		d.frame(frame(16.7));
+		d.step(1000, { run: {}, drive: { step: { slide: 0, bump: 9 } } });
+		d.frame(frame(16.7));
+		d.frame(frame(66.7));
+		expect(summarizeCapture(d.stop(), ctx).hitches[0]!.events).toBe('drive');
+	});
+
+	it('gives a hitch the step and render time of its own long frame (#4472)', () => {
+		const c = createFrameCapture(64);
+		c.start();
+		c.frame(frame(16.7));
+		c.frame(frame(16.7));
+		c.frame({ ...frame(16.7), loopMs: 30, renderMs: 4 });
+		c.frame({ ...frame(70), loopMs: 9, renderMs: 6 });
+		c.frame({ ...frame(16.7), loopMs: 2, renderMs: 1 });
+		const [h] = summarizeCapture(c.stop(), ctx).hitches;
+		// The 70 ms interval followed the 30 ms frame: its times, not the 9 ms one's.
+		expect(h).toMatchObject({ ms: 70, stepMs: 26, renderMs: 4 });
 	});
 
 	it('opens the copied line with the options that were on (#2817)', () => {
