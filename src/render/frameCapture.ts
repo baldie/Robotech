@@ -54,13 +54,29 @@ function set(v: unknown): boolean {
  * zone, which only its `siren` edge makes an event. Tagging them named a cause
  * that was not there (#4026, #3414).
  */
-const STATE_FIELDS: ReadonlySet<string> = new Set(['noticed', 'held']);
+const STATE_FIELDS: ReadonlySet<string> = new Set(['noticed', 'held', 'full']);
 
 /** Sub-fields of a record that are states: the record is an event only through the others. */
 const STATE_PARTS: Readonly<Record<string, ReadonlySet<string>>> = {
 	foot: new Set(['aboard']),
+	drive: new Set(['bike']),
 	barrage: new Set(['inZone', 'at', 'radius', 'warn', 'left'])
 };
+
+/**
+ * A driving step's continuous readings (drive/drive `DriveEvent`): `slide` is
+ * set on every step the machine is under the pilot, so a record holding only
+ * these says nothing happened.
+ */
+const DRIVE_READINGS: ReadonlySet<string> = new Set(['slide', 'loose', 'brake', 'scrape', 'skid']);
+
+/** A `DriveEvent` says something happened only through fields beyond its readings. */
+function driveHappened(v: unknown): boolean {
+	if (!v || typeof v !== 'object') return false;
+	const rest: Record<string, unknown> = {};
+	for (const k in v) if (!DRIVE_READINGS.has(k)) rest[k] = (v as Record<string, unknown>)[k];
+	return happened(rest);
+}
 
 /** The `RunStep` fields that say something happened this step. */
 export function eventKeys(step: object): string[] {
@@ -69,10 +85,15 @@ export function eventKeys(step: object): string[] {
 	for (const key in fields) {
 		if (key === 'run' || STATE_FIELDS.has(key)) continue;
 		const v = fields[key];
+		if (key === 'bolted') {
+			if (driveHappened(v)) out.push(key);
+			continue;
+		}
 		const states = STATE_PARTS[key];
 		if (states && v && typeof v === 'object' && !Array.isArray(v)) {
 			const rest: Record<string, unknown> = {};
 			for (const k in v) if (!states.has(k)) rest[k] = (v as Record<string, unknown>)[k];
+			if (key === 'drive' && !driveHappened(rest.step)) delete rest.step;
 			if (happened(rest)) out.push(key);
 		} else if (happened(v)) out.push(key);
 	}

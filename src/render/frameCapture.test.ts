@@ -122,6 +122,27 @@ describe('the frame capture (#1993)', () => {
 		expect(h!.events).not.toContain('held');
 	});
 
+	it('does not tag a machine under the pilot, only what it did (#4472)', () => {
+		const c = createFrameCapture(64);
+		c.start();
+		c.frame(frame(16.7));
+		c.frame(frame(16.7));
+		const idle = { slide: 0 };
+		c.step(1000, { run: {}, full: [{}], drive: { step: idle, bike: true }, bolted: idle });
+		c.step(1016, { run: {}, drive: { step: { slide: 2, brake: 5, skid: true }, bike: true } });
+		c.frame(frame(16.7));
+		c.frame(frame(66.7));
+		expect(summarizeCapture(c.stop(), ctx).hitches[0]!.events).toBe('');
+		const d = createFrameCapture(64);
+		d.start();
+		d.frame(frame(16.7));
+		d.frame(frame(16.7));
+		d.step(1000, { run: {}, drive: { step: { slide: 0, bump: 9 } } });
+		d.frame(frame(16.7));
+		d.frame(frame(66.7));
+		expect(summarizeCapture(d.stop(), ctx).hitches[0]!.events).toBe('drive');
+	});
+
 	it('gives a hitch the step and render time of its own long frame (#4472)', () => {
 		const c = createFrameCapture(64);
 		c.start();

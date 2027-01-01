@@ -42,7 +42,7 @@ Mach’s working memory lives on the **`mach-data`** branch, which Mach pushes t
 
 Write `"unknown"` for any measurement the device or tool cannot give. Never fill a gap with an estimate.
 
-The on-device frame capture (`tool: "capture"`, #1993, playbook §5) gives this line ready to paste, with `device: "on-device"` (set it to `david-phone` or `david-pc` when recording) and a few extra fields: `frames`, `seconds`, `framesOver16Ms`, `hitches` (each worst hitch's ms, run clock, the core events of the frame it followed, and `stepMs` and `renderMs`, the CPU time of that frame's steps and of its `scene.render`: one large says which half was slow, neither says the time went elsewhere; states such as `noticed` are not events), `workMs.stepP95` and `renderP95`, `jsHeapMB` (Chrome's JS heap only, not `memoryMB`), `renderer` and `gaps` (pauses and hidden-tab returns dropped).
+The on-device frame capture (`tool: "capture"`, #1993, playbook §5) gives this line ready to paste, with `device: "on-device"` (set it to `david-phone` or `david-pc` when recording) and a few extra fields: `frames`, `seconds`, `framesOver16Ms`, `hitches` (each worst hitch's ms, run clock, the core events of the frame it followed, and `stepMs` and `renderMs`, the CPU time of that frame's loop outside `scene.render` (steps, view and HUD) and of its `scene.render`: one large says which half was slow, neither says the time went elsewhere; states such as `noticed` are not events), `workMs.stepP95` and `renderP95`, `jsHeapMB` (Chrome's JS heap only, not `memoryMB`), `renderer` and `gaps` (pauses and hidden-tab returns dropped).
 
 ## Experiment entry
 

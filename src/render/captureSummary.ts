@@ -32,7 +32,7 @@ export interface Hitch {
 	/** The core events that frame's steps reported (`RunStep` fields set), space separated. */
 	readonly events: string;
 	/**
-	 * CPU ms of that long frame's own fixed steps and of its `scene.render`
+	 * CPU ms of that long frame's own loop outside `scene.render` (steps, view and HUD) and of its `scene.render`
 	 * (the loop callback less the render), so a hitch says which half was slow;
 	 * neither large means the time went elsewhere. Null where no frame came before.
 	 */
