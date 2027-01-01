@@ -54,6 +54,11 @@ export default {
 		'At the Alpha with no scrap, the Cyclone beside and a canister for it: Get on, Fill tank (#4437)',
 		{ hud: true }
 	),
+	'earth-hangar-lying': at(
+		'lying',
+		'At the shape under the cloth, a repair kit at the pilot’s feet and the Cyclone beside: Pick up, Pull the cloth (#4468)',
+		{ hud: true }
+	),
 	'earth-hangar-beta': at('beta', 'The much bigger shape behind it, under its own cloth', {
 		camera: '119.5:4:214,13.5,30,4'
 	}),

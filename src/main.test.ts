@@ -292,6 +292,17 @@ describe('the world covered (#3304, behaviour in ui/worldCover.test.ts)', () => 
 		const onward = source.slice(source.indexOf('function goOnward()'));
 		expect(onward.slice(0, onward.indexOf('\n}'))).toContain('worldCover.leave();');
 	});
+
+	it('offers Earth after every single-player win, asking no switch, and boots into what core/continue names (#3413)', () => {
+		expect(source).toContain('const canLeave = canMark(sessionStore());');
+		expect(source).toContain(
+			'nextBiome({ canLeave, from: biome, shared: sharedWorld || !!joinedCity })'
+		);
+		expect(source).toContain('onward: goOnward,');
+		expect(source).toContain(
+			'titleSearch(continued ? continueSearch(linkSearch) : linkSearch, document)'
+		);
+	});
 });
 
 describe('hit-stop and the impact frame (#263), on the screen only (#1604)', () => {

@@ -106,6 +106,22 @@ describe('the Alpha Fighter’s repair (#4362)', () => {
 		}
 	});
 
+	it('with something at the pilot’s feet, a tap picks it up over the hold (#4468)', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			const pick = { word: 'Pick up', hold: false, role: 'tap' };
+			const held = { hold: true, fill: 0.4, held: true, role: 'pressHold' };
+			for (const [offer, price, word] of [
+				['pickUncover', null, 'Pull the cloth'],
+				['pickMend', 8, 'Repair · 8 scrap']
+			] as const) {
+				const chips = useChips(offer, null, device, true, 0.4, null, false, price);
+				expect(chips).toMatchObject([pick, { word, ...held }]);
+				const view = useView(offer, device, true, 0.4, null, price);
+				expect(view).toMatchObject({ label: `Pick up · Hold: ${word}`, ring: true });
+			}
+		}
+	});
+
 	it('with no scrap, the bike beside it still says Get on (#4437)', () => {
 		for (const drive of ['in', 'dead'] as const) {
 			const chips = useChips('mendShort', drive, 'touch', false, 0, null, true, 8);

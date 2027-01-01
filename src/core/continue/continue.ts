@@ -42,26 +42,42 @@ export const CONTINUE_KEY = 'robotech.continue';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-/** Options > Experimental > Earth, off by default. `?toearth=on`, `view`: it only offers a button. */
-export function pickContinue(search: string): boolean {
-	return new URLSearchParams(search).get('toearth')?.trim().toLowerCase() === 'on';
+/** Written and taken off again, to see whether the store keeps anything. */
+const PROBE_KEY = 'robotech.probe';
+
+/**
+ * Whether a mark can be left at all. Some browsers hand over a store and then
+ * refuse every write; the button is on for everyone (#3413), so it has to know
+ * before it is pressed.
+ */
+export function canMark(store: Store | null | undefined): boolean {
+	try {
+		store?.setItem(PROBE_KEY, '1');
+		store?.removeItem(PROBE_KEY);
+		return !!store;
+	} catch {
+		return false;
+	}
 }
 
 /**
  * The level after this one, or null: then its button is hidden, never shown
- * dead. `from` is the page's biome (a run that flew into the city is still on
- * the space page). None in a shared world: co-op on Earth is not discussed yet.
+ * dead. Earth from Macross City, for every single-player run (#3413; David,
+ * 2026-12-27: "Decision: earth should be enabled now"). `from` is the page's
+ * biome (a run that flew into the city is still on the space page); `canLeave`
+ * is `canMark`'s answer. None in a shared world: co-op on Earth is not
+ * discussed yet.
  */
 export function nextBiome({
-	on,
+	canLeave,
 	from,
 	shared
 }: {
-	readonly on: boolean;
+	readonly canLeave: boolean;
 	readonly from: Biome;
 	readonly shared: boolean;
 }): Biome | null {
-	return on && !shared && from !== 'earth' ? 'earth' : null;
+	return canLeave && !shared && from !== 'earth' ? 'earth' : null;
 }
 
 /** What `run` has to carry on. */

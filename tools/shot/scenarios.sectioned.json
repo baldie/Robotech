@@ -655,7 +655,7 @@
 		"hud": true
 	},
 	"victory-choice": {
-		"about": "The Victory choice (#1590): the boss down (`?wave=won`), the stamp, then Go for high score (Endless wave) or Fly again",
+		"about": "The Victory choice (#1590): the boss down (`?wave=won`), the stamp, then Go for high score (Endless wave), Continue to next level or Fly again",
 		"query": "biome=city&cityseed=5&intro=0&at=chase&wave=won",
 		"frameMs": 50,
 		"frame": 70,

@@ -17,6 +17,7 @@ import { createWorld, joinWorld, SOLO, stepWorld, type World } from '../players/
 import {
 	activeHold,
 	driveOffer,
+	offersBike,
 	stepRun,
 	useOffer,
 	type Run,
@@ -24,6 +25,7 @@ import {
 	type RunRules,
 	type RunStep
 } from '../run';
+import { useChips } from '../../ui/hud/chips';
 import { buildCityRules } from './cityRules';
 import { jsonUnsafe, throughJson } from './json.checks';
 import { createLocalServer } from './server';
@@ -299,4 +301,54 @@ describe('at the jet with no scrap (#4437)', () => {
 		expect(paid.cells!.belt).toBe(CELLS.cell);
 		expect(useOffer(end(play(paid, 100)), rules)).toBe('fill');
 	});
+});
+
+describe('at the jet with something lying at the pilot’s feet and the Cyclone beside them (#4468)', () => {
+	const posed = (more: Partial<Run> = {}): Run => ({
+		...startRun(rules, {
+			from: 'deck',
+			speed: 0,
+			stages: [pickShotHangar('?shothangar=lying') as StartStage]
+		}),
+		scouts: [],
+		...more
+	});
+	const cleared = (run: Run): Run => ({ ...run, hand: { ...run.hand!, dropped: [] } });
+	const words = (run: Run) => {
+		const drive = driveOffer(run, rules);
+		const offer = useOffer(run, rules);
+		const bike = offersBike(run, rules);
+		const price = rules.alphaHangar!.code.hangarOfferPrice(run.alphaHangar);
+		return useChips(offer, drive, 'mouse', false, 0, null, bike, price).map(
+			(c) => `${c.role}: ${c.word}`
+		);
+	};
+	/** The Use put down, and let go before it is a hold. */
+	const tap = (run: Run): Run => {
+		const down = hands({ exit: () => true, exitDown: () => true });
+		const up = hands({ exitDown: () => false, exitUp: () => true });
+		return end(play(end(play(run, STEP_MS, down)), STEP_MS, up));
+	};
+	const BARED = { alphaHangar: { stage: 0, paid: 0, ...BARE } } as const;
+
+	for (const [name, more, hold] of [
+		['covered', {}, 'pressHold: Pull the cloth'],
+		['uncovered, with scrap for it', BARED, 'pressHold: Repair · 8 scrap']
+	] as const)
+		it(`${name}: the prompt’s tap is the pick-up, and a tap picks it up`, () => {
+			const run = posed(more);
+			const after = tap(run);
+			expect(after.repair!.toolkit).toBe(true);
+			expect(after.drive ?? null).toBeNull();
+			expect(words(run)).toEqual(['tap: Pick up', hold]);
+			expect(driveOffer(run, rules)).toBeNull();
+			// With nothing lying there the tap is the Cyclone's, as the prompt says.
+			expect(words(cleared(run))).toEqual(['tap: Get on', hold]);
+			expect(tap(cleared(run)).drive?.cls).toBe('cyclone');
+			// The hold is the jet's with or without, and leaves the kit where it lies.
+			const held = play(run, LONG, HOLD());
+			expect(told(held)).toHaveLength(1);
+			expect(end(held).repair!.toolkit).toBe(false);
+			expect(end(held).hand!.dropped).toEqual(run.hand!.dropped);
+		});
 });
