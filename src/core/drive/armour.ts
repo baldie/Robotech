@@ -277,14 +277,44 @@ export const holdsWheels = (a: Armour | undefined): boolean => !!a && (a.up || a
 /** On its way from armour back to a motorcycle. */
 export const foldingAway = (a: Armour | undefined): boolean => !!a && !a.up && a.k > 0;
 
+/** It is its full length with this much of the fold to go (0..1): two steps or so, so the last push out of a wall is still the fold's. */
+const FULL_LENGTH = 0.05;
+
+/**
+ * How far (m) it reaches from its middle to either end, as what it meets is pushed
+ * out of it (#4450): from the armour's own half-width stood up to the bike's half
+ * length `hd` on its wheels, growing as it folds. So a wall it stood against lets it
+ * out a little at a time, and its ends never start on a thin wall's far side.
+ */
+export const reachesOut = (
+	a: Armour | undefined,
+	hd: number,
+	t: ArmourTuning | undefined
+): number =>
+	a && t
+		? hd + (Math.min(t.legs.radius, hd) - hd) * clamp((a.k - FULL_LENGTH) / (1 - FULL_LENGTH), 0, 1)
+		: hd;
+
 /** How fast its nose comes round, folding, to the way it runs (radians a second): there before it is more bike than not (#3827). */
 const FOLD_TURN = 9;
 /** Run back from where it looks by more than this (radians), it rolls on backward: its rider's look never swings right round. */
 const BACKWARD = 2;
 
+/** Folding, it runs too slowly for its nose to come round to the way it goes, or along a wall it meets (#4450). */
+export const foldsAtRest = (v: { readonly vx: number; readonly vz: number }): boolean =>
+	Math.hypot(v.vx, v.vz) < 1;
+
+/** How far its nose turns this step, folding, where both its ends meet something (#4450): toward lying along it, pushed out along (nx, nz). */
+export function wedgedTurn(heading: number, nx: number, nz: number, dt: number): number {
+	const along = Math.atan2(-nz, nx);
+	const off = turnBetween(heading, along);
+	const by = Math.abs(off) > Math.PI / 2 ? turnBetween(heading, along + Math.PI) : off;
+	return clamp(by, -FOLD_TURN * dt, FOLD_TURN * dt);
+}
+
 /** How far its nose turns this step, folding, to lie along the way it goes (#3827): legs run any way, wheels only along it. */
 export function foldTurn(d: Pick<Drive, 'vx' | 'vz' | 'heading'>, dt: number): number {
-	if (Math.hypot(d.vx, d.vz) < 1) return 0;
+	if (foldsAtRest(d)) return 0;
 	const way = Math.atan2(d.vx, d.vz);
 	const off = turnBetween(d.heading, way);
 	const by = Math.abs(off) > BACKWARD ? turnBetween(d.heading, way + Math.PI) : off;
