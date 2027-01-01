@@ -1,6 +1,6 @@
 {
-  "changed_at": "2027-01-01T15:23:00Z",
-  "reason": "AGY 1 to 0 for now: its Claude allowance has 2% of its five-hour window left (Tower, 14:24Z), so its launcher starts nothing until about 18:03Z, and dispatch was keeping the high bug #4466 for it. AGY goes back to 1 at Keel's first run after 18:03Z (H35). Claude stays 4: 62% used, 13 points in 24 h, the week lands at about 91%; Claude 3 at once at 5 points ahead of an even pace (now 0.8), or if two runs in a row project 94% or more. Crew pace stays slowed: Mach 2/3, Lark 3/3, bug loop 1/2. Reviewers 2.",
+  "changed_at": "2027-01-01T18:22:57Z",
+  "reason": "AGY 0 to 1: its Claude allowance's five-hour window reset at 18:03Z (50% of its week left), so the pause is over (H35). It can start only when one of the two PC slots is free, and the launcher's own floors still stop it. Claude stays 4: 64% used, 14 points in 24 h, the week lands at about 94% (93.6 to 93.9), just under the line; Claude 3 at once at 5 points ahead of an even pace (now 1.1), or if two runs in a row project 94% or more. Crew pace stays slowed: Mach 2/3, Lark 3/3, bug loop 1/2. Reviewers 2.",
   "agents": {
     "mach": {
       "day_hours": 2,
@@ -17,7 +17,7 @@
   },
   "workers": {
     "claude": 4,
-    "agy": 0,
+    "agy": 1,
     "review": 2
   }
 }
