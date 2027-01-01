@@ -4,13 +4,15 @@
  * house between them, which it saw them go behind; `,back`: right behind it; `,crowd`:
  * the rest of its wave round it, for timing (#3418); `,dune`: out on the sand, its beam
  * coming down on the side of a dune behind them (#4290); `,down`: killed where it stands,
- * for its defeat blast (#4295). Standard on Earth (`#3745`); `?bigger=off` turns it off.
+ * for its defeat blast (#4295); `,gas`: at the last of the town's gas stations instead,
+ * about to fire at where they stood behind a pump, with three Scouts in among the pumps
+ * (#4345). Standard on Earth (`#3745`); `?bigger=off` turns it off.
  */
 import { footprintOf } from '../city/ruin';
 import type { Vec3 } from '../math';
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
-import { ENFORCER, enforcerAt, muzzleOf } from './enforcer';
+import { ENFORCER, enforcerAt, FRESH, LIGHTS_MS, muzzleOf } from './enforcer';
 import { beamLine, housesTo } from './enforcerBeam';
 import { landTop } from './land';
 import type { Spot } from './openGround';
@@ -21,7 +23,7 @@ const UP = -Math.PI / 2;
 /** A house it shows over the roof of (m). */
 const LOW = 7;
 
-const WHERE = ['street', 'house', 'back', 'crowd', 'dune', 'down'] as const;
+const WHERE = ['street', 'house', 'back', 'crowd', 'dune', 'down', 'gas'] as const;
 export interface EnforcerStage {
 	readonly kind: 'enforcer';
 	readonly off: number;
@@ -46,11 +48,52 @@ const crowd = (world: ScoutWorld, off: number): Scout[] =>
 		return scoutAt(world, { x: 8 - off - 5 * Math.floor(k / 3), z }, -UP, k + 2);
 	});
 
+/**
+ * `gas` (m, along the line of the pumps and across it): where they stood as it took aim, and
+ * have run to since; where the Scouts are, from the pump it is about to hit; and how long till it fires (ms).
+ */
+const GAS = {
+	aim: { on: 2.5, side: 0 },
+	pilot: { on: 1, side: 11 },
+	scouts: [
+		{ on: -3.4, side: 1 },
+		{ on: 2.6, side: 3 },
+		{ on: 6.8, side: -2.5 }
+	],
+	inMs: 500
+} as const;
+
+/** By the last gas station that stands whole; the same run in a town with none. */
+function atTheGas(run: Run, rules: RunRules, world: ScoutWorld, off: number): Run {
+	const [a, b] = rules.pumps?.at.at(-1)?.pumps.map((p) => p.prop) ?? [];
+	if (!a || !b) return run;
+	const long = Math.hypot(b.x - a.x, b.z - a.z);
+	const [x, z] = [(b.x - a.x) / long, (b.z - a.z) / long];
+	const from = ({ on, side }: { readonly on: number; readonly side: number }): Vec3 => ({
+		x: a.x + x * on + z * side,
+		y: 0,
+		z: a.z + z * on - x * side
+	});
+	const one = enforcerAt(world, from({ on: -off, side: 0 }), Math.atan2(x, z), 1);
+	const aim = from(GAS.aim);
+	const heading = Math.atan2(aim.x - one.position.x, aim.z - one.position.z);
+	const ms = LIGHTS_MS - GAS.inMs;
+	const pilot = from(GAS.pilot);
+	return {
+		...placePilot(run, rules, pilot, Math.atan2(a.x - pilot.x, a.z - pilot.z)),
+		scouts: [
+			{ ...one, heading, enforcer: { ...FRESH, phase: 'lights', ms, aim } },
+			...GAS.scouts.map((s, k) => scoutAt(world, from(s), heading, k + 2))
+		]
+	};
+}
+
 /** `run` staged so; the same run where there are no Enforcers. */
 export function enforcerPose(run: Run, rules: RunRules, { off, where }: EnforcerStage): Run {
 	const kit = rules.scouts;
 	if (!kit?.enforcers) return run;
 	const { world } = kit;
+	if (where === 'gas') return atTheGas(run, rules, world, off);
 	const set = (pilot: Vec3, yaw: number, spot: Spot, heading: number, knows: boolean): Run => {
 		const one = enforcerAt(world, spot, heading, 1);
 		const alert = { ...one.alert, state: 'heard' as const, at: pilot };
