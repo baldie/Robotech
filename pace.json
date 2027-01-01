@@ -1,6 +1,6 @@
 {
-  "changed_at": "2027-01-01T06:25:00Z",
-  "reason": "AGY 0 to 1: AGY has a second weekly allowance, for Claude models, 99% left at 2027-01-01T06:19Z and apart from the Claude plan (Tower's request, Roundtable be2c49c7). The launcher's own floors do the stopping; 0 only when both AGY allowances are low. Claude stays 4: the last 24 h used 13 points (44% at 2026-12-31T06:19Z, 57% at 2027-01-01T06:19Z), which lands the week at about 91%, and its cooldown runs to 08:26Z. Crew pace unchanged: Mach 2/3, Lark 3/3, bug loop 1/2. Reviewers 2.",
+  "changed_at": "2027-01-01T08:23:00Z",
+  "reason": "No number changed. Claude stays 4: 13 points used in 24 h (45% at 2026-12-31T08:18Z, 58% at 2027-01-01T08:19Z) lands the week at about 91%, one over the 90% line and inside the error of whole-percent readings, while 20 or so tickets wait and the wait for a builder is the slowest step. Claude 3 at once at 5 points ahead of an even pace (now 0.5), or if two runs in a row project 94% or more. AGY stays 1 (H35). Crew pace stays slowed: Mach 2/3, Lark 3/3, bug loop 1/2. Reviewers 2.",
   "agents": {
     "mach": {
       "day_hours": 2,
