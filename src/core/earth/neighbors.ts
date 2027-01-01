@@ -176,6 +176,9 @@ export function neighborView(
 	return neighbors.length ? { neighbors, density: crowd / t.most } : NO_NEIGHBORS;
 }
 
+/** Those themselves, for ./colony/company, which reads of each only how it holds itself (#4297). */
+export const neighborsSeen = (...asked: Parameters<typeof neighborView>): Scout[] =>
+	seenBy(...asked).map(({ s }) => s);
 /** Who those are, for a diagnosis (#3507): never for a Scout, which is not told whom it sees. */
 export const neighborIds = (...asked: Parameters<typeof neighborView>): number[] =>
 	seenBy(...asked).map(({ s }) => s.id);

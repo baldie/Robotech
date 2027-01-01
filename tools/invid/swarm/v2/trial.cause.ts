@@ -187,8 +187,9 @@ export function linksOf(id: string, ids: readonly number[], runs: ChainRuns): Ch
 			if (first === null) return 'nothing to see';
 			if (direct <= (own ?? Infinity) && direct !== Infinity) return 'direct';
 			// Moved before it had seen anything of that, or as soon without seeing it, it was moved by something else.
+			// What it sees as a step begins it can go by in that same step.
 			const blind = [partsAt(mutedCue, mutedStill, to), ...(k === last ? [cutAt] : [])];
-			if (own !== null && ((seen ?? Infinity) >= own || blind.some((t) => t !== null && t <= own)))
+			if (own !== null && ((seen ?? Infinity) > own || blind.some((t) => t !== null && t <= own)))
 				return 'another way';
 			if (seen === undefined) return 'never in view';
 			return own === null ? 'unmoved' : 'by sight';

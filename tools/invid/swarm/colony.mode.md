@@ -94,7 +94,7 @@ Do two towns or more: the sides change places from one to the next.
   are older senses' and come out as Directed. So most of a quiet game looks as it did.
 - **A blast in plain view (`seen`, 8 towns): the Scout it is in view of starts and looks, and goes back to its
   rounds.** One look a blast and nobody goes to see, for by then there is nothing left to see.
-- **None of it spread.** `social` is 0 in all 8, and `social-muted` goes the same way to the last tick.
-  That is no evidence of one following another. Whether any does is #4063's to test.
+- **It seldom spreads.** Since #4297 a Scout can take notice of one that has noticed something. In these 8 towns that
+  changed 1 (`development-03`); in the other 7 `social-muted` goes the same way to the last tick.
 - **Time**: with 16 of them it adds well under 1 ms to a step's p95 on a desktop, but not in a made-up
   flood. [`colony.bench.md`](colony.bench.md) has it part by part. No physical phone was measured.

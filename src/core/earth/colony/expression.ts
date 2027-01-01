@@ -1,7 +1,7 @@
 /**
  * What an Invid's bearing should say of what is on its mind (#4059), for whoever draws or
- * sounds it (#4060, #4061, #4064). It reads that one's own record and changes nothing, and
- * nothing in core reads it back. Null: a pose of the game's own has it (down, flying, after
+ * sounds it (#4060, #4061, #4064), and for another Scout that sees it (#4297, ./company, which
+ * alone in core goes by it). It reads that one's own record and changes nothing. Null: a pose of the game's own has it (down, flying, after
  * somebody, its claw up, under orders).
  */
 import { buried, scoutUp, type Scout } from '../scout';

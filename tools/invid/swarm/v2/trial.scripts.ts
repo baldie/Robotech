@@ -105,6 +105,10 @@ interface ReachScript {
 	/** Something stands across the near end of that opening from the first cue on, and they have to go round. */
 	readonly blocked?: true;
 }
+/** A cue as in `notice`, with the pilot out of sight of them all till `waitMs` after it. */
+interface PassingScript extends NoticeScript {
+	readonly waitMs: number;
+}
 /** For ./trial.quarry, by name. */
 interface QuarryScript {
 	readonly by: string;
@@ -121,6 +125,7 @@ export const SCRIPTS: {
 	readonly encounter: Four<QuarryScript>;
 	readonly getaway: Four<QuarryScript>;
 	readonly bait: Four<QuarryScript>;
+	readonly passing: Four<PassingScript>;
 } = {
 	notice: {
 		development: { what: 'strike', far: 12, aside: 0 },
@@ -195,6 +200,12 @@ export const SCRIPTS: {
 		validation: { by: 'engine' },
 		final: { by: 'glass' },
 		reserve: { by: 'two' }
+	},
+	passing: {
+		development: { what: 'smoke', far: 12, aside: 0, waitMs: 1000 },
+		validation: { what: 'pane', far: 15, aside: 0.3, waitMs: 1200 },
+		final: { what: 'flock', far: 30, aside: 0, waitMs: 1500 },
+		reserve: { what: 'strike', far: 10, aside: 0.4, waitMs: 800 }
 	}
 };
 
