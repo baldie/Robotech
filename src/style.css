@@ -511,7 +511,10 @@ body:not([data-foot='in']) #transform:not([hidden]) ~ #fire:not([hidden]) ~ #dri
 	-webkit-tap-highlight-color: transparent;
 	position: fixed;
 	right: max(1rem, env(safe-area-inset-right));
-	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) * (60px + 0.6rem));
+	bottom: calc(
+		max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) *
+			(56px + var(--thumb-extra, 0px) + 0.6rem)
+	);
 	min-height: 56px;
 	min-width: 6.5rem;
 	padding: 0 1.2rem;
@@ -1397,7 +1400,7 @@ body:not([data-prompts])
 :root:root body[data-prompts] #transform {
 	bottom: calc(
 		var(--hud-bottom, max(1.1rem, env(safe-area-inset-bottom))) + var(--thumb-slot, 0) *
-			(var(--hud-thumb, 56px) + 4px + var(--thumb-gap, 0.6rem))
+			(var(--hud-thumb, 56px) + var(--thumb-extra, 0px) + var(--thumb-gap, 0.6rem))
 	);
 }
 /* A plate (#1480 option C) pads the word off the cap's far side. */
@@ -1881,7 +1884,8 @@ body.ended #carried {
 	:root:root :is(#battloid, #fire, #missile, #hop, #crouch, #exit, #drop, #drive, #gas) {
 		right: var(--hud-right);
 		bottom: calc(
-			var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 4px + var(--thumb-gap))
+			var(--hud-bottom) + var(--thumb-slot) *
+				(var(--hud-thumb) + var(--thumb-extra) + var(--thumb-gap))
 		);
 		min-height: var(--hud-thumb);
 		min-width: 4.4rem;
@@ -1900,6 +1904,8 @@ body.ended #carried {
 @media (pointer: coarse) {
 	:root:root {
 		--ui-target: max(48px, 3rem);
+		/* A chip is its cap plus its 2 px border both sides: the column's stride counts it. */
+		--thumb-extra: 4px;
 	}
 }
 /* On a screen under 340 px tall (an iPhone SE on its side) the thumb column of five
