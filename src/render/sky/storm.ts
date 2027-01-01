@@ -165,8 +165,11 @@ export interface StormView {
 	/** Whether the eye is in the thick of it, and how hard the wind blows there, 0-1. */
 	readonly thick: boolean;
 	readonly wind: number;
-	/** Every frame, before it is drawn: the eye that draws it, and how long since the last. */
-	frame(eye: { readonly x: number; readonly z: number }, dtMs: number): void;
+	/**
+	 * Every frame, before it is drawn: the eye that draws it, and how long since the last. `clear`: how
+	 * many times as far one sees through the town's own haze, from up in the air (#4473).
+	 */
+	frame(eye: { readonly x: number; readonly z: number }, dtMs: number, clear?: number): void;
 }
 
 /** The ring it stands on, made as the land's rings are (core/earth/land `outwards`): the yard's is this made smaller. */
@@ -311,7 +314,7 @@ export function createStormView(scene: Scene, lowPower: boolean, search = ''): S
 		get wind() {
 			return wind;
 		},
-		frame(eye, dtMs) {
+		frame(eye, dtMs, clear = 1) {
 			seconds += Math.min(dtMs, 250) / 1000;
 			wallMat.setFloat('clock', seconds);
 			const camera = scene.activeCamera;
@@ -319,13 +322,14 @@ export function createStormView(scene: Scene, lowPower: boolean, search = ''): S
 			wall.setEnabled(yard);
 			at.set(eye.x, camera ? camera.globalPosition.y : 0, eye.z);
 			wallMat.setVector3('eye', at);
-			const now = stormAir(eye.x, eye.z, look.hazeRange);
+			const [near, far, most] = look.hazeRange;
+			const now = stormAir(eye.x, eye.z, [near * clear, far * clear, most]);
 			thick = stormDepth(eye.x, eye.z) > 0.5;
 			wind = stormWind(eye.x, eye.z);
 			const was = other;
 			inside = now.dust > 0;
 			const up = yard ? 0 : risen(weather(eye.x, eye.z));
-			other = inside || yard || up > 0;
+			other = inside || yard || up > 0 || clear > 1;
 			// Out in the clear, and the last frame too: nothing to change.
 			if (!other && !was) return;
 			const off = Math.hypot(eye.x, eye.z) || 1;

@@ -7,7 +7,7 @@
 //
 // Its walls, roof and jets stand where core has them solid. Render only reads the run.
 // Every look here is a guess (taste:materials, taste:silhouettes), not yet seen by David.
-import { Vector3 } from '@babylonjs/core/Maths/math';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
@@ -28,10 +28,12 @@ import {
 import type { HangarHold } from '../../core/earth/alphaHangarStep';
 import { spotFrom } from '../../core/earth/garage';
 import { HOLDS } from '../../core/hold/hold';
-import { clamp, smoothstep, type Vec3 } from '../../core/math';
+import { clamp, smoothstep, type Quat, type Vec3 } from '../../core/math';
+import { TAKEOFF } from '../../core/spare/takeoff';
 import { WORLD_GROUP } from '../groups';
 import { castShadow } from '../shadowPolicy';
 import { engines } from './alphaPreview';
+import { alphaGear } from './fighterGear';
 import { createAlphaModel, loadAlpha, type AlphaModel } from './alphaModel';
 import { clothAt, layCloth, type Cloth, type ClothMove } from './clothShape';
 import { rgb, type RGB } from './geometry';
@@ -82,10 +84,26 @@ const PILOT_LIGHT = 0.42;
 
 export interface HangarView {
 	readonly meshes: readonly Mesh[];
-	/** `clock`: the run's (ms); `hold`: the player's own pull at the cloth. */
-	frame(h: AlphaHangar | undefined, hold: HangarHold | undefined, clock: number, eye: Vec3): void;
+	/** `clock`: the run's (ms); `hold`: the player's own pull at the cloth; `flown`: the jet out of its stall (#4473). */
+	frame(
+		h: AlphaHangar | undefined,
+		hold: HangarHold | undefined,
+		clock: number,
+		eye: Vec3,
+		flown?: FlownJet | null
+	): void;
 	dispose(): void;
 }
+
+/** The Alpha anywhere but in its stall (#4473): its pivot as the flight model has it, its wheels (1 down, 0 away), and how hard its engines burn (0 to 1). */
+export interface FlownJet {
+	readonly position: Vec3;
+	readonly orientation: Quat;
+	readonly gear: number;
+	readonly burn: number;
+}
+/** How far its wheels' ground is under that pivot; with them away, how far the model's own floor is. */
+const PIVOT = { down: TAKEOFF.rideHeight, away: 1.7 } as const;
 
 type P = readonly [number, number, number];
 
@@ -427,6 +445,8 @@ interface Jet {
 	seen(on: boolean): void;
 	/** Says how bright its engines are, 0 to 1. */
 	show(stage: number, k: number, clock: number): number;
+	/** Away from its stall: its wheels, and how hard it burns. */
+	flies(gear: number, burn: number): void;
 	dispose(): void;
 }
 async function loadJet(
@@ -462,6 +482,7 @@ async function loadJet(
 		body.updateVerticesData(VertexBuffer.PositionKind, now);
 	};
 	let dull = NaN;
+	let wheels = 1;
 	return {
 		seen: (on) => model.root.setEnabled(on),
 		show(stage, k, clock) {
@@ -482,6 +503,10 @@ async function loadJet(
 			const bright = Math.max(low, lit);
 			model.glow('engines', bright);
 			return bright;
+		},
+		flies(gear, burn) {
+			if (gear !== wheels) alphaGear(model, (wheels = gear));
+			model.glow('engines', burn);
 		},
 		dispose() {
 			model.dispose();
@@ -540,7 +565,9 @@ export function createHangarView(
 		LOOK.betaCloth,
 		dress
 	);
-	alpha.mesh.parent = alphaStand;
+	// Its cloth stays on the floor when it goes.
+	const clothStand = stand('Hangar: Alpha cloth stand', ALPHA_HANGAR.alpha);
+	alpha.mesh.parent = clothStand;
 	beta.mesh.parent = betaStand;
 	// The Alpha's open panels: a pair of long doors on its back, and the bay under them.
 	const bay = geometry();
@@ -579,13 +606,33 @@ export function createHangarView(
 		to.pose(move, glow);
 	};
 	const eyeAt = new Vector3();
+	const [home, turned, under] = [alphaStand.position.clone(), new Quaternion(), new Vector3()];
+	let out = false;
+	/** The jet where it is flown, or back in its stall. */
+	const put = (flown: FlownJet | null) => {
+		if (!flown) {
+			if (!out) return;
+			out = false;
+			alphaStand.rotationQuaternion = null;
+			alphaStand.rotation.set(0, place.yaw, 0);
+			alphaStand.position.copyFrom(home);
+			return;
+		}
+		out = true;
+		const { position: p, orientation: q, gear } = flown;
+		turned.set(q.x, q.y, q.z, q.w);
+		alphaStand.rotationQuaternion = turned;
+		under.set(0, PIVOT.away + (PIVOT.down - PIVOT.away) * gear, 0);
+		under.rotateByQuaternionToRef(turned, under);
+		alphaStand.position.set(p.x - under.x, p.y - under.y, p.z - under.z);
+	};
 	return {
 		meshes: [walls, alpha.mesh, beta.mesh, ...small],
-		frame(h, hold, clock, eye) {
+		frame(h, hold, clock, eye, flown = null) {
 			eyeAt.set(eye.x, eye.y, eye.z);
 			mat.setVector3('eye', eyeAt);
 			const off = Math.hypot(eye.x - place.x, eye.z - place.z);
-			if (!asked && off < NEAR.load) {
+			if (!asked && (off < NEAR.load || flown)) {
 				asked = true;
 				loadJet(scene, alphaStand, panels)
 					.then((made) => {
@@ -597,9 +644,11 @@ export function createHangarView(
 					);
 			}
 			const near = off < NEAR.seen;
-			alphaStand.setEnabled(near);
+			alphaStand.setEnabled(near || !!flown);
+			clothStand.setEnabled(near);
 			betaStand.setEnabled(near);
-			if (!near) return;
+			put(flown);
+			if (!near && !flown) return;
 			const { clothMs, stirMs } = ALPHA_HANGAR;
 			const from = h?.uncoveredAt;
 			const drag = from === undefined ? 0 : clamp((clock - from) / clothMs, 0, 1);
@@ -615,8 +664,9 @@ export function createHangarView(
 			// Drawn from the first tug at the cloth, so its paint is ready as it comes off.
 			jet?.seen(from !== undefined || tug > 0);
 			const bright = jet?.show(stage, k, clock) ?? 0;
+			jet?.flies(flown?.gear ?? 1, flown?.burn ?? bright);
 			// In steps, and not its waver: the cloth is painted again at each.
-			pose('beta', beta, { stir }, Math.round(bright * 5) / 5);
+			pose('beta', beta, { stir }, flown ? 0 : Math.round(bright * 5) / 5);
 			const said = `${Math.round(place.x)},${Math.round(place.z)}:${from === undefined ? 'covered' : 'bare'}:${stage}:${jet ? 'in' : 'out'}`;
 			if (typeof document !== 'undefined' && document.body.dataset['hangar'] !== said)
 				document.body.dataset['hangar'] = said;
@@ -625,7 +675,7 @@ export function createHangarView(
 			disposed = true;
 			jet?.dispose();
 			for (const m of [walls, alpha.mesh, beta.mesh, ...small]) m.dispose();
-			for (const n of [alphaStand, betaStand, ...panels]) n.dispose();
+			for (const n of [alphaStand, clothStand, betaStand, ...panels]) n.dispose();
 			mat.dispose();
 		}
 	};

@@ -60,7 +60,8 @@ export function streetCrossings(prev: Run, now: Run, rules: RunRules): StreetCro
 	if (breaks && !now.autopilot)
 		out.push({
 			who: 'craft',
-			from: prev.craft.position,
+			// Just got into, where there was none (#4473): it was where it stands, not where the run kept its place.
+			from: (prev.noMachine ? now.craftBefore : prev.craft).position,
 			to: now.craft.position,
 			body: breaks(now, rules.guardian?.tuning ?? null)
 		});

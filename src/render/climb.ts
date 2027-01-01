@@ -5,7 +5,7 @@
  * Only drawn. The pilot stands beside the machine from the press, to be seen,
  * heard and hit there (core/onfoot/exit), and the controls and the camera are
  * theirs at once: this carries the body drawn from the seat down to those feet,
- * wherever they have got to since, and lands it in #4082's crouch. Climbing in
+ * wherever they have got to since, and lands it on bent knees (#4490). Climbing in
  * is the same clock run back, from where they stood to the seat, once core has
  * them in it already. Your own pilot (city/footStage) and the others'
  * (mp/remoteCraft) share it. Every number was a guess; David kept it
@@ -15,12 +15,22 @@ import { rotateVector, smoothstep, sub, type Quat, type Vec3 } from '../core/mat
 import type { PilotPose } from './city/pilotView';
 
 /**
- * The drop takes `flyMs` and the crouch it lands in, until upright, `landMs`
- * more. `hop` m up out of the seat on the way. Feet further than `reach` m from
- * the machine's middle never climbed: whatever moved them, it was not this.
+ * The drop takes `flyMs`, touching down at the end of it from any height, and the
+ * crouch it lands in, until upright, `landMs` more (#4490): deepest after `bendMs`,
+ * held `holdMs`. Climbing in runs that crouch back in `pushMs`, then takes off.
+ * `hop` m up out of the seat on the way. Feet further than `reach` m from the
+ * machine's middle never climbed: whatever moved them, it was not this.
  */
-export const CLIMB = { flyMs: 300, landMs: 150, hop: 0.8, reach: 14 } as const;
-/** Each way, all of it. */
+export const CLIMB = {
+	flyMs: 300,
+	landMs: 350,
+	bendMs: 70,
+	holdMs: 50,
+	pushMs: 150,
+	hop: 0.8,
+	reach: 14
+} as const;
+/** The way out, all of it: the soles are down and the controls theirs well before. */
 export const CLIMB_MS = CLIMB.flyMs + CLIMB.landMs;
 
 /**
@@ -56,7 +66,7 @@ export interface Climbing {
 	/** 0 .. 1 off the ground, and m/s up as the air pose reads it. */
 	readonly air: number;
 	readonly vy: number;
-	/** 0 .. 1 into the landing's crouch. */
+	/** 0 .. 1 into the landing's crouch, or the push off: 0 until the soles are down. */
 	readonly land: number;
 }
 
@@ -106,6 +116,25 @@ function along(ms: number, seat: Vec3, feet: Vec3, via: Via): Vec3 {
 		z: a * seat.z + b * via.z + c * feet.z
 	};
 }
+
+/** `ms` a frame further back in: the crouch's share of it goes by in `pushMs`. */
+function backFrom(ms: number, dtMs: number): number {
+	const { flyMs, landMs, pushMs } = CLIMB;
+	const quick = landMs / pushMs;
+	const left = Math.max(0, ms - flyMs) / quick;
+	return dtMs < left ? ms - dtMs * quick : Math.min(ms, flyMs) - (dtMs - left);
+}
+
+/** How far the knees are bent `ms` from the seat: none until touchdown, and none once upright. */
+const bentAt = (ms: number): number => {
+	const { flyMs, bendMs, holdMs } = CLIMB;
+	return (
+		smoothstep(flyMs, flyMs + bendMs, ms) * (1 - smoothstep(flyMs + bendMs + holdMs, CLIMB_MS, ms))
+	);
+};
+
+/** Turned back at `at`, the old way is gone by touchdown, so the feet stay planted; or soon after, for one that late. */
+const settledBy = (at: number) => Math.min(CLIMB_MS, Math.max(CLIMB.flyMs, at + CLIMB.pushMs));
 
 /** Rising and falling this fast (m/s) is as far as the air pose goes. */
 const FALL = 4;
@@ -161,13 +190,14 @@ export function createClimber(): Climber {
 				turned = { by, at: ms };
 				from = null;
 			}
-			ms += way === 'out' ? dtMs : -dtMs;
+			ms = way === 'out' ? ms + dtMs : backFrom(ms, dtMs);
 			if (way === 'out' ? ms >= CLIMB_MS : ms <= 0) {
 				way = null;
 				return null;
 			}
 			const p = along(ms, seat, feet, via);
-			const k = turned ? Math.min(ms / turned.at, (CLIMB_MS - ms) / (CLIMB_MS - turned.at)) : 0;
+			const end = turned ? settledBy(turned.at) : 0;
+			const k = turned ? Math.max(0, Math.min(ms / turned.at, (end - ms) / (end - turned.at))) : 0;
 			const left = k * k;
 			const by = turned?.by ?? p;
 			const local = { x: p.x + by.x * left, y: p.y + by.y * left, z: p.z + by.z * left };
@@ -181,26 +211,14 @@ export function createClimber(): Climber {
 				y: machine.at.y + off.y,
 				z: machine.at.z + off.z,
 				facing: home + round * smoothstep(0, 1, u),
-				air: 1 - smoothstep(flyMs - 40, flyMs + 10, ms),
+				air: 1 - smoothstep(flyMs - 40, flyMs, ms),
 				vy: FALL * (1 - 2 * u) * (way === 'out' ? 1 : -1),
-				land: smoothstep(flyMs - 20, flyMs + 25, ms) * (1 - smoothstep(flyMs + 45, CLIMB_MS, ms))
+				land: bentAt(ms)
 			};
 		}
 	};
 }
 
-/** No reaction (#4082) but what is put over it. */
-const NONE = {
-	glass: 0,
-	land: 0,
-	flinch: 0,
-	claw: 0,
-	ahead: 0,
-	left: 0,
-	sway: 0,
-	catch: 0,
-	foot: 'L'
-} as const;
 /** Landing on the run they go this much of the way down, as #4082's does. */
 const ON_THE_RUN = 0.45;
 
@@ -209,7 +227,6 @@ export function climbed(pose: PilotPose, c: Climbing): PilotPose {
 	const { x, y, z, facing } = c;
 	const runs = smoothstep(1, 3, pose.pace ?? 0);
 	const land = c.land * (1 - (1 - ON_THE_RUN) * runs);
-	const was = pose.reacts ?? NONE;
 	return {
 		...pose,
 		x,
@@ -218,7 +235,7 @@ export function climbed(pose: PilotPose, c: Climbing): PilotPose {
 		facing,
 		air: Math.max(pose.air ?? 0, c.air),
 		...(c.air > 0 ? { vy: c.vy } : {}),
-		...(land > 0 ? { reacts: { ...was, land: Math.max(was.land, land) } } : {})
+		...(land > 0 ? { absorb: land } : {})
 	};
 }
 

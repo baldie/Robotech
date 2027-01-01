@@ -70,7 +70,10 @@ export const POSES: readonly Pose[] = [
 	{ name: 'spare', query: 'spare=bay', settleS: 16, hold: false },
 	// The Earth town (#2889): down its main street, and its edge facing the longest open ground.
 	{ name: 'earth', query: '', biome: 'earth' },
-	{ name: 'earthedge', query: 'at=edge', biome: 'earth' }
+	{ name: 'earthedge', query: 'at=edge', biome: 'earth' },
+	// ...and from the Alpha Fighter (#4473): over its roofs, and the whole of it from as high as the climb goes.
+	{ name: 'earthover', query: 'alphahives=on&scout=off&shothangar=over', biome: 'earth' },
+	{ name: 'earthhigh', query: 'alphahives=on&scout=off&shothangar=high', biome: 'earth' }
 ];
 
 /** GPU, never SwiftShader; no vsync or frame cap, so the interval is the frame's real cost. */

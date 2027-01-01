@@ -52,3 +52,13 @@ export function cycloneBars(
 		gun: { level: 0, max: 0 }
 	};
 }
+
+/** The Alpha Fighter's (#4473): its hull and no more, for its gun and its missiles are never short. */
+export const alphaBars = (hull: NonNullable<MeterBars['hull']> | null): MeterBars | null =>
+	hull && {
+		missiles: { level: 0, max: 0 },
+		bay: 'salvo',
+		shield: { level: 0, max: 0 },
+		hull,
+		gun: { level: 0, max: 0 }
+	};

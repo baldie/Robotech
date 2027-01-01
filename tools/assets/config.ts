@@ -955,9 +955,9 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
-		// The proximity mine on Earth (#3823): David's pick, digitalsocietyschool's "Time
-		// Bomb", sized, painted on one sheet and given a carrying loop and a lamp seat by
-		// tools/assets/blender/mine.py. 30 cm long (MINE.across). Its origin is the ground
+		// The proximity mine on Earth (#4482): David's pick, Oim's bomb from MOSPEADA,
+		// a print file slimmed, painted on one sheet and rid of the countdown on its
+		// display by tools/assets/blender/mine.py. 30 cm long (MINE.across). Its origin is the ground
 		// under it, so its pivot stays.
 		id: 'mine',
 		source: 'assets/source/mine/mine.glb',

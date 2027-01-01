@@ -18,6 +18,7 @@ import { pickAlphaHives } from '../earth/alphaHives';
 import { atHive } from '../earth/hive';
 import { guardWorld, HIVE_CODE, type HiveRules } from '../earth/hiveStep';
 import { ALPHA_HANGAR, atHangar } from '../earth/alphaHangar';
+import { ALPHA_FLIGHT_CODE } from '../earth/alphaFlightStep';
 import { ALPHA_HANGAR_CODE } from '../earth/alphaHangarStep';
 import { GAS_PUMPS, pickGasPumps } from '../earth/gasPumps';
 import { GAS_PUMP_CODE, gasStations } from '../earth/gasPumpStep';
@@ -39,6 +40,7 @@ import { colonised } from '../earth/colonyOption';
 import { swarmed } from '../earth/swarmOption';
 import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
+import { CRUSH_CODE, pickCrush } from '../earth/enforcerCrush';
 import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { REGIS_CODE } from '../earth/regis';
@@ -486,7 +488,12 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 					: null,
 				// The hangar with the Alpha Fighter in it (#4362, Experimental `?alphahives=on`): off, there is none.
 				alphaHangar: sim.layout.hangar
-					? { tuning: ALPHA_HANGAR, code: ALPHA_HANGAR_CODE, at: sim.layout.hangar }
+					? {
+							tuning: ALPHA_HANGAR,
+							code: ALPHA_HANGAR_CODE,
+							at: sim.layout.hangar,
+							flight: ALPHA_FLIGHT_CODE
+						}
 					: null,
 				mines: {
 					tuning: MINE,
@@ -604,6 +611,8 @@ function scoutRules(
 				soldiers: SOLDIER_CODE,
 				troopers: TROOPER_CODE,
 				enforcers: ENFORCER_CODE,
+				// A killed one crushes what it falls on (#4461, Experimental `?enforcercrush=on`): off, nothing.
+				...(pickCrush(search) ? { crush: CRUSH_CODE } : {}),
 				royals: ROYAL_CODE
 			}
 		: {};

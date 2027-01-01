@@ -69,13 +69,13 @@ export function stepGravity(
 	const dt = dtMs / 1000;
 	const position = { ...craft.position, y: craft.position.y - sink * dt };
 	return {
-		craft: { ...craft, position, orientation: noseDown(craft, sink, dtMs, tuning) },
+		craft: { ...craft, position, orientation: noseDown(craft, sink, dtMs, tuning.noseSeconds) },
 		fall: sink
 	};
 }
 
 /** The nose turned part of the way toward the craft's velocity, sink included. */
-function noseDown(craft: FlightState, sink: number, dtMs: number, tuning: GravityTuning): Quat {
+export function noseDown(craft: FlightState, sink: number, dtMs: number, seconds: number): Quat {
 	if (sink <= 0) return craft.orientation;
 	const f = rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 	const v = { x: f.x * craft.speed, y: f.y * craft.speed - sink, z: f.z * craft.speed };
@@ -88,7 +88,7 @@ function noseDown(craft: FlightState, sink: number, dtMs: number, tuning: Gravit
 	const sin = Math.hypot(ax, ay, az);
 	if (sin < 1e-9) return craft.orientation;
 	const cos = (f.x * v.x + f.y * v.y + f.z * v.z) / n;
-	const angle = Math.atan2(sin, cos) * (1 - decay(dtMs, tuning.noseSeconds));
+	const angle = Math.atan2(sin, cos) * (1 - decay(dtMs, seconds));
 	const h = Math.sin(angle / 2) / sin;
 	const turn = { x: ax * h, y: ay * h, z: az * h, w: Math.cos(angle / 2) };
 	return normalizeQuat(multiply(turn, craft.orientation));

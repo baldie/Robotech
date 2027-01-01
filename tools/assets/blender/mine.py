@@ -1,20 +1,22 @@
-# The proximity mine on Earth (#3823): digitalsocietyschool's "Time Bomb" (Sketchfab,
-# CC BY 4.0; CREDITS.md), David's pick, made into one small painted GLB the asset
-# pipeline bakes (tools/assets/config.ts).
+# The proximity mine on Earth (#4482): Oim's bomb from MOSPEADA (Cults, CC BY-SA;
+# CREDITS.md), David's pick, a solid for a 3D printer made into one small painted GLB the
+# asset pipeline bakes (tools/assets/config.ts).
 #
-# Run with Blender 5.3 (assets/private.md), a few seconds:
+# Run with Blender 5.3 (assets/private.md), under a minute:
 #   blender --background --disable-autoexec --factory-startup \
-#     --python tools/assets/blender/mine.py -- assets/source/mine/raw/time_bomb.glb assets/source/mine
+#     --python tools/assets/blender/mine.py -- assets/source/mine/raw/mospeadaBomb.stl assets/source/mine
 #
 # What it does:
-#  - **True size**: 30 cm long (MINE.across), its own proportions kept, level on its two
-#    lower sticks.
-#  - **One mesh, one paint.** Its six flat colours go on one small sheet, still its own,
-#    scuffed pale along the edges and dark where things meet: a draw for all of them.
-#  - **Two small things added**: a loop of the same black tape along the top, for the fist
-#    that carries it, and a dark lamp seat, where the game lights its red light.
-# The file's frame: metres, y = 0 the ground, long along x, its keypad toward -z (the
-# way whoever plants it is), its middle at 0 on plan.
+#  - **No countdown.** The `30:00` on its display, six loose pieces, is left out: a mine
+#    goes off when something comes near, never at a time.
+#  - **The display is its light.** Its floor, deep in its frame, comes up to just under the
+#    rim as a pane of dark glass, which the game lights red once it is armed
+#    (render/city/mineView), so it is seen from the side too.
+#  - **True size**: 30 cm long (MINE.across), its own proportions kept, lying on its foot.
+#  - **Slimmed** from 11,212 triangles to under 1,500, its normals and its paint still the
+#    whole one's: one mesh, one sheet.
+# The file's frame: metres, y = 0 the ground, long along x, the way its display reads from
+# toward -z (whoever plants it stands there), its middle at 0 on plan.
 import os
 import sys
 
@@ -24,108 +26,117 @@ from printed import *  # noqa: E402,F403
 SRC, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 OUT = os.path.abspath(OUT)
 NAME, LENGTH, SHEET = 'Mine', .3, 512
-# The loop: half its length along the top, how high its grip is over the sticks, half its width, its thickness (m).
-LOOP = (.062, .042, .011, .005)
-# The lamp seat: how far along, its radius, its height (m), on the outer tape.
-SEAT = (.106, .017, .012)
-# sRGB, 0 to 255.
-SCUFF, INK, LAMP, DUST = (214, 196, 178), (22, 20, 22), (30, 28, 30), (122, 98, 80)
+# The pane: how far under the rim (the print's own units, about a centimetre).
+PANE = .1
+# Triangles for each kind of piece.
+SLIM = {'body': 1000, 'strap': 130, 'foot': 12, 'button': 20, 'display': 90}
+# sRGB, 0 to 255: worn olive-grey, darker ends, black straps, pale enough to find in grass. A guess (#4482).
+OLIVE, ENDS, STRAP, FRAME = (158, 160, 124), (104, 106, 94), (44, 43, 42), (84, 87, 80)
+GLASS, FOOT = (20, 15, 17), (74, 76, 70)
+BUTTONS = ((190, 58, 42), (214, 172, 66), (206, 204, 186))
+SCUFF, INK, DUST = (214, 210, 186), (18, 18, 18), (156, 138, 108)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=SRC)
-pieces, paints = [], []
-for ob in sorted((o for o in bpy.data.objects if o.type == 'MESH'), key=lambda o: o.name):
-	bm = bmesh.new()
-	bm.from_mesh(ob.data)
-	bm.transform(ob.matrix_world)
-	# The file splits its corners at every facet.
-	bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
-	bmesh.ops.triangulate(bm, faces=bm.faces)
-	colours = []
-	for slot in ob.data.materials:
-		linear = np.array(next(n for n in slot.node_tree.nodes if n.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value[:3])
-		colours.append(255 * np.where(linear < .0031308, 12.92 * linear, 1.055 * linear ** (1 / 2.4) - .055))
-	bm.verts.index_update()
-	# Blender's z up and front -y to the file's y up and front -z.
-	v = np.array([(-p.co.x, p.co.z, p.co.y) for p in bm.verts])
-	f = np.array([[c.index for c in face.verts] for face in bm.faces])
-	paint = np.array([colours[face.material_index] for face in bm.faces])
-	screen = paint.sum(1) < 200
-	if screen.any() and not screen.all():
-		# The keypad's display stands a hair off its face: a little more, to have paint of its own and not flicker.
-		way, area = flat(v, f)
-		face = way[np.argmax(area)]
-		face *= np.sign((v[f[screen]].mean((0, 1)) - (v.min(0) + v.max(0)) / 2) @ face)
-		v[np.unique(f[screen])] += face * .006
-	pieces.append((v, f))
-	paints.append(paint)
-	print('mine: %s, %d triangles, %d open edges' % (ob.name, len(f), sum(e.is_boundary for e in bm.edges)))
+v, f = stl(SRC)
+# Each loose piece by its lowest corner.
+label = np.arange(len(v))
+while True:
+	low = label[f].min(1)
+	fresh = label.copy()
+	for k in range(3):
+		np.minimum.at(fresh, f[:, k], low)
+	fresh = fresh[fresh]
+	if (fresh == label).all():
+		break
+	label = fresh
+loose = [tidy(v, f[label[f[:, 0]] == n]) for n in np.unique(label[f[:, 0]])]
+long = np.ptp(v[:, 0])
+mid_x, ground = (v[:, 0].min() + v[:, 0].max()) / 2, v[:, 2].min()
+scale = LENGTH / long
 
-every = np.concatenate([v for v, _ in pieces])
-sticks = next(v for (v, f), p in zip(pieces, paints) if len(np.unique(p, axis=0)) == 1 and p[0, 0] > 100)
-scale = LENGTH / np.ptp(sticks[:, 0])
-low, high = every.min(0), every.max(0)
-mid = np.array([(sticks[:, 0].min() + sticks[:, 0].max()) / 2, low[1], (low[2] + high[2]) / 2])
-pieces = [((v - mid) * scale, f) for v, f in pieces]
-sticks = (sticks - mid) * scale
-top = sticks[:, 1].max()
-# Between the two upper sticks.
-upper = sticks[sticks[:, 1] > top - .002]
-ridge_z = (upper[:, 2].min() + upper[:, 2].max()) / 2
+named, digits = [], 0
+for p, g in loose:
+	lo, hi = p.min(0), p.max(0)
+	size = hi - lo
+	if size[0] > .9 * long:
+		named.append(('body', p, g))
+	elif hi[2] < -2.9:
+		named.append(('foot', p, g))
+	elif hi[2] > 4:
+		named.append(('display', p, g))
+	elif lo[2] > 3.6:
+		digits += 1
+	elif size[1] > 5:
+		named.append(('strap', p, g))
+	else:
+		named.append(('button', p, g))
+kinds = [k for k, _, _ in named]
+assert digits == 6 and [kinds.count(k) for k in ('body', 'foot', 'display', 'strap', 'button')] == [1, 1, 1, 2, 3], (digits, kinds)
+
+# The pane: the recess's floor, up to just under the rim.
+frame = next(p for k, p, _ in named if k == 'display')
+rim = frame[:, 2].max()
+inside = (frame[:, 2] > 3.7) & (frame[:, 2] < 3.8)
+frame[inside, 2] = rim - PANE
+pane = frame[inside]
+pane_lo, pane_hi = pane.min(0), pane.max(0)
+
+# Blender's z up to the file's y up, its display read from -z.
+to_file = lambda p: np.stack([-(p[:, 0] - mid_x), p[:, 2] - ground, p[:, 1]], 1) * scale * 100
+button, fine, slim, paints = 0, [], [], []
+for kind, p, g in named:
+	m = p[g].mean(1)
+	c = np.empty((len(g), 3))
+	if kind == 'body':
+		ends = (abs(m[:, 0] - mid_x) > 9.72)
+		c[:] = np.where(ends[:, None], ENDS, OLIVE)
+	elif kind == 'display':
+		# Its shallow walls too, so the pane's edge is the rim's.
+		glass = (m[:, 2] < rim - .001) & (m[:, 2] > rim - 1.5 * PANE)
+		c[:] = np.where(glass[:, None], GLASS, FRAME)
+	elif kind == 'button':
+		c[:] = BUTTONS[button]
+		button += 1
+	else:
+		c[:] = STRAP if kind == 'strap' else FOOT
+	fine.append((to_file(p), g))
+	paints.append(c)
+	slim.append(decimated(to_file(p), g, SLIM[kind]))
+	print('mine: %s, %d triangles to %d' % (kind, len(g), len(slim[-1][1])))
 
 
-def loft(rings):
-	"""Closed skin through rings of as many points each, its two ends capped."""
-	n, v = len(rings[0]), np.concatenate(rings)
-	f = []
-	for i in range(len(rings) - 1):
-		for k in range(n):
-			a, b = i * n + k, i * n + (k + 1) % n
-			f += [(a, b, b + n), (a, b + n, a + n)]
-	last = (len(rings) - 1) * n
-	for k in range(1, n - 1):
-		f += [(0, k + 1, k), (last, last + k, last + k + 1)]
-	bm = bmesh.new()
-	bm.from_mesh(mesh_of(v, f))
-	bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-	me = bpy.data.meshes.new('l')
-	bm.to_mesh(me)
-	return arrays(me)
+def joined(pieces):
+	start = np.cumsum([0] + [len(p) for p, _ in pieces])
+	return np.concatenate([p for p, _ in pieces]), np.concatenate([g + s for (_, g), s in zip(pieces, start)])
 
 
-half_l, rise, half_w, thick = LOOP
-# Down into the valley between the sticks at each end, level where the fist closes on it.
-path = np.array([(-half_l, -.012), (-half_l * .93, rise * .5), (-half_l * .74, rise * .92), (-half_l * .45, rise), (half_l * .45, rise), (half_l * .74, rise * .92), (half_l * .93, rise * .5), (half_l, -.012)])
-rings = []
-for i, p in enumerate(path):
-	way = unit(path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)])
-	out = np.array([-way[1], way[0]]) * thick / 2
-	rings.append(np.array([(p[0] + s * out[0], top + p[1] + s * out[1], ridge_z + t * half_w) for s, t in ((1, 1), (1, -1), (-1, -1), (-1, 1))]))
-strap = loft(rings)
-along, radius, tall = SEAT
-turned = [(np.cos(a), np.sin(a)) for a in np.linspace(0, 2 * math.pi, 10, endpoint=False)]
-seat = loft([np.array([(along + r * x, y, ridge_z + r * z) for x, z in turned]) for r, y in ((radius, top - .02), (radius, top + tall * .6), (radius * .8, top + tall))])
-tape = min((p[0] for p in paints), key=lambda c: c.sum())
-for extra, colour in ((strap, tape), (seat, np.array(LAMP, 'd'))):
-	pieces.append(extra)
-	paints.append(np.repeat(colour[None], len(extra[1]), 0))
+def hidden(p, g, tree):
+	"""Triangles of a piece with all of themselves inside another: nobody sees them."""
+	spots = np.concatenate([p[g] * .9 + p[g].mean(1)[:, None] * .1, p[g].mean(1)[:, None]], 1)
+	def within(q):
+		co, n, _, d = tree.find_nearest(Vector(q))
+		return d > .02 and (Vector(q) - co).dot(n) < 0
+	return np.array([all(within(q) for q in tri) for tri in spots])
 
-start = np.cumsum([0] + [len(v) for v, _ in pieces])
-v = np.concatenate([v for v, _ in pieces])
-f = np.concatenate([g + s for (_, g), s in zip(pieces, start)])
+
+drum = BVHTree.FromPolygons(*(a.tolist() for a in fine[kinds.index('body')]), all_triangles=True)
+slim = [s if k == 'body' else tidy(s[0], s[1][~hidden(*s, drum)]) for k, s in zip(kinds, slim)]
+cm, f = joined(slim)
+whole, whole_f = joined(fine)
 paint = np.concatenate(paints)
-part = np.concatenate([np.full(len(g), i) for i, (_, g) in enumerate(pieces)])
-print('mine: %d triangles, %.3f long, %.3f high (%.3f to the top of the sticks), %.3f deep' % (len(f), *np.ptp(v, 0)[[0, 1]], top, np.ptp(v, 0)[2]))
-print('mine: GRIP %s, LAMP %s' % (np.round((0, top + rise, ridge_z), 4).tolist(), np.round((along, top + tall, ridge_z), 4).tolist()))
+v = cm / 100
+lamp = to_file(((pane_lo + pane_hi) / 2)[None])[0] / 100
+window = (pane_hi - pane_lo)[:2] * scale
+top = (rim - ground) * scale
+print('mine: %d triangles, %.3f long, %.3f high, %.3f deep' % (len(f), *np.ptp(v, 0)))
+print('mine: LAMP %s, window %s, rim %.4f' % (np.round(lamp, 4).tolist(), np.round(window, 4).tolist(), top))
 
 # ---- paint, in centimetres: Blender unwraps nothing this small in metres ----
-cm = v * 100
-tree = BVHTree.FromPolygons(cm.tolist(), f.tolist(), all_triangles=True)
-face, rays = flat(cm, f)[0], sphere(64)
-print('mine: bends %s' % np.unique(np.round(bends(cm, f)[2]), return_counts=True)[0].tolist())
-soft = corner_normals(cm, f, 42).reshape(-1, 3, 3)
-worn = ridges(cm, f, 45)
-rng = np.random.default_rng(3823)
+tree = BVHTree.FromPolygons(whole.tolist(), whole_f.tolist(), all_triangles=True)
+face, rays = flat(whole, whole_f)[0], sphere(64)
+worn = ridges(whole, whole_f, 40)
+soft = corner_normals(whole, whole_f, 30)
+rng = np.random.default_rng(4482)
 # Scratches and grime: soft lumps in the round, the same every run.
 waves = rng.normal(size=(24, 3)) * .7
 phase = rng.uniform(0, 2 * math.pi, 24)
@@ -133,34 +144,43 @@ phase = rng.uniform(0, 2 * math.pi, 24)
 
 def colour(points, who, share):
 	c, n = paint[who].astype('d'), face[who]
-	# Open to the sky as a round stick is, not facet by facet.
 	round_ = (soft[who] * share[..., None]).sum(1)
+	glass = (c == GLASS).all(1)
 	lump = np.sin(points @ waves.T + phase).sum(1) / 24 ** .5
 	near = np.array([worn.find(p)[2] for p in points])
-	pale = np.clip(1.15 - near / .22, 0, 1) * np.clip(.35 + .5 * lump, 0, 1)
-	dark = c.sum(1) < 200
-	c += (np.array(SCUFF) - c) * (pale * np.where(dark, .22, .7))[:, None]
-	# Faded all over, and dustier in blotches.
-	c += (np.array(DUST) - c) * np.where(dark, .06, np.clip(.16 + .14 * lump, .08, .42))[:, None]
+	pale = np.clip(1.15 - near / .16, 0, 1) * np.clip(.35 + .5 * lump, 0, 1)
+	dark = c.sum(1) < 260
+	c += (np.array(SCUFF) - c) * (pale * np.where(glass, 0, np.where(dark, .25, .7)))[:, None]
+	# Faded and dustier in blotches, the glass wiped clean.
+	c += (np.array(DUST) - c) * np.where(glass, 0, np.where(dark, .08, np.clip(.12 + .14 * lump, .04, .38)))[:, None]
 	# Ink where one thing meets another, and grime in the gaps.
-	sky = clear(tree, points + n * 1e-3, round_, rays, 3)
+	sky = clear(tree, points + n * 1e-3, round_, rays, 2)
+	sky[glass] = 1
 	c *= (.42 + .58 * np.clip(sky / .75, 0, 1))[:, None]
-	ink = np.clip((.2 - sky) / .08, 0, 1)[:, None]
+	ink = np.clip((.25 - sky) / .1, 0, 1)[:, None]
 	return (c + (np.array(INK) - c) * ink * .85) / 255
 
 
 uv = unwrapped({NAME: (cm, f)}, SHEET)[NAME]
 sheet, done = np.zeros((SHEET, SHEET, 3)), np.zeros((SHEET, SHEET), int)
-painted(sheet, done, uv, cm, f, cm, f, colour)
+# Each piece off its own full one, so a strap takes no paint from the drum under it.
+here = there = 0
+for (p, g), (q, h) in zip(slim, fine):
+	painted(sheet, done, uv[here:here + len(g)], p, g, q, h, lambda points, who, share, first=there: colour(points, who + first, share))
+	here, there = here + len(g), there + len(h)
 print('mine: %.0f%% of the sheet used' % (100 * (done > 0).mean()))
 sheet = filled(sheet, done)
 
 # ---- the file ----
+# The drum as round as it came; the rest by its own faces.
+round_off = np.concatenate([np.full(len(g), k == 'body') for k, (_, g) in zip(kinds, slim)])
+crisp = np.concatenate([corner_normals(p, g, 70 if k == 'strap' else 20) for k, (p, g) in zip(kinds, slim)])
+normals = np.where(round_off[:, None, None], smooth_from(cm, f, whole, whole_f, soft), crisp)
 to_blender = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], 'd')
 me = mesh_of(v @ to_blender.T, f)
 me.uv_layers.new(name='uv').data.foreach_set('uv', uv.ravel().astype('f'))
 me.polygons.foreach_set('use_smooth', np.ones(len(f), bool))
-me.normals_split_custom_set((corner_normals(v, f, 42).reshape(-1, 3) @ to_blender.T).tolist())
+me.normals_split_custom_set((normals.reshape(-1, 3) @ to_blender.T).tolist())
 image = os.path.join(OUT, NAME + '.png')
 with open(image, 'wb') as file:
 	file.write(png(sheet, OUT))

@@ -18,7 +18,8 @@
 import { seeded } from '../breach/random';
 import { SIDEWALK, type Rect, type Street } from '../city/layout';
 import { box, type Box } from '../collision/proxy';
-import type { Vec3 } from '../math';
+import type { Quat, Vec3 } from '../math';
+import type { PlayerId } from '../players/id';
 import { once, rectApart, rectFrom, within } from './garage';
 import { outwards } from './land';
 import { atMesa } from './mesa';
@@ -293,6 +294,22 @@ export interface AlphaHangar {
 	/** The clock as the last stage was done, and as the Beta's cloth was last stirred. */
 	readonly stageAt?: number;
 	readonly stirredAt?: number;
+	/** The Alpha itself (#4473, ./alphaFlight), from the first time somebody gets in. Absent: in its stall, whole, its tank full. */
+	readonly jet?: AlphaJet;
+}
+
+/** The Alpha Fighter once it has been flown (#4473): one for everybody. */
+export interface AlphaJet {
+	/** Its pivot, as the flight model has it, and how it lies. */
+	readonly position: Vec3;
+	readonly orientation: Quat;
+	/** What is in its tank (s of cruising), and what it has taken (./alphaFlight `hull`). */
+	readonly fuel: number;
+	readonly harm: number;
+	/** Back in its stall: it fills up and mends there. */
+	readonly home?: true;
+	/** Who is in it. Absent: nobody. */
+	readonly by?: PlayerId;
 }
 
 /** As a run starts. */
