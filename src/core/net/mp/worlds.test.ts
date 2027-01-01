@@ -252,7 +252,9 @@ describe('closing, ordering, lock, ping, and ?world= (#2214)', () => {
 		expect(worldsToClose(worlds, 110_000)).toEqual(['left', 'just-left']);
 		expect(worldsToClose([worlds[2]!], 70_000)).toEqual(['left']);
 	});
+});
 
+describe('directory fresh-world rule, ordering, lock, ping, and ?world= (#2214)', () => {
 	it('sorts worlds by lowest wave first, then most players, then oldest', () => {
 		expect(typeof sortWorlds).toBe('function');
 		const unsorted = [
