@@ -404,7 +404,8 @@ import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
 import type { TROOPER_CODE } from './earth/trooperStep';
 import type { EnforcerStep } from './earth/enforcer';
-import { enforcerTakes } from './earth/enforcerBody';
+import { enforcerTakes, type Fell } from './earth/enforcerBody';
+import type { CRUSH_CODE } from './earth/enforcerCrush';
 import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
 import type { OrderEvent, ScoutTold, Swarm } from './earth/swarm';
 import type { InvidCue } from './earth/colony/cues';
@@ -723,6 +724,8 @@ export interface RunRules {
 		readonly troopers?: typeof TROOPER_CODE;
 		/** The Enforcers' (#3426, earth/enforcerStep). Absent: none come. */
 		readonly enforcers?: typeof ENFORCER_CODE;
+		/** A killed one hurts whatever it falls on (#4461, Experimental `?enforcercrush=on`, earth/enforcerCrush). Absent: none does. */
+		readonly crush?: typeof CRUSH_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
 		/** The Regis, who speaks through one of them at a time (#3916, earth/regis). Absent: she never does. */
@@ -1627,6 +1630,8 @@ export interface FoeFire {
 	readonly parked?: readonly PlayerId[];
 	/** Where gas pumps went up as the world moved (#4345), for everybody else near one. Absent: none did. */
 	readonly pumps?: readonly Vec3[];
+	/** Where killed Enforcers came down as the world moved (#4461), for everybody else under one. Absent: none did. */
+	readonly fell?: readonly Fell[];
 }
 
 /** A teammate's damaged Veritech (#3033), as somebody with a kit finds it. */
@@ -2996,12 +3001,18 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const flown = rules.flowers?.code.hallucinate(brushed, rules) ?? brushed;
 	// The Scouts walk, and set off the mines they come to (#2901), which a Soldier hears (#3424).
 	const blasted = (s: RunStep) => rules.scouts?.soldiers?.blown(s) ?? s;
+	// A killed Enforcer comes down on whoever is under it (#4461).
+	const felled = (s: RunStep) => rules.scouts?.crush?.crushes(s, rules) ?? s;
+	const crushed = (s: RunStep) =>
+		rules.scouts?.crush?.crushReach(s, theirFire(run)?.fell ?? [], rules) ?? s;
 	// In the opening (#2913) they walk its rounds.
 	const stalked = !moveWorld
-		? (rules.pumps?.code.pumpsReach(flown, theirFire(run)?.pumps ?? [], rules) ?? flown)
+		? crushed(rules.pumps?.code.pumpsReach(flown, theirFire(run)?.pumps ?? [], rules) ?? flown)
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
-			: blasted(gasGoes(minesGo(scouted(hived(flown, rules), rules), rules, was.clock), rules));
+			: blasted(
+					gasGoes(minesGo(felled(scouted(hived(flown, rules), rules)), rules, was.clock), rules)
+				);
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
@@ -6178,6 +6189,8 @@ export interface Hit {
 	readonly light?: true;
 	/** On an Invid: one tick of a beam it stands in (#4333), which chips nothing off it till it kills it. */
 	readonly burns?: true;
+	/** On the pilot: it has them off the Cyclone however slow they ride (#4461, earth/enforcerCrush). */
+	readonly throws?: true;
 }
 
 /** What a hit did. */
@@ -6480,9 +6493,10 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 						// Riding along, a Scout's claw has them off it (#4093): the way they went, and away from it.
 						const speed = Math.hypot(drive.vx, drive.vz);
 						const off =
-							hit.invid === 'scout' &&
+							(hit.throws ||
+								(hit.invid === 'scout' &&
+									speed >= (rules.drive?.tuning.thrown?.claw ?? Infinity))) &&
 							!run.opening &&
-							speed >= (rules.drive?.tuning.thrown?.claw ?? Infinity) &&
 							thrownOff(run, run.cars, drive, { way: { x: v.vx, z: v.vz }, speed }, rules, false);
 						if (off)
 							return {

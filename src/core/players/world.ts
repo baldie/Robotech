@@ -802,19 +802,22 @@ function startledBy(
  * What the step that moved the world lands on whoever it reaches: the foes'
  * fire (#3031), and the Destroid's rounds (#3033), which burst as a foe's
  * shells do on a pilot and on a Veritech (core/run `reckon`, the one place
- * either is hurt); and the gas pumps that went up (#4345, earth/gasPumpStep).
+ * either is hurt); the gas pumps that went up (#4345, earth/gasPumpStep); and the
+ * killed Enforcers that came down (#4461, earth/enforcerCrush).
  */
-function reaching({ intruderFire, beacon, mines, pumps }: RunStep): FoeFire | undefined {
+function reaching({ intruderFire, beacon, mines, pumps, scouts }: RunStep): FoeFire | undefined {
 	const landed = beacon?.landed ?? [];
 	// A pump's blasts are the last of the step's mines'.
 	const gas = pumps?.blew ? (mines?.blew ?? []).slice(-pumps.blew.length) : [];
-	if (!landed.length && !gas.length) return intruderFire;
+	const fell = scouts?.heavy?.fell;
+	if (!landed.length && !gas.length && !fell) return intruderFire;
 	const { shots, blasts, ...rest } = intruderFire ?? { shots: [], blasts: [] };
 	return {
 		...rest,
 		shots,
 		blasts: [...blasts, ...landed],
-		...(gas.length ? { pumps: gas } : {})
+		...(gas.length ? { pumps: gas } : {}),
+		...(fell ? { fell } : {})
 	};
 }
 

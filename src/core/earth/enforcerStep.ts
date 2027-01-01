@@ -13,7 +13,7 @@ import { length, scale, sub, type Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import { applyHit, streetWorld, type Run, type RunRules } from '../run';
 import { ENFORCER, muzzleOf, stepEnforcer, type EnforcerMind, type EnforcerStep } from './enforcer';
-import { ENFORCER_FALL, outOf } from './enforcerBody';
+import { ENFORCER_FALL, outOf, type Fell } from './enforcerBody';
 import { inBeam, spared, type BeamLine } from './enforcerBeam';
 import type { Pulse } from './feel';
 import type { Shelter } from './flowers';
@@ -34,6 +34,8 @@ export interface HeavyStep {
 	readonly by?: number;
 	/** The body of one that was killed hit the ground, its middle here (#4167): once a fall. */
 	readonly crash?: readonly Vec3[];
+	/** ...and how it lies, where that hurts whatever is under it (#4461, ./enforcerCrush). Absent: it hurts nothing. */
+	readonly fell?: readonly Fell[];
 }
 
 /** Whether `s` is an Enforcer killed and not yet down: its `crash` is still to come, and stands for any landing. */
@@ -117,6 +119,7 @@ export function heaving(
 	const tremors: Tremor[] = [];
 	const steps: Vec3[] = [];
 	const crash: Vec3[] = [];
+	const fell: Fell[] = [];
 	let heavy: HeavyStep = {};
 	for (const { scout, step, landed, lit, sweeps, begins } of went) {
 		if (!scout.enforcer) continue;
@@ -129,6 +132,7 @@ export function heaving(
 			if (!enforcer.fall?.hit) continue;
 			const at = outOf(scout, { x: 0, y: 0, z: ENFORCER_FALL.ahead });
 			crash.push(at);
+			fell.push({ position: scout.position, heading: scout.heading });
 			tremors.push({ kind: 'crash', who: 'enforcer', at });
 			continue;
 		}
@@ -157,7 +161,7 @@ export function heaving(
 		tremors.push({ kind: 'beam', who: 'enforcer', at });
 	}
 	if (steps.length) heavy = { ...heavy, steps };
-	if (crash.length) heavy = { ...heavy, crash };
+	if (crash.length) heavy = { ...heavy, crash, ...(rules.scouts?.crush ? { fell } : {}) };
 	return { run, harm, tremors, ...(Object.keys(heavy).length ? { heavy } : {}) };
 }
 
