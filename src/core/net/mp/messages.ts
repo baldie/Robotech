@@ -57,8 +57,10 @@ import type { Snapshot } from '../snapshots';
  * 28 (#4093): a pilot's `stance` may be `thrown` or `roll`, off a Cyclone, which a version 27 room refuses.
  * 29 (#4082): a pilot may say what their body `reacts` to, and which way a claw's `shove` went: a version 28 room refuses both.
  * 30 (#4083): a pilot may say what `job` their hands are at: a version 29 room refuses it.
+ * 31 (#4494): a world begins in a lobby: `hello.create`, `me`, `loaded`, `here`, `start` and
+ * `lobby`. A version 30 page would wait for ever for a world nobody starts.
  */
-export const MP_VERSION = 30;
+export const MP_VERSION = 31;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -326,6 +328,24 @@ export interface Screen {
 	readonly bottom: number;
 }
 
+/** What a world can be asked for on (#4494): the city, until co-op on Earth is built (#3434). */
+export type WorldBiome = 'city';
+
+/**
+ * A world's lobby, as the room tells everybody in it (#4494, ./lobby): who is in
+ * it and what they are called is the roster's. Null once the game has begun.
+ */
+export interface LobbyInfo {
+	/** Whoever asked for the world, or whoever has waited longest since they left. */
+	readonly host: SeatId | null;
+	/** Those whose page has the level loaded. */
+	readonly loaded: readonly SeatId[];
+	/** Those whose Start the room would take now. */
+	readonly start: readonly SeatId[];
+	/** Start was pressed: whom the first wave still waits for. Absent before. */
+	readonly waits?: readonly SeatId[];
+}
+
 /** Client to room. */
 export type RoomUp =
 	/**
@@ -342,6 +362,8 @@ export type RoomUp =
 			readonly world?: string;
 			/** Reconnect token from a prior `welcome` (#2216): reclaims a held seat. */
 			readonly token?: string;
+			/** Asks for a new world there, in place of naming one (#4494): this page is its host. */
+			readonly create?: WorldBiome;
 	  }
 	/** Latency probe: server echoes `t` back in a `pong` without taking a seat (#2214). */
 	| { readonly kind: 'ping'; readonly t: number }
@@ -392,6 +414,14 @@ export type RoomUp =
 	 * capped at two a second by the room. Never reaches the step.
 	 */
 	| { readonly kind: 'typing'; readonly on: boolean }
+	/** In the lobby (#4494): a new name, a new colour (one of the five, if it is free), or both. */
+	| { readonly kind: 'me'; readonly name?: string; readonly colour?: string }
+	/** In the lobby (#4494): this page has the level loaded. */
+	| { readonly kind: 'loaded' }
+	/** In the lobby (#4494): somebody is at this page, whatever they pressed. */
+	| { readonly kind: 'here' }
+	/** In the lobby (#4494): Start was pressed. The room says whether it may be. */
+	| { readonly kind: 'start' }
 	/** Leaving: the page is going away. */
 	| { readonly kind: 'bye' };
 
@@ -430,8 +460,8 @@ export interface ArrivalAlarm {
 	readonly at: { readonly x: number; readonly y: number; readonly z: number };
 }
 
-/** Why the server turns a page away. */
-export type Refusal = 'full' | 'version' | 'gone' | 'busy';
+/** Why the server turns a page away. `cap` (#4494): it has as many worlds as it can carry. */
+export type Refusal = 'full' | 'version' | 'gone' | 'busy' | 'cap';
 
 /** Room to client. */
 export type RoomDown =
@@ -454,7 +484,13 @@ export type RoomDown =
 			readonly shared?: true;
 			/** The Intruders come in that world (#3030): the page builds its rules and its city to match. */
 			readonly waves?: true;
+			/** Which world it is, as the title's list names it (#4494): a page that asked for a new one has no other word of it. */
+			readonly world?: string;
+			/** The world is still in its lobby (#4494). Absent: the game is on. */
+			readonly lobby?: LobbyInfo;
 	  }
+	/** The lobby changed (#4494); null: the game begins, and every page goes into the world. */
+	| { readonly kind: 'lobby'; readonly lobby: LobbyInfo | null }
 	| { readonly kind: 'refused'; readonly why: Refusal }
 	/** Latency reply: echoes the client's `ping.t` (#2214). */
 	| { readonly kind: 'pong'; readonly t: number }

@@ -6,7 +6,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NAME_STORAGE_KEY, saveName } from '../../core/net/mp/worlds';
 import { createFlightInput } from '../../render/devices/flightInput';
-import { createNameEntry } from './nameEntry';
+import { createNameEntry, scoreLine } from './nameEntry';
+
+describe('a score in a line (#4494)', () => {
+	it('is the points, the foes brought down and the time', () => {
+		expect(scoreLine({ score: 12_034, kills: 12, ms: 185_000 })).toBe(
+			'12,034 points · 12 down · 3:05'
+		);
+	});
+});
 
 /** Just enough of an element for the dialog. */
 class FakeEl {

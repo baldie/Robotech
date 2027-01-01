@@ -8,7 +8,7 @@ import { MP_VERSION, type Pose, type RoomDown, type RoomUp } from './messages';
 import { createRoom } from './room';
 import { createSimTransport } from './sim';
 import { isRoomDown, isRoomUp } from './wire';
-import { isEmptyWorld, reconcileDirectory, type DirectoryWorld } from './worlds';
+import { worldsToClose } from './worlds';
 
 const red = SEAT_COLOURS[0]!.hex;
 const blue = SEAT_COLOURS[1]!.hex;
@@ -199,18 +199,8 @@ describe('staying seated: reconnect, held seats, idle, leaving (#2216)', () => {
 		expect(active).toBe(0);
 		expect(held).toBe(1);
 
-		const w: DirectoryWorld = {
-			id: 'world-1',
-			biome: 'City',
-			wave: 1,
-			playing: active,
-			held,
-			seats: 8,
-			createdAt: 0,
-			emptySince: null
-		};
-		expect(isEmptyWorld(w)).toBe(false);
-		expect(reconcileDirectory([w], 120_000).close).toEqual([]);
+		const w = { id: 'world-1', seated: room.roster.length, emptySince: null };
+		expect(worldsToClose([w], 120_000)).toEqual([]);
 	});
 
 	it('warns at 2:30 of idle and kicks at 3:00', () => {

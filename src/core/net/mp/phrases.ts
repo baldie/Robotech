@@ -14,15 +14,44 @@ export const PHRASES = [
 	'Thanks'
 ] as const;
 
-/** A phrase's id: its place in `PHRASES`. */
+/**
+ * The lobby's own six (#4494), offered there in their place. David's three
+ * first ("I'm ready", "Lets go!", "Hang on"); the rest are Tower's guesses.
+ * Only chat: "I'm ready" starts nothing.
+ */
+export const LOBBY_PHRASES = [
+	"I'm ready",
+	"Let's go!",
+	'Hang on',
+	'Hi everyone',
+	'One more coming',
+	'Be right back'
+] as const;
+
+/** A phrase's id: its place in `PHRASES`, the lobby's after the game's. */
 export type PhraseId = number;
+
+const ALL: readonly string[] = [...PHRASES, ...LOBBY_PHRASES];
+
+/** Where a player is, for the phrases they are offered (#4494). */
+export type PhrasePlace = 'game' | 'lobby';
+
+const IDS: Readonly<Record<PhrasePlace, readonly PhraseId[]>> = {
+	game: PHRASES.map((_, i) => i),
+	lobby: LOBBY_PHRASES.map((_, i) => PHRASES.length + i)
+};
+
+/** The ids offered there, in order. */
+export function phrasesOf(place: PhrasePlace): readonly PhraseId[] {
+	return IDS[place];
+}
 
 /** Whether `id` names one of the phrases. */
 export function isPhraseId(id: unknown): id is PhraseId {
-	return typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < PHRASES.length;
+	return typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < ALL.length;
 }
 
 /** The words of phrase `id`, or null for anything that is not one. */
 export function phraseText(id: unknown): string | null {
-	return isPhraseId(id) ? PHRASES[id]! : null;
+	return isPhraseId(id) ? ALL[id]! : null;
 }

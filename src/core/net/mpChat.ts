@@ -17,3 +17,9 @@ export function pickChatDemo(search: string): false | 'log' | 'open' {
 	const word = new URLSearchParams(search).get('mpchatdemo')?.trim().toLowerCase();
 	return word === 'open' ? 'open' : word === '1' || word === 'on' ? 'log' : false;
 }
+
+/** `?mplobbydemo=alone|three` (#4494, debug: capture and a11y only): the lobby's page over scripted players, with no server. */
+export function pickLobbyDemo(search: string): false | 'alone' | 'three' {
+	const word = new URLSearchParams(search).get('mplobbydemo')?.trim().toLowerCase();
+	return word === 'alone' || word === 'three' ? word : false;
+}

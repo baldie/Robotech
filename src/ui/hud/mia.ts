@@ -34,6 +34,8 @@ export function miaPrompt(device: InputDevice): string {
 export interface MiaWait {
 	/** The wave the world was lost at, once everybody is down; else null. */
 	readonly lostAt: number | null;
+	/** ...and the score they made together (#4494). */
+	readonly score?: string;
 	/** The name of whom they watch; null under the stamp. */
 	readonly watching: string | null;
 	/** There is another to watch: a press goes to them. */
@@ -44,10 +46,10 @@ export interface MiaWait {
 
 /** The caption while a player waits to come back, or once the world is lost (#3032). */
 export function miaWaitLine(
-	{ lostAt, watching, many, cleared }: MiaWait,
+	{ lostAt, score, watching, many, cleared }: MiaWait,
 	device: InputDevice
 ): string {
-	if (lostAt !== null) return `World lost at wave ${lostAt}`;
+	if (lostAt !== null) return `World lost at wave ${lostAt}${score ? ` · ${score}` : ''}`;
 	if (watching === null) return cleared ? 'Coming back in' : 'Back in when the wave is cleared';
 	const press =
 		device === 'touch' ? 'tap' : device === 'gamepad' ? padOf('replay') : keyOf('replay');

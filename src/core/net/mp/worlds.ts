@@ -4,85 +4,33 @@
  * `robotech.name` storage, and colour-fallback wording.
  */
 import { SEAT_COLOURS } from './colour';
-import type { Refusal, SeatId } from './messages';
+import type { Refusal, SeatId, WorldBiome } from './messages';
 
 export const NAME_STORAGE_KEY = 'robotech.name';
 export const WORLDS_TIMEOUT_MS = 2000;
-/** Fresh-world threshold (David: "around wave 5", §5): wave 5 or lower with a free seat. */
-export const FRESH_WAVE_MAX = 5;
-/** An empty world that is not the only fresh one closes after 60 s (§5). */
+/** A world nobody is in closes after 60 s (§5), its lobby or its game. */
 export const EMPTY_CLOSE_MS = 60_000;
 
-export interface DirectoryWorld {
+/** A world as far as closing it goes. */
+export interface IdleWorld {
 	readonly id: string;
-	readonly biome: string;
-	readonly wave: number;
-	readonly playing: number;
-	readonly held: number;
-	readonly seats: number;
-	readonly createdAt: number;
+	/** Seated, or their seat kept for them. */
+	readonly seated: number;
 	readonly emptySince: number | null;
 }
 
-export interface DirectoryDecision {
-	readonly open: boolean;
-	readonly close: readonly string[];
-}
-
-export function isFreshWorld(w: Pick<DirectoryWorld, 'wave' | 'playing' | 'seats'>): boolean {
-	return w.wave <= FRESH_WAVE_MAX && w.playing < w.seats;
-}
-
-export function isEmptyWorld(w: Pick<DirectoryWorld, 'playing' | 'held'>): boolean {
-	return w.playing === 0 && w.held === 0;
-}
-
 /**
- * Pure directory rule (§5, #2214):
- * - If no world is fresh (wave <= FRESH_WAVE_MAX with a free seat), open one at wave 1.
- * - If more than one world is empty, close the extras immediately (keeping the oldest fresh empty one).
- * - An empty world that is not the only fresh one closes after EMPTY_CLOSE_MS (60 s).
- * - A world with held seats is not empty and does not close.
+ * The worlds to close now: those nobody has been in for `emptyCloseMs`. None is
+ * kept open for nobody (#4494): a new one is an offer until somebody asks for it.
  */
-export function reconcileDirectory(
-	worlds: readonly DirectoryWorld[],
+export function worldsToClose(
+	worlds: readonly IdleWorld[],
 	now: number,
 	emptyCloseMs: number = EMPTY_CLOSE_MS
-): DirectoryDecision {
-	const closeSet = new Set<string>();
-	const freshIds = new Set(worlds.filter(isFreshWorld).map((w) => w.id));
-	const emptyWorlds = worlds.filter(isEmptyWorld);
-
-	// 1. If more than one world is empty, close the extras (keep the best single empty world: fresh first, then oldest).
-	if (emptyWorlds.length > 1) {
-		const ordered = [...emptyWorlds].sort((a, b) => {
-			const af = isFreshWorld(a) ? 0 : 1;
-			const bf = isFreshWorld(b) ? 0 : 1;
-			if (af !== bf) return af - bf;
-			if (a.createdAt !== b.createdAt) return a.createdAt - b.createdAt;
-			return a.id.localeCompare(b.id);
-		});
-		for (const extra of ordered.slice(1)) {
-			closeSet.add(extra.id);
-			freshIds.delete(extra.id);
-		}
-	}
-
-	// 2. Any remaining empty world that is NOT the only fresh one closes after emptyCloseMs.
-	for (const w of emptyWorlds) {
-		if (closeSet.has(w.id)) continue;
-		const isOnlyFresh = freshIds.size === 1 && freshIds.has(w.id);
-		if (isOnlyFresh) continue;
-		if (w.emptySince !== null && now - w.emptySince >= emptyCloseMs) {
-			closeSet.add(w.id);
-			freshIds.delete(w.id);
-		}
-	}
-
-	return {
-		open: freshIds.size === 0,
-		close: [...closeSet]
-	};
+): readonly string[] {
+	return worlds
+		.filter((w) => !w.seated && w.emptySince !== null && now - w.emptySince >= emptyCloseMs)
+		.map((w) => w.id);
 }
 
 /** Orders worlds: lowest wave first, then most players, then oldest (§5). */
@@ -130,6 +78,15 @@ export interface WorldInfo {
 	/** Seats, counted in `playing`, kept for players whose connection is gone (#4429). */
 	readonly held?: readonly SeatId[];
 	readonly createdAt?: number;
+	/** Still in its lobby (#4494): a player goes straight there. */
+	readonly lobby?: boolean;
+}
+
+/** A world the server would open for whoever asks (#4494): nothing runs until somebody does. */
+export interface WorldOffer {
+	readonly biome: string;
+	/** What to ask for; absent, it cannot be yet. */
+	readonly create?: WorldBiome;
 }
 
 /** The seat this tab last had, and the world it is in (#4429). */
@@ -141,6 +98,8 @@ export interface OwnSeat {
 export interface WorldsResponse {
 	readonly worlds: readonly WorldInfo[];
 	readonly playing: number;
+	/** New worlds to be had (#4494). */
+	readonly offers?: readonly WorldOffer[];
 }
 
 export type WorldsRowState =
@@ -152,6 +111,7 @@ export type WorldsRowState =
 			readonly playing: number;
 			readonly worlds: readonly WorldInfo[];
 			readonly pingMs: number | null;
+			readonly offers?: readonly WorldOffer[];
 	  };
 
 export interface WorldButtonView {
@@ -168,6 +128,8 @@ export interface WorldsRowView {
 	readonly hidden: boolean;
 	readonly heading: string;
 	readonly buttons: readonly WorldButtonView[];
+	/** The new-world buttons, after the worlds (#4494). */
+	readonly offers?: readonly { readonly label: string; readonly create: WorldBiome | null }[];
 }
 
 /** Whether `world` is keeping this tab's own seat (#4429): its token gets it back, full or not. */
@@ -176,7 +138,7 @@ function keepsSeat(world: WorldInfo, own: OwnSeat | null): boolean {
 }
 
 /**
- * Formats one world button: biome, wave, players `n/8`, and ping (or `full` and
+ * Formats one world button: biome, wave (or that it has not started, #4494), players `n/8`, and ping (or `full` and
  * a lock, or that the seat kept in a full world is this tab's own, #4429).
  */
 export function formatWorldButton(
@@ -184,7 +146,8 @@ export function formatWorldButton(
 	pingMs: number | null,
 	own: OwnSeat | null = null
 ): string {
-	const base = `${world.biome} · wave ${world.wave} · ${world.playing}/${world.seats}`;
+	const stage = world.lobby ? 'In lobby' : `wave ${world.wave}`;
+	const base = `${world.biome} · ${stage} · ${world.playing}/${world.seats}`;
 	if (world.playing >= world.seats)
 		return keepsSeat(world, own) ? `${base} · your seat is held` : `${base} · full 🔒`;
 	return pingMs === null ? base : `${base} · ${Math.round(pingMs)} ms`;
@@ -207,6 +170,10 @@ export function worldsRowView(state: WorldsRowState, own: OwnSeat | null = null)
 					world,
 					label: formatWorldButton(world, state.pingMs, own),
 					full: world.playing >= world.seats && !keepsSeat(world, own)
+				})),
+				offers: (state.offers ?? []).map(({ biome, create }) => ({
+					label: `New server · ${biome}${create ? '' : ' · coming soon'}`,
+					create: create ?? null
 				}))
 			};
 	}
@@ -239,6 +206,8 @@ export function refusalNotice(why: Refusal): RefusalNotice {
 			};
 		case 'version':
 			return { message: 'A new version is out.', reload: true };
+		case 'cap':
+			return { message: 'All servers are busy. Join one, or try again soon.' };
 	}
 }
 
@@ -271,6 +240,14 @@ function isWorldInfo(x: unknown): x is WorldInfo {
 	);
 }
 
+/** An offer off the wire: one of a kind this page cannot ask for is coming soon to it. */
+function offerOf(x: unknown): WorldOffer[] {
+	if (!x || typeof x !== 'object') return [];
+	const { biome, create } = x as Record<string, unknown>;
+	if (typeof biome !== 'string' || !biome) return [];
+	return [{ biome, ...(create === 'city' ? { create } : {}) }];
+}
+
 /** Fetches `GET /worlds` with a 2 s limit, never throwing. */
 export async function fetchWorlds(
 	wsUrl: string,
@@ -286,7 +263,8 @@ export async function fetchWorlds(
 		controller.abort();
 	}, timeoutMs);
 	const start = now();
-	const query = !options.shared ? '' : options.waves ? '?shared=1&waves=1' : '?shared=1';
+	// `lobby` (#4494): this page knows what a lobby is. One from before is listed something to be told of the new version by.
+	const query = !options.shared ? '' : options.waves ? '?shared=1&waves=1&lobby=1' : '?shared=1';
 	try {
 		const res = await fetchImpl(`${mpHttpUrl(wsUrl)}/worlds${query}`, {
 			method: 'GET',
@@ -310,13 +288,15 @@ export async function fetchWorlds(
 				: {}),
 			...(typeof w.createdAt === 'number' && Number.isFinite(w.createdAt)
 				? { createdAt: w.createdAt }
-				: {})
+				: {}),
+			...(w.lobby === true ? { lobby: true } : {})
 		}));
+		const offers = Array.isArray(raw['offers']) ? raw['offers'].flatMap(offerOf) : [];
 		const playing =
 			typeof raw['playing'] === 'number'
 				? raw['playing']
 				: worlds.reduce((sum, w) => sum + w.playing, 0);
-		return { ok: true, data: { worlds, playing }, pingMs };
+		return { ok: true, data: { worlds, playing, ...(offers.length ? { offers } : {}) }, pingMs };
 	} catch {
 		return { ok: false, reason: timedOut ? 'timeout' : 'offline' };
 	} finally {
@@ -388,11 +368,13 @@ export function colourNotice(wanted: string | null, assigned: string): string | 
  */
 export function rowStateFrom(res: FetchWorldsResult, pingMs: number | null): WorldsRowState {
 	if (!res.ok) return { kind: 'offline' };
-	if (res.data.worlds.length === 0) return { kind: 'empty' };
+	const { offers } = res.data;
+	if (res.data.worlds.length === 0 && !offers?.length) return { kind: 'empty' };
 	return {
 		kind: 'ready',
 		playing: res.data.playing,
 		worlds: res.data.worlds,
-		pingMs: pingMs ?? res.pingMs
+		pingMs: pingMs ?? res.pingMs,
+		...(offers ? { offers } : {})
 	};
 }

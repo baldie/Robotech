@@ -10,7 +10,6 @@ import {
 	EMPTY_CLOSE_MS,
 	fetchWorlds,
 	formatWorldButton,
-	FRESH_WAVE_MAX,
 	loadSavedName,
 	medianPing,
 	mpHttpUrl,
@@ -18,11 +17,11 @@ import {
 	rowStateFrom,
 	WORLDS_TIMEOUT_MS,
 	pickWorldParam,
-	reconcileDirectory,
 	saveName,
 	sortWorlds,
 	worldsRowView,
-	type DirectoryWorld,
+	worldsToClose,
+	type IdleWorld,
 	type WorldInfo
 } from './worlds';
 
@@ -158,7 +157,7 @@ describe('title world row and quiet states (#2213)', () => {
 			{ waves: true }
 		])
 			await fetchWorlds('wss://relay.invalid', { fetchImpl, ...how });
-		expect(asked).toEqual(['?shared=1&waves=1', '?shared=1', '']);
+		expect(asked).toEqual(['?shared=1&waves=1&lobby=1', '?shared=1', '']);
 	});
 
 	it('fetchWorlds parses worlds and measures ping when the server answers', async () => {
@@ -239,107 +238,23 @@ describe('name storage and colour fallback (#2213)', () => {
 	});
 });
 
-describe('directory fresh-world rule, ordering, lock, ping, and ?world= (#2214)', () => {
-	const w = (overrides: Partial<DirectoryWorld> & { id: string }): DirectoryWorld => ({
-		biome: 'City',
-		wave: 1,
-		playing: 0,
-		held: 0,
-		seats: 8,
-		createdAt: 1000,
-		emptySince: 1000,
-		...overrides
-	});
-
-	it('fresh-world rule table: no worlds, wave 6, full wave 2, two empty, last leaves only fresh, crosses wave 5', () => {
-		expect(FRESH_WAVE_MAX).toBe(5);
+describe('closing, ordering, lock, ping, and ?world= (#2214)', () => {
+	it('a world nobody is in closes after a minute, and none is kept open for nobody (#4494)', () => {
 		expect(EMPTY_CLOSE_MS).toBe(60_000);
-
-		const cases: {
-			name: string;
-			worlds: DirectoryWorld[];
-			now: number;
-			open: boolean;
-			close: string[];
-		}[] = [
-			{ name: 'no worlds', worlds: [], now: 0, open: true, close: [] },
-			{
-				name: 'one at wave 6 (not fresh)',
-				worlds: [w({ id: 'w1', wave: 6, playing: 2, emptySince: null })],
-				now: 10_000,
-				open: true,
-				close: []
-			},
-			{
-				name: 'one full at wave 2',
-				worlds: [w({ id: 'w1', wave: 2, playing: 8, seats: 8, emptySince: null })],
-				now: 10_000,
-				open: true,
-				close: []
-			},
-			{
-				name: 'two empty worlds: closes extra empty immediately',
-				worlds: [
-					w({ id: 'w1', wave: 1, playing: 0, createdAt: 1000, emptySince: 1000 }),
-					w({ id: 'w2', wave: 1, playing: 0, createdAt: 2000, emptySince: 2000 })
-				],
-				now: 5000,
-				open: false,
-				close: ['w2']
-			},
-			{
-				name: 'last player leaves the only fresh world: stays open even past 60 s',
-				worlds: [w({ id: 'w1', wave: 3, playing: 0, createdAt: 1000, emptySince: 1000 })],
-				now: 100_000,
-				open: false,
-				close: []
-			},
-			{
-				name: 'world crossing wave 5 opens a new fresh world',
-				worlds: [w({ id: 'w1', wave: 6, playing: 1, emptySince: null })],
-				now: 5000,
-				open: true,
-				close: []
-			},
-			{
-				name: 'empty world that is not the only fresh one stays open before 60 s',
-				worlds: [
-					w({ id: 'w1', wave: 1, playing: 2, emptySince: null }),
-					w({ id: 'w2', wave: 2, playing: 0, emptySince: 10_000 })
-				],
-				now: 69_999,
-				open: false,
-				close: []
-			},
-			{
-				name: 'empty world that is not the only fresh one closes at 60 s',
-				worlds: [
-					w({ id: 'w1', wave: 1, playing: 2, emptySince: null }),
-					w({ id: 'w2', wave: 2, playing: 0, emptySince: 10_000 })
-				],
-				now: 70_000,
-				open: false,
-				close: ['w2']
-			},
-			{
-				name: 'world with only held seats is not empty and does not close',
-				worlds: [
-					w({ id: 'w1', wave: 1, playing: 2, emptySince: null }),
-					w({ id: 'w2', wave: 2, playing: 0, held: 1, emptySince: null })
-				],
-				now: 200_000,
-				open: false,
-				close: []
-			}
+		const worlds: IdleWorld[] = [
+			{ id: 'played-in', seated: 2, emptySince: null },
+			{ id: 'kept-for-one-dropped', seated: 1, emptySince: null },
+			{ id: 'left', seated: 0, emptySince: 10_000 },
+			{ id: 'just-left', seated: 0, emptySince: 50_000 }
 		];
-
-		for (const c of cases) {
-			const res = reconcileDirectory(c.worlds, c.now);
-			expect(res.open, c.name).toBe(c.open);
-			expect(res.close, c.name).toEqual(c.close);
-		}
+		expect(worldsToClose(worlds, 69_999)).toEqual([]);
+		expect(worldsToClose(worlds, 70_000)).toEqual(['left']);
+		expect(worldsToClose(worlds, 110_000)).toEqual(['left', 'just-left']);
+		expect(worldsToClose([worlds[2]!], 70_000)).toEqual(['left']);
 	});
+});
 
+describe('directory fresh-world rule, ordering, lock, ping, and ?world= (#2214)', () => {
 	it('sorts worlds by lowest wave first, then most players, then oldest', () => {
 		expect(typeof sortWorlds).toBe('function');
 		const unsorted = [
@@ -469,5 +384,61 @@ describe('a full world that is keeping your seat (#4429)', () => {
 		expect(await heldOf([3, 'x', null, 5])).toEqual([3, 5]);
 		expect(await heldOf('3')).toBeUndefined();
 		expect(await heldOf()).toBeUndefined();
+	});
+});
+
+describe('worlds in their lobby, and new ones to be had (#4494)', () => {
+	const waiting: WorldInfo = {
+		id: 'coop-1',
+		biome: 'City',
+		wave: 1,
+		playing: 2,
+		seats: 8,
+		taken: [],
+		lobby: true
+	};
+	const offers = [{ biome: 'City', create: 'city' as const }, { biome: 'Earth' }];
+
+	it('a world that has not started says so in place of its wave', () => {
+		expect(formatWorldButton(waiting, 42)).toBe('City · In lobby · 2/8 · 42 ms');
+		expect(formatWorldButton({ ...waiting, playing: 8 }, 42)).toBe(
+			'City · In lobby · 8/8 · full 🔒'
+		);
+		expect(formatWorldButton({ ...waiting, lobby: false }, 42)).toBe('City · wave 1 · 2/8 · 42 ms');
+	});
+
+	it('a new server in the city is always on offer; Earth is coming soon', () => {
+		const row = worldsRowView({ kind: 'ready', playing: 2, worlds: [waiting], pingMs: 42, offers });
+		expect(row.buttons).toHaveLength(1);
+		expect(row.offers).toEqual([
+			{ label: 'New server · City', create: 'city' },
+			{ label: 'New server · Earth · coming soon', create: null }
+		]);
+		const none = rowStateFrom(
+			{ ok: true, data: { worlds: [], playing: 0, offers }, pingMs: 30 },
+			null
+		);
+		expect(none.kind).toBe('ready');
+		expect(worldsRowView(none).offers).toHaveLength(2);
+	});
+
+	it('the list carries both, and drops what is neither', async () => {
+		const fetchImpl = (async () => ({
+			ok: true,
+			json: async () => ({
+				playing: 2,
+				worlds: [waiting, { ...waiting, id: 'coop-2', lobby: 'yes' }],
+				offers: [...offers, 'x', { create: 'city' }, { biome: 'Mars', create: 'mars' }]
+			})
+		})) as unknown as typeof fetch;
+		const res = await fetchWorlds('wss://relay.invalid', { fetchImpl, shared: true, waves: true });
+		expect(res.ok && res.data.worlds.map((w) => w.lobby)).toEqual([true, undefined]);
+		expect(res.ok && res.data.offers).toEqual([...offers, { biome: 'Mars' }]);
+	});
+
+	it('at the cap it says so politely, and that there are others to join', () => {
+		expect(refusalNotice('cap')).toEqual({
+			message: 'All servers are busy. Join one, or try again soon.'
+		});
 	});
 });

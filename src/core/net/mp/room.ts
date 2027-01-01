@@ -13,14 +13,19 @@
  * reads, and is the only truth about every player: a pose or a car a page sends
  * counts for nothing, and each seat is sent its view of the world. Everything
  * else (the seats, their holds, the chat) is the same room.
+ *
+ * With `RoomOptions.lobby` too (#4494, ./lobby) that world waits for Start: until
+ * then nothing of it runs, and nobody is in it. Lost, it goes back to its lobby,
+ * a new one in its place.
  */
 import type { CeilingBreach } from '../../arrival/arrival';
 import { PRESSES, type Press } from '../messages';
 import { dropArrival, enqueueArrival, stepArrivalQueue, type QueuedArrival } from './arrival';
-import { pickColour } from './colour';
+import { pickColour, SEAT_COLOURS } from './colour';
 import {
 	MP_VERSION,
 	type ArrivalAlarm,
+	type LobbyInfo,
 	type Pose,
 	type RoomDown,
 	type RosterEntry,
@@ -29,13 +34,24 @@ import {
 	type WireRecord
 } from './messages';
 import { CARS_AGAIN, createRoomCars } from './cars';
-import { cleanChat, sayBucket, takeSay, type SayBucket } from './chat';
+import { cleanChat, sayBucket, takeSay, takeToken, type SayBucket } from './chat';
 import { phraseText } from './phrases';
 import { takeTyping, typingBucket } from './typing';
 import { assignName } from './names';
 import { PARKED_AGAIN, createParkedMemory, createParkedSender } from './parked';
 import { encodeSnap } from './snap';
 import type { RoomWorld } from './roomWorld';
+import {
+	begins,
+	LOBBY_TIMES,
+	lobbyInfo,
+	newLobby,
+	pressStart,
+	stepLobby,
+	type Lobby,
+	type LobbySeat,
+	type LobbyTimes
+} from './lobby';
 import { clampWire, createHandsWatch, isRoomUp } from './wire';
 
 /** What a seat's tick read: the record taken, and the presses read with it (each once). */
@@ -81,9 +97,13 @@ export interface Room {
 	readonly lost: boolean;
 	/** ...and has been for `lostTicks`: every page has said so, and whoever has the room closes it. */
 	readonly ended: boolean;
+	/** Its lobby (#4494); null while the game is on, and always in a room without one. */
+	readonly lobby: LobbyInfo | null;
 }
 
 export interface RoomOptions {
+	/** The world's name on the title's list (#4494), said in every welcome. */
+	readonly id?: string;
 	/** Seats in the room (8, as a world will have). */
 	readonly seats?: number;
 	/** A snapshot every this many ticks (3: 20 a second). */
@@ -117,6 +137,11 @@ export interface RoomOptions {
 	readonly world?: RoomWorld;
 	/** Ticks a lost world stays up for its pages to say so (`LOST_TICKS`, #3032). */
 	readonly lostTicks?: number;
+	/**
+	 * Its world begins from a lobby, and comes back to it once it is lost (#4494):
+	 * `again` makes the next one. Absent, the world runs from the first `enter`.
+	 */
+	readonly lobby?: { readonly again: () => RoomWorld; readonly times?: Partial<LobbyTimes> };
 	/** Makes a seat's reconnect token; absent, one a stranger could guess (tests, the tabs). */
 	readonly token?: () => string;
 }
@@ -166,6 +191,10 @@ export const IDLE_WARN_TICKS = 9000;
 /** 3:00 at 60 Hz: idle kick threshold (#2216). */
 export const IDLE_KICK_TICKS = 10_800;
 
+/** Changes of name and colour a seat may make a second in a lobby (#4494), and at once. */
+const ME_PER_SECOND = 4;
+const ME_BURST = 8;
+
 function zeroStick(r: WireRecord): WireRecord {
 	return {
 		tick: r.tick,
@@ -206,8 +235,13 @@ interface Seat {
 	readonly id: SeatId;
 	conn: number | null;
 	readonly token: string;
-	readonly name: string;
-	readonly colour: string;
+	/** Settled once the game is on; in the lobby the player changes them (#4494). */
+	name: string;
+	colour: string;
+	/** In the lobby, its page has the level loaded (#4494). */
+	loaded: boolean;
+	/** The seat's rate of changing its name and colour (#4494). */
+	meBucket: SayBucket;
 	/** Records not read yet, oldest first, each newer than the last read. */
 	readonly queue: WireRecord[];
 	/** Presses from skipped and late records, waiting for the next read. */
@@ -276,7 +310,7 @@ interface Seat {
 export function createRoom(options: RoomOptions = {}): Room {
 	const most = options.seats ?? 8;
 	const snapEvery = options.snapEvery ?? 3;
-	const { world } = options;
+	let { world } = options;
 	const silentTicks = options.silentTicks ?? (world ? HOLD_TICKS : 300);
 	const dropCoastTicks = options.dropCoastTicks ?? DROP_COAST_TICKS;
 	const holdTicks = options.holdTicks ?? HOLD_TICKS;
@@ -293,6 +327,11 @@ export function createRoom(options: RoomOptions = {}): Room {
 	const lostTicks = options.lostTicks ?? LOST_TICKS;
 	/** The tick its shared world was found lost (#3032). */
 	let lostAt: number | null = null;
+	/** Its lobby (#4494); null while the game is on. */
+	let lobby: Lobby | null = options.lobby ? newLobby() : null;
+	const lobbyTimes: LobbyTimes = { ...LOBBY_TIMES, ...options.lobby?.times };
+	/** The lobby as everybody was last told of it, as JSON. */
+	let lobbySaid = '';
 	let nextId = 1;
 	let seed: number | null = options.seed ?? null;
 	const breach = options.breach ?? null;
@@ -301,6 +340,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 	let pendingAlarms: ArrivalAlarm[] = [];
 	/** What a welcome says of the world (#2434): that there is one, and (#3030) that waves come in it. */
 	const sharing = {
+		...(options.id === undefined ? {} : { world: options.id }),
 		...(world ? { shared: true as const } : {}),
 		...(world?.waves ? { waves: true as const } : {})
 	};
@@ -315,11 +355,74 @@ export function createRoom(options: RoomOptions = {}): Room {
 				...(stalled ? { stalled: true } : {}),
 				...(world ? { player: world.playerOf(token) } : {})
 			}));
-	/** Into the shared world (#2434): the page's records are numbered afresh from here. */
-	const enter = (seat: Seat, entry: number, screen: Screen) => {
-		if (!world || entry === seat.entry) return;
-		world.enter(seat.id, seat.token, screen);
-		seat.entry = entry;
+	const lobbySeats = (): LobbySeat[] =>
+		[...seatsById.values()].map(({ id, conn, lastActiveTick, loaded }) => ({
+			id,
+			here: conn !== null,
+			activeAt: lastActiveTick,
+			loaded
+		}));
+	/** The lobby with whoever is in it now, as a page is told of it. */
+	const lobbyNow = (): LobbyInfo | null => {
+		if (!lobby) return null;
+		const seats = lobbySeats();
+		lobby = stepLobby(lobby, seats, ticks);
+		return lobbyInfo(lobby, seats, ticks, lobbyTimes);
+	};
+	const inLobby = () => {
+		const now = lobbyNow();
+		return now ? { lobby: now } : {};
+	};
+	const tellLobby = (now: LobbyInfo | null): Outgoing[] => {
+		const said = JSON.stringify(now);
+		if (said === lobbySaid) return [];
+		lobbySaid = said;
+		return [...seatsByConn.keys()].map((to) => ({ to, message: { kind: 'lobby', lobby: now } }));
+	};
+	/** A tick in the lobby (#4494): everybody told what changed, or the game begun. */
+	const waitInLobby = (): Outgoing[] => {
+		const now = lobbyNow();
+		if (!lobby || !begins(lobby, lobbySeats(), ticks)) return tellLobby(now);
+		lastHost = lobby.host;
+		lobby = null;
+		// Nobody is freed for what they did not press while there was nothing to fly.
+		for (const seat of seatsById.values()) seat.lastActiveTick = ticks;
+		return tellLobby(null);
+	};
+	/** Who was the host as the game began: after it, they are again. */
+	let lastHost: SeatId | null = null;
+	/** The world is lost and its end read (#4494): everybody back in the lobby, before a new one. */
+	const backToLobby = (again: () => RoomWorld) => {
+		world = again();
+		lobby = newLobby(lastHost);
+		lostAt = null;
+		for (const seat of seatsById.values()) {
+			outOfWorld(seat);
+			seat.entry = 0;
+			seat.loaded = false;
+			seat.stalled = false;
+			seat.lastActiveTick = ticks;
+			seat.idleWarned = false;
+		}
+	};
+	/** In the lobby, a new name or colour (#4494): everybody hears of it at once. */
+	const lookChanged = (seat: Seat, name?: string, colour?: string): Outgoing[] => {
+		const taken = takeToken(seat.meBucket, ticks, ME_PER_SECOND, ME_BURST);
+		seat.meBucket = taken.bucket;
+		if (!taken.ok) return [];
+		const others = [...seatsById.values()].filter((s) => s !== seat);
+		if (name !== undefined)
+			seat.name = assignName(
+				name,
+				others.map((s) => s.name)
+			);
+		const free =
+			SEAT_COLOURS.some((c) => c.hex === colour) && !others.some((s) => s.colour === colour);
+		if (colour !== undefined && free) seat.colour = colour;
+		return tellOthers(null);
+	};
+	/** What the room has of `seat`'s hands is of a world it is in no more. */
+	const outOfWorld = (seat: Seat) => {
 		seat.queue.length = 0;
 		seat.latch.clear();
 		seat.seen.clear();
@@ -331,6 +434,13 @@ export function createRoom(options: RoomOptions = {}): Room {
 		seat.dry = 0;
 		seat.quiet = 0;
 		seat.missed = [];
+	};
+	/** Into the shared world (#2434): the page's records are numbered afresh from here. */
+	const enter = (seat: Seat, entry: number, screen: Screen) => {
+		if (!world || entry === seat.entry) return;
+		world.enter(seat.id, seat.token, screen);
+		seat.entry = entry;
+		outOfWorld(seat);
 		seat.suspended = false;
 	};
 	/** Whether this tick reads `seat` for the shared world: it is in it, and its page has begun. */
@@ -531,7 +641,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 								roster: roster(),
 								seed,
 								token: seat.token,
-								...sharing
+								...sharing,
+								...inLobby()
 							}
 						}
 					];
@@ -551,6 +662,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 						heldSeat.idleWarned = false;
 						// ...and says when it is in the world again.
 						heldSeat.entry = 0;
+						// The page may have loaded afresh: the level with it (#4494).
+						heldSeat.loaded = false;
 						// The page may have loaded afresh (#2489): it is told of every car again.
 						cars.join(heldSeat.id);
 						seatsByConn.set(conn, heldSeat);
@@ -565,7 +678,8 @@ export function createRoom(options: RoomOptions = {}): Room {
 									roster: roster(),
 									seed,
 									token: heldSeat.token,
-									...sharing
+									...sharing,
+									...inLobby()
 								}
 							},
 							...tellOthers(conn)
@@ -620,7 +734,9 @@ export function createRoom(options: RoomOptions = {}): Room {
 					missed: [],
 					sayBucket: sayBucket(ticks),
 					typing: false,
-					typingBucket: typingBucket(ticks)
+					typingBucket: typingBucket(ticks),
+					loaded: false,
+					meBucket: { tokens: ME_BURST, at: ticks }
 				};
 				seatsByConn.set(conn, created);
 				seatsById.set(id, created);
@@ -643,6 +759,7 @@ export function createRoom(options: RoomOptions = {}): Room {
 							seed,
 							token: seatToken,
 							...sharing,
+							...inLobby(),
 							...(arriveDelayMs !== undefined ? { arriveDelayMs } : {})
 						}
 					},
@@ -656,6 +773,28 @@ export function createRoom(options: RoomOptions = {}): Room {
 					: [];
 			seat.heard = ticks;
 			if (message.kind === 'bye') return freeSeat(seat);
+			if (lobby) {
+				// Whatever a player does, not what their page does by itself (#4494).
+				if (['here', 'say', 'phrase', 'typing', 'me', 'start'].includes(message.kind)) {
+					seat.lastActiveTick = ticks;
+					seat.idleWarned = false;
+					seat.suspended = false;
+				}
+				if (message.kind === 'loaded') seat.loaded = true;
+				if (message.kind === 'start')
+					lobby = pressStart(lobby, seat.id, lobbySeats(), ticks, lobbyTimes);
+				if (message.kind === 'me') return lookChanged(seat, message.name, message.colour);
+				// Nobody is in the world yet, and nobody's hands are on anything.
+				if (message.kind === 'enter' || message.kind === 'input') return [];
+			}
+			// The lobby's alone: said as the game began, they come too late.
+			if (
+				message.kind === 'loaded' ||
+				message.kind === 'here' ||
+				message.kind === 'start' ||
+				message.kind === 'me'
+			)
+				return [];
 			if (message.kind === 'suspend') {
 				seat.suspended = true;
 				if (world) {
@@ -714,22 +853,26 @@ export function createRoom(options: RoomOptions = {}): Room {
 			const out: Outgoing[] = [];
 			for (const seat of [...seatsById.values()]) {
 				if (seat.conn !== null) {
-					if (ticks - seat.heard > silentTicks) {
+					// A hidden page may say nothing at all: in a lobby it is waited for as a dropped one is.
+					const silent = lobby && seat.suspended ? hiddenHoldTicks : silentTicks;
+					if (ticks - seat.heard > silent) {
 						out.push(...freeSeat(seat));
 						continue;
 					}
 					const idle = ticks - seat.lastActiveTick;
-					if (!seat.idleWarned && idle >= idleWarnTicks) {
+					const warn = lobby ? lobbyTimes.idleWarn : idleWarnTicks;
+					const kick = lobby ? lobbyTimes.idleKick : idleKickTicks;
+					if (!seat.idleWarned && idle >= warn) {
 						seat.idleWarned = true;
 						out.push({
 							to: seat.conn,
 							message: {
 								kind: 'idleWarning',
-								secondsLeft: Math.max(0, Math.ceil((idleKickTicks - idle) / 60))
+								secondsLeft: Math.max(0, Math.ceil((kick - idle) / 60))
 							}
 						});
 					}
-					if (idle >= idleKickTicks) {
+					if (idle >= kick) {
 						out.push({ to: seat.conn, message: { kind: 'bye', why: 'idle' } });
 						out.push(...freeSeat(seat));
 					}
@@ -743,6 +886,10 @@ export function createRoom(options: RoomOptions = {}): Room {
 				}
 			}
 			const reads = new Map<SeatId, SeatRead>();
+			if (lobby) {
+				out.push(...waitInLobby());
+				return { tick: ticks, out, reads };
+			}
 			const hands = new Map<SeatId, SeatRead | null | 'held' | 'gone'>();
 			const late = new Map<SeatId, SeatRead>();
 			const behind = lateSeats();
@@ -773,6 +920,11 @@ export function createRoom(options: RoomOptions = {}): Room {
 			if (turned) out.push(...tellOthers(null));
 			world?.step(ticks, hands, late);
 			if (world?.lost) lostAt ??= ticks;
+			if (options.lobby && lostAt !== null && ticks - lostAt >= lostTicks) {
+				backToLobby(options.lobby.again);
+				out.push(...tellOthers(null), ...tellLobby(lobbyNow()));
+				return { tick: ticks, out, reads };
+			}
 			if (breach) {
 				const poses = new Map<SeatId, Pose>();
 				for (const seat of seatsById.values()) if (seat.pose) poses.set(seat.id, seat.pose);
@@ -851,6 +1003,10 @@ export function createRoom(options: RoomOptions = {}): Room {
 		},
 		get ended() {
 			return lostAt !== null && ticks - lostAt >= lostTicks;
+		},
+		get lobby() {
+			const seats = lobbySeats();
+			return lobby && lobbyInfo(stepLobby(lobby, seats, ticks), seats, ticks, lobbyTimes);
 		},
 		queued: (id) => seatsById.get(id)?.queue.length ?? 0,
 		acked: (id) => seatsById.get(id)?.ack ?? null
