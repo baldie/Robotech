@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ARMOUR } from '../drive/armour';
+import { CHANGE, riding, rulesOf, steps, STILL } from '../earth/armourSkid.checks';
 import { townOf } from '../earth/scout.checks';
 import { onStreet } from '../smoke/dustTrails';
 import {
@@ -18,6 +19,7 @@ import {
 	type ArmourAudioState
 } from './armour';
 import { CITY_CLIPS } from './city';
+import { cycloneSurface } from './cycloneRide';
 import { DRIVE_CLIPS } from './drive';
 import { FILM_CLIPS, FILM_USES } from './film';
 import { STEP_CLIPS, STEP_LUFS } from './steps';
@@ -154,22 +156,61 @@ describe('Cyclone armour sounds on Earth (#3448)', () => {
 		});
 	});
 
-	it('classifies Earth streets as road/hard and lawns/sand as dirt/soft, matching onStreet', () => {
+	it('classifies paved Earth streets as road/hard and dirt streets, lawns and sand as dirt/soft (#4394)', () => {
 		const { layout } = townOf(5).sim;
-		const street = layout.streets[0]!;
-		const mid =
-			street.axis === 'x'
-				? { x: (street.from + street.to) / 2, y: 0, z: street.at }
-				: { x: street.at, y: 0, z: (street.from + street.to) / 2 };
+		const main = layout.streets[0]!;
+		const paved = { x: 0, y: 0, z: main.at };
+		const westDirt = { x: main.from + 1, y: 0, z: main.at };
+		const eastDirt = { x: main.to - 1, y: 0, z: main.at };
+		const dirtSide = layout.streets.find((s) => s.paved === null)!;
+		const dirtSideMid =
+			dirtSide.axis === 'x'
+				? { x: (dirtSide.from + dirtSide.to) / 2, y: 0, z: dirtSide.at }
+				: { x: dirtSide.at, y: 0, z: (dirtSide.from + dirtSide.to) / 2 };
 		const sand = { x: 450, y: 0, z: 450 };
 
-		expect(armourSkidSurface(layout, mid)).toBe(onStreet(layout, mid) ? 'road' : 'dirt');
-		expect(armourSkidSurface(layout, mid)).toBe('road');
-		expect(armourGround(layout, mid)).toBe('hard');
+		expect(armourSkidSurface(layout, paved)).toBe('road');
+		expect(onStreet(layout, paved)).toBe(true);
+		expect(armourGround(layout, paved)).toBe('hard');
+		expect(cycloneSurface(layout, paved)).toBe('road');
 
-		expect(armourSkidSurface(layout, sand)).toBe(onStreet(layout, sand) ? 'road' : 'dirt');
-		expect(armourSkidSurface(layout, sand)).toBe('dirt');
-		expect(armourGround(layout, sand)).toBe('soft');
+		for (const spot of [westDirt, eastDirt, dirtSideMid, sand]) {
+			expect(armourSkidSurface(layout, spot)).toBe('dirt');
+			expect(onStreet(layout, spot)).toBe(false);
+			expect(armourGround(layout, spot)).toBe('soft');
+			expect(cycloneSurface(layout, spot)).toBe('sand');
+		}
+	});
+
+	it('skidding into armour on main street dirt reports dirt and no sparks, while paved downtown reports road (#4394)', () => {
+		const rules = rulesOf(5, '&saddlegun=off');
+		const { layout } = townOf(5).sim;
+		const skidAt = (x: number) =>
+			steps(
+				riding(rules, x, 0, Math.PI / 2, 34),
+				[
+					[1, CHANGE],
+					[100, STILL]
+				],
+				rules
+			).flatMap((s) => {
+				const drag = skidHeard(s.drive);
+				return drag ? [drag] : [];
+			});
+
+		const dirtSkid = skidAt(-299);
+		expect(dirtSkid.length).toBeGreaterThan(10);
+		for (const drag of dirtSkid) {
+			expect(armourSkidSurface(layout, drag.at)).toBe('dirt');
+			expect(onStreet(layout, drag.at)).toBe(false);
+		}
+
+		const pavedSkid = skidAt(-40);
+		expect(pavedSkid.length).toBeGreaterThan(10);
+		for (const drag of pavedSkid) {
+			expect(armourSkidSurface(layout, drag.at)).toBe('road');
+			expect(onStreet(layout, drag.at)).toBe(true);
+		}
 	});
 
 	it('keeps every slice strictly within its clip length and every gain finite', () => {
