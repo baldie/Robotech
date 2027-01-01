@@ -256,7 +256,8 @@ function makeSky(
 					boxes.filter((e) => e.building === id && !!(e.layers & LAYER.BUILDING)).map((e) => e.box),
 					onRoofs[id] ?? [],
 					!!layout.buildings[id]?.prefab,
-					wider
+					wider,
+					!!layout.buildings[id]?.prefab?.whole
 				))
 			);
 		return made;
@@ -338,17 +339,20 @@ function roofFloor(
 	standing: readonly Standing[],
 	/** A pre-built home (#2912): its roof is the slants either side of its ridge, and nothing under a hole. */
 	home = false,
-	wider = 0
+	wider = 0,
+	/** A gas station that stands whole (#4345): its roof is its canopy, level, and by far its widest box. */
+	level = false
 ): Roof | null {
 	const topOf = (b: (typeof parts)[number]) => b.center.y + b.half.y;
 	const highest = (of: typeof parts) => [...of].sort((a, b) => topOf(b) - topOf(a))[0];
-	const slants = home ? parts.filter((b) => b.slope) : [];
+	const wide = (b: (typeof parts)[number]) => b.half.x * b.half.z;
+	const widest = (of: typeof parts) => [...of].sort((a, b) => wide(b) - wide(a));
+	const slants = level ? widest(parts).slice(0, 1) : home ? parts.filter((b) => b.slope) : [];
 	const top = highest(home ? slants : parts);
 	if (!top) return null;
 	if (home) {
 		// Its walls, by far its widest box, stand higher than what is left of a roof that has gone.
-		const wide = (b: (typeof parts)[number]) => b.half.x * b.half.z;
-		const [walls] = parts.filter((b) => !b.slope).sort((a, b) => wide(b) - wide(a));
+		const [walls] = widest(parts.filter((b) => !b.slope));
 		if (walls && topOf(walls) > topOf(top)) return null;
 		// What is higher than its ridge is a chimney (#3494): it goes round that.
 		standing = [
@@ -398,13 +402,13 @@ function roofFloor(
 				)
 		: surface;
 	const floor = openFloor({ bounds, body, standing, height });
-	const wide = standing.map((s) => rectShape(grown(s, body)));
+	const taken = standing.map((s) => rectShape(grown(s, body)));
 	const stands = (p: Spot) =>
 		p.x >= bounds.x0 &&
 		p.x <= bounds.x1 &&
 		p.z >= bounds.z0 &&
 		p.z <= bounds.z1 &&
-		!wide.some((s) => inside(s, p));
+		!taken.some((s) => inside(s, p));
 	// It lands on a slant and makes for one; stepping over the corner between two, it is let.
 	const lands = (p: Spot) =>
 		stands(p) &&

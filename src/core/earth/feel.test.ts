@@ -11,13 +11,15 @@ import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run, type RunInput, type RunStep } from '../run';
 import { FEEL, feltFrom } from './feel';
+import { herless } from './regis';
 import { STORM } from './stormRing';
 import { FLOWER_CODE } from './flowerStep';
 import { SCOUT, scoutAt, scoutsApart, scoutUp, stepScout, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 
 const { sim, world, ground } = townOf(5);
-const rules = buildCityRules(dataOf(5), code, { sim });
+// Without the Regis: she stops one that is in the player's hearing, and this is what the Invid feel (#4340).
+const rules = herless(buildCityRules(dataOf(5), code, { sim }));
 const STAND = hands();
 const press = hands({ shoot: () => true });
 const moving = (forward: number, right = 0) =>

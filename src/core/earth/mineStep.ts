@@ -155,12 +155,33 @@ export function blastsOf(step: RunStep, ats: readonly Vec3[], rules: RunRules): 
 			if (damage > 0)
 				run = applyHit(run, { victim: { kind: 'scout', id: s.id }, damage, source: at }, rules).run;
 		}
-		const soles = run.foot?.position;
-		if (!soles || run.death.mia) continue;
-		const target = pilotTarget(soles);
-		if (off(at, target.center) <= t.pilot && share(at, target) > 0)
-			run = applyHit(run, { victim: { kind: 'pilot' }, damage: 1, source: at }, rules).run;
+		run = blastOnPilot(run, at, rules);
 	}
+	return blasted(step, run);
+}
+
+/** ...and to the pilot of `step` alone, the Invid having had theirs (#4345). */
+export function blastsOnPilot(step: RunStep, ats: readonly Vec3[], rules: RunRules): RunStep {
+	return blasted(
+		step,
+		ats.reduce((run, at) => blastOnPilot(run, at, rules), step.run)
+	);
+}
+
+/** `run` with its pilot killed by a blast at `at`, if it is near enough, with nothing solid between. */
+function blastOnPilot(run: Run, at: Vec3, rules: RunRules): Run {
+	const t = rules.mines?.tuning;
+	const soles = run.foot?.position;
+	if (!t || !soles || run.death.mia) return run;
+	const target = pilotTarget(soles);
+	if (off(at, target.center) > t.pilot) return run;
+	const occluders = occludersOf(rules);
+	if (occluders && exposure(occluders, at, target) <= 0) return run;
+	return applyHit(run, { victim: { kind: 'pilot' }, damage: 1, source: at }, rules).run;
+}
+
+/** `step` left as `run` by its blasts, the pilot's death told if that is what they did. */
+function blasted(step: RunStep, run: Run): RunStep {
 	const died = !step.run.death.mia && run.death.mia;
 	return {
 		...step,
