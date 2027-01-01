@@ -62,6 +62,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/render/city/seams.sweep.test.ts': 52,
 	'src/core/collision/rams.sweep.test.ts': 51,
 	'src/core/earth/houses.sweep.test.ts': 50,
+	'src/core/earth/flyApart.sweep.test.ts': 50,
 	'src/core/net/json.sweep.test.ts': 48,
 	'src/core/city/checkpoints.sweep.test.ts': 47,
 	'tools/assets/bakedCollision.sweep.test.ts': 44,

@@ -445,7 +445,7 @@ export function skyOf(
 /** What it stands on at `to`. */
 const floorAt = (sky: Sky, { roof }: Landing): OpenGround =>
 	(roof === undefined ? null : sky.roof(roof)) ?? sky.ground;
-const heightAt = (sky: Sky, to: Landing): number => floorAt(sky, to).height(to.x, to.z);
+export const heightAt = (sky: Sky, to: Landing): number => floorAt(sky, to).height(to.x, to.z);
 
 /** Flight speed, climb, clearance and limits: `FLY` for Scouts, or a bigger Invid's own (#3732). */
 export type FlyTuning = Readonly<
@@ -482,14 +482,20 @@ export const skyOpen = (sky: Sky, p: Spot, on: Landing['roof']): boolean =>
 /** Whom it keeps clear of as it lands: others, by where they are or are about to be, each by so much. */
 export interface Taken extends Vec3 {
 	readonly by: number;
+	/** Another's own place to stand: how far it still is from it (m), 0 once it is on it. Whoever is nearer theirs keeps it (#4346). */
+	readonly left?: number;
 }
+
+/** Whether `t` is in the way of one standing at `p`, `y` up. */
+const blocks = (t: Taken, p: Spot, y: number): boolean =>
+	Math.abs(t.y - y) <= 3 && apart(t, p) < t.by - 1e-6;
 
 /** The spot nearest `to` it can land on with nobody there; null where there is none. */
 export function roomAt(sky: Sky, to: Landing, taken: readonly Taken[]): Landing | null {
 	const floor = floorAt(sky, to);
 	const free = (p: Spot) => {
 		const y = floor.height(p.x, p.z);
-		return taken.every((t) => Math.abs(t.y - y) > 3 || apart(t, p) >= t.by - 1e-6);
+		return !taken.some((t) => blocks(t, p, y));
 	};
 	if (free(to)) return to;
 	let best: Landing | null = null;
@@ -623,6 +629,13 @@ export function flyOn(
 	if (apart(free, to) > 0.01) to = { ...to, ...free };
 	const room = roomAt(sky, to, taken);
 	if (room && room !== to && ms + flightMs(sky, here, room, t) <= t.longestMs) to = room;
+	else if (room !== to) {
+		// It is another's, who is nearer it: both making for it, they would hold each other off it for
+		// good (#4346). It gives way to the next best, or to the ground, however long it has been up.
+		const [y, far] = [heightAt(sky, to), apart(here, to)];
+		if (taken.some((o) => o.left !== undefined && o.left <= far && blocks(o, to, y)))
+			to = room ?? roomAt(sky, sky.ground.free(here), taken) ?? to;
+	}
 
 	const left = apart(here, to);
 	const [ux, uz] = left > 1e-6 ? [(to.x - here.x) / left, (to.z - here.z) / left] : [0, 0];

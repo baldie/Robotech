@@ -54,11 +54,10 @@ import {
 	bleeding,
 	HIDING,
 	LEFT_ALONE,
-	SCOUT,
+	landsBy,
 	scoutAt,
 	scoutUp,
 	stepKnocked,
-	TROOPER_ELBOW,
 	TROOPER_EYE,
 	TROOPER_SCALE,
 	TROOPER_SIZE,
@@ -577,15 +576,6 @@ function unroofed(s: Scout): Scout {
 	delete out.roof;
 	delete out.flyMs;
 	return out;
-}
-
-/** Where `s` is, and where it is about to land, for another to keep clear of. */
-function landsBy(s: Scout): Taken[] {
-	const by = SCOUT.apart.least + 0.4 + TROOPER_ELBOW * (s.trooper ? 2 : 1);
-	const at = { ...s.position, by };
-	if (!s.flight) return [at];
-	const { x, z } = s.flight.to;
-	return [at, { x, y: s.position.y, z, by }];
 }
 
 const roofOf = (sky: Sky, p: Spot | Vec3): number | undefined =>
@@ -1153,7 +1143,7 @@ function above(
 		mind = { ...mind, place: null, looked: [], dwellMs: 0, thinkMs: 0 };
 
 	const clearOfTaken: Taken[] =
-		!was.flight && was.flyMs !== undefined ? [] : others.flatMap(landsBy);
+		!was.flight && was.flyMs !== undefined ? [] : others.flatMap((o) => landsBy(sky, was, o, 0.4));
 	if (sees && alert.at) clearOfTaken.push({ ...alert.at, by: t.fire.stand });
 
 	// Currently flying through the air (#3732).

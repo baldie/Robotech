@@ -23,7 +23,7 @@
  */
 import { clamp } from '../math';
 import type { Spot } from './openGround';
-import { SCOUT, type Scout, type ScoutStep } from './scout';
+import type { Scout, ScoutStep } from './scout';
 import {
 	dropOn,
 	flightMs,
@@ -90,21 +90,9 @@ export const ENFORCER_WINGS: Wings = {
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrap = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 
-/** Where the players are, by `room` (m), and `others` of the Invid, now and as they land. */
-export function keptOff(
-	players: readonly Scout['position'][],
-	room: number,
-	others: readonly Scout[] = []
-): Taken[] {
-	const by = SCOUT.apart.least + 0.4;
-	return [
-		...players.map((p) => ({ ...p, by: room })),
-		...others.flatMap((s) => [
-			{ ...s.position, by },
-			...(s.flight ? [{ ...s.flight.to, y: s.position.y, by }] : [])
-		])
-	];
-}
+/** Where the players are, by `room` (m). */
+export const keptOff = (players: readonly Scout['position'][], room: number): Taken[] =>
+	players.map((p) => ({ ...p, by: room }));
 
 /** Whether going to `to` from `here` is no way off from `lead`, where it has its quarry. */
 const nears = (here: Spot, to: Spot, lead: Spot | null) =>

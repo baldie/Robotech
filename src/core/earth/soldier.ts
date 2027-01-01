@@ -55,6 +55,7 @@ import { onGround, stepOn, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
 	floorUnder,
+	landsBy,
 	SCOUT,
 	scoutAt,
 	scoutUp,
@@ -604,7 +605,13 @@ export function stepSoldier(
 	const sees = alert.state === 'spotted' && alert.sees;
 	const known = alert.state === 'unaware' ? null : alert.at;
 	const off = known ? apart(known, here) : Infinity;
-	const landsOff = () => keptOff(players, SOLDIER_WINGS.room, others);
+	const landsOff = () => {
+		const sky = skyFor(w, fallen);
+		return [
+			...keptOff(players, SOLDIER_WINGS.room),
+			...others.flatMap((o) => landsBy(sky, was, o, 0.4))
+		];
+	};
 	if (was.flight) {
 		// Its ball swelling, in the air, or just down (#4163): it looks and listens, and does nothing else.
 		const sky = skyFor(w, fallen);
