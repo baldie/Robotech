@@ -114,6 +114,46 @@ describe('the session recorder (#3864)', () => {
 		expect(stretches[0]!.seconds).toBeLessThan(10.2);
 	});
 
+	it('leaves out what runs behind the loading card, and counts the first frame seen after it (#4417)', () => {
+		const { r, play } = setup();
+		play(5);
+		// The city is built behind the card: freezes, then seconds of frames nobody sees.
+		r.covered = true;
+		r.frame(3000, 900, 60, NO_GPU);
+		play(10);
+		// The card is gone. This frame's interval is still the last covered one's...
+		r.covered = false;
+		r.frame(400, 8, 6, NO_GPU);
+		// ...and this one's is the first the player saw.
+		r.frame(130, 8, 6, NO_GPU);
+		play(4);
+		const { stretches, freezes } = r.part();
+		expect(freezes.map((f) => f.ms)).toEqual([130]);
+		expect(stretches).toHaveLength(1);
+		expect(stretches[0]).toMatchObject({ worst: 130, cpu: 8.1 });
+		expect(stretches[0]!.seconds).toBeGreaterThan(9);
+		expect(stretches[0]!.seconds).toBeLessThan(9.4);
+	});
+
+	it('files the first frames seen after the card under the new place, not the one before it (#4417)', () => {
+		const city = { ...LOOK, place: 'city', body: 'fighter', supply: { seed: 7, draw: 0 } } as const;
+		let look: PlayLook = { ...LOOK, place: 'space', body: 'fighter', supply: null };
+		const { r, play } = setup(() => look);
+		play(5.5);
+		r.covered = true;
+		look = city;
+		play(10);
+		r.covered = false;
+		r.frame(400, 8, 6, NO_GPU);
+		r.frame(130, 8, 6, NO_GPU);
+		play(4);
+		const { stretches, freezes } = r.part();
+		expect(freezes).toMatchObject([{ ms: 130, place: 'city', supply: city.supply, since: 0 }]);
+		expect(stretches.map((s) => s.place)).toEqual(['space', 'city']);
+		expect(stretches[0]!.worst).toBeLessThan(17);
+		expect(stretches[1]!.worst).toBe(130);
+	});
+
 	it('files a stretch under where it was played, every body, the busiest look and the nearest fall', () => {
 		let look = LOOK;
 		const { r, play } = setup(() => look);
