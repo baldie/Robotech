@@ -22,6 +22,7 @@ import {
 	type Ended,
 	type Focus
 } from './attention';
+import { showingIn, shownTo, type Shown } from './company';
 import { cuesOf } from './cues';
 import {
 	CURIOUS,
@@ -160,13 +161,18 @@ function attending(
 	const { weights, tells } = curious;
 	const { world, swarm } = kit;
 	const hides = rules.storm?.stormHides;
+	/** Whether `s` goes by what it sees of the others: a Scout, and not where a tool has taken them out of its view. */
+	const social = (s: Scout) => !s.kind && swarm?.mind === 'B';
+	const showing = showingIn(all, tick);
+	/** What others have plainly noticed, as `s` sees them. */
+	const company = (s: Scout): readonly Shown[] =>
+		social(s) ? shownTo(s, all, showing, world.sight, hides) : [];
 
 	/** What `s` settles on about `a`'s focus, all of them as the step began. */
 	const settle = (s: Scout, a: Attention, focus: Focus): readonly [Attention, Settled] => {
 		// One look at them for this choice and no other (../swarm has its own), and none where those have none.
-		const sees = !s.kind && swarm?.mind === 'B';
-		const view = sees
-			? neighborView(s, all, world.sight, hides, NEIGHBORS, swarm.profile?.neighbors)
+		const view = social(s)
+			? neighborView(s, all, world.sight, hides, NEIGHBORS, swarm?.profile?.neighbors)
 			: NO_NEIGHBORS;
 		const ground = openGroundOf(world.layout, world.world, fallen);
 		const options = s.kind ? looks(focus) : optionsFor(s, focus, ground, tick, view);
@@ -181,7 +187,8 @@ function attending(
 			return {
 				options: options.map((o) => ({ ...o, worth: worthOf(weights, o) })),
 				chose: took.does,
-				by: pick(alone).does === took.does ? 'direct' : 'social'
+				// What it only saw another at it would not have on its mind at all.
+				by: focus.family !== 'shown' && pick(alone).does === took.does ? 'direct' : 'social'
 			};
 		};
 		const next: Attention =
@@ -199,9 +206,10 @@ function attending(
 		const hold = holdOf(s, rumbles);
 		if (hold === 'down') return { scout: calm(s), hold };
 		const senses = s.senses ?? [];
-		if (!senses.length && !s.attention) return { scout: s, hold };
+		const shown = company(s);
+		if (!senses.length && !shown.length && !s.attention) return { scout: s, hold };
 		const alerted = s.alert.state !== 'unaware';
-		let a = notice(s.attention, { tick, from: s.position, senses, alerted });
+		let a = notice(s.attention, { tick, from: s.position, senses, shown, alerted });
 		let settledOn: Settled | undefined;
 		// It flies to where it is going, too: that is no stop.
 		if (a?.doing) a = hold && hold !== 'flight' ? dropped(a, tick) : goOn(a, s, tick);

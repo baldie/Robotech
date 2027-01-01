@@ -12,7 +12,6 @@
 // out: the pilot has a contact shadow on the ground.
 import type { Scene } from '@babylonjs/core/scene';
 import { POOL_WARM } from './cityLights';
-import { CYCLONE_PAINT_GLSL } from './cyclonePaint';
 import { propFragment, PROP_LIT_CAP } from './propShader';
 import { SMUDGE_ALBEDO, SMUDGE_DECL } from './riderSmudges';
 import type { ShadeMode } from './shadowShader';
@@ -93,22 +92,6 @@ const LAMP_ADD = /* glsl */ `
 		color = mix(color, min(${vec3(POOL_WARM)} * (0.35 + 0.75 * albedo), vec3(${PROP_LIT_CAP.toFixed(2)})), ${LAMP_ON_PILOT.toFixed(2)} * lampLight(vPos, n));
 		color *= roomTone;`;
 
-/** The big boots on foot (#4277, ./footBoots): the armour's own picture in its paint (4, its plates), as it is in the armour. */
-const BOOTS_DECL = /* glsl */ `#ifdef ARMOUR_BOOTS
-${CYCLONE_PAINT_GLSL}
-vec3 bootPaint(vec3 c) {
-#ifdef BOOTS_LINEAR
-	c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
-#endif
-	return cyclonePaintColor(c, 4.0);
-}
-#endif
-`;
-const BOOTS_ALBEDO = /* glsl */ `#ifdef ARMOUR_BOOTS
-	albedo = bootPaint(albedo);
-#endif
-`;
-
 /** `source` with its one `from` replaced; throws if the prop shader no longer has it. */
 function splice(source: string, from: string, to: string): string {
 	if (source.split(from).length !== 2)
@@ -119,8 +102,8 @@ function splice(source: string, from: string, to: string): string {
 /** The prop fragment with the pilot's light in it; `mode` is the rig's: the maps are read in 'full' only. */
 export function pilotFragment(mode: ShadeMode): string {
 	let source = propFragment(mode === 'full' ? 'full' : 'off');
-	source = splice(source, '\talbedo *= vColor.rgb;', `${BOOTS_ALBEDO}${SMUDGE_ALBEDO}`);
-	source = splice(source, 'void main() {', `${SMUDGE_DECL}${BOOTS_DECL}${LAMP_DECL.trimStart()}`);
+	source = splice(source, '\talbedo *= vColor.rgb;', SMUDGE_ALBEDO);
+	source = splice(source, 'void main() {', `${SMUDGE_DECL}${LAMP_DECL.trimStart()}`);
 	source = splice(source, '\n\t\tcolor *= lit;', LAMP_ADD);
 	if (mode !== 'full') return source;
 	return splice(

@@ -1,8 +1,8 @@
 /**
- * The scripts with a player in them (#4063): `encounter`, `getaway` and `bait`, which feed the
+ * The scripts with a player in them (#4063): `encounter`, `getaway`, `bait` and `passing`, which feed the
  * guardrails and are never scored. Hands on a clock that read nothing of the run, laid out by
  * the ground alone as ../scenarios.sites does it, with that file's own tools. Every Invid can
- * see the player as it begins, but for `glass`.
+ * see the player as it begins, but for `glass`, and in `passing` (#4297), where none can.
  */
 import { SHOULDER } from '../../../../src/core/onfoot/camera';
 import { PILOT } from '../../../../src/core/onfoot/pilot';
@@ -26,8 +26,22 @@ import {
 } from '../scenarios.sites';
 import { legs } from '../scenarios.validation';
 import type { KindName, Split } from './scorecard.plan';
-import type { Open, Site } from './trial.lay';
-import { SCRIPTS } from './trial.scripts';
+import {
+	cueOf,
+	EIGHT,
+	FIRST,
+	happens,
+	pairAt,
+	payloadOf,
+	plain,
+	rosterOf,
+	ticksAt,
+	waysTo,
+	type Layer,
+	type Open,
+	type Site
+} from './trial.lay';
+import { SCRIPTS, STUFF } from './trial.scripts';
 
 interface Laid {
 	readonly player: SwarmCase['player'];
@@ -104,7 +118,7 @@ function flight(t: Town, p: Spot, yaw: number, metres: number, rnd: () => number
 }
 const HORIZON = ticks(90);
 /** From tick `at` to the end of a case, at a run (m). */
-const rest = (at: number) => ((HORIZON - at) / 60) * SPRINT;
+const runsFor = (at: number) => ((HORIZON - at) / 60) * SPRINT;
 const LAPS = 5;
 
 const LAYS: Readonly<Record<string, Lay>> = {
@@ -118,7 +132,7 @@ const LAYS: Readonly<Record<string, Lay>> = {
 			const over = half.ticks + 20;
 			const last = jog(over + 90, 7);
 			const then = last.from + last.ticks + 5;
-			const on = flight(t, b, yaw, rest(then), rnd);
+			const on = flight(t, b, yaw, runsFor(then), rnd);
 			if (!on) return null;
 			return {
 				...{ player: { ...a, yaw: cm(yaw) }, look: a, starts: watching(t, a, 34, 68) },
@@ -202,7 +216,7 @@ const LAYS: Readonly<Record<string, Lay>> = {
 						...([t, p, 40, 68] as const),
 						(o) => [corner, end, last].every((q) => apart(o, q) > 30) && !t.spies(o, end)
 					);
-					const on = starts.length < 16 ? null : flight(t, last, yaw, rest(700), rnd);
+					const on = starts.length < 16 ? null : flight(t, last, yaw, runsFor(700), rnd);
 					if (!on) continue;
 					return {
 						...{ player: { ...p, yaw: cm(yaw) }, look: p, starts },
@@ -268,7 +282,7 @@ const LAYS: Readonly<Record<string, Lay>> = {
 			if (!t.lane(q, from(q, yaw, THROW.lands + 8))) return null;
 			if (!clearOfPlants(t, q)) return null;
 			const [side, on] = HANDS.map(
-				(k) => [k, flight(t, q, yaw + k * LEFT, rest(100), rnd)] as const
+				(k) => [k, flight(t, q, yaw + k * LEFT, runsFor(100), rnd)] as const
 			).find(([, legs]) => legs) ?? [1, null];
 			if (!on) return null;
 			return {
@@ -364,3 +378,64 @@ export function quarry(o: Open, split: Split, rnd: () => number, kind: KindName)
 		})
 	};
 }
+
+/** How far off their street the pilot hides, and how far past it they come out (m). */
+const HIDES = { near: 16, far: 24, over: 7 } as const;
+/**
+ * A pilot out of sight of all of them beside their street, and something going off before two that
+ * look that way (#4297). The pilot comes out a while after, across the street at a run and away. So
+ * whoever went to look at the thing, or stood and looked, is somewhere else by then than one that did not.
+ */
+export const passing: Layer = (o, split, rnd) => {
+	const { what, far, aside, waitMs } = SCRIPTS.passing[split];
+	const { town: t } = o;
+	const stuff = STUFF[what];
+	const out = FIRST + ticksAt(waitMs);
+	for (const { yaw: along, ...mid } of shuffled(streetSpots(t), rnd))
+		for (const hand of HANDS) {
+			const yaw = along + hand * LEFT;
+			const b = from(mid, yaw, HIDES.over);
+			const a = [HIDES.near, HIDES.far]
+				.map((off) => from(mid, yaw, -off))
+				.find((p) => t.lane(p, b, 1.2));
+			if (!a) continue;
+			const unseen = (q: Spot) => t.spies(q, mid) && !t.spies(q, a);
+			const starts = crowd(t, mid, { near: 25, far: 66 }, unseen);
+			if (starts.length < 18) continue;
+			for (const p of shuffled(o.spots, rnd).filter((q) => apart(q, mid) < 60 && t.stands(q)))
+				for (const turn of EIGHT) {
+					const two = pairAt(o, p, turn, far, aside, payloadOf(stuff, p));
+					if (!two || !two.every((q) => unseen(q) && apart(q, mid) >= 25)) continue;
+					const ways = waysTo(o, two, p);
+					// The rest no nearer to it than in any other kind (./trial.lay `others`): one that stood beside it would be there in no time.
+					const rest = starts.filter((q) => apart(q, p) > 25 && two.every((w) => apart(w, q) > 6));
+					if (!ways.reachable || rest.length < 15) continue;
+					const crossed = out + ticks(apart(a, b) / SPRINT) + 4;
+					const on = flight(t, b, yaw, runsFor(crossed), rnd);
+					if (!on) continue;
+					const more = facing(rest, mid).map((s) => ({ ...s, role: 'scout' as const }));
+					return {
+						scouts: [...two, ...more.slice(1, 15)],
+						// The nearest of the others: with one Scout or with fifteen.
+						soldier: { ...more[0]!, role: 'soldier' as const },
+						proof: { far: ways.nearM, hides: cm(apart(a, mid)), legs: on.length / 2 },
+						fixture(c, own) {
+							const scouts = c.total - c.leaders;
+							const witnesses = [1, 2].slice(0, scouts);
+							const cue = cueOf(FIRST, stuff, {
+								...{ id: 1, as: 'real', harm: 'harmless', witnesses, ...ways }
+							});
+							return {
+								staging: { case: c.id, roster: rosterOf(own), cues: [cue] },
+								...{ starts: own, held: FIRST - 1, ...plain },
+								script: happens(FIRST, 1, stuff, p),
+								player: { ...a, yaw: cm(yaw) },
+								hides: true,
+								hands: [dash(out, apart(a, b)), ...dashes(crossed, ...on)]
+							};
+						}
+					};
+				}
+		}
+	return null;
+};

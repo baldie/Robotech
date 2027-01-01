@@ -15,6 +15,7 @@ import { STEP_MS } from '../../core/loop';
 import { approach } from '../../core/math';
 import type { Pose } from '../../core/net/mp/messages';
 import { answeredGait, blowFrom, stepMoves, UNMOVED } from '../battloidMoves';
+import { plantedAmount, stepPlanted } from '../plantedFeet';
 import { carriedGait, stepWeight, UPRIGHT, type CarriedGait } from '../weight';
 
 const STILL: Gait = { right: 0, left: 0, bob: 0 };
@@ -44,6 +45,8 @@ export function createRemoteCraftGait(weighs = true, answers = true): RemoteCraf
 	let gait = 0;
 	let weight = UPRIGHT;
 	let moves = UNMOVED;
+	/** How much of the ground its legs have found (#4347); null before its first pose. */
+	let found: number | null = null;
 	/** How fast it was coming down when last seen in the air, m/s; 0 on its feet. */
 	let falling = 0;
 	/** When the last blow it has rocked from was; undefined before its first pose, whose blow is old news. */
@@ -57,6 +60,7 @@ export function createRemoteCraftGait(weighs = true, answers = true): RemoteCraf
 				gait = 0;
 				weight = UPRIGHT;
 				moves = UNMOVED;
+				found = null;
 				falling = 0;
 				struckAt = pose.struck?.atMs ?? null;
 				return STILL;
@@ -65,6 +69,13 @@ export function createRemoteCraftGait(weighs = true, answers = true): RemoteCraf
 			if (struckAt === undefined) struckAt = pose.struck?.atMs ?? null;
 			const crouch = pose.crouch ?? 0;
 			const t = tuningAt(defaultGuardianTuning, pose.stand, pose.park, crouch);
+			found = stepPlanted(found, {
+				grounded: !pose.air,
+				progress: pose.progress,
+				stand: pose.stand,
+				boost: !!pose.boost,
+				dtMs
+			});
 			if (last && dtMs > 0) {
 				const dt = dtMs / 1000;
 				let vx = (pose.x - last.x) / dt;
@@ -127,12 +138,21 @@ export function createRemoteCraftGait(weighs = true, answers = true): RemoteCraf
 			last = { tick: pose.tick, x: pose.x, y: pose.y, z: pose.z, heading: h };
 			const g = gait * (1 - pose.park);
 			const stood = { stand: pose.stand, crouch, walk: g, grounded: !pose.air, downMs: null };
-			if (g <= 1e-6)
-				return answeredGait(carriedGait(STILL, stride, 0, pose.stand, weight), moves, stood);
+			const planted = plantedAmount(found, Math.max(g, weight.skim), pose.stand);
+			const carried = (gaitNow: Gait, amount: number) =>
+				answeredGait(
+					{
+						...carriedGait(gaitNow, stride, amount, pose.stand, weight),
+						...(planted > 0 && { planted })
+					},
+					moves,
+					stood
+				);
+			if (g <= 1e-6) return carried(STILL, 0);
 			const phase = Math.PI * stride;
 			const right = t.swing * g * Math.cos(phase);
 			const walk = { right, left: -right, bob: t.bob * g * (Math.abs(Math.sin(phase)) - 1) };
-			return answeredGait(carriedGait(walk, stride, g, pose.stand, weight), moves, stood);
+			return carried(walk, g);
 		}
 	};
 }

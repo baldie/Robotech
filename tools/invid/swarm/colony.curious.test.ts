@@ -259,14 +259,16 @@ describe('two sets of weights', () => {
 
 describe('two of them', () => {
 	const steps = playScene(SCENES.pair);
-	it('the one that saw nothing has nothing of it, and nothing the other does is news', () => {
+	it('the one that saw nothing has nothing of it by itself, and what the other does is no event', () => {
 		expect(tallyOf(steps, 1).chose.inspect).toBe(1);
 		const second = one(steps, 2);
 		// It has its own look at the smoke only once its own eyes are on it.
 		const own = second.findIndex((s) => s.senses);
 		const upTo = own < 0 ? second.length : own;
 		expect(upTo).toBeGreaterThan(20);
-		expect(second.slice(0, upTo).every((s) => !s.attention)).toBe(true);
+		// Till then all it has is that the first looks at something (#4297).
+		const had = second.slice(0, upTo).flatMap((s) => s.attention?.focus?.family ?? []);
+		expect(new Set(had)).toEqual(new Set(['shown']));
 		expect(evidenceOf(steps).flat()).toHaveLength(1);
 		harmless(steps);
 	});
@@ -274,6 +276,9 @@ describe('two of them', () => {
 	it('muted, neither goes by the other in any choice', () => {
 		const muted = playScene(SCENES.pair, { table: CURIOUS_REFERENCE, mute: true });
 		for (const id of [1, 2]) expect(tallyOf(muted, id).social).toBe(0);
+		expect(tallyOf(steps, 2).social).toBeGreaterThan(0);
+		for (const s of [...one(muted), ...one(muted, 2)])
+			expect(s.attention?.focus?.family).not.toBe('shown');
 		for (const s of muted)
 			for (const t of s.curious ?? [])
 				for (const o of t.options ?? []) expect(o.cues.company ?? 0).toBe(0);
