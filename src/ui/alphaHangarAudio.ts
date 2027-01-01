@@ -1,30 +1,105 @@
 /**
- * The Alpha Fighter's hangar, heard (#4362): the cloth dragged off it, the Beta's
- * stirring, and the jet's engines catching when its repair is done. Made here out of
- * noise and two tones: no recording of David's fits, and there is none to fetch. The
- * scrap going in is a salvage's own sounds (./scrapAudio).
+ * The Alpha Fighter's hangar, heard (#4362): the cloth coming off a jet, which is
+ * David's own recording (#4493, core/audio/jetCloth), and the jet's engines catching
+ * when its repair is done, made here out of noise and two tones. The Beta's cloth
+ * stirs without a sound. The scrap going in is a salvage's own sounds (./scrapAudio).
  *
  * Played on the engine's bus, so Sound mute, the hidden tab and MIA's hush cover it.
  * Every level is a guess (taste:audio), not yet heard by David.
  */
+import clothOgg from '../../assets/audio/sfx/cloth_unfurl.ogg?url';
+import clothAac from '../../assets/audio/sfx/cloth_unfurl.m4a?url';
 import { alarmVoice } from '../core/audio/carAlarm';
 import type { Ear } from '../core/audio/intruder';
+import { jetClothGain } from '../core/audio/jetCloth';
 import type { HangarTold } from '../core/earth/alphaHangar';
+import type { Vec3 } from '../core/math';
 import type { EngineAudio } from './engineAudio';
 
-/** Each sweep of noise: how long (s), how loud, and the band it runs through (Hz), start to end. */
-const SWEEPS = {
-	uncovered: { lasts: 1.7, gain: 0.34, from: 520, to: 1900 },
-	stirred: { lasts: 0.9, gain: 0.12, from: 380, to: 700 },
-	ready: { lasts: 3.4, gain: 0.3, from: 180, to: 2400 }
-} as const;
-type Sweep = keyof typeof SWEEPS;
+/** The cloth's built URLs: the OGG and its AAC twin for Safari. */
+export const JET_CLOTH_URLS = { cloth_unfurl: { ogg: clothOgg, aac: clothAac } } as const;
+/** The audio check's list of these files (ui/lazySfxFiles). */
+export const lazySfx = JET_CLOTH_URLS;
+
+/** The engines' sweep of noise: how long (s), how loud, and the band it runs through (Hz), start to end. */
+const READY = { lasts: 3.4, gain: 0.3, from: 180, to: 2400 } as const;
+/** How fast the cloth follows the camera as it turns and moves (s), and how fast it is cut (s). */
+const FOLLOW_TAU = 0.05;
+const CUT_S = 0.05;
 
 export interface AlphaHangarAudio {
+	/** Fetches the cloth, once the bus exists, ahead of anybody pulling it. */
+	warm(): void;
 	play(told: HangarTold, ear: Ear | null): void;
+	/** The cloth starts to come off the jet that stands at `at`: the Alpha, or the Beta (#4372). */
+	cloth(at: Vec3, ear: Ear | null): void;
+	/** Keeps a cloth still sounding at its jet as the camera turns and moves. */
+	frame(ear: Ear | null): void;
+	/** Cuts a cloth still sounding: the run is over, or begins again. */
+	stop(): void;
+}
+
+interface ClothVoice {
+	readonly at: Vec3;
+	readonly source: AudioBufferSourceNode;
+	readonly level: GainNode;
+	readonly pan: StereoPannerNode | null;
 }
 
 export function createAlphaHangarAudio(engine: Pick<EngineAudio, 'bus'>): AlphaHangarAudio {
+	let cloth: AudioBuffer | null = null;
+	let made: AudioContext | null = null;
+	const voices = new Set<ClothVoice>();
+	function load(ctx: AudioContext) {
+		if (made === ctx) return;
+		made = ctx;
+		cloth = null;
+		voices.clear();
+		const { ogg, aac } = JET_CLOTH_URLS.cloth_unfurl;
+		const vorbis = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
+		const get = async (url: string) => {
+			const response = await fetch(url);
+			if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+			return ctx.decodeAudioData(await response.arrayBuffer());
+		};
+		get(vorbis ? ogg : aac)
+			.catch(() => get(vorbis ? aac : ogg))
+			.then((buffer) => {
+				if (made === ctx) cloth = buffer;
+			})
+			.catch((error: unknown) => console.warn('The hangar’s cloth sound is unavailable:', error));
+	}
+	/** A gain and a pan to `out`: the pan null where there is none to be had. */
+	function placed(ctx: AudioContext, out: AudioNode, gain: number, side: number) {
+		const level = ctx.createGain();
+		level.gain.value = gain;
+		const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+		if (pan) {
+			pan.pan.value = side;
+			level.connect(pan).connect(out);
+		} else level.connect(out);
+		return { level, pan };
+	}
+	function unfurl(at: Vec3, ear: Ear | null) {
+		const heard = alarmVoice(at, ear);
+		const bus = heard.gain > 0.001 ? engine.bus() : null;
+		if (!bus) return;
+		const { ctx, out } = bus;
+		load(ctx);
+		if (!cloth || ctx.state !== 'running') return;
+		const { level, pan } = placed(ctx, out, heard.gain * jetClothGain(), heard.pan);
+		const source = ctx.createBufferSource();
+		source.buffer = cloth;
+		source.connect(level);
+		const voice = { at, source, level, pan };
+		voices.add(voice);
+		source.onended = () => {
+			voices.delete(voice);
+			[source, level, pan].forEach((n) => n?.disconnect());
+		};
+		source.start(ctx.currentTime);
+	}
+
 	let noise: { ctx: AudioContext; buffer: AudioBuffer } | null = null;
 	const hiss = (ctx: AudioContext): AudioBuffer => {
 		if (noise?.ctx === ctx) return noise.buffer;
@@ -34,12 +109,12 @@ export function createAlphaHangarAudio(engine: Pick<EngineAudio, 'bus'>): AlphaH
 		noise = { ctx, buffer };
 		return buffer;
 	};
-	function sweep(ctx: AudioContext, to: AudioNode, what: Sweep) {
-		const { lasts, gain, from, to: end } = SWEEPS[what];
+	function sweep(ctx: AudioContext, to: AudioNode) {
+		const { lasts, gain, from, to: end } = READY;
 		const t = ctx.currentTime;
 		const level = ctx.createGain();
 		level.gain.setValueAtTime(0, t);
-		level.gain.linearRampToValueAtTime(gain, t + lasts * (what === 'ready' ? 0.6 : 0.25));
+		level.gain.linearRampToValueAtTime(gain, t + lasts * 0.6);
 		level.gain.linearRampToValueAtTime(0, t + lasts);
 		const band = ctx.createBiquadFilter();
 		band.type = 'bandpass';
@@ -55,7 +130,7 @@ export function createAlphaHangarAudio(engine: Pick<EngineAudio, 'bus'>): AlphaH
 	}
 	/** The turbines under it, winding up. */
 	function whine(ctx: AudioContext, to: AudioNode) {
-		const { lasts } = SWEEPS.ready;
+		const { lasts } = READY;
 		const t = ctx.currentTime;
 		for (const [low, high, gain] of [
 			[55, 210, 0.16],
@@ -76,25 +151,36 @@ export function createAlphaHangarAudio(engine: Pick<EngineAudio, 'bus'>): AlphaH
 		}
 	}
 	return {
-		play({ at, uncovered, stirred, stage }, ear) {
-			const ready = stage === 3;
-			if (!uncovered && !stirred && !ready) return;
-			const voice = alarmVoice(at, ear);
-			const bus = voice.gain > 0.001 ? engine.bus() : null;
+		warm() {
+			const bus = engine.bus();
+			if (bus) load(bus.ctx);
+		},
+		play({ at, uncovered, stage }, ear) {
+			if (uncovered) unfurl(at, ear);
+			if (stage !== 3) return;
+			const heard = alarmVoice(at, ear);
+			const bus = heard.gain > 0.001 ? engine.bus() : null;
 			if (!bus) return;
-			const { ctx, out } = bus;
-			const level = ctx.createGain();
-			level.gain.value = voice.gain;
-			if (typeof ctx.createStereoPanner === 'function') {
-				const pan = ctx.createStereoPanner();
-				pan.pan.value = voice.pan;
-				level.connect(pan).connect(out);
-			} else level.connect(out);
-			if (uncovered) sweep(ctx, level, 'uncovered');
-			if (stirred) sweep(ctx, level, 'stirred');
-			if (!ready) return;
-			sweep(ctx, level, 'ready');
-			whine(ctx, level);
+			const { level } = placed(bus.ctx, bus.out, heard.gain, heard.pan);
+			sweep(bus.ctx, level);
+			whine(bus.ctx, level);
+		},
+		cloth: unfurl,
+		frame(ear) {
+			if (!made) return;
+			for (const { at, level, pan } of voices) {
+				const heard = alarmVoice(at, ear);
+				level.gain.setTargetAtTime(heard.gain * jetClothGain(), made.currentTime, FOLLOW_TAU);
+				pan?.pan.setTargetAtTime(heard.pan, made.currentTime, FOLLOW_TAU);
+			}
+		},
+		stop() {
+			if (!made) return;
+			for (const { source, level } of voices) {
+				level.gain.setTargetAtTime(0, made.currentTime, CUT_S / 3);
+				source.stop(made.currentTime + CUT_S * 2);
+			}
+			voices.clear();
 		}
 	};
 }

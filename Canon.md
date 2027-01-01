@@ -790,7 +790,12 @@ of the robotech.com pages read for the ticket says an Invid digs. The nearest is
 picture on its own page captioned as Shocktroopers "emerging from a lake" in an
 ambush. Where it can and cannot dig, and that it feels the ground shake, are invented;
 in "Birthday Blues" the team flies slowly "in the hope alien sensors won't pick up the
-vibrations". Flying, which the show's one can, it does not do here.
+vibrations". It makes short, slow flights over the houses (#3732).
+
+**Up after an Alpha (#4364, `src/core/earth/airHunt.ts`, Experimental `?alphahives=on`):**
+while a jet is in the air, Scouts and Shock Troopers fly fast and freely, as all Invid mecha
+do in the show. David: they come up and fight you there, "Yes, for sure" (2026-12-31). How
+fast, and that a Trooper's discs go faster up there, are ours.
 
 ### The Enforcer (Gamo): the heaviest of them
 

@@ -17,11 +17,13 @@ import type { Vec3 } from '../math';
 import {
 	applyHit,
 	streetWorld,
+	type Hit,
 	type Run,
 	type RunRules,
 	type RunStep,
 	type SoldierBeam
 } from '../run';
+import type { AirTarget, InvidBlow } from './airHunt';
 import { among, call, cutStrings, dismiss, give, idle, keepOn, toldOn } from './invidOrders';
 import { scoutUp, type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
 import type { RoyalStep } from './royal';
@@ -134,9 +136,17 @@ export function firing(
 	run: Run,
 	went: readonly SoldierStep[],
 	quarry: ScoutQuarry,
-	rules: RunRules
-): { readonly run: Run; readonly beams: readonly SoldierBeam[] } {
+	rules: RunRules,
+	/** Who else there is to be hit, with a jet up in a shared world (#4364, ./airHunt). */
+	others: readonly AirTarget[] = []
+): {
+	readonly run: Run;
+	readonly beams: readonly SoldierBeam[];
+	readonly blows: readonly InvidBlow[];
+} {
 	const beams: SoldierBeam[] = [];
+	const blows: InvidBlow[] = [];
+	const marks: readonly AirTarget[] = [quarry, ...others];
 	const kit = rules.foot;
 	for (const { beam, scout } of went) {
 		if (!beam || !kit || run.death.mia) continue;
@@ -147,7 +157,7 @@ export function firing(
 			streetWorld(run, rules),
 			rules.windows ?? null,
 			run.broken?.length ? new Set(run.broken) : null,
-			[bodyBox(quarry, !!run.drive)]
+			marks.map((m) => bodyBox(m, m === quarry && !!run.drive))
 		);
 		const hit = met.body !== undefined;
 		beams.push({
@@ -156,14 +166,18 @@ export function firing(
 			...(met.pane ? { pane: met.pane } : {}),
 			...(hit ? { hit: true as const } : {})
 		});
-		if (hit)
-			run = applyHit(
-				run,
-				{ victim: { kind: 'pilot' }, damage: 1, source: scout.position, invid: 'soldier' },
-				rules
-			).run;
+		if (met.body === undefined) continue;
+		const blow: Hit = {
+			victim: { kind: 'pilot' },
+			damage: 1,
+			source: scout.position,
+			invid: 'soldier'
+		};
+		const { id } = marks[met.body]!;
+		if (id === undefined) run = applyHit(run, blow, rules).run;
+		else blows.push({ to: id, hit: blow });
 	}
-	return { run, beams };
+	return { run, beams, blows };
 }
 
 /** What `RunRules.scouts.soldiers` brings with it, where there are any. */

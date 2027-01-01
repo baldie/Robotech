@@ -47,6 +47,7 @@ import {
 } from '../guide/alert';
 import { INVID_ROYAL_GREEN, INVID_ROYAL_PINK, type Senses } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
+import { ahead, skyward, type Course } from './airTuning';
 import type { Pulse } from './feel';
 import { holdsFire, type Shelter } from './flowers';
 import { beside, shakenBy, type Rumble } from './houseHarm';
@@ -145,6 +146,19 @@ export const ROYAL = {
 	razes: { by: 4, crowd: 3, feltMs: 3000, lastsMs: 60_000, up: 2, off: 26, short: 0.6 },
 	/** What a blow on a house takes off its 80: the big gun's disc, and each missile. */
 	harm: { disc: 8, missile: 4 },
+	/**
+	 * After a jet in the air (#4364): it chases, its place this far behind it (m), as fast as
+	 * this (m/s, and the wings for it), and lets its missiles go from between these (m). One it has
+	 * lost it looks for where that was, for `lostMs`; then, or with the jet down, it sinks to
+	 * the roofs again. Its big gun it leaves alone up there.
+	 */
+	sky: {
+		behind: 95,
+		speed: 128,
+		wings: { accel: 46, climb: 44, sink: 44, clear: 4 },
+		missiles: { near: 45, far: 330 },
+		lostMs: 2500
+	},
 	/** Its engine is heard every so often (ms). */
 	humMs: 420
 } as const;
@@ -310,6 +324,8 @@ export interface RoyalMind {
 	readonly posted?: number;
 	/** The house it is bringing down, and for how long it has been at it (ms). */
 	readonly razes?: { readonly house: number; readonly ms: number };
+	/** Up after a jet (#4364), or on its way down from that. Absent: neither. */
+	readonly soars?: 'after' | 'sinks';
 	/** How many times it has fired. */
 	readonly shots: number;
 }
@@ -353,6 +369,8 @@ export interface RoyalStep extends ScoutStep {
 		readonly of: number;
 		/** At a wall, and not at somebody. */
 		readonly close?: true;
+		/** At a jet in the air (#4364, ./royalSwarm). */
+		readonly fast?: true;
 	};
 	/** It has begun to: its pods opening, or the ball at its gun. Heard from here. */
 	readonly warns?: Vec3;
@@ -426,6 +444,13 @@ const eyesOf = new Map<Hue, AlertTuning>();
 function eyesFor(hue: Hue): AlertTuning {
 	let eyes = eyesOf.get(hue);
 	if (!eyes) eyesOf.set(hue, (eyes = { ...ALERT, ...hue.eyes, lookMs: 0 }));
+	return eyes;
+}
+const eyesUp = new Map<Hue, AlertTuning>();
+/** ...on a jet in the sky (#4364): all of them see that far enough off. */
+function skyEyes(hue: Hue): AlertTuning {
+	let eyes = eyesUp.get(hue);
+	if (!eyes) eyesUp.set(hue, (eyes = skyward(eyesFor(hue))));
 	return eyes;
 }
 
@@ -706,7 +731,7 @@ export function stepRoyal(
 		upright(was.heading),
 		{ ...(quarry ?? NOBODY), ...(noise.length ? { noise } : {}) },
 		dtMs,
-		eyesFor(hue)
+		quarry?.flying ? skyEyes(hue) : eyesFor(hue)
 	);
 	let alert = onGround(looked.alert, quarry, sky);
 	const sees = alert.state === 'spotted' && alert.sees && !!quarry;
@@ -723,6 +748,11 @@ export function stepRoyal(
 	}
 	let known = alert.state === 'unaware' ? null : alert.at;
 	const off = known ? apart(known, here) : Infinity;
+	/** Up after a jet (#4364): one it sees, or has only just lost. */
+	const lostMs = own.soars === 'after' && !sees ? was.mind.dwellMs + dtMs : 0;
+	const soars =
+		!!known && (sees ? !!quarry.flying : own.soars === 'after' && lostMs < t.sky.lostMs);
+	const sinks = !soars && !!own.soars && here.y > hung + 25;
 
 	// Somebody has fired, as far as it can tell.
 	const heard = shots.some((at) => sees || apart(at, here) <= hue.hears);
@@ -773,7 +803,7 @@ export function stepRoyal(
 		alert = createAlert();
 		known = null;
 	}
-	if (hue.razes && !razes && !sees && !breaks && was.mind.thinkMs <= 0) {
+	if (hue.razes && !razes && !soars && !sees && !breaks && was.mind.thinkMs <= 0) {
 		const house = besieged(w, known && saw ? { saw, known } : null, known ? [] : mates, fallen);
 		if (house !== null) razes = { house, ms: 0 };
 	}
@@ -836,7 +866,8 @@ export function stepRoyal(
 					at: act.at ?? over(saw ?? round3(here, was.heading), 1),
 					heading: was.heading,
 					of: hue.missiles,
-					...(act.at ? { close: true as const } : {})
+					...(act.at ? { close: true as const } : {}),
+					...(soars ? { fast: true as const } : {})
 				}
 			};
 			act = { ...act, gone: nth + 1 };
@@ -855,14 +886,16 @@ export function stepRoyal(
 		const muzzle = muzzleAt(was);
 		// Down where they can see it, over whatever is under it.
 		const low = here.y < hung + 1.5;
+		const range = soars ? t.sky.missiles : t.missiles;
 		const pods =
 			phase === 'air' &&
-			low &&
+			(low || soars) &&
 			!rest.pods &&
-			off > t.missiles.near &&
-			off < t.missiles.far &&
+			off > range.near &&
+			off < range.far &&
 			faces(chest) < 0.6;
 		const gun =
+			!soars &&
 			((phase === 'air' && low) || phase === 'ground') &&
 			!rest.gun &&
 			off < t.gun.reach &&
@@ -883,7 +916,7 @@ export function stepRoyal(
 
 	// Its other arm: at them, for as long as it sees them.
 	const house =
-		sees && known
+		sees && known && !soars
 			? w.layout.buildings.findIndex((b, id) => !fallen?.(id) && beside(b.lot, known!, 0))
 			: -1;
 	let point = own.point && { ...own.point, ms: own.point.ms + dtMs };
@@ -937,7 +970,7 @@ export function stepRoyal(
 		const { at } = was.alert;
 		const [dx, dz] = at ? [quarry.position.x - at.x, quarry.position.z - at.z] : [0, 0];
 		const gone = Math.hypot(dx, dz);
-		const goes = was.alert.sees && gone > 0.02 && gone < 2;
+		const goes = was.alert.sees && gone > 0.02 && gone < (soars ? 8 : 2);
 		mind = { ...mind, fled: goes ? { x: dx / gone, z: dz / gone } : null, dwellMs: 0 };
 		place = null;
 		seen = [];
@@ -968,7 +1001,12 @@ export function stepRoyal(
 		top = t.speed.fights;
 	}
 	if (phase === 'air') {
-		if (breaks) {
+		if (soars && !breaks) {
+			// Where it goes is its body's to say, as the jet goes (below).
+			[goal, chose] = [null, null];
+			mind = { ...mind, dwellMs: lostMs };
+			scans = false;
+		} else if (breaks) {
 			if (broke > own.broke || !goal) {
 				const p = away(here, known ?? round3(here, was.heading), known && crowdBy(known));
 				goal = { ...p, up: sky.over(p, p) + t.high.rounds };
@@ -1114,7 +1152,7 @@ export function stepRoyal(
 			gaze = look;
 		}
 		// Down for a while, now and then.
-		if (upMs > t.land.everyMs && !act && !breaks && mind.thinkMs <= 0) {
+		if (!soars && !sinks && upMs > t.land.everyMs && !act && !breaks && mind.thinkMs <= 0) {
 			const taken = [...parked, ...others.map((s) => s.position), ...(known ? [known] : [])];
 			const spot = lands(sky, here, sees ? known : null, taken);
 			mind = { ...mind, thinkMs: t.thinkMs };
@@ -1143,10 +1181,35 @@ export function stepRoyal(
 			more = { ...more, touched: position, landed: { at: position, speed: -vy } };
 			[phase, ms, goal, chose, v, drops] = ['ground', 0, null, null, { x: 0, y: 0, z: 0 }, false];
 		}
+	} else if (soars && phase === 'air' && !breaks) {
+		// On its tail, from where it will be; letting its missiles go it flies on.
+		const { behind, speed, wings } = t.sky;
+		const at = sees ? ahead(here, known!, v3(mind.fled, 60), speed) : known!;
+		const from = mind.fled ? Math.atan2(-mind.fled.x, -mind.fled.z) : toward(at, here);
+		const to = sees ? round(at, from, behind) : at;
+		({ position, v } = flyStep(
+			sky,
+			here,
+			v,
+			{ x: to.x, z: to.z, up: at.y - t.size.y / 2 },
+			speed * hue.quick,
+			wings,
+			dtMs
+		));
 	} else if (!grounded(phase)) {
 		const to = commits || !goal ? here : known && !breaks ? skirts(here, goal, known) : goal;
 		const up = commits ? hung : !goal ? here.y : spot ? goal.up + t.land.from : goal.up;
-		({ position, v } = flyStep(sky, here, v, { x: to.x, z: to.z, up }, top * hue.quick, t, dtMs));
+		const wings = sinks || (soars && breaks) ? t.sky.wings : t;
+		if (wings !== t) top = Math.max(top, t.sky.speed / 2);
+		({ position, v } = flyStep(
+			sky,
+			here,
+			v,
+			{ x: to.x, z: to.z, up },
+			top * hue.quick,
+			wings,
+			dtMs
+		));
 	}
 	const pace = Math.hypot(v.x, v.z);
 	/** What it is letting go at: its body is on that, and not on where it hears them. */
@@ -1170,7 +1233,8 @@ export function stepRoyal(
 	const hums =
 		!grounded(phase) && Math.floor(mind.ms / t.humMs) > Math.floor(was.mind.ms / t.humMs);
 
-	const { posted: _was, razes: _razed, drops: _dropped, ...kept } = own;
+	const { posted: _was, razes: _razed, drops: _dropped, soars: _soared, ...kept } = own;
+	void _soared;
 	void _was;
 	void _razed;
 	void _dropped;
@@ -1210,7 +1274,8 @@ export function stepRoyal(
 			shots: fired,
 			...(phase === 'lands' && drops ? { drops: true as const } : {}),
 			...(posted === undefined ? {} : { posted }),
-			...(razes ? { razes } : {})
+			...(razes ? { razes } : {}),
+			...(soars ? { soars: 'after' as const } : sinks ? { soars: 'sinks' as const } : {})
 		}
 	};
 	const floor = { ...position, y: sky.ground.height(position.x, position.z) };
@@ -1265,6 +1330,10 @@ function besieged(
 	);
 	return at < 0 ? null : at;
 }
+
+/** A way on plan (a unit) at `speed` (m/s). */
+const v3 = (way: Spot | null, speed: number): Course | undefined =>
+	way ? { v: { x: way.x * speed, y: 0, z: way.z * speed } } : undefined;
 
 /** Well ahead of one at `p` that faces `yaw`. */
 const round3 = (p: Vec3, yaw: number): Vec3 => ({ ...round(p, yaw, 20), y: p.y });

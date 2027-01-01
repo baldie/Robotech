@@ -196,6 +196,8 @@ export function busy(s: Scout, rumbles: readonly Rumble[] = []): boolean {
 	const { soldier, trooper, enforcer, royal, mind } = s;
 	if (royal) {
 		return (
+			// Up after a jet (#4364).
+			!!royal.soars ||
 			!!royal.act ||
 			!!royal.point ||
 			royal.breaksMs > 0 ||

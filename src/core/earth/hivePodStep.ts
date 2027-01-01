@@ -78,7 +78,12 @@ export const podFeet = ({ at, yaw }: Pod): Vec3 => ({
 /** What the whole step did to the pods: a player's rounds, and what blew up by one. */
 export function podsStruck(step: RunStep, hive: Hive): RunStep {
 	const { run } = step;
-	const shots = [step.blaster?.shot, step.armour?.shot].filter((s) => s !== undefined);
+	const gun = step.gun?.muzzle ?? step.gun?.from;
+	const shots: { readonly from: Vec3; readonly to: Vec3 }[] = [
+		...[step.blaster?.shot, step.armour?.shot].filter((s) => s !== undefined),
+		// A jet's (#4473), which the big way in has room for.
+		...(gun ? step.gun!.shots.map((s) => ({ from: gun, to: s.to })) : [])
+	];
 	const blasts = [
 		...(step.mines?.blew ?? []),
 		...(step.armour?.bursts ?? []).map((b) => b.at),

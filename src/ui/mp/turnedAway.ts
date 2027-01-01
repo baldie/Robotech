@@ -32,6 +32,36 @@ export function takeNote(store: NoteStore | null): string | null {
 	}
 }
 
+/** A world this tab is on its way back to (#4494), and what to say there of the game just lost. */
+export interface WayBack {
+	readonly world: string;
+	readonly said: string;
+}
+
+const BACK_KEY = 'robotech.wayBack';
+
+/** Everybody was down, and the page starts over: the next title goes straight back to that world's lobby. */
+export function leaveWayBack(store: NoteStore | null, back: WayBack): void {
+	try {
+		store?.setItem(BACK_KEY, JSON.stringify(back));
+	} catch {
+		// Blocked storage: the title comes up, and the world is on its list.
+	}
+}
+
+/** The way back left for this page, cleared as it is read. */
+export function takeWayBack(store: NoteStore | null): WayBack | null {
+	try {
+		const left = JSON.parse(store?.getItem(BACK_KEY) ?? 'null') as Partial<WayBack> | null;
+		store?.removeItem(BACK_KEY);
+		return typeof left?.world === 'string' && typeof left.said === 'string'
+			? { world: left.world, said: left.said }
+			: null;
+	} catch {
+		return null;
+	}
+}
+
 /**
  * Hidden this long, a page may have been frozen, and the room frees a silent
  * seat after 30 s with no word to it (core/net/mp/room `HOLD_TICKS`).

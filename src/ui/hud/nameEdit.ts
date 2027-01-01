@@ -51,3 +51,31 @@ export function prefillName(mpName: string | null, lastName: string | null): str
 	const pick = [mpName, lastName].map((s) => (s ?? '').trim()).find((s) => s !== '') ?? '';
 	return [...pick].slice(0, NAME_MAX).join('');
 }
+
+/** Pad buttons and axes the letter editor reads beyond the menu's (core/input/menu). */
+const PAD_LEFT = 14;
+const PAD_RIGHT = 15;
+const PAD_DELETE = 2;
+const STICK_X = 0;
+
+/** A pad's fresh presses left, right and on X, as `createPadMenu` has those up and down: one held fires once. */
+export function createPadEdits() {
+	const held = new Set<string>();
+	return {
+		poll(pads: readonly (Gamepad | null)[]): ('left' | 'right' | 'delete')[] {
+			const now = new Set<'left' | 'right' | 'delete'>();
+			for (const p of pads) {
+				if (!p || p.connected === false || p.mapping !== 'standard') continue;
+				const x = p.axes[STICK_X] ?? 0;
+				const limit = (k: string) => (held.has(k) ? 0.3 : 0.6);
+				if (p.buttons[PAD_LEFT]?.pressed || x <= -limit('left')) now.add('left');
+				if (p.buttons[PAD_RIGHT]?.pressed || x >= limit('right')) now.add('right');
+				if (p.buttons[PAD_DELETE]?.pressed) now.add('delete');
+			}
+			const fresh = [...now].filter((k) => !held.has(k));
+			held.clear();
+			for (const k of now) held.add(k);
+			return fresh;
+		}
+	};
+}

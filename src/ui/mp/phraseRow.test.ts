@@ -26,6 +26,15 @@ describe('number keys send a phrase on an empty field (#2240)', () => {
 	});
 });
 
+describe('the lobby offers its own six (#4494)', () => {
+	it('1 to 6 on an empty field send the lobby’s there, and the game’s in the game', () => {
+		const ids = ['1', '6', '7'].map((key) => phraseKey('', key, 'lobby'));
+		expect(ids).toEqual([6, 11, null]);
+		expect(['1', '6', '7'].map((key) => phraseKey('', key, 'game'))).toEqual([0, 5, null]);
+		expect(phraseKey('2', '1', 'lobby')).toBeNull();
+	});
+});
+
 /** Just enough of an element for the row. */
 interface FakeEl {
 	tag: string;

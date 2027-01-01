@@ -39,6 +39,12 @@ describe('what breaks a pod (#4502)', () => {
 		expect(shot(by(4, 15, 3.6), by(4, 0, 3.6)) ?? {}).not.toHaveProperty('4');
 	});
 
+	it('is a jet’s guns too, which fits in by the big way', () => {
+		const shot = { to: by(4, 0) } as never;
+		const gun = { shots: [shot, shot, shot], from: by(4, 20), events: [] };
+		expect(struck({ gun }).run.hive!.pods![4]!.broke).toBeDefined();
+	});
+
 	it('is nothing of the Invid’s', () => {
 		const at = by(4, 1);
 		const discs = [{ at }];
