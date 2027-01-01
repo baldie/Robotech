@@ -42,12 +42,18 @@ function world() {
 	const join = (name: string): MpClient => {
 		const pipe = createSimTransport<RoomUp, RoomDown>(clock, {});
 		host.connect(pipe.server);
-		return createMpClient(pipe.client, { name });
+		const client = createMpClient(pipe.client, { name });
+		joined.push(client);
+		return client;
 	};
+	const joined: MpClient[] = [];
 	let now = 0;
 	/** Sixty of the room's ticks a second, and the page's frames beside them. */
 	const run = (ms: number) => {
 		for (let t = 0; t < ms; t += 1000 / 60) {
+			// Each page says it is there once a second, whatever it shows (./enterWorld).
+			if (Math.floor(now / 1000) !== Math.floor((now + 1000 / 60) / 1000))
+				for (const c of joined) c.keepAlive();
 			now += 1000 / 60;
 			clock.advance(1000 / 60);
 			host.tick();
@@ -101,7 +107,7 @@ describe('the whole way through with one way in (#4494)', () => {
 		const type = (text: string) => [...text].forEach((c) => key(doc, c));
 		/** Arrows until the marker is on what says `text`. */
 		const reach = (way: string, text: string) => {
-			for (let i = 0; i < 12 && !focused().said.endsWith(text); i++) key(doc, way);
+			for (let i = 0; i < 12 && !focused().said.includes(text); i++) key(doc, way);
 			expect(focused().said).toContain(text);
 		};
 		for (let i = 0; i < 8 && focused().id !== 'mp-lobby-name'; i++) key(doc, 'ArrowUp');
@@ -149,11 +155,11 @@ describe('the whole way through with one way in (#4494)', () => {
 		p.run(1000);
 		expect(p.me().name).toBe('AC');
 		p.press('down');
-		for (let i = 0; i < 6 && !focused().said.endsWith('green'); i++) p.press('right');
+		for (let i = 0; i < 6 && !focused().said.includes('green'); i++) p.press('right');
 		p.press('A');
 		expect(p.me().colour).toBe(GREEN);
 		p.press('down');
-		for (let i = 0; i < 7 && !focused().said.endsWith('Hi everyone'); i++) p.press('right');
+		for (let i = 0; i < 7 && !focused().said.includes('Hi everyone'); i++) p.press('right');
 		p.press('A');
 		expect(p.friend.chat.map((l) => l.text)).toEqual(['Hi everyone']);
 		// Past the field it cannot type in, to Start.

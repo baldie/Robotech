@@ -72,6 +72,7 @@ export async function enterBehind<L, C>(
 		const city = steps.build(loaded);
 		const entered = steps
 			.ready()
+			.then(() => (lost || freed ? undefined : steps.begun?.()))
 			.then(() => (lost || freed ? undefined : steps.enter(loaded, city)));
 		let failed = false;
 		await Promise.race([entered, gone, givenUp]).catch((error: unknown) => {

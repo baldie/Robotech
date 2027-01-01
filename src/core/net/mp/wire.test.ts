@@ -116,7 +116,7 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 		['a string', 'hello'],
 		['an array', []],
 		['no kind', {}],
-		['an unknown kind', { kind: 'start' }],
+		['an unknown kind', { kind: 'launch' }],
 		['a hello with a string version', { kind: 'hello', v: '2', name: 'Rick' }],
 		['a hello with no name', { kind: 'hello', v: MP_VERSION }],
 		['a hello with a number for a name', { kind: 'hello', v: MP_VERSION, name: 7 }],

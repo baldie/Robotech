@@ -787,6 +787,8 @@ describe('worlds players ask for, and their lobbies (#4494)', () => {
 		expect(built).toHaveLength(1);
 		const { worlds, offers } = await listed(server.port);
 		expect(worlds).toMatchObject([{ playing: 1, wave: 1, lobby: true }]);
+		// It is told which one it got: after a game it comes back by that name.
+		expect(rick.heard.find((m) => m.kind === 'welcome')).toMatchObject({ world: worlds[0]!.id });
 		expect(offers).toHaveLength(2);
 	});
 

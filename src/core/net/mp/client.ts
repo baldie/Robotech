@@ -164,6 +164,8 @@ export interface MpClient {
 	letGo(): void;
 	/** The other players as a shared world's snapshot has them, all of them: whoever is not there is drawn no more (#3032). */
 	others(players: readonly { readonly id: SeatId; readonly pose: Pose }[]): void;
+	/** Which world this is (#4494), by the room's word or the one asked for; null if neither says. */
+	readonly world: string | null;
 	/** The world's lobby (#4494); null while the game is on. */
 	readonly lobby: LobbyInfo | null;
 	/** Hears the lobby each time the room says it, null as the game begins. Returns the way to stop. */
@@ -342,13 +344,30 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 	const send = (m: RoomUp) => {
 		if (link.open) link.send(m);
 	};
+	/** Who this page is, as it last said (#4494): a room that seats it anew hears the same. */
+	let look: { readonly name: string; readonly colour?: string } = {
+		name: options.name,
+		...(options.colour === undefined ? {} : { colour: options.colour })
+	};
+	/** The world's lobby (#4494), who listens to it, and whether the level is in here. */
+	let lobby: LobbyInfo | null = null;
+	const lobbyEars = new Set<(lobby: LobbyInfo | null) => void>();
+	const heardLobby = (now: LobbyInfo | null) => {
+		if (now === null && lobby === null) return;
+		lobby = now;
+		for (const hear of [...lobbyEars]) hear(now);
+	};
+	let world: string | null = options.world ?? null;
+	let levelIn = false;
+	/** This page starts over and comes back: its seat is kept as a dropped one's is. */
+	let back = false;
 	const hello = () =>
 		send({
 			kind: 'hello',
 			v: MP_VERSION,
-			name: options.name,
+			...look,
 			...(options.seed === undefined ? {} : { seed: options.seed }),
-			...(options.colour === undefined ? {} : { colour: options.colour }),
+			...(options.create !== undefined && !seated ? { create: options.create } : {}),
 			...(options.world === undefined ? {} : { world: options.world }),
 			...(token ? { token } : {})
 		});
@@ -399,6 +418,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				// A new seat in a shared world has a new craft: what was flown before it is over.
 				if (reseat && !steps) resend();
 				reseat = false;
+				world = m.world ?? world;
+				heardLobby(m.lobby ?? null);
+				if (m.lobby && levelIn) send({ kind: 'loaded' });
 				options.welcomed?.(m.seed);
 				enter();
 				return;
@@ -433,6 +455,9 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 				if (m.from === you) typingUp.said();
 				return;
 			}
+			case 'lobby':
+				heardLobby(m.lobby);
+				return;
 			case 'typing':
 				if (m.from === you || muted.has(m.from)) return;
 				if (m.on) typers.add(m.from);
@@ -637,15 +662,31 @@ export function createMpClient(link: Link<RoomUp, RoomDown>, options: MpClientOp
 					latest.delete(id);
 				}
 		},
-		lobby: null,
-		onLobby: () => () => {},
-		me() {},
-		loaded() {},
-		here() {},
-		start() {},
-		keepSeat() {},
+		get world() {
+			return world;
+		},
+		get lobby() {
+			return lobby;
+		},
+		onLobby(listener) {
+			lobbyEars.add(listener);
+			return () => lobbyEars.delete(listener);
+		},
+		me(now) {
+			look = { ...look, ...now };
+			send({ kind: 'me', ...now });
+		},
+		loaded() {
+			levelIn = true;
+			if (lobby) send({ kind: 'loaded' });
+		},
+		here: () => send({ kind: 'here' }),
+		start: () => send({ kind: 'start' }),
+		keepSeat() {
+			back = true;
+		},
 		close() {
-			send({ kind: 'bye' });
+			if (!back) send({ kind: 'bye' });
 			off();
 		}
 	};

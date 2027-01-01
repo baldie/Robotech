@@ -1,0 +1,253 @@
+/* The lobby's page (#4494, ./lobby.ts): full screen over the level as it loads, in
+ * the title's black. Decision 0011's Cel cockpit tokens (src/ui/theme.css). Who is
+ * here and the chat on the left, you on the right, Start along the foot; one
+ * column on a phone held upright, the foot always in sight. Where things sit is a
+ * guess (ui), cheap to change. */
+
+.mp-lobby {
+	box-sizing: border-box;
+	width: 100vw;
+	max-width: none;
+	height: 100vh;
+	height: 100dvh;
+	max-height: none;
+	margin: 0;
+	padding: max(var(--ui-space-4), env(safe-area-inset-top))
+		max(var(--ui-space-5), env(safe-area-inset-right))
+		max(var(--ui-space-4), env(safe-area-inset-bottom))
+		max(var(--ui-space-5), env(safe-area-inset-left));
+	border: 0;
+	background: var(--ui-backdrop);
+	color: var(--ui-paper);
+	font-family: var(--ui-font);
+	overflow: hidden auto;
+}
+
+.mp-lobby[open] {
+	display: grid;
+	grid-template:
+		'head head' auto 'players you' auto 'talk talk' minmax(0, 1fr) 'foot foot' auto / minmax(0, 1fr)
+		minmax(0, 1fr);
+	gap: var(--ui-space-4) var(--ui-space-5);
+	justify-content: center;
+}
+
+.mp-lobby-head {
+	grid-area: head;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--ui-space-1) var(--ui-space-4);
+}
+
+.mp-lobby-head > *,
+.mp-lobby-line,
+.mp-lobby-hint {
+	margin: 0;
+}
+
+.mp-lobby-title {
+	font-size: var(--ui-step-2);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.3em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+}
+
+.mp-lobby-where {
+	font-size: var(--ui-step-1);
+	font-weight: var(--ui-weight);
+	letter-spacing: var(--ui-track);
+	text-transform: uppercase;
+	color: var(--ui-amber);
+}
+
+.mp-lobby-last {
+	color: var(--ui-paper);
+}
+
+.mp-lobby-loading {
+	margin-left: auto;
+	font-size: var(--ui-step--1);
+	color: var(--ui-phos-dim);
+}
+
+.mp-lobby-players {
+	grid-area: players;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.mp-lobby-player {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto 5.5em;
+	align-items: center;
+	gap: var(--ui-space-2);
+	min-height: 2rem;
+	border-bottom: 1px solid var(--ui-frame-dim);
+}
+
+.mp-lobby-player .mp-roster-dot {
+	width: 0.85em;
+	height: 0.85em;
+	border: 1px solid var(--ui-ink);
+}
+
+.mp-lobby-player-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: var(--ui-weight);
+}
+
+.mp-lobby-player-host {
+	font-size: var(--ui-step--1);
+	letter-spacing: var(--ui-track);
+	text-transform: uppercase;
+	color: var(--ui-amber);
+}
+
+.mp-lobby-player-state {
+	font-size: var(--ui-step--1);
+	color: var(--ui-phos-dim);
+	text-align: right;
+}
+
+.mp-lobby-you {
+	grid-area: you;
+}
+
+.mp-lobby-hint {
+	min-height: 1.4em;
+	font-size: var(--ui-step--1);
+	color: var(--ui-amber);
+}
+
+.mp-lobby .mp-swatch[aria-disabled='true'] {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+/* The game's chat (chat.css), in its place on the page and not over a game. */
+.mp-lobby-talk {
+	grid-area: talk;
+	display: flex;
+	min-height: 11rem;
+}
+
+.mp-lobby .mp-chat-docked {
+	position: static;
+	flex: 1;
+	min-width: 0;
+	pointer-events: auto;
+}
+
+.mp-lobby .mp-chat-log {
+	max-width: none;
+	flex: 1;
+	box-sizing: border-box;
+	width: 100%;
+}
+
+.mp-lobby .mp-phrases,
+.mp-lobby .mp-chat-form {
+	width: 100%;
+	max-width: none;
+}
+
+.mp-lobby-foot {
+	grid-area: foot;
+	position: sticky;
+	bottom: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--ui-space-2) var(--ui-space-4);
+	padding-top: var(--ui-space-2);
+	background: var(--ui-backdrop);
+}
+
+.mp-lobby-line {
+	flex: 1 1 14rem;
+	font-size: var(--ui-step-1);
+	color: var(--ui-phos);
+}
+
+.mp-lobby-foot button {
+	min-height: var(--ui-target);
+	padding: 0 var(--ui-space-5);
+	border: var(--ui-line) solid var(--ui-frame);
+	background: var(--ui-fill);
+	color: var(--ui-paper);
+	font: inherit;
+	font-weight: var(--ui-weight);
+	letter-spacing: var(--ui-track);
+	text-transform: uppercase;
+	cursor: pointer;
+}
+
+.mp-lobby-foot button[hidden] {
+	display: none;
+}
+
+.mp-lobby-foot .mp-lobby-start {
+	border-color: var(--ui-amber);
+	color: var(--ui-amber);
+}
+
+/* The marker: an arrow beside what is selected and a bright edge, not colour alone. */
+.mp-lobby :is(button, input, .mp-lobby-name) {
+	position: relative;
+}
+
+.mp-lobby :is(button, input):focus {
+	outline: none;
+}
+
+.mp-lobby[data-marker] :is(button, input):focus {
+	outline: 3px solid var(--ui-focus);
+	outline-offset: 2px;
+}
+
+.mp-lobby[data-marker] button:focus::after,
+.mp-lobby[data-marker] .mp-lobby-name:focus-within::after,
+.mp-lobby[data-marker] .mp-chat-form:focus-within::before {
+	content: '▶';
+	position: absolute;
+	left: -0.15rem;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	color: var(--ui-focus);
+	font-size: 1rem;
+	line-height: 1;
+	text-shadow: var(--ui-ink-ring);
+	pointer-events: none;
+}
+
+.mp-lobby[data-marker] .mp-chat-form:focus-within::before {
+	position: static;
+	transform: none;
+}
+
+.mp-lobby-holding .mp-join-input {
+	color: var(--ui-amber);
+}
+
+@media (max-width: 720px) and (orientation: portrait) {
+	.mp-lobby {
+		padding-inline: var(--ui-space-4);
+	}
+
+	.mp-lobby[open] {
+		grid-template:
+			'head' auto 'players' auto 'you' auto 'talk' minmax(11rem, 1fr)
+			'foot' auto / minmax(0, 1fr);
+		gap: var(--ui-space-3);
+	}
+
+	.mp-lobby-loading {
+		margin-left: 0;
+	}
+}

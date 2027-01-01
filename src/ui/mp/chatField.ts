@@ -5,7 +5,7 @@
  * as text).
  */
 import type { ChatLine } from '../../core/net/mp/client';
-import { PHRASES, isPhraseId, type PhraseId, type PhrasePlace } from '../../core/net/mp/phrases';
+import { phrasesOf, phraseText, type PhraseId, type PhrasePlace } from '../../core/net/mp/phrases';
 import { tagLook } from '../../core/net/radarMark';
 
 /** The log dims after this long without a new line, unless the field is open. */
@@ -65,16 +65,15 @@ export function drawLog(list: HTMLElement, lines: readonly ChatLine[]): void {
  * The quick phrase a key sends (#2240): 1 to 6 on an empty field are the six
  * phrases, in order; once anything is typed a digit is just text, so "2 more
  * coming" is never eaten. The depot store's 1 to 7 (#1616) work only with the
- * field shut, so the two never meet.
+ * field shut, so the two never meet. In the lobby they are the lobby's (#4494).
  */
 export function phraseKey(
 	value: string,
 	key: string,
-	_place: PhrasePlace = 'game'
+	place: PhrasePlace = 'game'
 ): PhraseId | null {
 	if (value !== '' || !/^[1-9]$/.test(key)) return null;
-	const id = Number(key) - 1;
-	return isPhraseId(id) ? id : null;
+	return phrasesOf(place)[Number(key) - 1] ?? null;
 }
 
 /**
@@ -83,9 +82,14 @@ export function phraseKey(
  * a tap or click picks it. On a keyboard (`keys`) each shows its number key,
  * hidden from its name.
  */
-export function drawPhrases(row: HTMLElement, pick: (id: PhraseId) => void, keys: boolean): void {
+export function drawPhrases(
+	row: HTMLElement,
+	pick: (id: PhraseId) => void,
+	keys: boolean,
+	place: PhrasePlace = 'game'
+): void {
 	row.replaceChildren(
-		...PHRASES.map((words, id) => {
+		...phrasesOf(place).map((id, i) => {
 			const button = document.createElement('button');
 			button.type = 'button';
 			button.className = 'mp-phrase';
@@ -93,11 +97,11 @@ export function drawPhrases(row: HTMLElement, pick: (id: PhraseId) => void, keys
 				const key = document.createElement('span');
 				key.className = 'mp-phrase-key';
 				key.setAttribute('aria-hidden', 'true');
-				key.textContent = String(id + 1);
+				key.textContent = String(i + 1);
 				button.append(key);
 			}
 			const label = document.createElement('span');
-			label.textContent = words;
+			label.textContent = phraseText(id);
 			button.append(label);
 			button.addEventListener('click', () => pick(id));
 			return button;

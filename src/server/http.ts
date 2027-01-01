@@ -5,6 +5,8 @@
  * is refused.
  */
 
+import type { WorldOffer } from '../core/net/mp/worlds';
+
 export interface HttpAsk {
 	readonly method: string;
 	readonly path: string;
@@ -21,8 +23,12 @@ export interface WorldsList {
 		readonly taken?: readonly string[];
 		/** Seats kept for players whose connection is gone (#4429): only their tokens get them. */
 		readonly held?: readonly number[];
+		/** Still in its lobby (#4494). */
+		readonly lobby?: boolean;
 	}[];
 	readonly playing: number;
+	/** New worlds to be had (#4494), for a page that knows of lobbies. */
+	readonly offers?: readonly WorldOffer[];
 }
 
 export interface HttpAnswer {

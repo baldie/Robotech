@@ -10,16 +10,22 @@
  * asks for the plain list and never sees one. Those the waves come in (#3030)
  * are listed apart again (`?shared=1&waves=1`) and are what a plain link asks
  * for since #3291: a page from before that, or one on `?mpcoop=off`, asks
- * without `waves` and is never offered one. Each is built when somebody first joins it: a city takes a few seconds, and every room
- * waits for it, so only a join costs it.
+ * without `waves` and is never offered one. Each is built when somebody first
+ * asks for it: a city takes a few seconds, and every room waits for it.
+ *
+ * A world with waves begins in its lobby (#4494, core/net/mp/lobby), and only
+ * when a player asks for a new one (`hello.create`): the list has the worlds
+ * there are, and what could be asked for beside them (`&lobby=1`). How many
+ * there may be is capped (`DEFAULT_MAX_WORLDS`). A page from before the lobby is
+ * still listed something to join, so it hears there is a new version.
  *
  * At the door: an `Origin` check on upgrade, a per-address cap counted on the
  * host's forwarded header (none without one), a 4 KB payload cap, a
  * per-socket message rate cap, and a heartbeat that drops a dead socket. A bad
  * message is dropped and counted; a socket that keeps sending them is closed.
  *
- * The room protocol is core's (core/net/mp/messages `MP_VERSION`, 27 since
- * #4080), bundled in: a page refuses a relay on another version, so a bump
+ * The room protocol is core's (core/net/mp/messages `MP_VERSION`, 31 since
+ * #4494), bundled in: a page refuses a relay on another version, so a bump
  * there has to redeploy this server (the relay deploy fires on `src/server`).
  */
 import { randomUUID } from 'node:crypto';
@@ -32,17 +38,12 @@ import { gunAim } from '../core/guardian/view';
 import { createRoomHost, type RoomHost } from '../core/net/mp/host';
 import { hostedRules } from '../core/net/mp/hostedWorld';
 import type { LobbyTimes } from '../core/net/mp/lobby';
-import type { RoomDown, RoomUp } from '../core/net/mp/messages';
+import { MP_VERSION, type RoomDown, type RoomUp } from '../core/net/mp/messages';
 import { createRoom, type Room } from '../core/net/mp/room';
 import { createRoomWorld, type RoomWorld } from '../core/net/mp/roomWorld';
 import type { Link } from '../core/net/mp/sim';
 import { isRoomUp } from '../core/net/mp/wire';
-import {
-	EMPTY_CLOSE_MS,
-	reconcileDirectory,
-	sortWorlds,
-	type DirectoryWorld
-} from '../core/net/mp/worlds';
+import { EMPTY_CLOSE_MS, sortWorlds, worldsToClose, type WorldOffer } from '../core/net/mp/worlds';
 import * as foot from '../core/onfoot';
 import type { Run, RunRules } from '../core/run';
 import { TIMINGS } from '../core/timings/part';
@@ -145,11 +146,24 @@ const BAD_MOST = 50;
 /** Default room cap per server process (#2214). */
 const DEFAULT_MAX_ROOMS = 32;
 /**
- * Shared worlds at once, of each kind (#3030: a co-op world open takes the quiet
- * one from nobody): a full one wants most of a core (`npm run budget:world`),
- * and the relay has one, with 512 MB.
+ * Quiet shared worlds at once (`?mpcoop=off`): a full one wants most of a core
+ * (`npm run budget:world`), and the relay has one, with 512 MB.
  */
 const DEFAULT_MAX_SHARED = 1;
+/**
+ * Worlds with waves at once, in their lobby or their game (#4494). A lobby costs
+ * the clock next to nothing and its city about 60 MB, so memory sets this one.
+ */
+const DEFAULT_MAX_WORLDS = 3;
+/**
+ * ...and the players in all of them past which nobody can ask for another: it is
+ * they who cost the clock. Measured in the third wave, of the 16.7 ms a tick has:
+ * 2 players 2.6 ms, 4 players 6.2, 8 players 13.7. So three worlds of two or three
+ * fit, and a full one is let have the server to itself.
+ */
+const DEFAULT_MAX_PLAYING = 8;
+/** What a player can ask for (#4494). Earth's co-op is not built yet (#3434). */
+const OFFERS: readonly WorldOffer[] = [{ biome: 'City', create: 'city' }, { biome: 'Earth' }];
 
 interface ManagedWorld {
 	readonly id: string;
@@ -174,6 +188,8 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		((seed: number, waves: boolean) =>
 			hostedRules(seed, { core: { stepGuardian }, view: { gunAim }, foot }, waves));
 	const maxShared = options.maxShared ?? DEFAULT_MAX_SHARED;
+	const maxWorlds = options.maxWorlds ?? DEFAULT_MAX_WORLDS;
+	const maxPlaying = options.maxPlaying ?? DEFAULT_MAX_PLAYING;
 	const emptyCloseMs = options.emptyCloseMs ?? EMPTY_CLOSE_MS;
 	const allowed = (origin: string | undefined) => originAllowed(origin, options.origins ?? []);
 	const cap = createAddressCap(options.perAddress ?? PER_ADDRESS);
@@ -188,22 +204,31 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	/** Those anybody can still play in: one that is lost (#3032) is on its way out. */
 	const sharedWorlds = (waves: boolean) =>
 		[...managed.values()].filter((w) => w.shared && w.waves === waves && !w.room.lost);
-	/** The shared world the next join would open: its name is on the list before it is there. */
+	/** The world of its kind the next join would open: but one with waves (#4494), its name is on the list before it is there. */
 	const nextShared = (waves: boolean) =>
 		waves ? `coop-${nextSharedSeq.waves}` : `shared-${nextSharedSeq.quiet}`;
+	const nextRelay = () => `world-${nextWorldSeq}`;
+	/** As many worlds with waves as the server can carry, or as many players in them. */
+	const capped = () => {
+		const open = [...managed.values()].filter((w) => w.waves);
+		const playing = open.reduce((sum, w) => sum + w.room.roster.length, 0);
+		return open.length >= maxWorlds || playing >= maxPlaying;
+	};
 	const openWorld = (now: number, shared = false, waves = false): ManagedWorld | null => {
 		if (managed.size >= maxRooms) return null;
-		if (shared && sharedWorlds(waves).length >= maxShared) return null;
-		const id = shared ? nextShared(waves) : `world-${nextWorldSeq}`;
+		if (waves ? capped() : shared && sharedWorlds(false).length >= maxShared) return null;
+		const id = shared ? nextShared(waves) : nextRelay();
 		const seq = shared ? nextSharedSeq[waves ? 'waves' : 'quiet']++ : nextWorldSeq++;
 		// First world uses options.seed if pinned (#1753); subsequent worlds roll their own.
 		const seed =
 			seq === 1 && options.seed !== undefined ? options.seed : Math.floor(Math.random() * 1e6);
-		let inside: RoomWorld | undefined;
+		/** Makes the world, and after a game the next one in the same city: built once, it holds nobody up again. */
+		let make: (() => RoomWorld) | undefined;
 		try {
 			if (shared) {
 				const { start } = options;
-				inside = createRoomWorld({ rules: worldRules(seed, waves), ...(start && { start }) });
+				const rules = worldRules(seed, waves);
+				make = () => createRoomWorld({ rules, ...(start && { start }) });
 			}
 		} catch (error) {
 			console.error(`${id} could not be built`, error);
@@ -211,10 +236,13 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		}
 		const { lostMs } = options;
 		const room = createRoom({
+			id,
 			seats,
 			seed,
 			token: randomUUID,
-			...(inside && { world: inside }),
+			...(make && { world: make() }),
+			...(make &&
+				waves && { lobby: { again: make, ...(options.lobby && { times: options.lobby }) } }),
 			...(lostMs !== undefined && { lostTicks: Math.round(lostMs / STEP_MS) })
 		});
 		const host = createRoomHost(room);
@@ -246,43 +274,23 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 	};
 
 	const reconcile = (now: number = Date.now()) => {
-		const list: DirectoryWorld[] = [];
 		for (const w of managed.values()) {
-			const roster = w.room.roster;
-			const playing = roster.filter((r) => !r.held).length;
-			const held = roster.filter((r) => r.held).length;
-			if (playing === 0 && held === 0) {
-				if (w.emptySince === null) w.emptySince = now;
-			} else {
-				w.emptySince = null;
-			}
-			if (w.shared) {
-				// Everybody in it is down (#3032): their pages have said so, and go back to the title.
-				if (w.room.ended) endWorld(w, 1000, 'the world was lost');
-				else if (w.emptySince !== null && now - w.emptySince >= emptyCloseMs)
-					endWorld(w, 1001, 'the world closed');
-				continue;
-			}
-			list.push({
-				id: w.id,
-				biome: w.biome,
-				wave: w.room.wave,
-				playing,
-				held,
-				seats: w.seats,
-				createdAt: w.createdAt,
-				emptySince: w.emptySince
-			});
+			if (w.room.roster.length) w.emptySince = null;
+			else w.emptySince ??= now;
+			// Everybody in it is down (#3032): their pages have said so, and go back to the title.
+			if (w.room.ended) endWorld(w, 1000, 'the world was lost');
 		}
-		const decision = reconcileDirectory(list, now, emptyCloseMs);
-		for (const id of decision.close) managed.delete(id);
-		if (decision.open) openWorld(now);
+		const idle = [...managed.values()].map(({ id, emptySince, room }) => ({
+			id,
+			emptySince,
+			seated: room.roster.length
+		}));
+		for (const id of worldsToClose(idle, now, emptyCloseMs))
+			endWorld(managed.get(id)!, 1001, 'the world closed');
 	};
 
-	// Ensure at least one fresh world exists at startup.
-	reconcile(Date.now());
-
-	const worlds = (shared = false, waves = false): WorldsList => {
+	/** `lobbies`: the page asking knows of them (#4494). */
+	const worlds = (shared = false, waves = false, lobbies = false): WorldsList => {
 		const listed = shared ? sharedWorlds(waves) : [...managed.values()].filter((w) => !w.shared);
 		const raw = listed.map((w) => {
 			const roster = w.room.roster;
@@ -294,32 +302,40 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				seats: w.seats,
 				taken: roster.map((r) => r.colour),
 				held: w.room.dropped,
-				createdAt: w.createdAt
+				createdAt: w.createdAt,
+				lobby: w.room.lobby !== null
 			};
 		});
 		const full = raw.every((w) => w.playing >= w.seats);
-		if (shared && full && raw.length < maxShared)
+		const offers = waves && lobbies ? OFFERS : null;
+		// With none to join, the next one is listed as if it were there: any but a world with waves opens on
+		// the join. Of those it is for a page from before the lobby, whose join hears of the new version.
+		if (!offers && full && (!shared || waves || raw.length < maxShared))
 			raw.push({
-				id: nextShared(waves),
+				id: shared ? nextShared(waves) : nextRelay(),
 				biome: 'City',
 				wave: 1,
 				playing: 0,
 				seats,
 				taken: [],
 				held: [],
-				createdAt: Date.now()
+				createdAt: Date.now(),
+				lobby: false
 			});
-		const sorted = sortWorlds(raw).map(({ id, biome, wave, playing, seats: s, taken, held }) => ({
-			id,
-			biome,
-			wave,
-			playing,
-			seats: s,
-			taken,
-			...(held.length > 0 ? { held } : {})
-		}));
+		const sorted = sortWorlds(raw).map(
+			({ id, biome, wave, playing, seats: s, taken, held, lobby }) => ({
+				id,
+				biome,
+				wave,
+				playing,
+				seats: s,
+				taken,
+				...(held.length > 0 ? { held } : {}),
+				...(lobby ? { lobby } : {})
+			})
+		);
 		const playing = sorted.reduce((sum, w) => sum + w.playing, 0);
-		return { worlds: sorted, playing };
+		return { worlds: sorted, playing, ...(offers && { offers }) };
 	};
 
 	const scores = createScoreBoard({ ...(options.scores && { store: options.scores }) });
@@ -357,7 +373,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				path,
 				origin: req.headers.origin
 			},
-			worlds(asked.get('shared') === '1', asked.get('waves') === '1'),
+			worlds(asked.get('shared') === '1', asked.get('waves') === '1', asked.get('lobby') === '1'),
 			allowed
 		);
 		res.writeHead(answer.status, answer.headers).end(answer.body);
@@ -496,13 +512,19 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 			}
 			// Route the socket to a room on its first hello (#2214).
 			if (!attached && message.kind === 'hello') {
+				// Before any world is looked for: an old page's may not be there, and it is to reload (#4494).
+				if (message.v !== MP_VERSION) return sendDown({ kind: 'refused', why: 'version' });
 				let target: ManagedWorld | undefined;
-				if (message.world !== undefined) {
+				if (message.create !== undefined) {
+					const cap = capped();
+					target = openWorld(Date.now(), true, true) ?? undefined;
+					if (!target) return sendDown({ kind: 'refused', why: cap ? 'cap' : 'busy' });
+				} else if (message.world !== undefined) {
 					const named = managed.get(message.world);
 					target = named?.room.lost ? undefined : named;
-					const waves = message.world === nextShared(true);
-					const wanted = waves || message.world === nextShared(false);
-					if (!target && wanted) target = openWorld(Date.now(), true, waves) ?? undefined;
+					const quiet = message.world === nextShared(false);
+					const wanted = quiet || message.world === nextRelay();
+					if (!target && wanted) target = openWorld(Date.now(), quiet) ?? undefined;
 					if (!target) {
 						sendDown({ kind: 'refused', why: wanted ? 'busy' : 'gone' });
 						return;

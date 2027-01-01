@@ -57,8 +57,10 @@ import type { Snapshot } from '../snapshots';
  * 28 (#4093): a pilot's `stance` may be `thrown` or `roll`, off a Cyclone, which a version 27 room refuses.
  * 29 (#4082): a pilot may say what their body `reacts` to, and which way a claw's `shove` went: a version 28 room refuses both.
  * 30 (#4083): a pilot may say what `job` their hands are at: a version 29 room refuses it.
+ * 31 (#4494): a world begins in a lobby: `hello.create`, `me`, `loaded`, `here`, `start` and
+ * `lobby`. A version 30 page would wait for ever for a world nobody starts.
  */
-export const MP_VERSION = 30;
+export const MP_VERSION = 31;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -482,6 +484,8 @@ export type RoomDown =
 			readonly shared?: true;
 			/** The Intruders come in that world (#3030): the page builds its rules and its city to match. */
 			readonly waves?: true;
+			/** Which world it is, as the title's list names it (#4494): a page that asked for a new one has no other word of it. */
+			readonly world?: string;
 			/** The world is still in its lobby (#4494). Absent: the game is on. */
 			readonly lobby?: LobbyInfo;
 	  }

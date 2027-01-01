@@ -30,9 +30,11 @@ describe('the seeded message fuzzer (#1558, spec section 11)', () => {
 		expect(down).toHaveLength(500);
 		expect(up.every(isRoomUp)).toBe(true);
 		expect(down.every(isRoomDown)).toBe(true);
-		expect(new Set(up.map((m) => m.kind))).toEqual(new Set(['hello', 'input', 'bye']));
+		expect(new Set(up.map((m) => m.kind))).toEqual(
+			new Set(['hello', 'input', 'bye', 'me', 'loaded', 'here', 'start'])
+		);
 		expect(new Set(down.map((m) => m.kind))).toEqual(
-			new Set(['welcome', 'refused', 'roster', 'snap'])
+			new Set(['welcome', 'refused', 'roster', 'snap', 'lobby'])
 		);
 		expect(wellFormedUp(4, 500)).toEqual(up);
 	});

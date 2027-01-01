@@ -46,10 +46,10 @@ export interface MiaWait {
 
 /** The caption while a player waits to come back, or once the world is lost (#3032). */
 export function miaWaitLine(
-	{ lostAt, watching, many, cleared }: MiaWait,
+	{ lostAt, score, watching, many, cleared }: MiaWait,
 	device: InputDevice
 ): string {
-	if (lostAt !== null) return `World lost at wave ${lostAt}`;
+	if (lostAt !== null) return `World lost at wave ${lostAt}${score ? ` · ${score}` : ''}`;
 	if (watching === null) return cleared ? 'Coming back in' : 'Back in when the wave is cleared';
 	const press =
 		device === 'touch' ? 'tap' : device === 'gamepad' ? padOf('replay') : keyOf('replay');

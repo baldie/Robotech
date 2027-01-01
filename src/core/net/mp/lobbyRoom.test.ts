@@ -16,7 +16,8 @@ import { createRoom, HIDDEN_HOLD_TICKS, HOLD_TICKS, type Room, type RoomOptions 
 import { PLAIN_SCREEN } from './roomSight';
 import { createRoomWorld } from './roomWorld';
 import { createSimTransport, type SimTransport } from './sim';
-import { isRoomDown, isRoomUp } from './wire';
+import { record } from './script.checks';
+import { isRoomDown, isRoomUp, toWire } from './wire';
 
 const S = 60;
 const [RED, BLUE, GREEN] = SEAT_COLOURS.map((c) => c.hex) as [string, string, string];
@@ -369,7 +370,16 @@ describe('everybody is down (#4494)', () => {
 		room.tick();
 		for (const conn of [2, 3])
 			room.receive(conn, { kind: 'enter', entry: 1, screen: PLAIN_SCREEN });
-		for (let t = 0; t < 60 && !room.lost; t++) room.tick();
+		for (let t = 0; t < 60 && !room.lost; t++) {
+			for (const conn of [2, 3])
+				room.receive(conn, {
+					kind: 'input',
+					records: [toWire(record(t))],
+					pose: null,
+					world: { entry: 1, snap: null }
+				});
+			room.tick();
+		}
 		return h;
 	}
 

@@ -3,6 +3,9 @@
  * on every title since #2258 (card #2254 A). Loaded dynamically once the title
  * is up, so the boot chunk does not grow; the row stays hidden until the relay
  * answers, so a slow or unreachable relay never shows on the first screen.
+ *
+ * A new server, and a world still in its lobby (#4494), are gone into at once: the
+ * name and colour are set there (./lobby). The window is for a game that is on.
  */
 import './mp.css';
 import {
@@ -12,7 +15,7 @@ import {
 	type MpClient
 } from '../../core/net/mp/client';
 import { SEAT_COLOURS } from '../../core/net/mp/colour';
-import type { RoomDown, RoomUp } from '../../core/net/mp/messages';
+import type { RoomDown, RoomUp, WorldBiome } from '../../core/net/mp/messages';
 import { socketLink, type SocketLike, type SocketLink } from '../../core/net/mp/socketLink';
 import { isRoomDown } from '../../core/net/mp/wire';
 import {
@@ -36,7 +39,8 @@ export interface JoinedWorld {
 	readonly client: MpClient;
 	readonly link: SocketLink<RoomUp, RoomDown>;
 	readonly seed: number | null;
-	readonly world: WorldInfo;
+	/** As the title listed it; null for a new one (#4494). */
+	readonly world: WorldInfo | null;
 	readonly notice: string | null;
 }
 
@@ -134,7 +138,12 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 	const list = document.createElement('div');
 	list.className = 'mp-row-list';
 
-	row.append(heading, list);
+	/** Why going straight into a lobby came to nothing (#4494). */
+	const rowStatus = document.createElement('p');
+	rowStatus.className = 'mp-join-status';
+	rowStatus.setAttribute('role', 'status');
+
+	row.append(heading, list, rowStatus);
 	options.introRoot.append(row);
 
 	// Join dialog (<dialog id="mp-join">)
@@ -315,6 +324,25 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 		joinBtn.focus();
 	};
 
+	/** Says what becomes of a join: in its window, or on the row for one without. */
+	type Failed = (
+		message: string,
+		ways: { retry?: boolean; singlePlayer?: boolean; reload?: boolean }
+	) => void;
+
+	/** Straight into a lobby (#4494), under the name of last time: a world listed in one, or a new one. */
+	const enterLobby = (to: { world: WorldInfo } | { create: WorldBiome }) => {
+		if (joining) return;
+		joining = true;
+		rowStatus.textContent = '';
+		options.onJoining?.(true);
+		connect(to, loadSavedName(store).trim() || 'Pilot', null, rowStatus, (message) => {
+			joining = false;
+			rowStatus.textContent = message;
+			options.onJoining?.(false);
+		});
+	};
+
 	const attemptJoin = () => {
 		if (!activeWorld || joining) return;
 		joining = true;
@@ -330,20 +358,32 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 		const wanted = pickedColour;
 		renderSwatches(world);
 
-		cancelPending();
 		// Behind this window until the server answers, then over everything (#2876).
 		options.onJoining?.(true);
+		connect({ world }, name, wanted, statusEl, setFailure);
+	};
+
+	/** A seat asked for, and what came of it. */
+	const connect = (
+		to: { readonly world: WorldInfo } | { readonly create: WorldBiome },
+		name: string,
+		wanted: string | null,
+		status: HTMLElement,
+		failed: Failed
+	) => {
+		const world = 'world' in to ? to.world : null;
+		cancelPending();
 		let ws: WebSocket;
 		try {
 			ws = new WebSocket(options.serverUrl);
 		} catch {
 			// An address the browser will not open.
-			setFailure("Can't reach the server.", { retry: true, singlePlayer: true });
+			failed("Can't reach the server.", { retry: true, singlePlayer: true });
 			return;
 		}
 		let settled = false;
 		const wakeTimer = setTimeout(() => {
-			if (!settled) statusEl.textContent = 'The server is waking up… (about a minute)';
+			if (!settled) status.textContent = 'The server is waking up… (about a minute)';
 		}, WAKING_NOTICE_MS);
 
 		const link = socketLink<RoomUp, RoomDown>(ws as SocketLike, isRoomDown);
@@ -357,27 +397,27 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			settled = true;
 			clearTimeout(wakeTimer);
 			cancelPending();
-			setFailure(message, opts);
+			failed(message, opts);
 		};
 
 		const savedToken = loadSessionToken(globalThis.sessionStorage);
 		const client = createMpClient(link, {
 			name,
-			world: world.id,
+			...('create' in to ? { create: to.create } : { world: to.world.id }),
 			...(wanted ? { colour: wanted } : {}),
 			...(savedToken ? { token: savedToken } : {}),
 			welcomed(seed) {
 				// Every welcome, not just the first: a page seated again after idling out has a new token (#3217).
 				if (client.token) saveSessionToken(globalThis.sessionStorage, client.token);
 				// And which seat it is for: a full world keeping it is open to this tab (#4429).
-				if (client.you !== null)
-					saveOwnSeat(globalThis.sessionStorage, { world: world.id, seat: client.you });
+				if (client.you !== null && client.world !== null)
+					saveOwnSeat(globalThis.sessionStorage, { world: client.world, seat: client.you });
 				if (settled) return;
 				settled = true;
 				clearTimeout(wakeTimer);
 				const me = client.roster.find((r) => r.id === client.you);
 				const notice = me ? colourNotice(wanted, me.colour) : null;
-				if (notice) statusEl.textContent = notice;
+				if (notice) status.textContent = notice;
 				pendingClient = null;
 				pendingLink = null;
 				if (dialog.open) dialog.close();
@@ -394,7 +434,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			}
 			if (client.refused === 'full') {
 				// Lock the world's row immediately on the title (#2214).
-				if (lastReadyState) {
+				if (lastReadyState && world) {
 					const lockedWorlds = lastReadyState.worlds.map((w) =>
 						w.id === world.id ? { ...w, playing: w.seats, held: [] } : w
 					);
@@ -430,6 +470,9 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 	});
 	reloadBtn.addEventListener('click', () => location.reload());
 
+	const choose = (world: WorldInfo, btn: HTMLButtonElement) =>
+		world.lobby ? enterLobby({ world }) : openDialog(world, btn);
+
 	const renderRow = (state: WorldsRowState) => {
 		if (state.kind === 'ready') lastReadyState = state;
 		const view = worldsRowView(state, loadOwnSeat(globalThis.sessionStorage));
@@ -443,9 +486,18 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			btn.className = 'mp-world-btn';
 			btn.textContent = b.label;
 			btn.disabled = b.full;
-			btn.addEventListener('click', () => openDialog(b.world, btn));
+			btn.addEventListener('click', () => choose(b.world, btn));
 			list.append(btn);
 			buttonsById.set(b.world.id, btn);
+		}
+		for (const { label, create } of view.offers ?? []) {
+			const btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'mp-world-btn';
+			btn.textContent = label;
+			btn.disabled = create === null;
+			if (create) btn.addEventListener('click', () => enterLobby({ create }));
+			list.append(btn);
 		}
 		// Auto-open `?world=<id>` once the list answers (#2214).
 		if (pendingInitialWorld && state.kind === 'ready' && !dialog.open) {
@@ -453,7 +505,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			pendingInitialWorld = null;
 			const match = view.buttons.find((b) => b.world.id === targetId && !b.full);
 			const btn = buttonsById.get(targetId);
-			if (match && btn) openDialog(match.world, btn);
+			if (match && btn) choose(match.world, btn);
 		}
 		// Refresh open join window swatches if its world is still in the list
 		if (dialog.open && activeWorld && state.kind === 'ready') {
@@ -526,7 +578,7 @@ export function leaveWorld(client: MpClient | null, returnToTitle: () => void): 
 const CITY_FAILED = "The city couldn't load. Reload to try again.";
 
 export { enterBehind } from './enterWorld';
-export { leaveNote, takeNote } from './turnedAway';
+export { leaveNote, leaveWayBack, takeNote, takeWayBack } from './turnedAway';
 
 /**
  * A join whose city could not load (#2512): the seat is given up and the socket

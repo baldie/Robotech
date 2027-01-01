@@ -180,7 +180,7 @@ export class El {
 		return (
 			this.querySelectorAll('button').find((b) => {
 				for (let at: El | null = b; at; at = at.parent) if (at.hidden) return false;
-				return b.said.endsWith(text);
+				return b.said.includes(text);
 			}) ?? null
 		);
 	}
