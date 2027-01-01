@@ -7,14 +7,14 @@
  * It is the same line the pilot's own feet are heard by (./land `landSurface`), so
  * what sounds and looks like grass is grass to a Shock Trooper too. Engine-free.
  */
-import { SIDEWALK, type CityLayout } from '../city/layout';
+import { SIDEWALK, type CityLayout, type Rect } from '../city/layout';
 import type { World } from '../world/world';
 import { atFlowers } from './flowers';
 import { atHangar } from './alphaHangar';
 import { atGarage } from './garage';
 import { landSurface, landTop } from './land';
 import { atMesa } from './mesa';
-import type { Bulk, OpenGround, Spot } from './openGround';
+import type { Bulk, OpenGround, PlanGrid, Spot } from './openGround';
 import { grown, openGroundOf, planGrid } from './openGround';
 import { atYard } from './passage';
 import { atTruck } from './trucks';
@@ -45,6 +45,17 @@ const ROUND = Array.from({ length: 8 }, (_, k) => {
 	return { x: Math.sin(a), z: Math.cos(a) };
 });
 
+/** Every building's lot and a little more, found once: it is hard there whether or not the building stands. */
+const lotsIn = new WeakMap<CityLayout, PlanGrid<Rect>>();
+function lotsOf(layout: CityLayout): PlanGrid<Rect> {
+	let found = lotsIn.get(layout);
+	if (!found) {
+		const lots = layout.buildings.map((b) => grown(b.lot, CLEAR));
+		lotsIn.set(layout, (found = planGrid(lots, (r) => r, 32)));
+	}
+	return found;
+}
+
 const made = new WeakMap<OpenGround, SoftGround>();
 
 /** `world`'s soft ground as it stands now: made again only when its open ground is. */
@@ -57,11 +68,7 @@ export function softGround(
 	const ground = openGroundOf(layout, world, fallen, by);
 	const cached = made.get(ground);
 	if (cached) return cached;
-	const lots = planGrid(
-		layout.buildings.map((b) => grown(b.lot, CLEAR)),
-		(r) => r,
-		32
-	);
+	const lots = lotsOf(layout);
 	const spot = ({ x, z }: Spot) =>
 		landSurface(layout, x, z) === 'grass' &&
 		!onPaving(layout, { x, z }) &&
