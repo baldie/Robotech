@@ -31,6 +31,13 @@ export interface Hitch {
 	readonly clockMs: number | null;
 	/** The core events that frame's steps reported (`RunStep` fields set), space separated. */
 	readonly events: string;
+	/**
+	 * CPU ms of that long frame's own loop outside `scene.render` (steps, view and HUD) and of its `scene.render`
+	 * (the loop callback less the render), so a hitch says which half was slow;
+	 * neither large means the time went elsewhere. Null where no frame came before.
+	 */
+	readonly stepMs: number | null;
+	readonly renderMs: number | null;
 }
 
 /** What the recorder hands over: one entry per frame, in order. */
@@ -140,7 +147,12 @@ export function summarizeCapture(f: CaptureFrames, ctx: CaptureContext): Capture
 	const hitches = [...f.hitches]
 		.sort((a, b) => b.ms - a.ms)
 		.slice(0, HITCHES)
-		.map((h) => ({ ...h, ms: round(h.ms) }));
+		.map((h) => ({
+			...h,
+			ms: round(h.ms),
+			stepMs: h.stepMs === null ? null : round(h.stepMs),
+			renderMs: h.renderMs === null ? null : round(h.renderMs)
+		}));
 	return {
 		options: ctx.options,
 		v: 1,
