@@ -35,6 +35,13 @@ describe('two Scouts after somebody on a small roof (#4346)', () => {
 		expect(steps.some((all) => all.some((s) => s.roof === id))).toBe(true);
 	});
 
+	it('pass each other on the way to different spots, with no long shoving match', () => {
+		const town = townOf(5);
+		const { p, from } = roofHunt(town, 58, 2)!;
+		const steps = together(twoOf(town, from), town, 20, p);
+		expect(longestUp(steps), 'ms in the air').toBeLessThan(FLY.longestMs);
+	});
+
 	it('go on after them once they come down off it', () => {
 		const town = townOf(5);
 		const { p, from } = roofHunt(town, 3, 3)!;

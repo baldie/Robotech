@@ -53,7 +53,7 @@ export function together(
 	for (let k = 0; k < seconds * 60; k++) {
 		const now = [...all];
 		all.forEach((s, i) => {
-			if (!still.includes(s.id)) now[i] = stepOne(s, quarry, town, now.toSpliced(i, 1));
+			if (!still.includes(s.id)) now[i] = stepOne(s, quarry, town, now.filter((_, j) => j !== i));
 		});
 		all = scoutsApart(now, town.world, STEP_MS);
 		steps.push(all);
