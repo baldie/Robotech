@@ -742,7 +742,8 @@ is named.
   lethal in physical combat".
   **In this game it also fires small pink discs** from the two upper notches on its
   shell, at somebody it can see and cannot reach: asked for in #3895, not the show's
-  fact (`src/core/earth/scoutDiscs.ts`).
+  fact (`src/core/earth/scoutDiscs.ts`). On the staged ride (#2914) it fires them past
+  the rider (#4337).
 - **Do not mix it up with the Fighter Scout** (also "Attack Scout"), which
   shares the name Iigaa: 2.7 m with its cannons, 5 t, **two top-mounted light
   plasma cannons**, the same speeds.

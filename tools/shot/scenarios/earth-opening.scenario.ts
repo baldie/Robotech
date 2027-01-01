@@ -71,21 +71,22 @@ export default {
 		(
 			[
 				['fence', 'Off between the crates, the first of them over the fence', 9],
-				['tunnel', 'Down the tunnel, one behind', 40],
-				['bend', 'In the bend, a claw coming down', 57],
-				['swing', '...and again', 79],
-				['mouth', 'Out into the day, its last swing at the mouth', 108],
-				['rocks', 'The rocks come down behind it', 116],
-				['stunned', 'It stands stunned: the breath', 126],
-				['round', 'The eye comes round, the Invid after them', 195],
-				['ahead', 'The town ahead, from the player’s own seat', 235]
+				['tunnel', 'Down the tunnel, its discs going by (#4337)', 41],
+				['bend', 'In the bend, a claw coming down', 59],
+				['volley', 'Its discs again, to the mouth (#4337)', 92],
+				['mouth', 'Out into the day, its last disc on the mouth’s top (#4337)', 97],
+				['rocks', 'The rocks come down for it, behind it', 104],
+				['stunned', 'It stands stunned: the breath', 110],
+				['dust', 'Away over the sand, the Cyclone’s dust behind it (#4337)', 126],
+				['round', 'The eye comes round, the Invid after them', 153],
+				['ahead', 'The town ahead, from the player’s own seat', 180]
 			] as const
 		).map(([name, about, at]) => [
 			`earth-ride-${name}`,
 			opening(`${about} (#2914)`, RIDES + at, { ...fetched, steps: START })
 		])
 	),
-	'earth-opening-town': opening('The controls are the player’s (#2914): outside the ruins', 411, {
+	'earth-opening-town': opening('The controls are the player’s (#2914): the town ahead', 320, {
 		...fetched,
 		steps: START,
 		hud: true

@@ -60,8 +60,12 @@ export interface DustView {
 		alpha: number,
 		clock: number,
 		eye: Vec3,
-		/** Cyclones that roll on with nobody on them, by `loose`, where the Invid go by their dust (#4065). */
-		loose?: ReturnType<typeof looseBikes>
+		more?: {
+			/** Cyclones that roll on with nobody on them, by `loose`, where the Invid go by their dust (#4065). */
+			readonly loose?: ReturnType<typeof looseBikes>;
+			/** The staged ride into the Earth town (#4337, `RIDE_DUST`). */
+			readonly ride?: boolean;
+		}
 	): void;
 	/** For `frame`: the core's own word on which do. */
 	readonly loose: typeof looseBikes;
@@ -73,6 +77,15 @@ export interface DustView {
 	reset(): void;
 	dispose(): void;
 }
+
+/**
+ * The staged ride (#4337), seen from ahead of the rider with an Invid right behind: the
+ * Cyclone's tail as if it went this many times as fast, or there is hardly any at a ride's
+ * pace, and a spray off its back wheel, as thick as a slide's (#3587), at so many times;
+ * and no more of it thinned before the Invid than leaves this share (in play, nearly
+ * all of it is: there it may not hide one). Guesses (taste: pacing), not yet seen by David.
+ */
+const RIDE_DUST = { as: 2, spray: 1.5, keep: 0.25 } as const;
 
 /** Seconds between a knee's wisps (#4085). */
 const SCUFF = 0.07;
@@ -109,7 +122,7 @@ export function createDustView(
 	let scuffed = 0;
 	return {
 		meshes: [view.mesh, ...(tyres?.meshes ?? [])],
-		frame(drive, rider, scouts, alpha, clock, eye, loose = []) {
+		frame(drive, rider, scouts, alpha, clock, eye, { loose = [], ride = false } = {}) {
 			const now = clock / 1000;
 			// The clock went back: a new run.
 			if (now < last) {
@@ -126,9 +139,17 @@ export function createDustView(
 				sources.push({
 					id: raised.from === 'boots' ? 'boots' : 'cyclone',
 					at: raised.at,
-					speed: raised.speed,
+					speed: raised.speed * (ride ? RIDE_DUST.as : 1),
 					cyclone: true,
 					...(raised.side ? { side: raised.side } : {})
+				});
+			if (ride && tails && raised?.from === 'wheel')
+				sources.push({
+					id: 'spray',
+					at: raised.at,
+					speed: raised.speed * RIDE_DUST.spray,
+					cyclone: true,
+					side: { x: 0, z: 0 }
 				});
 			if (tails)
 				for (const { id, raised: r } of loose)
@@ -171,7 +192,9 @@ export function createDustView(
 				trails.system,
 				now,
 				budget,
-				(p) => dustClear(p, eye, foes) * (yard ? 1 : stormShows(p, eye))
+				(p) =>
+					Math.max(ride ? RIDE_DUST.keep : 0, dustClear(p, eye, foes)) *
+					(yard ? 1 : stormShows(p, eye))
 			);
 		},
 		loose: looseBikes,
