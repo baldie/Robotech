@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { apart, dataOf, townOf } from '../earth/scout.checks';
 import { pickShotEnforcer } from '../earth/enforcerPose';
+import type { Vec3 } from '../math';
 import { code, hands } from '../players/hands.checks';
 import { stepRun } from '../run';
 import { buildCityRules } from './cityRules';
@@ -50,6 +51,21 @@ describe('`?shotenforcer=N`, for a capture (#3426)', () => {
 		const p = run.foot!.position;
 		const way = Math.atan2(p.x - one!.position.x, p.z - one!.position.z);
 		expect(Math.cos(way - one!.heading)).toBeLessThan(-0.9);
+	});
+
+	it('or goes down that far off on the first step, once, for its defeat blast (#4295)', () => {
+		expect(pickShotEnforcer('?shotenforcer=45,down')).toEqual(stage(45, 'down'));
+		const rules = rulesFor('');
+		let run = startRun(rules, from(stage(45, 'down')));
+		const downs: { at: Vec3; frame: number }[] = [];
+		for (let frame = 0; frame < 120; frame++) {
+			const step = stepRun(run, hands(), rules);
+			for (const at of step.scouts?.enforcerDown ?? []) downs.push({ at, frame });
+			run = step.run;
+		}
+		expect(downs).toHaveLength(1);
+		expect(downs[0]!.frame).toBe(0);
+		expect(apart(downs[0]!.at, { x: -45, z: 0 })).toBeLessThan(0.5);
 	});
 });
 
