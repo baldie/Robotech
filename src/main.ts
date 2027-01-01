@@ -1235,7 +1235,7 @@ const frameCapture = perf
 				mountPerfCapture({
 					probe: perf,
 					booted: bootedOptions,
-					scenario: () => `play, biome=${biome}`,
+					scenario: () => `play, biome=${placeNow()}`,
 					renderSize: () => ({ width: engine.getRenderWidth(), height: engine.getRenderHeight() }),
 					renderer: () => engine.getGlInfo().renderer,
 					gpuTimer: () =>
