@@ -50,6 +50,7 @@ import { shakenBy, type Rumble } from './houseHarm';
 import type { Spot } from './openGround';
 import { shown, type RegisShot } from './regisShot';
 import { cueOf, MOMENTS, type RegisMoment, type RegisTone, type RegisWords } from './regisLines';
+import { ROYAL } from './royal';
 import {
 	bleeding,
 	buried,
@@ -94,7 +95,8 @@ export const REGIS = {
 		scout: 2.4,
 		soldier: SOLDIER.turn,
 		shockTrooper: TROOPER.turnFire,
-		enforcer: ENFORCER.turn
+		enforcer: ENFORCER.turn,
+		royalCommand: ROYAL.turn
 	}
 } as const;
 
@@ -190,8 +192,18 @@ export function stops(s: Scout | undefined, rumbles: readonly Rumble[] = []): Re
 
 /** Whether `s` is in the middle of something she will not take it from: an attack, a call, the air, the ground, a house, or its last legs. */
 export function busy(s: Scout, rumbles: readonly Rumble[] = []): boolean {
-	if (stops(s, rumbles) || s.flight || s.drop !== undefined || limps(s) || s.claw) return true;
-	const { soldier, trooper, enforcer, mind } = s;
+	if (stops(s, rumbles) || s.drop !== undefined || limps(s) || s.claw) return true;
+	const { soldier, trooper, enforcer, royal, mind } = s;
+	if (royal) {
+		return (
+			!!royal.act ||
+			!!royal.point ||
+			royal.breaksMs > 0 ||
+			royal.phase === 'lands' ||
+			royal.phase === 'lifts'
+		);
+	}
+	if (s.flight) return true;
 	if (soldier) {
 		const { point, laser, duck, search } = soldier;
 		const lases = !!laser && (laser.phase === 'aim' || laser.ms < REGIS.settleMs);
@@ -203,12 +215,13 @@ export function busy(s: Scout, rumbles: readonly Rumble[] = []): boolean {
 	return scoutFiring(s) || mind.peek !== undefined || !!mind.tends;
 }
 
-/** Whether she can hold `s` whatever it is in the middle of: on its feet, in the open. */
+/** Whether she can hold `s` whatever it is in the middle of: on its feet (or hovering for a black Battloid), in the open. */
 const stood = (s: Scout, rumbles: readonly Rumble[]) =>
 	!stops(s, rumbles) &&
-	!s.flight &&
 	s.drop === undefined &&
-	(!s.trooper || s.trooper.phase === 'up');
+	(s.royal
+		? s.royal.phase === 'air' || s.royal.phase === 'ground'
+		: !s.flight && (!s.trooper || s.trooper.phase === 'up'));
 
 /** The one of `invid` she takes to speak to `it`, the players at `ears`; null: nobody, or nobody yet. */
 export function chosen(
@@ -223,16 +236,20 @@ export function chosen(
 		any
 	}: { readonly to?: readonly number[]; readonly keep?: number; readonly any?: boolean } = {}
 ): Scout | null {
+	// Never Sera (pink) or Corg (green) — David: "Never the final 2 royal invid."
+	// Rank-and-file black Battloids (#4359, #4360) stand in only when no ground Invid are around.
 	const heard = invid.filter(
 		(s) =>
 			scoutUp(s) &&
-			s.kind !== 'royalCommand' &&
+			(!s.royal || s.royal.hue === 'black') &&
 			ears.some((ear) => apart(ear, s.position) <= REGIS.reach)
 	);
 	const rest = heard.filter((s) => !to?.includes(s.id));
 	const near = rest.length ? rest : heard;
 	const soldiers = near.filter((s) => s.kind === 'soldier');
-	const heavies = near.filter((s) => s.kind && s.kind !== 'soldier');
+	const heavies = near.filter((s) => s.kind === 'shockTrooper' || s.kind === 'enforcer');
+	const scouts = near.filter((s) => !s.kind);
+	const blacks = near.filter((s) => s.royal?.hue === 'black');
 	const sorts = soldiers.length && heavies.length;
 	const from = sorts
 		? sort < REGIS.rare
@@ -242,7 +259,9 @@ export function chosen(
 			? soldiers
 			: heavies.length
 				? heavies
-				: near;
+				: scouts.length
+					? scouts
+					: blacks;
 	const ready = (s: Scout) => (any ? stood(s, rumbles) : !busy(s, rumbles));
 	const same = near.find((s) => s.id === keep && ready(s));
 	if (same) return same;
@@ -271,7 +290,7 @@ export function holds(
 		to && apart(to, s.position) > 0.3
 			? clamp(wrap(Math.atan2(to.x - s.position.x, to.z - s.position.z) - s.heading), -most, most)
 			: 0;
-	const { trooper, enforcer } = s;
+	const { trooper, enforcer, royal } = s;
 	// The Enforcer treads round on the spot, as it does by itself.
 	const tread = enforcer ? enforcer.tread + Math.abs(turned) / ENFORCER.pivot : 0;
 	const now: Scout = {
@@ -280,7 +299,8 @@ export function holds(
 		heading: wrap(s.heading + turned),
 		speed: 0,
 		...(trooper ? { trooper: { ...trooper, sunkBefore: trooper.sunk } } : {}),
-		...(enforcer ? { enforcer: { ...enforcer, tread, treadBefore: enforcer.tread } } : {})
+		...(enforcer ? { enforcer: { ...enforcer, tread, treadBefore: enforcer.tread } } : {}),
+		...(royal ? { royal: { ...royal, v: { x: 0, y: 0, z: 0 }, lean: 0 } } : {})
 	};
 	return {
 		...bleeding(s, now, w, STEP_MS),
@@ -313,8 +333,13 @@ export interface RegisHears {
 	/** Every player, where they stand. */
 	readonly ears: readonly Vec3[];
 	readonly rumbles?: readonly Rumble[] | undefined;
-	/** The run's waves: which one is fought, and what the run's picks are drawn from. */
-	readonly wave: { readonly index: number; readonly fighting: boolean; readonly seed: number };
+	/** The run's waves: which one is fought, what the run's picks are drawn from, and any reserves waiting in the sky (#4360). */
+	readonly wave: {
+		readonly index: number;
+		readonly fighting: boolean;
+		readonly seed: number;
+		readonly left?: number;
+	};
 	readonly quarry?: RegisQuarry;
 	/** The town: its houses, and her plants. */
 	readonly layout?: ScoutWorld['layout'];
@@ -370,9 +395,10 @@ function happened(h: RegisHears): Happened[] {
 	else if (down[0]) say('down', down[0].at);
 	if (wave.fighting && invidCount(wave.index) >= REGIS.few.of) {
 		const few = Math.max(1, Math.floor(invidCount(wave.index) * REGIS.few.share));
-		// One shot down before they step is told of as they do (`fell`).
-		const had = was.filter((s) => !s.guest && !s.fell).length;
-		const left = now.filter((s) => !s.guest && scoutUp(s)).length;
+		const reserve = wave.left ?? 0;
+		// One shot down before they step is told of as they do (`fell`); reserves in the sky still count as left (#4360).
+		const had = was.filter((s) => !s.guest && !s.fell).length + reserve;
+		const left = now.filter((s) => !s.guest && scoutUp(s)).length + reserve;
 		if (had > few && left && left <= few) say('losing', down[0]?.at);
 	}
 

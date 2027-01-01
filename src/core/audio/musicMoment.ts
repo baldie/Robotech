@@ -200,8 +200,12 @@ export function canPerceiveInvid(
 export function invidThreat(s: Scout): number {
 	switch (s.kind) {
 		case 'enforcer':
-		case 'royalCommand':
 			return 5;
+		case 'royalCommand': {
+			// Black Battloids (#4359, #4360) are weaker than Sera/Corg; from wave 17 Battloids climb with `edge`.
+			const base = s.royal?.hue === 'black' ? 4 : 5;
+			return base + Math.min(2, (s.edge ?? 0) * 0.25);
+		}
 		case 'shockTrooper':
 			return 3;
 		case 'soldier':

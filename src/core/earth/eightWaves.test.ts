@@ -9,6 +9,7 @@ import type { Run } from '../run';
 import { begin, hidden, nextWave, play, killAll, rulesFor } from './invidWaves.checks';
 import { pickEarthWaves } from './invidWaves';
 import {
+	blackCount,
 	EARTH_WAVES,
 	enforcerCount,
 	greenCount,
@@ -73,23 +74,24 @@ describe('the eight waves (#4358)', () => {
 				shockTrooper: trooperCount(index),
 				enforcer: enforcerCount(index),
 				pink: pinkCount(index),
-				green: greenCount(index)
+				green: greenCount(index),
+				black: blackCount(index)
 			};
 			const here = Object.entries(others).flatMap(([kind, n]) => (n ? [kind] : []));
 			const fresh = here.filter((kind) => !seen.has(kind));
 			expect(fresh.length, `wave ${index + 1}`).toBeLessThan(2);
-			if (fresh.length && fresh[0] !== 'green') expect(here).toEqual(fresh);
+			if (index < EARTH_WAVES && fresh.length && fresh[0] !== 'green') expect(here).toEqual(fresh);
 			here.forEach((kind) => seen.add(kind));
 			expect(invidCount(index) - all(others), `wave ${index + 1} Scouts`).toBeLessThanOrEqual(12);
 			expect(invidCount(index)).toBeLessThanOrEqual(16);
 		}
-		expect(seen.size).toBe(6);
+		expect(seen.size).toBe(7);
 		expect(EARTH_WAVES).toBe(8);
 	});
 
 	it('are none of them the climb’s: its edge starts in endless, after the ninth', () => {
-		const edges = Array.from({ length: 11 }, (_, index) => invidEdge(index));
-		expect(edges).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2]);
+		const edges = Array.from({ length: 18 }, (_, index) => invidEdge(index));
+		expect(edges).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2]);
 		const opened = begin(rulesFor('&at=chase&wave=8'));
 		expect(opened.waves!.endless).toBeUndefined();
 		expect(opened.scouts!.every((s) => !s.edge)).toBe(true);
@@ -101,12 +103,11 @@ describe('endless from wave nine (#4358)', () => {
 		const nine = begin(rulesFor('&at=chase&wave=endless'));
 		expect(nine.waves).toMatchObject({ index: 8, phase: 'fighting' });
 		expect(nine.waves!.endless).toBeDefined();
-		const plain = { scout: 10, soldier: 2, shockTrooper: 3, enforcer: 1 };
-		expect(who(nine)).toEqual(plain);
+		expect(who(nine)).toEqual({ scout: 12, soldier: 1, shockTrooper: 1, enforcer: 1, black: 1 });
 		for (const [wave, mix] of [
-			[10, plain],
-			[11, { scout: 9, soldier: 1, shockTrooper: 3, enforcer: 1, pink: 1, green: 1 }],
-			[12, plain]
+			[10, { scout: 10, soldier: 2, shockTrooper: 2, enforcer: 1, black: 1 }],
+			[11, { scout: 8, soldier: 2, shockTrooper: 3, enforcer: 1, pink: 1, green: 1 }],
+			[12, { scout: 6, soldier: 2, shockTrooper: 3, enforcer: 2, black: 2 }]
 		] as const)
 			expect(who(begin(rulesFor(`&at=chase&wave=${wave}`))), `wave ${wave}`).toEqual(mix);
 		expect(

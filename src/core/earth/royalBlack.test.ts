@@ -253,9 +253,18 @@ describe('where it is met (#4359)', () => {
 	});
 
 	it('and in no wave of its own accord', () => {
-		for (const wave of [9, 13, 16, 19]) {
+		// In the run's own waves (1..8) and in ?earthendless=old, no black Battloid spawns; from wave 9 on it climbs (#4360).
+		for (const wave of [2, 6, 7, 8]) {
 			const hues = begin(`&at=chase&wave=${wave}`).scouts!.flatMap((s) => s.royal?.hue ?? []);
 			expect(hues).not.toContain('black');
+		}
+		for (const wave of [9, 13, 16, 19]) {
+			const oldHues = begin(`&at=chase&wave=${wave}&earthendless=old`).scouts!.flatMap(
+				(s) => s.royal?.hue ?? []
+			);
+			expect(oldHues).not.toContain('black');
+			const hues = begin(`&at=chase&wave=${wave}`).scouts!.flatMap((s) => s.royal?.hue ?? []);
+			expect(hues).toContain('black');
 		}
 	});
 

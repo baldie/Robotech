@@ -21,6 +21,7 @@ import { pickMineRide } from '../earth/mineSaddle';
 import {
 	INVID_WAVE_CODE,
 	INVID_WAVES,
+	pickEarthEndless,
 	pickEarthWaves,
 	pickOpening,
 	wavesOnEarth,
@@ -647,6 +648,7 @@ function invidRules(
 			code: INVID_WAVE_CODE,
 			chase,
 			last: pickEarthWaves(search),
+			endless: pickEarthEndless(search),
 			opening: pickOpening(search),
 			bigger: pickBigger(search),
 			seed

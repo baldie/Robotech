@@ -8,6 +8,7 @@ import { ARRIVAL } from '../arrival/arrival';
 import { DOORS } from '../arrival/doors';
 import { TIERS } from '../combat/damage';
 import {
+	blackCount,
 	EARTH_WAVES,
 	enforcerCount,
 	greenCount,
@@ -166,12 +167,17 @@ function scoutsMost(wave: number): number {
 	return most;
 }
 
-/** The most Soldiers (#3424), Shock Troopers (#3425), Enforcers (#3426) and Royal Command Battloids (#3432) among them: each is counted as any foe is. */
+/** The most Soldiers (#3424), Shock Troopers (#3425), Enforcers (#3426) and Royal Command Battloids (#3432, #4359, #4360) among them: each is counted as any foe is. */
 function biggerMost(wave: number, last: number = EARTH_WAVES): number {
 	let most = 0;
 	for (let i = 0; i < Math.floor(wave); i++)
 		most +=
-			soldierCount(i, last) + trooperCount(i) + enforcerCount(i) + pinkCount(i) + greenCount(i);
+			soldierCount(i, last) +
+			trooperCount(i) +
+			enforcerCount(i) +
+			pinkCount(i) +
+			greenCount(i) +
+			blackCount(i);
 	return most;
 }
 

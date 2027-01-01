@@ -53,6 +53,8 @@ export interface RoyalLiving {
 	readonly down?: number;
 	/** What its eye is on, and where the place it points at is. */
 	readonly regard?: Regard;
+	/** The Regis speaking through a black Battloid (#3916, #4360): how far each arm gestures. */
+	readonly says?: { readonly L: number; readonly R: number };
 }
 
 /** Pointing, its chest goes round with its arm: this far for a place straight ahead, and no further than the other for one to its side (radians). */
@@ -101,6 +103,9 @@ export function liveAt(now: RoyalLiving): RoyalPose {
 	const left = armMix(armMix(base.arms.L, BRACE, aim * (1 - Math.max(point, call))), at, point);
 	const raised = call ? armMix(left, SUMMON, call) : left;
 	const right = armMix(armMix(base.arms.R, HALF, waver), recoil, aim);
+	const says = now.says;
+	const sayL = says ? armMix(raised, SUMMON, says.L * 0.6 * free) : raised;
+	const sayR = says ? armMix(right, HALF, says.R * 0.6 * free) : right;
 	const body = with_(
 		with_(base.body, drift(s), step(air, 0.8, 1) * (1 - 0.7 * lean)),
 		{
@@ -117,8 +122,8 @@ export function liveAt(now: RoyalLiving): RoyalPose {
 		...base,
 		body,
 		arms: {
-			L: armMix(both(raised), LIMP, 0.5 * hurt * (1 - Math.max(up, point, call))),
-			R: both(right)
+			L: armMix(both(sayL), LIMP, 0.5 * hurt * (1 - Math.max(up, point, call))),
+			R: both(sayR)
 		},
 		// Its eye stays on them.
 		head: [

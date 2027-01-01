@@ -19,7 +19,9 @@
  * - **A Flower of Life pulled in the lull** (#3227) ends it as Ready does: the same
  *   wave comes, now, and makes for the torn plant first.
  * - **They come down out of the sky** (#3431, ./skyfall), in two bunches on two sides
- *   (#3417), onto the sand outside the ruins. How many is the wave's number alone.
+ *   (#3417), onto the sand outside the ruins. When a wave has more than fit at once
+ *   (at most 16 Invid, and 4 Royal Command Battloids solo or up to 6 in co-op, #4360),
+ *   the rest wait in `Waves.invidReserve` and come down as others fall.
  *
  * Engine-free, on a random stream of its own. Every number is Scout's pick or
  * the builder's guess (taste:pacing), not yet seen by David.
@@ -31,9 +33,9 @@ import { INVID_SCOUT } from '../guide/skill';
 import type { Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import type { Run, RunRules, RunStep } from '../run';
-import { NO_EVENTS, type Waves } from '../waves/waves';
+import { NO_EVENTS, type InvidEntry, type InvidReserve, type Waves } from '../waves/waves';
 import { RINGS } from './land';
-import { royalAt, type RoyalHue } from './royal';
+import { royalAt, withRoyalEdge, type RoyalHue } from './royal';
 import { SCOUT, scoutAt, scoutUp, withEdge, type Scout, type ScoutWorld } from './scout';
 import { comesDown, fromSky, sandIn, SKYFALL } from './skyfall';
 import { soldierAt, type Bigger } from './soldier';
@@ -41,16 +43,14 @@ import { TROOPER, trooperAt } from './trooper';
 import { trooperSoft } from './trooperGround';
 import { enforcerAt } from './enforcer';
 import {
+	CAP_OUT,
 	EARTH_WAVES,
-	enforcerCount,
-	greenCount,
-	invidCount,
 	invidEdge,
 	OPENING_MOST,
-	pinkCount,
-	soldierCount,
+	royalsOutCap,
 	THREE_WAVES,
-	trooperCount
+	waveMix,
+	type EarthEndless
 } from './waveCounts';
 
 export const INVID_WAVES = {
@@ -84,6 +84,8 @@ export interface InvidWaveRules {
 	readonly chase: boolean;
 	/** How many waves win it (`pickEarthWaves`). */
 	readonly last: number;
+	/** Endless wave schedule (`pickEarthEndless`, #4360): `climb` (default) or `old` (`?earthendless=old`, `sim`). */
+	readonly endless?: EarthEndless;
 	/** The wave it opens on, 0 the first, and whether in the lull, won, or endless (`pickOpening`). */
 	readonly opening: {
 		readonly index: number;
@@ -113,6 +115,12 @@ export function pickEarthWaves(search: string): number {
 	return word === String(THREE_WAVES) ? THREE_WAVES : EARTH_WAVES;
 }
 
+/** Endless wave schedule (#4360): the Battloid climb for everyone, or `?earthendless=old` (`sim`, the kill switch) for the earlier flat mix and Scout edge. */
+export function pickEarthEndless(search: string): EarthEndless {
+	const word = new URLSearchParams(search).get('earthendless')?.trim().toLowerCase();
+	return word === 'old' || word === 'off' ? 'old' : 'climb';
+}
+
 /** `?wave=3` (capture, test and the Dev section's Start on Wave #, core/startWave; `sim`) opens on that wave, `?wave=lull` in the lull after wave 1, `?wave=won` on Victory after the last wave, `?wave=endless` on the first of endless. */
 export function pickOpening(search: string): InvidWaveRules['opening'] {
 	const word = new URLSearchParams(search).get('wave')?.trim().toLowerCase();
@@ -123,6 +131,9 @@ export function pickOpening(search: string): InvidWaveRules['opening'] {
 	const n = Math.floor(Number(word));
 	return { index: n >= 2 && n <= OPENING_MOST ? n - 1 : 0, lull: false };
 }
+
+/** How many players are in the world (solo is 1). */
+const playersIn = (run: Run): number => 1 + (run.others?.playing ?? 0);
 
 /** `run` as it starts, its waves begun: with the chase, on the Cyclone and hunted. `chase`: as the opening leaves it (#2913), too. */
 function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.chase): Run {
@@ -142,7 +153,14 @@ function begun(run: Run, rules: RunRules, seed: number, chase = rules.invid!.cha
 	const waving = { ...run, waves };
 	const riding = chase ? saddled(waving, rules, tuning) : waving;
 	if (opening.lull || opening.won) return { ...riding, scouts: [] };
-	if (opening.index) return { ...riding, scouts: arrivals(riding, rules, opening.index, []) };
+	if (opening.index) {
+		const { scouts, reserve } = arrivals(riding, rules, opening.index, [], playersIn(riding));
+		return {
+			...riding,
+			waves: { ...waves, ...(reserve ? { invidReserve: reserve } : {}) },
+			scouts
+		};
+	}
 	const first =
 		riding.drive && rules.scouts
 			? { ...riding, scouts: [chaser(rules.scouts.world, riding.drive, tuning)] }
@@ -239,21 +257,82 @@ const drawnTo = (s: Scout, plant: Vec3): Scout => ({
 	mind: { ...s.mind, felt: { at: plant, ms: SCOUT.startle.ms, quietMs: 0, rooted: true } }
 });
 
-/** Wave `index`'s newcomers, `about` still up from the last counted in: high over the sand, half on one side and half on another, facing the town. */
-function arrivals(
+const isRoyalEntry = (e: InvidEntry): e is RoyalHue =>
+	e === 'pink' || e === 'green' || e === 'black';
+
+/** Builds the ordered wave roster for wave `index` with `players`, excluding any wave Invid already alive (`counted`). */
+function rosterFor(
+	index: number,
+	rules: RunRules,
+	players: number,
+	counted: readonly Scout[]
+): InvidEntry[] {
+	const kit = rules.invid!;
+	const mode = kit.endless ?? 'climb';
+	const mix = waveMix(index, kit.last, mode, players);
+	const total =
+		mix.scouts + mix.soldiers + mix.troopers + mix.enforcers + mix.pink + mix.green + mix.black;
+	if (kit.bigger === 'off') {
+		const need = Math.max(0, total - counted.length);
+		return Array.from({ length: need }, () => 'scout');
+	}
+	const up = (kind: Scout['kind']) => counted.filter((s) => s.kind === kind).length;
+	const hasHue = (hue: RoyalHue) => counted.some((s) => s.royal?.hue === hue);
+	const blackUp = counted.filter((s) => s.royal?.hue === 'black').length;
+	const repeat = (entry: InvidEntry, n: number) =>
+		Array.from({ length: Math.max(0, n) }, () => entry);
+	// Sera and Corg lead first, then ground specialists, then black Battloids, then Scouts.
+	return [
+		...repeat('pink', mix.pink > 0 && !hasHue('pink') ? 1 : 0),
+		...repeat('green', mix.green > 0 && !hasHue('green') ? 1 : 0),
+		...repeat('soldier', mix.soldiers - up('soldier')),
+		...repeat('enforcer', mix.enforcers - up('enforcer')),
+		...repeat('shockTrooper', mix.troopers - up('shockTrooper')),
+		...repeat('black', mix.black - blackUp),
+		...repeat('scout', mix.scouts - up(undefined))
+	];
+}
+
+/** Splits `entries` into those that fit right now under the concurrent caps and those that wait in reserve. */
+function takeFitting(
+	entries: readonly InvidEntry[],
+	counted: readonly Scout[],
+	aliveCap: number,
+	royalsCap: number
+): { readonly take: InvidEntry[]; readonly rest: InvidEntry[] } {
+	let alive = counted.length;
+	let royals = counted.filter((s) => s.kind === 'royalCommand').length;
+	let hasPink = counted.some((s) => s.royal?.hue === 'pink');
+	let hasGreen = counted.some((s) => s.royal?.hue === 'green');
+	const take: InvidEntry[] = [];
+	const rest: InvidEntry[] = [];
+	for (const e of entries) {
+		const fitsTotal = alive < aliveCap;
+		const fitsRoyal = !isRoyalEntry(e) || royals < royalsCap;
+		const fitsUnique = (e !== 'pink' || !hasPink) && (e !== 'green' || !hasGreen);
+		if (fitsTotal && fitsRoyal && fitsUnique) {
+			take.push(e);
+			alive++;
+			if (isRoyalEntry(e)) royals++;
+			if (e === 'pink') hasPink = true;
+			if (e === 'green') hasGreen = true;
+		} else {
+			rest.push(e);
+		}
+	}
+	return { take, rest };
+}
+
+/** Picks two open-sand landing bunches for `n` arriving Invid, clear of the player and existing Invid. */
+function pickBunches(
 	run: Run,
 	rules: RunRules,
-	index: number,
-	about: readonly Scout[]
-): readonly Scout[] {
-	const world = rules.scouts!.world;
+	n: number,
+	about: readonly Scout[],
+	rnd: () => number
+) {
 	const { clear } = rules.invid!.tuning;
 	const { out: from, apart } = SKYFALL;
-	// "Meet one now"'s (#3424) are nobody's wave: they take no one's place in this one.
-	const counted = about.filter((s) => !s.guest);
-	const n = Math.max(0, invidCount(index) - counted.length);
-	const baseSeed = run.waves!.endless?.seed ?? run.waves!.seed ?? 0;
-	const rnd = seeded((baseSeed ^ Math.imul(index + 1, 0x9e37_79b1)) >>> 0);
 	const player = run.drive ?? run.foot?.position ?? { x: 0, z: 0 };
 	const abreast = (many: number, turn: number) => {
 		const [ux, uz] = [Math.sin(turn), Math.cos(turn)];
@@ -272,7 +351,6 @@ function arrivals(
 		Math.hypot(a.x - b.x, a.z - b.z);
 	const good = (p: { x: number; z: number }) =>
 		off(p, player) > clear && about.every((s) => off(s.position, p) > apart) && sand(p);
-	/** A bunch of `many`, its way in picked by `turn`: again, while any of it would stand somewhere it cannot. */
 	const bunch = (many: number, turn: () => number) => {
 		let way = turn();
 		let spots = abreast(many, way);
@@ -282,62 +360,147 @@ function arrivals(
 	const one = bunch(Math.ceil(n / 2), () => rnd() * 2 * Math.PI);
 	// The other at least a quarter of the way round from it (#3417).
 	const other = bunch(Math.floor(n / 2), () => one.way + Math.PI * (0.5 + rnd()));
-	const spots = [...one.spots, ...other.spots];
-	const next = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
-	const some = rules.invid!.bigger !== 'off';
-	const up = (kind: Scout['kind']) => counted.filter((s) => s.kind === kind).length;
-	const wanted = some
-		? Math.min(spots.length, soldierCount(index, rules.invid!.last) - up('soldier'))
-		: 0;
-	const diggers = some ? trooperCount(index) - up('shockTrooper') : 0;
-	const giant = some && enforcerCount(index) > up('enforcer');
-	// One of each, and never two of one (#3432): what is up still is not sent again.
-	const lacks = (hue: RoyalHue, many: number) =>
-		some && many > 0 && !counted.some((s) => s.royal?.hue === hue);
-	const pink = lacks('pink', pinkCount(index));
-	const green = lacks('green', greenCount(index));
-	const edge = invidEdge(index);
-	const fallen = rules.ruins?.fallen;
-	const came = spots.map((p, k) => {
-		// The Soldiers (#3424), each in a Scout's place: the first of one bunch, then of the other.
-		const nth = k === 0 ? 0 : k === one.spots.length ? 1 : Infinity;
-		const facing = Math.atan2(-p.x, -p.z);
-		// The Shock Troopers (#3425), at the far end of one bunch and of the other in turn: they dig in where they land.
-		const last =
-			k === spots.length - 1
-				? 0
-				: k === one.spots.length - 1
-					? 1
-					: k === spots.length - 2
-						? 2
-						: Infinity;
-		// The Royal Command Battloids (#3432), the pink one second in the first bunch, the green in the other: they never land with them.
-		const hue =
-			pink && k === Math.min(1, spots.length - 1)
-				? 'pink'
-				: green && k === Math.min(one.spots.length + 1, spots.length - 1)
-					? 'green'
-					: null;
-		if (hue) {
-			const far = Math.hypot(p.x, p.z) || 1;
-			const { out, up } = rules.invid!.tuning.royal;
-			const over = { x: p.x * (1 + out / far), z: p.z * (1 + out / far) };
-			return withEdge(royalAt(world, over, facing, next + k, up, hue, fallen), edge);
+	return { one, other, spots: [...one.spots, ...other.spots] };
+}
+
+/** Places `entries` into `n` bunch slots preserving Soldier-first, Royal-second, Trooper-end layout. */
+function slotEntries(entries: readonly InvidEntry[], firstHalf: number): InvidEntry[] {
+	const n = entries.length;
+	const slots: (InvidEntry | null)[] = Array(n).fill(null);
+	const place = (entry: InvidEntry, preferred: readonly number[]) => {
+		for (const idx of preferred) {
+			if (idx >= 0 && idx < n && slots[idx] === null) {
+				slots[idx] = entry;
+				return;
+			}
 		}
-		const s =
-			nth < wanted
-				? soldierAt(world, p, facing, next + k, fallen)
-				: // The Enforcer (#3426) third in the first bunch, by the Royal Command Battloid: never two about.
-					giant && k === 2
-					? enforcerAt(world, p, facing, next + k, fallen)
-					: last < diggers
-						? trooperAt(world, p, facing, next + k, true, fallen)
-						: scoutAt(world, p, facing, next + k, fallen);
-		return fromSky(withEdge(s, edge), k < one.spots.length ? k : k - one.spots.length);
-	});
+		const free = slots.indexOf(null);
+		if (free >= 0) slots[free] = entry;
+	};
+	const soldiers = entries.filter((e) => e === 'soldier');
+	const pinks = entries.filter((e) => e === 'pink');
+	const greens = entries.filter((e) => e === 'green');
+	const enforcers = entries.filter((e) => e === 'enforcer');
+	const troopers = entries.filter((e) => e === 'shockTrooper');
+	const blacks = entries.filter((e) => e === 'black');
+	const scouts = entries.filter((e) => e === 'scout');
+
+	// Soldiers first of each bunch; pink/green second of each; enforcers third of each; troopers at far ends.
+	const soldierPref = [0, firstHalf];
+	soldiers.forEach((e, i) => place(e, i < soldierPref.length ? [soldierPref[i]!] : []));
+	pinks.forEach((e) => place(e, [Math.min(1, n - 1), 0]));
+	greens.forEach((e) => place(e, [Math.min(firstHalf + 1, n - 1), firstHalf]));
+	const enfPref = [2, firstHalf + 2];
+	enforcers.forEach((e, i) => place(e, i < enfPref.length ? [enfPref[i]!] : []));
+	const troopPref = [n - 1, firstHalf - 1, n - 2, firstHalf - 2];
+	troopers.forEach((e, i) => place(e, i < troopPref.length ? [troopPref[i]!] : []));
+	// Spread black Battloids across both bunches.
+	blacks.forEach((e, i) =>
+		place(e, i % 2 === 0 ? [Math.min(1 + i, firstHalf - 1)] : [Math.min(firstHalf + i, n - 1)])
+	);
+	scouts.forEach((e) => place(e, []));
+	return slots.map((s) => s ?? 'scout');
+}
+
+/** Spawns one `entry` at spot `p`, id `id`, bunch offset `nth`, applying endless edge rules. */
+function spawnEntry(
+	entry: InvidEntry,
+	p: { readonly x: number; readonly z: number },
+	id: number,
+	nth: number,
+	index: number,
+	rules: RunRules
+): Scout {
+	const world = rules.scouts!.world;
+	const fallen = rules.ruins?.fallen;
+	const mode = rules.invid!.endless ?? 'climb';
+	const edge = invidEdge(index, mode);
+	const facing = Math.atan2(-p.x, -p.z);
+	if (isRoyalEntry(entry)) {
+		const far = Math.hypot(p.x, p.z) || 1;
+		const { out, up } = rules.invid!.tuning.royal;
+		const over = { x: p.x * (1 + out / far), z: p.z * (1 + out / far) };
+		const base = royalAt(world, over, facing, id, up, entry, fallen);
+		return mode === 'old' ? withEdge(base, edge) : withRoyalEdge(base, edge);
+	}
+	const base =
+		entry === 'soldier'
+			? soldierAt(world, p, facing, id, fallen)
+			: entry === 'enforcer'
+				? enforcerAt(world, p, facing, id, fallen)
+				: entry === 'shockTrooper'
+					? trooperAt(world, p, facing, id, true, fallen)
+					: scoutAt(world, p, facing, id, fallen);
+	// Scouts and ground Invid stay fodder in `climb`; only `?earthendless=old` scales them (#4360).
+	const edged = mode === 'old' ? withEdge(base, edge) : base;
+	return fromSky(edged, nth);
+}
+
+/** Wave `index`'s newcomers, `about` still up from the last counted in: high over the sand, half on one side and half on another, facing the town. */
+function arrivals(
+	run: Run,
+	rules: RunRules,
+	index: number,
+	about: readonly Scout[],
+	players = 1
+): { readonly scouts: readonly Scout[]; readonly reserve: InvidReserve | null } {
+	// "Meet one now"'s (#3424) are nobody's wave: they take no one's place in this one.
+	const counted = about.filter((s) => !s.guest);
+	const aliveCap = CAP_OUT;
+	const royalsCap = royalsOutCap(players);
+	const roster = rosterFor(index, rules, players, counted);
+	const { take, rest } = takeFitting(roster, counted, aliveCap, royalsCap);
+	const baseSeed = run.waves!.endless?.seed ?? run.waves!.seed ?? 0;
+	const rnd = seeded((baseSeed ^ Math.imul(index + 1, 0x9e37_79b1)) >>> 0);
+	const { one, spots } = pickBunches(run, rules, take.length, about, rnd);
+	const slotted = slotEntries(take, one.spots.length);
+	const next = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
+	const came = spots.map((p, k) =>
+		spawnEntry(
+			slotted[k]!,
+			p,
+			next + k,
+			k < one.spots.length ? k : k - one.spots.length,
+			index,
+			rules
+		)
+	);
 	// Further out than a plant is felt, they still set out for one torn as they come (#3227).
 	const plant = rules.flowers?.code.tornPulses(run, rules)[0]?.at;
-	return [...about, ...(plant ? came.map((s) => (s.kind ? s : drawnTo(s, plant))) : came)];
+	const scouts = [...about, ...(plant ? came.map((s) => (s.kind ? s : drawnTo(s, plant))) : came)];
+	const reserve: InvidReserve | null = rest.length
+		? { queue: rest, alive: aliveCap, royals: royalsCap, drops: 0 }
+		: null;
+	return { scouts, reserve };
+}
+
+/** Brings `entries` down from the sky to reinforce an in-progress wave (#4360). */
+function reinforce(
+	run: Run,
+	rules: RunRules,
+	index: number,
+	entries: readonly InvidEntry[],
+	drops: number
+): readonly Scout[] {
+	const about = (run.scouts ?? []).filter(scoutUp);
+	const baseSeed = run.waves!.endless?.seed ?? run.waves!.seed ?? 0;
+	const rnd = seeded(
+		(baseSeed ^ Math.imul(index + 1, 0x9e37_79b1) ^ Math.imul(drops + 1, 0x85eb_ca6b)) >>> 0
+	);
+	const { one, spots } = pickBunches(run, rules, entries.length, about, rnd);
+	const next = Math.max(0, ...(run.scouts ?? []).map((s) => s.id)) + 1;
+	const came = spots.map((p, k) =>
+		spawnEntry(
+			entries[k]!,
+			p,
+			next + k,
+			k < one.spots.length ? k : k - one.spots.length,
+			index,
+			rules
+		)
+	);
+	const plant = rules.flowers?.code.tornPulses(run, rules)[0]?.at;
+	return plant ? came.map((s) => (s.kind ? s : drawnTo(s, plant))) : came;
 }
 
 /**
@@ -366,7 +529,7 @@ function lastCounted(run: Run): Run {
 	return { ...run, waves: counted(run.waves, late.length, others, over) };
 }
 
-/** The waves a step on, once the Scouts have moved and all that could hurt them has: the fallen counted, a wave ended, the next set out. */
+/** The waves a step on, once the Scouts have moved and all that could hurt them has: the fallen counted, reserves dropped, a wave ended, the next set out. */
 function wavesStep(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const was = run.waves;
@@ -382,6 +545,24 @@ function wavesStep(step: RunStep, rules: RunRules): RunStep {
 	if (waves.phase === 'won') return { ...step, run: is({}) };
 	if (waves.phase === 'fighting') {
 		const wave = scouts.filter((s) => !s.guest);
+		const reserve = waves.invidReserve;
+		if (reserve?.queue.length) {
+			const alive = wave.filter(scoutUp);
+			const { take, rest } = takeFitting(reserve.queue, alive, reserve.alive, reserve.royals);
+			if (take.length) {
+				const more = reinforce(run, rules, waves.index, take, reserve.drops);
+				const { invidReserve: _drop, ...baseWaves } = waves;
+				void _drop;
+				const nextWaves: Waves = rest.length
+					? {
+							...baseWaves,
+							invidReserve: { ...reserve, queue: rest, drops: reserve.drops + take.length }
+						}
+					: baseWaves;
+				return { ...step, run: { ...run, waves: nextWaves, scouts: [...scouts, ...more] } };
+			}
+			return { ...step, run: is({}) };
+		}
 		if (wave.length && wave.every((s) => s.fell)) {
 			// Earth is won after its last wave (#3411, #4358); endless waves have no last wave.
 			const last = !waves.endless && waves.index >= kit.last - 1;
@@ -400,11 +581,27 @@ function wavesStep(step: RunStep, rules: RunRules): RunStep {
 	}
 	if (waves.phaseMs < kit.tuning.quietMs) return { ...step, run: is({}) };
 	const index = waves.index + 1;
+	const { scouts: nextScouts, reserve } = arrivals(
+		run,
+		rules,
+		index,
+		scouts.filter(scoutUp),
+		playersIn(run)
+	);
+	const { invidReserve: _old, ...baseWaves } = waves;
+	void _old;
 	return {
 		...step,
 		run: {
-			...is({ index, phase: 'fighting', phaseMs: 0 }),
-			scouts: arrivals(run, rules, index, scouts.filter(scoutUp))
+			...run,
+			waves: {
+				...baseWaves,
+				index,
+				phase: 'fighting',
+				phaseMs: 0,
+				...(reserve ? { invidReserve: reserve } : {})
+			},
+			scouts: nextScouts
 		},
 		waves: { ...NO_EVENTS, breach: index }
 	};
@@ -428,7 +625,13 @@ function called(step: RunStep, rules: RunRules): RunStep {
 /** The last Invid of a wave that has gone on a while, for the radar: none otherwise. */
 export function strays(run: Run, rules: RunRules): readonly Vec3[] {
 	const kit = rules.invid;
-	if (!kit || run.waves?.phase !== 'fighting' || run.waves.phaseMs < kit.tuning.strayMs) return [];
+	if (
+		!kit ||
+		run.waves?.phase !== 'fighting' ||
+		run.waves.phaseMs < kit.tuning.strayMs ||
+		run.waves.invidReserve?.queue.length
+	)
+		return [];
 	const up = (run.scouts ?? []).filter((s) => !s.guest && scoutUp(s));
 	return up.length === 1 ? [up[0]!.position] : [];
 }

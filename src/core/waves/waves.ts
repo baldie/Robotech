@@ -301,6 +301,8 @@ export interface Waves {
 	readonly wonAt?: number;
 	/** The rest of a wave too big to be in the city at once (#3034, ./crowd). Absent: all of it is in. */
 	readonly reserve?: Reserve;
+	/** What of an Earth wave waits in the sky to come down as others fall (#4360). Absent: all of it is in. */
+	readonly invidReserve?: InvidReserve;
 	/** Foes brought down this run (#1590, a score input for #1589); absent for none yet. */
 	readonly kills?: number;
 	/** How many of those were Invid Scouts (#3417): each scores less. Absent for none. */
@@ -319,6 +321,22 @@ export interface Waves {
 export interface Reserve {
 	readonly slots: readonly Slot[];
 	readonly alive: number;
+}
+
+/** One Invid waiting in the sky to join an Earth wave (#4360). */
+export type InvidEntry =
+	'scout' | 'soldier' | 'shockTrooper' | 'enforcer' | 'pink' | 'green' | 'black';
+
+/** Earth wave reinforcements waiting in the sky to come down as others fall (#4360). */
+export interface InvidReserve {
+	/** Next Invid to come down, in order. */
+	readonly queue: readonly InvidEntry[];
+	/** Max total non-guest wave Invid alive at once (16). */
+	readonly alive: number;
+	/** Max non-guest Royal Command Battloids alive at once (4 solo, up to 6 in co-op). */
+	readonly royals: number;
+	/** Reinforcements already dropped this wave (seeds deterministic landing spots). */
+	readonly drops: number;
 }
 
 export interface Endless {

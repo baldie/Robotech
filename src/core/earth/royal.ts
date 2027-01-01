@@ -221,6 +221,35 @@ export const HUES = {
 } as const satisfies Record<string, Hue>;
 export type RoyalHue = keyof typeof HUES;
 
+/**
+ * Endless Battloid climb from wave 17 (#4360): every wave past 16 adds `hullStep` (10%)
+ * of base health with no ceiling and cuts waits between attacks (`gun.restMs`, `hue.loadMs`)
+ * by `waitStep` (5%) down to `waitMin` (60%). Warnings (`warnMs`, `openMs`) never shrink.
+ * Taste call (taste:pacing): Scout's picks, not yet seen by David.
+ */
+export const ROYAL_EDGE = { hullStep: 0.1, waitStep: 0.05, waitMin: 0.6 } as const;
+
+/** Health of a Royal Command Battloid of `hue` at endless Battloid `edge` (0 for waves 1..16, 1 at wave 17, ...). */
+export function royalHull(hue: RoyalHue, edge = 0): number {
+	const e = Math.max(0, Math.floor(edge));
+	const base = HUES[hue].health;
+	return e > 0 ? Math.round(base * (1 + ROYAL_EDGE.hullStep * e)) : base;
+}
+
+/** Multiplier on waits between attacks (`gun.restMs`, `hue.loadMs`) at endless Battloid `edge`. */
+export function royalWaitScale(edge = 0): number {
+	const e = Math.max(0, Math.floor(edge));
+	return Math.max(ROYAL_EDGE.waitMin, 1 - ROYAL_EDGE.waitStep * e);
+}
+
+/** Applies endless Battloid `edge` (#4360) to a newly spawned Royal Command Battloid. */
+export function withRoyalEdge(s: Scout, edge: number): Scout {
+	const e = Math.max(0, Math.floor(edge));
+	if (e === 0 || !s.royal) return s;
+	const max = royalHull(s.royal.hue, e);
+	return { ...s, edge: e, health: { max, left: max } };
+}
+
 /** What it is at, one at a time. */
 export type RoyalAct =
 	| {
@@ -648,6 +677,9 @@ export function stepRoyal(
 	const t = ROYAL;
 	const own = was.royal!;
 	const hue: Hue = HUES[own.hue];
+	const waitScale = royalWaitScale(was.edge ?? 0);
+	const gunRestMs = Math.round(t.gun.restMs * waitScale);
+	const loadMs = Math.round(hue.loadMs * waitScale);
 	const shelter = hue.spares ? plants : undefined;
 	const { position: here } = was;
 	const dt = dtMs / 1000;
@@ -764,7 +796,7 @@ export function stepRoyal(
 	);
 	if (barred && act?.kind === 'gun' && !act.fired) {
 		act = null;
-		rest.gun = t.gun.restMs;
+		rest.gun = gunRestMs;
 	} else if (barred && act?.kind === 'pods' && act.gone < hue.missiles) act = null;
 	// Something has come between it and the wall it was about to fire at, or it is down.
 	if ((act?.kind === 'gun' && act.wall && !act.fired) || (act?.kind === 'pods' && act.at))
@@ -789,7 +821,7 @@ export function stepRoyal(
 			act = { ...act, fired: true };
 		} else if (act.ms >= hue.warnMs + t.gun.afterMs) {
 			act = null;
-			rest.gun = t.gun.restMs;
+			rest.gun = gunRestMs;
 		}
 	} else if (act?.kind === 'pods') {
 		const { openMs, everyMs, shutMs } = t.missiles;
@@ -845,7 +877,7 @@ export function stepRoyal(
 			act = { kind: 'pods', ms: 0, gone: 0, ...(sees ? {} : { at: chest }) };
 			more = { ...more, warns: over(here, t.eye) };
 			const { openMs, everyMs, shutMs } = t.missiles;
-			rest.pods = openMs + hue.missiles * everyMs + shutMs + hue.loadMs;
+			rest.pods = openMs + hue.missiles * everyMs + shutMs + loadMs;
 		}
 	}
 
