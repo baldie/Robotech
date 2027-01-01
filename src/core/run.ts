@@ -10001,7 +10001,9 @@ function drive(
 			const speed = Math.hypot(way.x, way.z);
 			const off = code.canThrow(now, tuning)
 				? thrownOff(run, cars, now, { way, speed }, rules)
-				: code.wipeout(now, car, world, pilot, foot.tuning, run.clock, tuning.wheelie);
+				: !code.perched(now, world, rules)
+					? code.wipeout(now, car, world, pilot, foot.tuning, run.clock, tuning.wheelie)
+					: null;
 			if (off) {
 				const bump = Math.max(step.bump ?? 0, tuning.wheelie.wipeout.bump);
 				return {
@@ -10123,7 +10125,17 @@ function thrownOff(
 	if (!kit || !foot || !rider || !kit.code.canThrow(d, kit.tuning)) return null;
 	const { code, cars, tuning } = kit;
 	const world = rules.ruins?.open(foot.world, d) ?? foot.world;
-	return code.throwOff(d, { world, cars, moved, slides }, rider, foot.tuning, clock, how, tuning);
+	const perched = (at: Pick<Drive, 'x' | 'y' | 'z'>, open: FootSurroundings) =>
+		code.perched({ cls: d.cls, x: at.x, y: at.y, z: at.z }, open, rules);
+	return code.throwOff(
+		d,
+		{ world, cars, moved, slides, perched },
+		rider,
+		foot.tuning,
+		clock,
+		how,
+		tuning
+	);
 }
 
 /**

@@ -110,6 +110,11 @@ const TURNS = [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8] as const;
 const ROOM = 2;
 /** The longest any of it is looked ahead (steps). */
 const LOOKS = 150;
+/** The longest the falling bike is looked ahead to find where it comes to rest (steps). */
+const REST_LOOKS = 240;
+
+const moves = (m: MovedCar | undefined): boolean =>
+	!!m && (m.vx !== undefined || m.vz !== undefined || m.vy !== undefined);
 
 const unit = ({ x, z }: Way): Way => {
 	const n = Math.hypot(x, z) || 1;
@@ -127,29 +132,52 @@ type StreetAt = (i: number) => FootSurroundings;
  * The street from the throw on: what the bike it left (in `moved`, going down) and any
  * car it shoved do is their own step's (./impact `slideCars`), worked out as it is asked for.
  * `slides`: they have a step to go before the rider's first.
+ * `rest`: where the bike (`id`) comes to rest, and the street there without it.
  */
 function streetFrom(
 	world: FootSurroundings,
 	cars: readonly ParkedCar[],
 	moved: readonly MovedCar[],
+	id: number,
 	slides: boolean,
 	t: DriveTuning
-): StreetAt {
+): {
+	readonly street: StreetAt;
+	readonly rest: { readonly bike: MovedCar; readonly open: FootSurroundings };
+} {
 	const at: FootSurroundings[] = [];
+	const states: (readonly MovedCar[])[] = [];
 	let now: readonly MovedCar[] = moved;
 	const on = () => (now = slideCars(now, cars, world, null, STEP_MS, t) ?? now);
 	if (slides) on();
-	return (i) => {
-		while (at.length <= i) {
-			at.push(carsWorld(world, cars, now));
+	states.push(now);
+	const state = (i: number) => {
+		while (states.length <= i) {
 			on();
+			states.push(now);
 		}
+		return states[i]!;
+	};
+	const street: StreetAt = (i) => {
+		while (at.length <= i) at.push(carsWorld(world, cars, state(at.length)));
 		return at[i]!;
 	};
+	let k = 0;
+	let bike = state(0).find((c) => c.id === id)!;
+	while (k < REST_LOOKS && moves(bike)) {
+		k++;
+		bike = state(k).find((c) => c.id === id)!;
+	}
+	return { street, rest: { bike, open: carsWorld(world, cars, state(k), id) } };
 }
 
-/** `pilot` thrown, hands off: where they are once they are up. Null: not in time, or down on something higher than `most` (m). */
-function comesUp(pilot: Pilot, street: StreetAt, foot: PilotTuning, most: number): Pilot | null {
+/** `pilot` thrown, hands off: where they are once they are up. Null: down on something higher than `most` (m). `'long'`: not up in time. */
+function comesUp(
+	pilot: Pilot,
+	street: StreetAt,
+	foot: PilotTuning,
+	most: number
+): Pilot | 'long' | null {
 	let p = pilot;
 	for (let i = 0; i < LOOKS; i++) {
 		const { x, y, z } = p.position;
@@ -158,7 +186,7 @@ function comesUp(pilot: Pilot, street: StreetAt, foot: PilotTuning, most: number
 		if (p.grounded && p.position.y > most) return null;
 		if (!p.tumble) return p;
 	}
-	return null;
+	return 'long';
 }
 
 /** Where `throwOff` throws them: the street without the bike, and every car as this step has left it. */
@@ -168,15 +196,18 @@ export interface ThrownInto {
 	readonly moved: readonly MovedCar[] | undefined;
 	/** The cars' own step is still to come in this tick (core/run `skidded`), before the rider's next. */
 	readonly slides: boolean;
+	/** Whether the bike at `at` is perched where its rider could never get back to it (#4448, ./armourStep `perched`). */
+	readonly perched?: (at: Pick<MovedCar, 'x' | 'y' | 'z'>, open: FootSurroundings) => boolean;
 }
 
 /**
  * `d`'s rider thrown off it as `how` says, looking where they looked (`was`), and the
- * bike going down. Null where there is no room to come off at all.
+ * bike going down. Null where there is no room to come off at all, or where the bike
+ * would be left perched out of reach (#4448).
  */
 export function throwOff(
 	d: Drive,
-	{ world, cars, moved, slides }: ThrownInto,
+	{ world, cars, moved, slides, perched }: ThrownInto,
 	was: Pilot,
 	foot: PilotTuning,
 	clock: number,
@@ -191,6 +222,8 @@ export function throwOff(
 	/** How far to the bike's right `along` goes, of 1. */
 	const right = (along: Way) => along.x * nose.z - along.z * nose.x;
 	const open = carsWorld(world, cars, moved, d.id);
+	// Up on a roof or perch (#3299, #4448), nobody comes off it.
+	if (!aloft && perched?.(d, open)) return null;
 	const spots = new Map<CarSeat, Pilot | null>();
 	/** Off the side they are thrown to, so they never go across the bike. */
 	const beside = (along: Way): Pilot | null => {
@@ -212,7 +245,9 @@ export function throwOff(
 		},
 		d
 	);
-	const street = streetFrom(world, cars, withMoved(moved, down), slides, tuning);
+	const { street, rest } = streetFrom(world, cars, withMoved(moved, down), d.id, slides, tuning);
+	const landed = rest.bike.vy === undefined;
+	if (landed && perched?.(rest.bike, rest.open)) return null;
 	const fast = clamp((speed - t.claw) / (CYCLONE_FLAT_OUT - t.claw), 0, 1);
 	const pace = t.pace.least + (t.pace.most - t.pace.least) * fast;
 	/** Thrown `along` at `v`, up at `hop`; with none, straight into the roll, which no edge lets by. */
@@ -233,12 +268,18 @@ export function throwOff(
 			tumble: { ...(hop ? {} : { down: 0 }), ...(back ? { back: true as const } : {}) }
 		};
 	};
-	const ground = first.position.y;
-	const most = aloft ? Infinity : ground + foot.stepUp;
+	const ground = aloft ? (landed ? rest.bike.y : -Infinity) : first.position.y;
+	const most = aloft ? (landed ? rest.bike.y + foot.stepUp : Infinity) : ground + foot.stepUp;
+	let long = false;
 	/** How far that gets them (m), along `on` if it is given. Null: off an edge, or up on something. */
 	const gets = (p: Pilot, on?: Way): number | null => {
-		const end = comesUp(p, street, foot, most)?.position;
-		if (!end || (!aloft && end.y < ground - foot.ledge)) return null;
+		const up = comesUp(p, street, foot, most);
+		if (up === 'long') {
+			long = true;
+			return null;
+		}
+		const end = up?.position;
+		if (!end || end.y < ground - foot.ledge) return null;
 		const [dx, dz] = [end.x - p.position.x, end.z - p.position.z];
 		return on ? dx * on.x + dz * on.z : Math.hypot(dx, dz);
 	};
@@ -262,6 +303,7 @@ export function throwOff(
 			if (far >= ROOM) break;
 		}
 	}
-	// A fall longer than it looks ahead: the way they are thrown.
-	return { pilot: pilot ?? leaving(to, off, aloft ? TUMBLE.hop : 0), car: down };
+	if (pilot) return { pilot, car: down };
+	// A fall longer than it looks ahead: the way they are thrown. Otherwise every way went off an edge or up on something.
+	return long ? { pilot: leaving(to, off, aloft ? TUMBLE.hop : 0), car: down } : null;
 }
