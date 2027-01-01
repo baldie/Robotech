@@ -51,7 +51,7 @@ export default {
 	// How the inside looks (#4367). None looks at a guard.
 	'earth-hive-wall': {
 		about:
-			'The chamber’s wall up close: its skin, ribs and sparks, a trunk, and the pods at its foot (#4367)',
+			'The chamber’s wall up close: its skin, ribs and sparks, a trunk, and the sleepers’ pods at its foot, an enemy design, so never posted (#4367, #4502)',
 		query: `${ON}&shotcam=-122:4:-262,9,0,-4`,
 		frame: 30
 	},

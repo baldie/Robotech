@@ -51,14 +51,14 @@ export interface Hatch {
 
 export const PODS = {
 	/** Its rim, from the middle: half across and half up (m); and the mouth in it, and how much squarer than an oval both are. */
-	rim: [3.25, 3.72],
-	mouth: [2.72, 3.2],
+	rim: [3.38, 3.76],
+	mouth: [2.86, 3.26],
 	square: 2.6,
 	/** How high up the wall its middle is (m): its foot is on the floor. */
-	up: 3.7,
+	up: 3.74,
 	/** No nearer the next one than this, middle to middle, nor an edge of its plate than this (m). */
-	every: 7,
-	edge: 3.4,
+	every: 7.2,
+	edge: 3.5,
 	/** Clear of each way in and its eyes, middle to middle along the wall, by the way's place in `HIVE.doors` (m). */
 	ways: [21.5, 10.5],
 	/** From the wall to the lip of its rim, and to the crown of its cover (m); and how far back in the wall it goes. */
@@ -67,7 +67,7 @@ export const PODS = {
 	deep: 1.35,
 	/** What sleeps in it has its middle this far into the wall, and its feet this far over the foot of the mouth (m). */
 	sunk: 0.55,
-	feet: 0.15,
+	feet: 1,
 	/** What was in it steps down no nearer the wall than this, nor further out of it than that (m). */
 	out: [4.6, 12],
 	/** Hits to break one, a round this near it (m) on it; or one blast this near its cover's middle (m), which breaks only the nearest. */

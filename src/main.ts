@@ -3484,6 +3484,8 @@ let carAlarmAudio: CarAlarmAudio | null = null;
 let carAlarmAudioAsked = false;
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
+/** How far off each pod of the hive's that broke since the last frame was (m, #4502). */
+const podsBroke: number[] = [];
 let glassAudioAsked = false;
 let glassClock = 0;
 /** The player's own hits on the city this step, shown (`cityHit`): a slam or scrape, the lit burner, a round, a missile. */
@@ -5711,6 +5713,9 @@ engine.runRenderLoop(() => {
 			carBlasts.push(at);
 			marks.carsDown.push(at);
 		}
+		// A pod's cover in the hive's wall (#4502) breaks as a big pane does.
+		for (const at of step.pods?.shattered ?? [])
+			podsBroke.push(Math.hypot(at.x - earAt.x, at.y - earAt.y, at.z - earAt.z));
 		// A round that struck a standing tree (#480) landed on it: core's word, `shot.tree`.
 		const treeShots = step.gun?.shots ?? [];
 		// Air conditioners (#1124): a round that strikes one stops on it, and wears it down.
@@ -7512,7 +7517,8 @@ engine.runRenderLoop(() => {
 			footStage && footStage.building >= 0
 				? footStage.building
 				: (cityGlass?.interior?.building ?? -1);
-		const heard = glass.frame(eyeNow, inside);
+		const pods = podsBroke.splice(0).map((distance) => ({ distance, shop: true }));
+		const heard = [...glass.frame(eyeNow, inside), ...pods];
 		if (!glassAudioAsked) {
 			glassAudioAsked = true;
 			void import('./ui/glassAudio')
@@ -7945,7 +7951,7 @@ engine.runRenderLoop(() => {
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
 	// The Invid hive (#4365), its light up as a wave is on its way.
-	cityHere()?.hive?.frame(run.hive, run.waves, fxClock, eyeNow);
+	cityHere()?.hive?.frame(run.hive, run.waves, fxClock, eyeNow, run.clock);
 	// The spare's bay doors (#451), made the first time a bay opens.
 	const bay = run.hangar?.bay ?? null;
 	const spareKit = cityHere()?.spare ?? null;

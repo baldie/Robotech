@@ -981,6 +981,8 @@ pods and core are the show's. **Invented:** all of it in one chamber; the eyes o
 ways out, to mark them; the pods set in the foot of the wall, and empty; the trunks lying on the wall,
 because nothing may stand in the chamber; the core sunk in the crown, so that only its underside and
 its ring of eggs show. The outside does not follow the picture of one: it is #4365's.
+The pods' sleepers (#4502, `src/core/earth/hivePods.ts`) are all Shock Troopers; the show's frames do not
+say which Invid sleep there. That they wake as guards fall is invented.
 
 ### How armed Invid fire
 
