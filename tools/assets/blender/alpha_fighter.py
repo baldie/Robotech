@@ -14,6 +14,7 @@
 #    each other; the body is the Z's.
 #  - **Landing legs.** The print has none. Three plain ones, as tall as makes the whole
 #    4.6 m high, the official height, which the print is only two thirds of without them.
+#    fighter_gear.py, run after this, shortens them and puts them on joints (#4336).
 #  - **Three paints**, a sheet each on the same body: red, blue, green.
 #  - **Its engines' light**, a mesh of its own: the round nozzles behind its arms and the
 #    square ones between its feet.

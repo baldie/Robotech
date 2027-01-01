@@ -1,13 +1,14 @@
 // The Beta Fighter (#3252): BrunoJavierLorenzaLE3's (CREDITS.md), stood level on its own
 // wheels and painted by tools/assets/blender/beta_fighter.py. One body in three paints; a
-// craft is the body and, while its engines burn, their light: two draws. Parked: it does
-// not fly, change shape or fire.
+// craft is the body and, while its engines burn, their light: two draws. Its landing gear
+// folds away (./fighterGear); it does not change shape or fire.
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
 import { BETA_FIGHTER_MODEL, PICKED_VARIANT, variantRoot } from '../gameAssets';
+import { BETA_GEAR, type BetaGear } from './fighterGear';
 import { createJointedModel, type JointedModel } from './jointedModel';
 
 /** Blue and white, as in the official stills; red and green to match the Alphas. */
@@ -35,12 +36,12 @@ export async function loadBeta(
 	return file;
 }
 
-export type BetaModel = JointedModel<'Body'>;
+export type BetaModel = JointedModel<'Body' | BetaGear>;
 
 export const createBetaModel = (scene: Scene, from: AssetContainer, paint: BetaPaint): BetaModel =>
 	createJointedModel(scene, from, {
 		name: 'Beta Fighter',
-		joints: ['Body'],
+		joints: ['Body', ...BETA_GEAR],
 		body: 'Body',
 		lights: { [`engines${paint}`]: 0 },
 		without: BETA_PAINTS.filter((other) => other !== paint).map((other) => `engines${other}`),

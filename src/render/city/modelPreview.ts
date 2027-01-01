@@ -122,9 +122,9 @@ export function createModelPreview(
 				const offset = count > 1 ? n * 1.7 : 0;
 				const { act, k } =
 					held && Object.hasOwn(acts, held.act) ? held : showing(acts, clock / 1000 - offset);
-				const { ahead, turned } = body.pose(act, k);
+				const { ahead, turned, up = 0 } = body.pose(act, k);
 				const gone = held ? 0 : ahead;
-				body.root.position.set(x + Math.sin(facing) * gone, 0, z + Math.cos(facing) * gone);
+				body.root.position.set(x + Math.sin(facing) * gone, up, z + Math.cos(facing) * gone);
 				body.root.rotation.y = facing + (held ? 0 : turned);
 			});
 		},
