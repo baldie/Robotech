@@ -8,6 +8,7 @@ import type { Scout } from '../../core/earth/scout';
 import { RINGS } from '../../core/earth/land';
 import { townLayout } from '../../core/earth/town';
 import { looseBikes } from '../../core/smoke/dustRaised';
+import { SPRITE_STRIDE } from '../../core/smoke/system';
 import { createDustView } from './dustView';
 import { CITY_LOOK } from './looks';
 
@@ -124,7 +125,7 @@ it('is raised by a Cyclone that rolls on with nobody on it, where it is handed o
 		for (let ms = 0; ms <= 2000; ms += 20) {
 			const at = { x: SAND_X, y: 0, z: (40 * ms) / 1000, heading: 0 };
 			const car = { id: 3, ...at, health: 3, dead: false, vx: 0, vz: 40, ...over } as MovedCar;
-			view.frame(null, null, [], 1, ms, EYE, looseBikes([car], clsOf));
+			view.frame(null, null, [], 1, ms, EYE, { loose: looseBikes([car], clsOf) });
 		}
 		return view.meshes[0]!.isVisible;
 	};
@@ -134,4 +135,36 @@ it('is raised by a Cyclone that rolls on with nobody on it, where it is handed o
 	expect(drawn({ loose: 'running', dead: true })).toBe(false);
 	expect(drawn({ loose: 'running', vy: -1 })).toBe(false);
 	expect(drawn({ loose: 'running' }, () => 'car')).toBe(false);
+});
+
+it('is thrown up thick behind the Cyclone on the staged ride, the Invid after it and all (#4337)', () => {
+	/** How much of it is to be seen from ahead, the Invid behind, the eye on it or off along the sand: every puff's own opacity, summed. */
+	const seen = (ride: boolean, looking = true) => {
+		const camera = scene.activeCamera as FreeCamera;
+		camera.rotation.y = looking ? Math.PI : Math.PI / 2;
+		const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: false });
+		const drive = { cls: 'cyclone', dead: false, vx: 0, vz: 18 } as Drive;
+		const invid = (z: number) => {
+			const position = { x: SAND_X, y: 0, z };
+			const before = { position, heading: 0 };
+			return { id: 1, position, before, speed: 0, health: { left: 3 } } as unknown as Scout;
+		};
+		for (let ms = 0; ms <= 1500; ms += 20) {
+			const z = (18 * ms) / 1000;
+			const rider = { position: { x: SAND_X, y: 0, z }, facing: 0 };
+			const eye = { x: SAND_X + 2, y: 2, z: z + 8 };
+			camera.position.set(eye.x, eye.y, eye.z);
+			camera.getViewMatrix(true);
+			view.frame(drive, rider, [invid(z - 14)], 1, ms, eye, { ride });
+		}
+		const mesh = view.meshes[0]!;
+		const puff = mesh._thinInstanceDataStorage.matrixData!;
+		return Array.from(
+			{ length: mesh.thinInstanceCount },
+			(_, i) => puff[i * SPRITE_STRIDE + 4]!
+		).reduce((a, b) => a + b, 0);
+	};
+	expect(seen(true)).toBeGreaterThan(2.5 * seen(false));
+	// Nothing to keep in sight: all of it.
+	expect(seen(true, false)).toBeGreaterThan(1.5 * seen(true));
 });

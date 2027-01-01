@@ -30,6 +30,12 @@ export type InvidStepKind = 'soldier' | 'scout' | 'shockTrooper' | 'enforcer';
 export interface InvidStepHeard {
 	readonly kind: InvidStepKind;
 	readonly at: Vec3;
+	/**
+	 * The Scout right behind the rider on the way into the Earth town (#4337): every
+	 * footfall of its run is heard as its foot comes down, whatever the pacing of a pack
+	 * (`INVID_STEP_PACE`) would leave out, louder, and short enough not to run into the next.
+	 */
+	readonly chases?: true;
 }
 
 /** How one walking Invid's footfall scales and carries. */
@@ -83,6 +89,9 @@ export const INVID_STEP_PACE = {
 	escalate: 1.5,
 	perFrame: 1
 } as const;
+
+/** How a `chases` step sounds: its loudness over a Scout's own, and seconds of the clip, by how many a tier can sound at once. Guesses (taste:audio). */
+export const CHASE_STEP = { loud: 1.7, duration: { desktop: 0.17, lowPower: 0.095 } } as const;
 
 export interface InvidStepState {
 	/** Sim time (ms) when the last Invid step played, or -Infinity. */
@@ -160,12 +169,12 @@ export function hearInvidSteps(
 			const d = Math.hypot(h.at.x - ear.eye.x, h.at.y - ear.eye.y, h.at.z - ear.eye.z);
 			const fall = invidStepFalloff(d, spec);
 			if (fall <= 0) return null;
-			const raw = baseGain * fall * spec.loud;
+			const raw = baseGain * fall * spec.loud * (h.chases ? CHASE_STEP.loud : 1);
 			const gain = afoot ? Math.min(raw, peakCeiling) : raw;
 			return gain > 0 ? { h, spec, d, gain } : null;
 		})
 		.filter((c): c is NonNullable<typeof c> => c !== null)
-		.sort((a, b) => b.gain - a.gain || a.d - b.d);
+		.sort((a, b) => Number(!!b.h.chases) - Number(!!a.h.chases) || b.gain - a.gain || a.d - b.d);
 
 	if (!candidates.length) return { state: current, plays: [] };
 
@@ -175,10 +184,13 @@ export function hearInvidSteps(
 	for (const { h, spec, d, gain } of candidates) {
 		if (plays.length >= INVID_STEP_PACE.perFrame) break;
 		const cooling = nowMs - lastMs < (spec.gapMs ?? crowdMs);
-		if (cooling && gain < lastGain * INVID_STEP_PACE.escalate) continue;
+		if (!h.chases && cooling && gain < lastGain * INVID_STEP_PACE.escalate) continue;
 		lastMs = nowMs;
 		lastGain = gain;
 		const far = Math.min(1, d / 200);
+		const duration = h.chases
+			? CHASE_STEP.duration[lowPower ? 'lowPower' : 'desktop']
+			: spec.duration;
 		plays.push({
 			kind: 'step',
 			clip: take.clip,
@@ -189,7 +201,7 @@ export function hearInvidSteps(
 				(1 - CITY_DISTANCE.dullBy * far) *
 				(1 + (random() * 2 - 1) * CITY_DISTANCE.rateJitter),
 			offset: take.from,
-			...(spec.duration === undefined ? {} : { duration: spec.duration }),
+			...(duration === undefined ? {} : { duration }),
 			...(podStep ? { lowpass: podStep.lowpassHz } : {})
 		});
 	}
