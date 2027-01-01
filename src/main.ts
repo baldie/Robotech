@@ -604,6 +604,7 @@ import {
 } from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { gunPodArmed, gunPodSoundOn } from './core/audio/playerGun';
+import { engineSoundLit, waveSoundEnded } from './core/audio/playerEngine';
 import { listenerOf } from './core/audio/listener';
 import { landsOn, pickMuffle } from './core/audio/muffle';
 import { HOME_BLAST, isTimber, ruinSounds, timberHit, timberStrikes } from './core/audio/timber';
@@ -6976,9 +6977,12 @@ engine.runRenderLoop(() => {
 	const thrust = runThrust(run, input.throttle, wake);
 	// The spare waiting for its pilot is dark and silent (#730, `?sparethrust=on` lets it idle).
 	const enginesLit = engineLit(run, spareTuning);
-	engineSound.update(thrust, dt, enginesLit && !craftGone);
+	// Wave endings silence the jet and distant battle, leaving space's flight through the doors lit (#4395).
+	const waveEnded = waveSoundEnded(run, rules);
+	engineSound.update(thrust, dt, engineSoundLit(run, rules, { enginesLit, craftGone }));
+	engineSound.ambience(!waveEnded);
 	// Boost's ignition and the battle's distant fire (#310).
-	engineSound.film.frame(run.boost, dt);
+	engineSound.film.frame(run.boost && !waveEnded, dt, !waveEnded);
 	// The gun pod (#220): ready in Guardian or Battloid on its legs, and in
 	// Fighter folded (#547). The pad's trigger is the walker's gun then (in
 	// Fighter it stays the throttle, and B fires), its button shows, and the
@@ -7260,13 +7264,18 @@ engine.runRenderLoop(() => {
 	}
 	// The other players' (#3034), each from where they are.
 	if (sharedWorld) {
-		const heard = hearMates(mateSound, performance.now(), mateHeard, hearer);
-		mateSound = heard.state;
-		mateHeard.length = 0;
-		if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
-		for (const { at, gain, pan } of heard.feet) pilotStep(at, undefined, false, { gain, pan });
-		const theirs = mpTabs?.drawn ?? [];
-		engineSound.mates(mateEngines.step(theirs, hearer, isLowPower() ? 1 : undefined));
+		if (audioEnded) {
+			mateHeard.length = 0;
+			engineSound.mates([]);
+		} else {
+			const heard = hearMates(mateSound, performance.now(), mateHeard, hearer);
+			mateSound = heard.state;
+			mateHeard.length = 0;
+			if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+			for (const { at, gain, pan } of heard.feet) pilotStep(at, undefined, false, { gain, pan });
+			const theirs = mpTabs?.drawn ?? [];
+			engineSound.mates(mateEngines.step(theirs, hearer, isLowPower() ? 1 : undefined));
+		}
 	}
 	// Ship hits outside (#743): in the city, the arrival over, the run on and the
 	// pilot alive; held while a building rumbles or comes down (#581).
