@@ -62,6 +62,11 @@
 	cursor: not-allowed;
 }
 
+/* Why a lobby could not be gone into (#4494): no room taken while there is nothing to say. */
+.mp-row .mp-join-status:empty {
+	display: none;
+}
+
 /* Join window (<dialog id="mp-join">) */
 #mp-join {
 	width: min(32rem, 92vw);
