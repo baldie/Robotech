@@ -127,10 +127,10 @@ describe('the salvage (#4083)', () => {
 		onlyLooks(car(), 1500, held(1000), scrap.rules);
 	});
 
-	it('keeps what is done of it for the next go, and is over once it is out', () => {
+	it('begins again with the next go (#4332), and is over once it is out', () => {
 		const once = play(car(), 1500, held(1000), scrap.rules).at(-1)!.run;
-		const again = play(once, HOLDS.salvage, held(Infinity), scrap.rules);
-		expect(of(again, 'scrap')[0]?.run.foot?.job?.ms ?? 0).toBeGreaterThan(900);
+		const again = play(once, HOLDS.salvage + 100, held(Infinity), scrap.rules);
+		expect(of(again, 'scrap')[0]!.run.foot!.job!.ms).toBeLessThan(HOLDS.press + 60);
 		expect(again.some((s) => s.scrap?.out)).toBe(true);
 		expect(jobs(again).at(-1)).toBeUndefined();
 	});
