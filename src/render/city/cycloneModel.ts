@@ -99,6 +99,8 @@ export interface CycloneModel {
 	burn(k: number): void;
 	/** Its rider's smudges for `harm` (#4072), gone as the armour closes round them (`armoured`): only of a model made `ofItsOwn`. */
 	smudge(harm: number, armoured?: number): void;
+	/** Puts what hangs on its tail back on it (#4276), after its parts were bent. Absent: nothing of another model's does. */
+	mount?(): void;
 	/** One of the machine's joints by its name in the file; null (and said so) where it has none. */
 	joint(name: string): TransformNode | null;
 	/** How far through the change: 0 the motorcycle .. 1 the Battloid. */
@@ -150,7 +152,7 @@ function figure(
 	const meshes = root.getChildMeshes(false).filter((m) => m.getTotalVertices() > 0);
 	for (const mesh of meshes) {
 		mesh.isPickable = false;
-		// 58 joints are more than a small device's vertex uniforms should hold.
+		// 59 joints are more than a small device's vertex uniforms should hold.
 		if (mesh.skeleton) mesh.skeleton.useTextureToStoreBoneMatrices = true;
 		mesh.buildBoundingInfo(new Vector3(...REACH.lo), new Vector3(...REACH.hi));
 	}
@@ -314,8 +316,19 @@ export function createCycloneModel(
 			moved = true;
 			for (const [name, { at, turn }] of on.joints) {
 				const node = limbs.get(name)!;
-				node.position.set(at.x, at.y, at.z);
-				(node.rotationQuaternion ??= new Quaternion()).set(turn.x, turn.y, turn.z, turn.w);
+				// Seated outright, then over to what the clip has done as the hold lets go (#4158).
+				const to = node.rotationQuaternion ?? new Quaternion();
+				node.position.set(
+					node.position.x + (at.x - node.position.x) * share,
+					node.position.y + (at.y - node.position.y) * share,
+					node.position.z + (at.z - node.position.z) * share
+				);
+				node.rotationQuaternion = Quaternion.SlerpToRef(
+					to,
+					held.copyFromFloats(turn.x, turn.y, turn.z, turn.w),
+					share,
+					to
+				);
 			}
 		}
 		for (const [name, q] of hold.at(-turned * LOCK, turned, on?.body)) {

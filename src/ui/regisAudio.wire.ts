@@ -1,13 +1,14 @@
 /**
  * Page wiring for the Regis's voice (#3917, Experimental): nothing of it is fetched but in a run
- * she is in (`?regis=on`, on Earth), and only once it is under way.
+ * she is in (`?regis=on`, on Earth), and only once it is under way. Earth's opening has one line
+ * of hers in every run (#4330), and fetches that alone.
  */
 import { lazySound } from './lazySound';
 import { frameSoundEnded, setDataset, type SoundWire, type SoundWireDeps } from './soundWire';
 
 export interface RegisAudioWire extends SoundWire {
-	/** The music's level under her (0 to 1), once a frame. */
-	music(): number;
+	/** The level of all other sound under her (0 to 1), once a frame. */
+	duck(): number;
 }
 
 export function wireRegisAudio(deps: SoundWireDeps): RegisAudioWire {
@@ -20,19 +21,23 @@ export function wireRegisAudio(deps: SoundWireDeps): RegisAudioWire {
 			if (step.regis?.length) voice.current?.step(step.regis, ear);
 		},
 		frame(ctx) {
-			const { run, paused, ear } = ctx;
+			const { run, paused } = ctx;
+			// Heard from where the picture is: her first line's is by her (#4164).
+			const ear = ctx.seenEar ?? ctx.ear;
 			// The engine's bus is there from the press that starts play.
-			if (run.regis && run.clock > 0 && deps.engine.bus()) voice.want()?.warm();
+			const order = run.opening?.phase === 'land' && !run.regis;
+			if ((run.regis || order) && run.clock > 0 && deps.engine.bus()) voice.want()?.warm(order);
 			const audio = voice.current;
 			if (!audio) return;
-			if (!run.regis || frameSoundEnded(ctx)) audio.stop();
+			if (!(run.regis || run.opening) || frameSoundEnded(ctx)) audio.stop();
 			audio.frame((who) => run.scouts?.find((s) => s.id === who)?.position, ear, paused);
 			const { plays, clip } = audio.heard;
 			setDataset('regisVoice', `${plays}:${clip ?? ''}`);
+			setDataset('regisDuck', String(audio.duck));
 		},
 		reset() {
 			voice.current?.stop();
 		},
-		music: () => voice.current?.music ?? 1
+		duck: () => voice.current?.duck ?? 1
 	};
 }

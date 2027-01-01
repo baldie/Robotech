@@ -14,12 +14,18 @@ apart from the game.
 | **Runner** | [`runner.ts`](runner.ts), [`cases.ts`](cases.ts), [`directed.ts`](directed.ts), [`golden.json`](golden.json) | Headless 60 Hz `stepRun` harness, Experiment C directed fixtures (#3509), and pre-swarm golden control (#3501) |
 | **Scorer** | [`protocol.reduce.ts`](protocol.reduce.ts), [`protocol.judge.ts`](protocol.judge.ts), [`scenarios.md`](scenarios.md), [`scenarios.ts`](scenarios.ts), [`scenarios.events.ts`](scenarios.events.ts) | Development/validation/final scenario staging, leak/illegal event adapter, primary outcomes, and paired t-verdicts (#3499, #3504) |
 | **CI** | [`course.md`](course.md), [`course.ts`](course.ts), [`course.test.ts`](course.test.ts), `course.{shipped,a,b,c}.sweep.test.ts`, [`course.found.sweep.test.ts`](course.found.sweep.test.ts), [`directed.sweep.test.ts`](directed.sweep.test.ts), [`verify.test.ts`](verify.test.ts) | Automated obstacle course (shipped, A, B, Directed C, commander loss), jam/wedge regressions (#3618, #3619), and playable-vs-runner parity (#3510, #3514) |
-| **World evidence** | [`colony.md`](colony.md), [`colony.inject.ts`](colony.inject.ts) | What happens in the town, written down each tick for the Invid to sense: the tick contract, the cue registry and scripted events (#4052) |
+| **World evidence** | [`colony.md`](colony.md), [`colony.inject.ts`](colony.inject.ts), [`colony.scenes.ts`](colony.scenes.ts) | What happens in the town, written down each tick for the Invid to sense: the tick contract, the cue registry and scripted events (#4052); dust, smoke, birds and losses (#4056) |
+| **Reactions heard** | [`colony.sounds.md`](colony.sounds.md), [`colony.sounds.ts`](colony.sounds.ts) | What they show of what they noticed, which of it sounds, and the sounds still missing (#4064) |
+| **Cue trace** | [`colony.trace.md`](colony.trace.md), `colony.trace.{ts,cases.ts,cli.ts}` | A cue followed from what happened to who sensed it, who did not and why, and what they did; seven cases to replay by name (#4062) |
+| **Colony setting** | [`colony.mode.md`](colony.mode.md), [`colonyOption.ts`](../../../src/core/earth/colonyOption.ts), `colony.{arms,play,seen}.ts` | `?colony=reference`, what comes before what, the tools' ablations (`--colony`), blind pairs and the five-minute observer link (#4065) |
 | **Benchmark** | [`bench.md`](bench.md), [`bench.ts`](bench.ts), [`bench.test.ts`](bench.test.ts) | `npm run swarm:bench`: local-awareness tick budget at 1–50 Scouts and PC/phone baseline (#3508) |
+| **Colony cost** | [`colony.bench.md`](colony.bench.md), `colony.bench.*` | `npm run colony:bench`: what sensing, acting, poses and sound each take beside Directed, quiet and flooded, on a desktop and a slowed browser (#4066) |
 | **v2 runner** | [`v2/README.md`](v2/README.md), `v2/{batch,scene,encounter,budget,bench}.ts` | Up to four bounded workers over kept towns, the same runs as `runner.ts` to the last bit, checkpoints, and what a search would take (#4051) |
 | **Artifact** | [`frozen.ts`](frozen.ts), [`frozen/first.table.json`](frozen/first.table.json), [`frozen/first.manifest.json`](frozen/first.manifest.json), [`swarmOption.ts`](../../../src/core/earth/swarmOption.ts) | Frozen hand-made `reference` table (`learned: false`, SHA-256 `29544dc3…`), shipped as Earth's Directed default (#3512, #3734) |
 | **Report** | [`first.md`](first.md), [`final.md`](final.md), [`final.results.json`](final.results.json), [`playtest.md`](playtest.md), [`jams.md`](jams.md) | First search (#3512), final evaluation (#3513), development playtest links (`gap`, `escape`, `lure`, `soldier`, #3511, #3514), and jam observer (#3503) |
 | **Colony v2** | [`colony-v2.md`](colony-v2.md), [`v2/colony.md`](v2/colony.md) | Five minutes with no player in the run, quiet or disturbed on a script, and the development baseline (#4053) |
+| **Colony cases** | [`v2/trial.md`](v2/trial.md), `v2/trial.*` | The second study's cases staged and played in the real town, the metrics adapter, chains of three, and what is no swarm's doing (#4063) |
+| **Pilot** | [`v2/pilot.md`](v2/pilot.md), `v2/pilot.*` | What each weight changes, the gates before the second study may be locked, and the lock (#4297); [`v2/pilot.first.md`](v2/pilot.first.md) is the first, a no go (#4067) |
 
 ## Runner commands
 
@@ -40,6 +46,7 @@ npx tsx tools/invid/swarm/runner.ts --check
 | `--death` | A claw kills, as in the game, and ends the run. Without it the player cannot die (`?death=off`) |
 | `--mind` | `shipped` (unless said), `A` or `B`: see "Arms" |
 | `--weights` | A table of weights for `A` or `B`, as `optimize.cli.ts export` writes it. The hand-made reference unless said |
+| `--colony` | The colony ([`colony.mode.md`](colony.mode.md)): `reference`, `directed` or one with something taken away. In place of `--mind`, `--weights` and `--orders` |
 | `--orders muted` | A Soldier's words reach nobody, whatever the mind |
 | `--orders-log` | Write every issued and received leader command event there, a JSON line each (#3509) |
 | `--directed` | Play named Experiment C command fixtures on a dev town (`list`, `all`, or comma-separated names: `call`, `flank`, `lure-dismiss`, `out-of-range`, `conflict`, `loss-call`, `loss-approach`, `rank-priority`, `replacement`; #3509) |

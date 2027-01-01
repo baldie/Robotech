@@ -147,7 +147,8 @@ export function wireWaves(deps: WavesWireDeps) {
 		const code = rr.trucks?.code;
 		const left = rr.invid ? countdownLeft(r, rr) : null;
 		const selling = code && code.truckNow(r, rr) !== null ? code : null;
-		if (left === null && !selling) return null;
+		const shut = !selling && !!code?.truckShut(r, rr);
+		if (left === null && !selling && !shut) return null;
 		const device = deps.device();
 		return {
 			dolls: null,
@@ -161,7 +162,8 @@ export function wireWaves(deps: WavesWireDeps) {
 					(item) => selling.truckRefusal(r, rr, item),
 					device,
 					input.storeCursor()
-				)
+				),
+			...(shut ? { shut } : {})
 		};
 	}
 	/** Each frame (#447): the pips while the run goes on, the stamp after the boss, the store. */

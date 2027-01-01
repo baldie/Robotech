@@ -20,7 +20,7 @@ import type { RemotePlayer } from '../../core/net/mp/client';
 import { addFoeCaster } from '../casters';
 import { gatherFoeCasters } from '../city/foeCasters';
 import { FOE_BUDGET, FOE_BUDGET_LOW_POWER } from '../city/shadowMath';
-import { craftAccentOf } from '../craftAccent';
+import { craftAccentOf, RED_TRIM_PAINT } from '../craftAccent';
 import { celCraft, isCraftCel, setCraftCel } from '../craftCel';
 import { castingCopy, createRemoteCraft, createRemoteSeats, type CraftCopy } from './remoteCraft';
 
@@ -160,6 +160,22 @@ describe("the other player's Veritech is lit as yours is (#2237)", () => {
 		const { made, make } = maker();
 		createRemoteCraft(make).update([player('#8a4fd6')]);
 		expect(made[0]!.meshes[0]!.renderOverlay).toBeFalsy();
+	});
+
+	it('recolours the white and red one’s red trim to the seat colour, though its paint is a copy’s own (#4282)', () => {
+		const { made, make } = maker();
+		const sheet = new PBRMaterial(RED_TRIM_PAINT, scene);
+		sheet.albedoTexture = new Texture(null, scene);
+		const view = createRemoteCraft(() => {
+			const copy = make();
+			for (const m of copy.meshes) m.material = sheet;
+			return copy;
+		});
+		view.update([player('#2f6fe0')]);
+		const worn = made[0]!.meshes[0]!.material as PBRMaterial;
+		expect(worn).not.toBe(sheet);
+		expect(craftAccentOf(worn)).toBe('#2f6fe0');
+		expect(craftAccentOf(sheet)).toBeNull();
 	});
 
 	it('recolours only its yellow accents to the seat colour, preserving the rest of the paint scheme (#3649)', () => {

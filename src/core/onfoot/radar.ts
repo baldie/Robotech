@@ -177,7 +177,9 @@ export interface Radar {
 		dtMs: number,
 		foes?: readonly FoeAt[],
 		spare?: (FoeAt & { readonly shape?: LootShape; readonly colour?: string }) | null,
-		range?: number
+		range?: number,
+		/** Salvage points still to take (#4098, Earth): each a contact of kind `salvage`, within the rim only. */
+		salvage?: readonly FoeAt[]
 	): RadarFrame;
 	/**
 	 * The streets and buildings under the scope (#1236, ./radarPlan), in scope
@@ -388,7 +390,7 @@ export function createRadar(
 		plan(at, yaw, range) {
 			return planner ? planner(at, yaw, range) : null;
 		},
-		foot(at, yaw, dtMs, foes = [], spare = null, scope = RADAR.range) {
+		foot(at, yaw, dtMs, foes = [], spare = null, scope = RADAR.range, salvage = []) {
 			// Enlarged (#1236): the scope reaches `scope`, and the edge as much further.
 			const range = Math.max(RADAR.range, scope);
 			const grown = range - RADAR.range;
@@ -435,6 +437,18 @@ export function createRadar(
 					kind: 'foe'
 				})
 			);
+			salvage.forEach((s, i) => {
+				if (Math.hypot(s.x - at.x, s.z - at.z) <= rimReach)
+					listed.push({
+						id: `salvage.${i}`,
+						building: -1,
+						x: s.x,
+						y: s.y,
+						z: s.z,
+						guess: false,
+						kind: 'salvage'
+					});
+			});
 			if (spare)
 				listed.push({
 					id: 'spare',

@@ -1,24 +1,24 @@
-# The Invid Shock Trooper (#3246): BrunoJavierLorenzaLE3's "Invid Shocktrooper /
-# Trooper, articulate" (Cults, MIT; CREDITS.md), a 3D printer's kit of 15 parts, put
-# together and cut down to one GLB the asset pipeline bakes (tools/assets/config.ts).
+# The Invid Shock Trooper (#4289): IronBob's "Invid Trooper WIP" (Cults 583490, CC BY), with
+# the two shoulder guns of the one before it (#3246), BrunoJavierLorenzaLE3's "Invid
+# Shocktrooper / Trooper, articulate" (Cults, MIT). Both are 3D printer's models (CREDITS.md);
+# this makes them one GLB the asset pipeline bakes (tools/assets/config.ts).
 #
 # Run with Blender 5.3 (assets/private.md), about a minute:
 #   blender --background --disable-autoexec --factory-startup \
-#     --python tools/assets/blender/shock_trooper.py -- <folder of its STLs> <out dir>
+#     --python tools/assets/blender/shock_trooper.py -- \
+#     <InvidTrooper2STL_Rigged1.blend> <folder of the old one's STLs> <out dir>
 #
 # What it does:
-#  - **Reads the left of each pair**; the right is its mirror, to the last corner.
-#    The maker's names are not the usual ones: `brazo` is the forearm and
-#    `antebrazo` the upper arm, `ante pierna` the thigh and `pierna` the shin.
-#  - **Puts it together.** Body, arms and thighs come already in place. The shins go
-#    on by their knee pegs, the guns on their mounts' pegs, and the caps close the
-#    mounts' holes when there are no guns, which makes it the plain Trooper.
-#  - **Cuts free** what the print has in one piece and the game moves: each claw, the
-#    toe and the heel spur of each foot, and the eye.
+#  - **Reads the left of each pair** off the maker's rigged file, never running anything in
+#    it; the right is its mirror, to the last corner.
+#  - **Stands it** with its knees bent, so its legs have length left to stride with.
+#  - **Shortens each foot's claws**, which run far up inside the shin, to a root that turns there.
+#  - **Fits the guns**: the old gun and its mount, sized to the new shell, either side of it.
+#    Without them it is the plain Trooper.
 #  - **Joints.** A joint a moving piece, every corner held by one joint. A hinge's
 #    own x is its pin.
-#  - **Paint.** The print has none: a colour a part and the panels the sculpt has
-#    engraved, paler along the edges and darker in the creases, on one sheet.
+#  - **Paint.** The print has none: a colour a part, the panels the sculpt has engraved and
+#    the ridges it has raised, paler along the edges and darker in the creases, on one sheet.
 # The file's frame: metres, y = 0 the ground, front +z, its left +x.
 import os
 import sys
@@ -28,86 +28,97 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from printed import *  # noqa: E402,F403
 
 BEGAN = time.time()
-SRC, OUT, *DRAFT = sys.argv[sys.argv.index('--') + 1:]
+RIG, SRC, OUT, *DRAFT = sys.argv[sys.argv.index('--') + 1:]
 NAME = 'InvidShockTrooper'
-# With no guns, to the top of its shell (Canon.md, official); with them GUNS_UP makes it 4.8 m.
-HEIGHT = 4.4
+# To the top of its guns, m. The game draws it to `TROOPER_TALL` (src/core/earth/scout.ts), whatever this is.
+HEIGHT = 6.4
 TRIANGLES = 16000
-# A third word on the command line paints a quarter as much, for a quick look.
+# A fourth word on the command line paints a quarter as much, for a quick look.
 SHEET = 512 if DRAFT else 1024
+# The maker's units to the ones the old print, and all of printed.py's distances, are in.
+UNIT = 2.4
 
-# name: (file, triangles it is worked on at, share of the budget per area)
+# name: (the rigged file's object, share of the budget per area)
 PIECES = {
-	'body': ('iNVID TROOPER CUERPO', 40000, 1.25),
-	'arm': ('iNVID TROOPER ANTEBRAZO IZQ', 24000, 1),
-	'fore': ('INVID TROOPER BRAZO IZQ_', 30000, 1),
-	'thigh': ('iNVID TROOPER ANTE PIERNA IZQ', 24000, 1),
-	'shin': ('INVID TROOPER PIERNA _IZQ_', 30000, 1),
-	'gun': ('INVID TROOPER ARMA (IZQ)-', 30000, .95),
-	'mount': ('iNVID TROOPER SOPORTE ARMA IZQ', 8000, .5),
-	'cap': ('TAPA INVID CUERPO LADO -IZQ-', 8000, .6),
+	'body': ('MainBody Placed', 1.3),
+	'eye': ('Eye', 1.5),
+	'shoulder': ('Shoulder Joint Left', .5),
+	'pelvis': ('Hip Joint Left', .3),
+	'arm': ('Upper Arm Left', 1),
+	'bicep': ('Bicept Left', .7),
+	'fore': ('Claw Shell Left', 1),
+	'claw1': ('Claw.001', .8),
+	'claw2': ('Claw 002', .8),
+	'claw3': ('Claw.003', .8),
+	'thigh': ('Upper Leg Hip Left', 1),
+	'knee': ('Upper Leg Knee Left', .9),
+	'shin': ('Leg Bottom Left', 1),
+	'toe': ('Foot Claws.Left Front', .8),
+	'heel': ('Foot Claws.Left. Back', .8),
 }
-# Cut out of the piece they are printed with.
-CUT = {'muzzle': 'gun', 'claw1': 'fore', 'claw2': 'fore', 'claw3': 'fore', 'toe': 'shin', 'heel': 'shin', 'eye': 'body'}
-SHARE = {'claw1': .8, 'claw2': .8, 'claw3': .8, 'toe': .9, 'heel': .8, 'eye': 1.5, 'muzzle': .2}
+# The old one's: (file, triangles it is worked on at, share)
+GUNS = {'gun': ('INVID TROOPER ARMA (IZQ)-', 30000, .95), 'mount': ('iNVID TROOPER SOPORTE ARMA IZQ', 8000, .5)}
+SHARE = {**{n: x[1] for n, x in PIECES.items()}, **{n: x[2] for n, x in GUNS.items()}, 'muzzle': .2}
+# Print shells that run through each other, and how fine a new skin each needs.
+TANGLED = {'gun': .3}
 
-# Print shells that run through each other, and how fine a new skin each needs (print units).
-TANGLED = {'body': .4, 'gun': .3}
+# ---- as made, in the maker's own units, turned to y up, front +z ----
+SHOULDER, ELBOW = (12.42, 46.58, -1.24), (21.78, 35.02, 5.21)
+HIP, KNEE = (2.41, 36.57, 3.72), (11.29, 17.72, -.02)
+# The knee's pin: square to the shin, which leans out.
+PIN = (.9755, .22, 0)
+EYE = (0, 43.39, 12.12)
+CLAWS = {'claw1': (17.46, 30.24, 21.83), 'claw2': (18.66, 22.81, 17.24), 'claw3': (19.99, 31.98, 12.41)}
+# Where each foot claw is cut off inside the shin.
+ROOTS = {'toe': (15, -1.5, 11.4), 'heel': (14.2, -1.5, -11.4)}
 
-# ---- as printed, in the maker's own frame (y up, front +z) ----
-MIDDLE = -13.39
-SHOULDER, ELBOW = (5.66, 128.67, -15.29), (31.9, 104.6, -3.12)
-HIP = (-7.13, 108.87, -11.47)
-# The knee is a ball in two halves: the ring on the thigh and the peg on the shin.
-RING, RING_AXIS = (6.41, 87.07, -13.6), (.9749, .222, -.0182)
-PEG, PEG_AXIS = (26.7, 90.25, -12.19), (.9945, -.0156, .104)
-# The gun's mount: its peg, and the hole in the gun it goes in (both taper alike).
+# ---- the old gun and its mount, in that maker's units ----
 MOUNT_AXIS, MOUNT_TIP = (.851, .3786, -.3642), (24.83, 135.95, -43.5)
 GUN_AXIS, GUN_FLOOR = (.82, .47, -.32), (25.47, 7.82, 109.44)
-# The mount's hole in the body, and the end of the cap's stub that goes in it instead.
-SOCKET_AXIS, SOCKET_FLOOR = (.8421, .4072, -.3536), (2.51, 126.5, -33.93)
-CAP_AXIS, CAP_END = (.8444, .3558, -.4005), (2.6, 33.0, -125.8)
-EYE, EYE_R = (MIDDLE, 122.1, 9.74), 4.29
-CLAW_TIPS = ((14.3, 93, 12), (12.63, 76.01, 21.14), (8.17, 89.75, 30.75))
-PALM = (-.907, -.023, -.421)
-TOE_TIP, HEEL_TIP = (26.4, 1.5, 33), (26.4, 1.5, -41)
 
-# ---- how it stands: the pose it is bound in (degrees) ----
-# Bent well forward at the hips; the thighs forward and a little in, so the shins, which the
-# knees hold square to them, come down wide apart but not splayed; the guns up over its shoulders.
-HUNCH, THIGH_AHEAD, THIGH_IN, GUNS_UP = 5, 30, 7, 19
+# ---- how it stands: the pose it is bound in (degrees, and this maker's units) ----
+THIGH_AHEAD = 26
+# Its arms, let out from its sides and ahead, so its claws swing clear of its legs.
+ARM_OUT, ARM_AHEAD = 4, 8
+# The guns: how much bigger than they were made, where each mount goes in the body and which way, and their tilt up.
+GUN_SIZE, SEAT, SEAT_AXIS, GUNS_UP = 1.22, (20.8, 53, -15.5), (.82, .47, -.32), 12
 
 # ---- paint: sRGB ----
-VIOLET, DEEP, DARK = (108, 72, 162), (74, 50, 116), (42, 32, 66)
+VIOLET, DEEP, DARK = (130, 62, 154), (92, 44, 112), (52, 32, 66)
 LILAC, EDGE = (196, 178, 226), (174, 150, 220)
 GREY, TEAL, JOINT, STEEL = (150, 152, 176), (112, 146, 146), (72, 68, 94), (104, 102, 130)
 RED, SPARK = (255, 44, 34), (255, 150, 120)
-PAINT = {'body': VIOLET, 'arm': VIOLET, 'fore': VIOLET, 'thigh': VIOLET, 'shin': VIOLET, 'gun': VIOLET, 'mount': JOINT, 'cap': VIOLET,
-	'claw1': TEAL, 'claw2': TEAL, 'claw3': TEAL, 'toe': GREY, 'heel': GREY, 'eye': RED, 'muzzle': SPARK}
-# Balls and pegs, by where they are: (piece, middle, radius).
-BALLS = [('arm', SHOULDER, 4.6), ('arm', ELBOW, 4.6), ('thigh', HIP, 4), ('thigh', RING, 6.9), ('shin', PEG, 6.6), ('fore', ELBOW, 5.9)]
-# Engraved panels, each an outline drawn on a view of its piece: (piece, looking from,
-# the view's middle, how wide it is, colour, corners as shares of it from the top left).
+PAINT = {'body': VIOLET, 'arm': VIOLET, 'bicep': DEEP, 'fore': VIOLET, 'thigh': VIOLET, 'knee': VIOLET, 'shin': VIOLET, 'gun': VIOLET, 'mount': JOINT,
+	'shoulder': JOINT, 'pelvis': JOINT, 'claw1': TEAL, 'claw2': TEAL, 'claw3': TEAL, 'toe': GREY, 'heel': GREY, 'eye': RED, 'muzzle': SPARK}
+# Balls let into a piece: (piece, middle, radii).
+BALLS = [('thigh', (8.26, 32.9, 3.21), (5.9, 5.1, 5.1)), ('knee', (11, 19.2, .28), (6.3, 6.2, 5.3))]
+
+
+def ridge(ax, ay, bx, by, wide):
+	"""A raised spindle's outline, from one tip to the other, in pixels of a view 700 across."""
+	a, b = np.array([ax, ay]) / 700, np.array([bx, by]) / 700
+	side = np.array([a[1] - b[1], b[0] - a[0]]) / np.linalg.norm(b - a) * wide / 700
+	return [tuple(a + (b - a) * k + side * s * (4 * k * (1 - k)) ** .5) for s, ks in ((1, np.linspace(0, 1, 9)), (-1, np.linspace(1, 0, 9)[1:-1])) for k in ks]
+
+
+SHELL_TOP = ((0, 1, 0), (0, 45.02, -8.08), 51.61)
+ARM_SIDE = ((1, 0, 0), (14.22, 44.57, -2.84), 27.18)
+FORE_SIDE = ((1, 0, 0), (22.53, 31.18, 13.45), 37.4)
+SHIN_OUT, SHIN_IN = ((1, 0, 0), (13.99, 5.81, .34), 34.91), ((-1, 0, 0), (13.99, 5.81, .34), 34.91)
+# Panels, each an outline drawn on a view of its piece: (piece, looking from, the
+# view's middle, how wide it is, colour, corners as shares of it from the top left).
 PANELS = [
-	# Down the middle of the shell, and the four either side of it.
-	('body', (0, 1, 0), (MIDDLE, 125, -28), 92, DARK, [(.4615, .1), (.5385, .1), (.555, .2), (.562, .31), (.557, .43), (.532, .553), (.468, .553), (.443, .43), (.438, .31), (.445, .2)]),
-	*[('body', (0, 1, 0), (MIDDLE, 125, -28), 92, DEEP, [(.5 + s * (x - .5), y) for x, y in outline]) for s in (1, -1) for outline in (
-		[(.381, .078), (.457, .072), (.4615, .1), (.445, .2), (.436, .28), (.42, .25), (.41, .18), (.357, .163)],
-		[(.312, .49), (.38, .46), (.42, .38), (.436, .34), (.443, .43), (.468, .553), (.468, .58), (.37, .6)])],
-	('fore', (1, .25, .15), (35, 90, 18), 56, DARK, [(.211, .492), (.397, .375), (.474, .523), (.288, .634)]),
-	('fore', (1, .25, .15), (35, 90, 18), 56, DEEP, [(-.1, -.1), (.155, .22), (.145, .28), (.165, .37), (.211, .492), (.288, .634), (.37, .745), (.47, .81), (.4, 1), (-.1, 1)]),
-	('shin', (1, 0, 0), (26, 45, -4), 90, DARK, [(.403, .477), (.48, .489), (.465, .577), (.454, .64), (.49, .659), (.577, .672), (.646, .654), (.677, .608), (.688, .515), (.778, .52), (.777, .6), (.754, .662), (.7, .715), (.615, .742), (.538, .735), (.462, .7), (.403, .646), (.382, .57)]),
-	('shin', (-1, 0, 0), (26, 45, -4), 90, DARK, [(.212, .523), (.302, .515), (.308, .585), (.326, .654), (.346, .665), (.403, .672), (.485, .662), (.528, .623), (.52, .577), (.508, .489), (.591, .477), (.609, .554), (.597, .631), (.538, .708), (.446, .743), (.354, .738), (.269, .692), (.223, .615)]),
-	('thigh', (0, .2, 1), (1, 100, -6), 42, DARK, [(.472, .308), (.577, .283), (.609, .406), (.508, .438)]),
-	('thigh', (0, .2, 1), (1, 100, -6), 42, DARK, [(.534, .569), (.646, .545), (.663, .643), (.555, .668)]),
-	('thigh', (0, .2, -1), (1, 100, -6), 42, DARK, [(.451, .272), (.558, .294), (.535, .418), (.426, .394)]),
-	('thigh', (0, .2, -1), (1, 100, -6), 42, DARK, [(.403, .498), (.512, .518), (.492, .612), (.38, .591)]),
-	('arm', (.8, .6, .1), (18, 117, -16), 50, DARK, [(.4, .305), (.688, .406), (.674, .465), (.372, .381)]),
-	('arm', (.8, .6, .1), (18, 117, -16), 50, DARK, [(.354, .431), (.654, .505), (.623, .611), (.329, .511)]),
-	('gun', (0, 1, -.4), (27.6, 12, 132), 84, DARK, [(.474, .609), (.535, .609), (.535, .782), (.474, .782)]),
-	# Its face, pale from the brow down.
-	('body', (0, 0, 1), (MIDDLE, 125, 0), 50, LILAC, [(.255, .49), (.36, .4), (.5, .37), (.64, .4), (.745, .49), (.66, .6), (.585, .75), (.56, 1.2), (.44, 1.2), (.415, .75), (.34, .6)]),
+	# Down the middle of the shell, and either side of it round the bulges.
+	('body', *SHELL_TOP, DARK, [(x, 1 - y) for x, y in ((.471, .454), (.446, .54), (.437, .65), (.446, .771), (.466, .876), (.534, .876), (.554, .771), (.563, .65), (.554, .54), (.529, .454))]),
+	*[('body', *SHELL_TOP, DEEP, [(.5 + s * (x - .5), 1 - y) for x, y in (
+		(.326, .517), (.383, .407), (.471, .426), (.471, .454), (.446, .54), (.437, .65), (.446, .771), (.466, .876), (.46, .906), (.393, .889), (.362, .823), (.414, .714), (.414, .614), (.371, .536))]) for s in (1, -1)],
+	('arm', *ARM_SIDE, DARK, [(.229, .447), (.286, .421), (.4, .417), (.543, .45), (.663, .517), (.543, .5), (.357, .469)]),
+	*[('fore', *FORE_SIDE, DARK, ridge(*r)) for r in ((422, 206, 335, 310, 13), (363, 362, 500, 352, 15), (162, 462, 288, 370, 15))],
+	*[('shin', *SHIN_OUT, DARK, ridge(*r)) for r in ((337, 362, 255, 530, 15), (394, 362, 478, 532, 15))],
+	*[('shin', *SHIN_IN, DARK, ridge(*r)) for r in ((336, 422, 245, 580, 15), (392, 422, 470, 578, 15))],
 ]
+# ...and the old gun's own.
+GUN_PANEL = ('gun', (0, 1, -.4), (27.6, 12, 132), 84, DARK, [(.474, .609), (.535, .609), (.535, .782), (.474, .782)])
 
 
 def seen_in(panel, points, normals):
@@ -125,99 +136,76 @@ def seen_in(panel, points, normals):
 	return inside & (normals @ d > .15)
 
 
-# ---- read, and cut free ----
+# ---- read ----
+bpy.ops.wm.open_mainfile(filepath=RIG, load_ui=False, use_scripts=False)
+fine = {}
+for name, (ob, _) in PIECES.items():
+	ob = bpy.data.objects[ob]
+	v, f = arrays(ob.data)
+	v = at(v, np.array(ob.matrix_world, 'd'))
+	# Its z is up and its front -y.
+	fine[name] = v[:, [0, 2, 1]] * [1, 1, -1], f
 bpy.ops.wm.read_factory_settings(use_empty=True)
-raw = {}
-for name, (file, count, _) in PIECES.items():
-	v, f = stl(os.path.join(SRC, file + '.stl'))
-	if name == 'cap':
-		# Its two are exported turned about: the one named left fits the left hole front to back.
-		v, f = v * [1, 1, -1], f[:, ::-1]
-	raw[name] = decimated(v, f, count)
+for name, (file, count, _) in GUNS.items():
+	fine[name] = decimated(*stl(os.path.join(SRC, file + '.stl')), count)
 
-pivot, fine = {}, {}
-
-
-def cut(name, whole, took, root):
-	"""Takes `took` out of a piece as `name`, on a root that reaches `root` into what is left."""
-	v, f = raw[whole]
-	part, left = tidy(v, ragged(f[took])), tidy(v, ragged(f[~took]))
-	loop = max(rims(part[1]), key=len)
-	ring = part[0][loop]
-	pivot[name] = ring.mean(0)
-	inward = unit(pivot[name] - part[0].mean(0))
-	fine[name] = capped(*part, sink=inward, deep=root)
-	# Shut a little deeper than the root goes, so the two never show through each other.
-	raw[whole] = capped(*left, sink=inward * (root[-1][0] + .6), deep=[(root[-1][0] + .6, .96)])
-
-
-for i, tip in enumerate(CLAW_TIPS):
-	cut('claw%d' % (i + 1), 'fore', cut_free(*raw['fore'], tip, 15), [(1, .92)])
-cut('toe', 'shin', cut_free(*raw['shin'], TOE_TIP, 10), [(2.5, .95), (4.5, .75)])
-cut('heel', 'shin', cut_free(*raw['shin'], HEEL_TIP, 10), [(2, .95), (4, .75)])
-
-v, f = raw['body']
-mid, off = v[f].mean(1), np.linalg.norm(v[f].mean(1) - EYE, axis=1)
-lens = (off < EYE_R + .9) & (off > EYE_R - .9) & (mid[:, 2] > EYE[2] + 1) & (np.hypot(mid[:, 0] - EYE[0], (mid[:, 1] - EYE[1]) * 1.08) < 3.45)
-front = tidy(v, ragged(f[lens]))
-raw['body'] = capped(*tidy(v, ragged(f[~lens])), sink=(0, 0, -5))
-ball = bpy.data.meshes.new('ball')
-bm = bmesh.new()
-bmesh.ops.create_icosphere(bm, subdivisions=4, radius=EYE_R - .12)
-bm.to_mesh(ball)
-bv, bf = arrays(ball)
-fine['eye'] = np.concatenate([front[0], bv + EYE]), np.concatenate([front[1], bf + len(front[0])])
-pivot['eye'] = np.array(EYE)
+# ---- the claws of its feet, without what runs up inside the shin ----
+pivot = {**CLAWS}
+for name, root in ROOTS.items():
+	v, f = fine[name]
+	tip = v[np.argmin(v[:, 1])]
+	down = unit(tip - root)
+	v, f, beyond = sliced(v, f, root, down)
+	fine[name] = capped(*tidy(v, f[beyond]), sink=-down, deep=[(1, .9), (2, .6)])
+	pivot[name] = np.array(root, 'd')
 # The light in each gun's mouth, seen only as it fires: a disc just clear of the muzzle.
-mouth = raw['gun'][0][raw['gun'][0][:, 2] > raw['gun'][0][:, 2].max() - .05]
+mouth = fine['gun'][0][fine['gun'][0][:, 2] > fine['gun'][0][:, 2].max() - .05]
 middle, half = (mouth.max(0) + mouth.min(0)) / 2 + [0, 0, .25], (mouth.max(0) - mouth.min(0)) / 2
 turns_round = np.linspace(0, 2 * np.pi, 24, endpoint=False)
 rim = middle + np.stack([np.cos(turns_round) * half[0], np.sin(turns_round) * half[1], 0 * turns_round], 1) * .8
 fine['muzzle'] = np.concatenate([[middle + [0, 0, .8]], rim]), np.array([(0, 1 + k, 1 + (k + 1) % 24) for k in range(24)])
-fine.update(raw)
-del raw
 for name, (v, f) in fine.items():
-	print('trooper: %-6s %6d triangles, %d holes' % (name, len(f), len(rims(f))))
+	print('trooper: %-8s %6d triangles, %d holes' % (name, len(f), len(rims(f))))
 
-# ---- where every piece goes ----
-hip = np.array(HIP)
-over = on(turn('X', HUNCH), (MIDDLE, hip[1], hip[2]), (MIDDLE, hip[1], hip[2]))
-place = {'body': over, 'eye': over, 'arm': over, 'fore': over, 'mount': over}
-gun = aim(GUN_AXIS, (0, 0, 1), MOUNT_AXIS, at((0, 0, 1), aim(GUN_AXIS, (0, 0, 1), MOUNT_AXIS, (0, 0, 1))))
-place['gun'] = over @ on(turn(MOUNT_AXIS, -GUNS_UP) @ gun, GUN_FLOOR, np.array(MOUNT_TIP) + .12 * unit(MOUNT_AXIS))
-place['cap'] = over @ on(aim(CAP_AXIS, (0, 1, 0), SOCKET_AXIS, (0, 1, 0)), CAP_END, SOCKET_FLOOR)
-place['thigh'] = on(turn('Z', -THIGH_IN) @ turn('X', -THIGH_AHEAD), HIP, at(HIP, over))
-knee, pin = at(RING, place['thigh']), place['thigh'][:3, :3] @ unit(RING_AXIS)
-shin = aim(PEG_AXIS, (0, 1, 0), pin, (0, 1, 0))
+# ---- where every piece goes, in the print's units ----
+units = np.diag([UNIT, UNIT, UNIT, 1.])
+place = {n: np.eye(4) for n in ('body', 'eye', 'shoulder', 'pelvis')}
+out = on(turn('Z', ARM_OUT) @ turn('X', -ARM_AHEAD), SHOULDER, SHOULDER)
+place.update({n: out for n in ('arm', 'bicep', 'fore', *CLAWS)})
+place['thigh'] = place['knee'] = on(turn('X', -THIGH_AHEAD), HIP, HIP)
+knee = at(KNEE, place['thigh'])
 # Turned on its pin until the toe and the heel are both on the ground.
-tips = np.stack([fine[n][0][np.argmin(fine[n][0][:, 1])] for n in ('toe', 'heel')]) - PEG
+tips = np.stack([fine[n][0][np.argmin(fine[n][0][:, 1])] for n in ('toe', 'heel')]) - KNEE
 low, high = -30., 30.
 for _ in range(40):
 	mid_turn = (low + high) / 2
-	toe_y, heel_y = (tips @ (turn(pin, mid_turn) @ shin)[:3, :3].T)[:, 1]
+	toe_y, heel_y = (tips @ turn(PIN, mid_turn)[:3, :3].T)[:, 1]
 	low, high = (mid_turn, high) if toe_y > heel_y else (low, mid_turn)
-place['shin'] = on(turn(pin, low) @ shin, PEG, knee)
-for name, whole in CUT.items():
-	place.setdefault(name, place[whole])
-centre = move((-MIDDLE, 0, 0))
-place = {n: centre @ m for n, m in place.items()}
+place['shin'] = place['toe'] = place['heel'] = on(turn(PIN, low), KNEE, knee)
+place = {n: units @ m for n, m in place.items()}
+# The gun rides level and straight ahead on its mount's peg, then tilts up about it.
+bigger = np.diag([GUN_SIZE, GUN_SIZE, GUN_SIZE, 1.])
+peg = aim(MOUNT_AXIS, (0, 1, 0), SEAT_AXIS, (0, 1, 0))
+seat = np.array(SEAT) * UNIT
+place['mount'] = on(peg @ bigger, MOUNT_TIP, seat)
+gun = aim(GUN_AXIS, (0, 0, 1), SEAT_AXIS, at((0, 0, 1), aim(GUN_AXIS, (0, 0, 1), SEAT_AXIS, (0, 0, 1))))
+place['gun'] = place['muzzle'] = on(turn(SEAT_AXIS, -GUNS_UP) @ gun @ bigger, GUN_FLOOR, seat + .12 * unit(SEAT_AXIS))
 fine = {n: (at(v, place[n]), f) for n, (v, f) in fine.items()}
 
 MIRROR = np.diag([-1., 1, 1, 1])
 sides = {n: 1 if n in ('body', 'eye') else 2 for n in fine}
-EXTRA_GUNS = ('gun', 'mount', 'muzzle')
-EXTRA = ('gun', 'mount', 'cap', 'muzzle')
-plain = np.concatenate([v for n, (v, _) in fine.items() if n not in EXTRA_GUNS])
-scale = HEIGHT / (plain[:, 1].max() - plain[:, 1].min())
-frame = np.diag([scale, scale, scale, 1.]) @ move((0, -plain[:, 1].min(), -at(HIP, place['thigh'])[2]))
-for label, without in (('with its guns', ('cap', 'muzzle')), ('without', EXTRA_GUNS)):
+EXTRA = ('gun', 'mount', 'muzzle')
+everything = np.concatenate([v for n, (v, _) in fine.items() if n != 'muzzle'])
+scale = HEIGHT / (everything[:, 1].max() - everything[:, 1].min())
+frame = np.diag([scale, scale, scale, 1.]) @ move((0, -everything[:, 1].min(), -at(HIP, place['thigh'])[2]))
+for label, without in (('with its guns', ('muzzle',)), ('without', EXTRA)):
 	all_v = np.concatenate([v for n, (v, _) in fine.items() if n not in without])
 	hi, lo = all_v.max(0), all_v.min(0)
 	print('trooper: %s %.3f m high, %.3f wide, %.3f deep' % (label, (hi[1] - lo[1]) * scale, 2 * hi[0] * scale, (hi[2] - lo[2]) * scale))
 
 # ---- slim ----
 area = {n: flat(*fine[n])[1].sum() for n in fine}
-want = {n: (PIECES[n][2] if n in PIECES else SHARE[n]) * area[n] ** .62 for n in fine}
+want = {n: SHARE[n] * area[n] ** .62 for n in fine}
 k = TRIANGLES / sum(want[n] * sides[n] for n in fine)
 slim = {n: decimated(*(reskinned(*fine[n], TANGLED[n]) if n in TANGLED else fine[n]), int(want[n] * k)) for n in fine}
 print('trooper: %.0f s,' % (time.time() - BEGAN), {n: len(f) for n, (_, f) in slim.items()})
@@ -235,13 +223,14 @@ def tree_of(names):
 	return BVHTree.FromPolygons(np.concatenate(vs).tolist(), np.concatenate(fs).tolist(), all_triangles=True)
 
 
-trees = {False: tree_of([n for n in fine if n not in EXTRA_GUNS]), True: tree_of([n for n in fine if n not in ('cap', 'muzzle')])}
+trees = {False: tree_of([n for n in fine if n not in EXTRA]), True: tree_of([n for n in fine if n != 'muzzle'])}
 rays = sphere(48)
 
 
 def colours(name):
 	v, f = fine[name]
 	back = np.linalg.inv(place[name])
+	size = np.cbrt(np.linalg.det(place[name][:3, :3]))
 	normals = corner_normals(v, f, 180)
 	vertex = np.zeros_like(v)
 	np.add.at(vertex, f.ravel(), normals.reshape(-1, 3))
@@ -258,14 +247,19 @@ def colours(name):
 	under = np.array([trees[False].ray_cast(Vector(p + n * .1), Vector((0, 1, 0)), 60)[0] is not None for p, n in zip(v, vertex)]) if name == 'body' else None
 
 	def colour(points, who, share):
-		own, facing = at(points, back), face[who] @ back[:3, :3].T
+		own, facing = at(points, back), face[who] @ back[:3, :3].T * size
 		c = np.repeat(np.array(PAINT[name], 'd')[None], len(points), 0)
 		worn = np.ones(len(points))
 		if name == 'body':
 			dim = (under[f[who]] * share).sum(1) > .5
 			c[dim] = DEEP
-			c[dim & (own[:, 2] < -38)] = DARK
-			c[(abs(own[:, 0] - MIDDLE) < 4.6) & (own[:, 1] < 117) & (own[:, 2] < 16)] = LILAC
+			# The ribs of its vents, and the wells its legs turn in.
+			c[dim & (own[:, 2] < -11 - (own[:, 1] - 37) * .4)] = DARK
+			c[dim & (own[:, 1] < 44) & (facing[:, 1] < -.5)] = DARK
+			# Its face, pale from under the shell's edge down, and the post between its legs.
+			brow = 43.9 + (15 - own[:, 2]) * .3
+			c[(own[:, 2] > 8.5) & (own[:, 1] < brow) & (facing[:, 2] > .1)] = LILAC
+			c[(own[:, 1] < 34.5) & (own[:, 2] < 8.5)] = DEEP
 		if name == 'gun':
 			# Its muzzle, the engine under its tail, and the pair of pods below it.
 			c[own[:, 2] > 163.5] = STEEL
@@ -273,19 +267,22 @@ def colours(name):
 			c[(own[:, 2] < 123) & (own[:, 1] < 10.3)] = JOINT
 			c[(own[:, 2] < 156) & (own[:, 2] > 123) & (own[:, 1] < 7.6) & (abs(own[:, 0] - 27.65) < 10)] = DEEP
 			c[(abs(own[:, 0] - 27.65) > 11.6) & (own[:, 2] > 124) & (own[:, 2] < 142.5) & (own[:, 2] > 128)] = STEEL
-		for panel in PANELS:
+		for panel in (*PANELS, GUN_PANEL):
 			if panel[0] == name:
 				c[seen_in(panel, own, facing)] = panel[4]
 		if name == 'body':
-			ring = (np.hypot((own[:, 0] - EYE[0]) / 7.6, (own[:, 1] - EYE[1] + .4) / 5.2) < 1) & (own[:, 2] > 6) & (own[:, 2] < 14.6)
+			ring = (np.hypot(own[:, 0] / 3.6, (own[:, 1] - EYE[1] + .1) / 2.8) < 1) & (own[:, 2] > 6) & (own[:, 1] < 43.9 + (15 - own[:, 2]) * .3 + .6)
 			c[ring] = DARK
+		if name == 'fore':
+			# The palm its claws stand in.
+			c[facing[:, 0] < -.6] = DARK
 		for piece, middle, r in BALLS:
 			if piece == name:
-				c[np.linalg.norm(own - middle, axis=1) < r] = JOINT
+				c[np.linalg.norm((own - middle) / r, axis=1) < 1] = JOINT
 		if name == 'muzzle':
 			return c / 255
 		if name == 'eye':
-			slot = (abs(own[:, 0] - EYE[0]) < 1.1) & (own[:, 2] > EYE[2] + 2)
+			slot = (abs(own[:, 0]) < .5) & (own[:, 2] > EYE[2] + 1)
 			c[slot] = SPARK
 			return c / 255
 		near = np.array([ridge.find(p)[2] for p in points])
@@ -314,28 +311,30 @@ def there(name, p):
 	return at(p, place[name])
 
 
-def along(name, d):
-	return place[name][:3, :3] @ unit(d)
+def curl(name):
+	"""The pin that curls a claw the way it already bends."""
+	v = np.unique(fine[name][0], axis=0)
+	base = there(name, pivot[name])
+	tip = v[np.argmax(np.linalg.norm(v - base, axis=1))]
+	along = (v - base) @ unit(tip - base) / np.linalg.norm(tip - base)
+	mid = v[abs(along - .5) < .08].mean(0)
+	return np.cross(mid - base, tip - mid)
 
 
-hinge = place['shin'][:3, :3] @ unit(PEG_AXIS)
+hinge = place['shin'][:3, :3] @ unit(PIN)
 JOINTS = {
-	'Body': (None, there('body', (MIDDLE, HIP[1], HIP[2])), None, ('body',)),
-	'Eye': ('Body', there('eye', pivot['eye']), None, ('eye',)),
-	'Arm': ('Body', there('arm', SHOULDER), None, ('arm',)),
+	'Body': (None, there('body', HIP) * [0, 1, 1], None, ('body', 'shoulder', 'pelvis', 'mount')),
+	'Eye': ('Body', there('eye', EYE), None, ('eye',)),
+	'Arm': ('Body', there('arm', SHOULDER), None, ('arm', 'bicep')),
 	'Fore': ('Arm', there('fore', ELBOW), None, ('fore',)),
-	'Gun': ('Body', there('mount', MOUNT_TIP), along('mount', MOUNT_AXIS), ('gun', 'muzzle')),
-	'Thigh': ('Body', there('thigh', HIP), None, ('thigh',)),
-	'Shin': ('Thigh', knee + [-MIDDLE, 0, 0], hinge, ('shin',)),
+	'Gun': ('Body', seat, unit(SEAT_AXIS), ('gun', 'muzzle')),
+	'Thigh': ('Body', there('thigh', HIP), None, ('thigh', 'knee')),
+	'Shin': ('Thigh', there('shin', KNEE), hinge, ('shin',)),
 	'Toe': ('Shin', there('toe', pivot['toe']), hinge, ('toe',)),
 	'Heel': ('Shin', there('heel', pivot['heel']), hinge, ('heel',)),
+	**{'C' + n[1:]: ('Fore', there(n, pivot[n]), curl(n), (n,)) for n in CLAWS},
 }
-for i, tip in enumerate(CLAW_TIPS):
-	n = 'claw%d' % (i + 1)
-	# About the pin that curls its tip the way it already bends.
-	JOINTS['Claw%d' % (i + 1)] = ('Fore', there(n, pivot[n]), along(n, np.cross(PALM, np.array(tip) - pivot[n])), (n,))
 HELD = {n: j for j, (_, _, _, names) in JOINTS.items() for n in names}
-HELD['mount'] = HELD['cap'] = 'Body'
 joints = []
 for s, tag in ((0, '.L'), (1, '.R')):
 	for name, (parent, where, axis, _) in JOINTS.items():
@@ -370,6 +369,5 @@ write_glb(os.path.join(OUT, 'trooper.glb'), NAME, 'tools/assets/blender/shock_tr
 	(NAME + ' shell', NAME, *dressed([n for n in slim if n not in (*EXTRA, 'eye')])),
 	(NAME + ' eye', NAME + 'Eye', *dressed(['eye'])),
 	(NAME + ' guns', NAME, *dressed(['gun', 'mount'])),
-	(NAME + ' caps', NAME, *dressed(['cap'])),
 	(NAME + ' muzzles', NAME + 'Muzzle', *dressed(['muzzle'])),
 ], png(sheet, OUT))

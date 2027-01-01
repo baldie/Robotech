@@ -32,8 +32,12 @@ import { createSearchLight, type SearchLight } from './searchLight';
 import { createThrustView, type ThrustView } from './thrustView';
 import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
 import { createMesaView, type MesaView } from './mesaView';
+import { pickArmourFall } from './armourFall';
+import { pickArmourMoves } from './armourMoves';
+import { pickArmourSalvo } from './armourSalvo';
+import { pickNewPipes } from './cyclonePipes';
 import { pickNewArmour } from './cycloneSwapModel';
-import { pickRidePose } from './rideLook';
+import { pickPushOff, pickRidePose } from './rideLook';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
@@ -135,6 +139,7 @@ import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { createAcUnitView, type AcUnitView } from './acUnitView';
 import { createReliefView, type ReliefView } from './reliefView';
 import { createPrefabView } from './prefabView';
+import { bothFall, createGasStationView, type GasStationView } from './gasStationView';
 import { createDepotStoresView } from './depotStoresView';
 import { createHoldJoinView } from './holdJoinView';
 import { createRoofPlantView, type RoofPlantView } from './roofPlantView';
@@ -151,7 +156,10 @@ import {
 	type LootPoint,
 	type RadarKind
 } from '../../core/onfoot/loot';
-import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
+import { pickFootPoses } from '../../core/onfoot/footPoses';
+import { pickHandJobs } from '../../core/onfoot/handJobs';
+import { pickReactions } from '../../core/onfoot/reactions';
+import { pickBreath, pickGunStance, pickPilotLean } from '../../core/onfoot/pilotRig';
 import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
@@ -305,6 +313,8 @@ export interface CityBiome {
 	readonly garages: GarageView | null;
 	/** The Earth town's corporate office exterior metal stair (#3444); null elsewhere. */
 	readonly officeStair: OfficeStairView | null;
+	/** The Earth town's gas stations that still stand whole (#4019). */
+	readonly gasStations: GasStationView | null;
 	/** ...and its trucks (#2903). */
 	readonly trucks: TruckView | null;
 	/** ...and its Flowers of Life (#3227). */
@@ -470,10 +480,19 @@ function playerLook(scene: Scene, search: string): CityLook {
 export function loadCityBiome(
 	scene: Scene,
 	search: string,
-	{ lowPower, graze }: { lowPower: boolean; graze: GrazeTuning }
+	{
+		lowPower,
+		graze,
+		seed: again
+	}: {
+		lowPower: boolean;
+		graze: GrazeTuning;
+		/** The town to come back to (#4018, core/earth/lastWreck). */
+		seed?: number | undefined;
+	}
 ): CityBiome {
 	// A new city every visit unless `?cityseed=` pins one.
-	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
+	const seed = pickCitySeed(search, () => again ?? Math.floor(Math.random() * 1e6));
 	// What the sim stands on (#835 slice 4, core/city/simCity): the layout, its one box set
 	// and the views of it, from the query and the seed, as a server builds it from the same data.
 	const sim = citySim(search, seed, { lowPower, graze });
@@ -621,6 +640,8 @@ export function loadCityBiome(
 		? createPrefabView(scene, layout, look, { lowPower })
 		: null;
 	if (prefabs) props.holdSettle?.(prefabs.ready);
+	// ...and the gas stations that stand whole (#4019), which are no kit's.
+	const gasStations = createGasStationView(scene, layout, look);
 	// The furniture in the Earth town's houses (#3095), behind the biome card, not mid-run.
 	// Macross City's still loads as the first building is neared.
 	if (localeOf(layout).abandoned && pickInteriors(search) && pickOffices(search))
@@ -709,7 +730,7 @@ export function loadCityBiome(
 					relief,
 					stores,
 					roofPlant: plantView,
-					prefabs,
+					prefabs: gasStations ? bothFall(prefabs, gasStations) : prefabs,
 					hung: props.hung,
 					props,
 					// As core/city/ruinSim reads them, so a building's toughness reads the same;
@@ -782,7 +803,12 @@ export function loadCityBiome(
 					tunnel: layout.tunnel ?? null,
 					cyclones,
 					newArmour: pickNewArmour(search),
+					newPipes: pickNewPipes(search),
+					armourMoves: pickArmourMoves(search),
+					armourSalvo: pickArmourSalvo(search),
+					armourFall: pickArmourFall(search),
 					ridePose: pickRidePose(search),
+					pushOff: pickPushOff(search),
 					ground: layout.land ? (x, z) => landTop(layout, x, z) : null
 				})
 			: null;
@@ -849,6 +875,7 @@ export function loadCityBiome(
 			...(thrust?.meshes ?? []),
 			...(garages?.meshes ?? []),
 			...(officeStair ? [officeStair.mesh] : []),
+			...(gasStations?.meshes ?? []),
 			...(trucks?.meshes ?? []),
 			...(flowers?.meshes ?? []),
 			...(birds ? [birds.mesh] : []),
@@ -934,6 +961,7 @@ export function loadCityBiome(
 		drive,
 		garages,
 		officeStair,
+		gasStations,
 		trucks,
 		flowers,
 		birds,
@@ -1239,6 +1267,10 @@ function footKit(
 				shutters: !!localeOf(layout).shell && pickShutters(search),
 				lifts: pickLifts(search),
 				pilotLean: pickPilotLean(search),
+				footPoses: pickFootPoses(search),
+				gunStance: pickGunStance(search),
+				reactions: pickReactions(search),
+				handJobs: pickHandJobs(search),
 				breath: pickBreath(search),
 				pilotShadow: pickPilotShadow(search),
 				lowPower,

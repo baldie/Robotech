@@ -1,21 +1,24 @@
 // The opening on Earth (#2913), played through `stepRun` as the game plays it:
-// hidden behind the crates, an empty Cyclone, a cell for it, and the moment they all turn.
+// hidden behind the crates, an empty Cyclone, canisters for it, and the moment they all turn.
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import * as onFoot from '../onfoot';
 import { hands, use } from '../players/hands.checks';
 import { stepRun, tankNow, type Run } from '../run';
+import { ray } from '../world/occlusion';
 import { chaseStart } from './invidWaves';
 import { atYard, fromMesa, MESA_AT, YARD_PLAN } from './mesa';
 import {
 	OPENING,
+	gazeAt,
 	openingBike,
-	openingCell,
 	openingStart,
 	openingView,
 	posesAt,
 	type Opening
 } from './opening';
+import { cueOf } from './regisLines';
+import { SCOUT } from './scout';
 import {
 	after,
 	begin,
@@ -30,6 +33,7 @@ import {
 
 const rules = rulesAt('opening');
 const STILL = hands();
+const GAS = hands({ foot: () => ({ ...onFoot.STAND_STILL, gas: true }) });
 const ticks = (ms: number) => Math.ceil(ms / STEP_MS);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const phase = (run: Run) => (isOpening(run) ? openingOf(run).phase : null);
@@ -40,30 +44,21 @@ function inYard(): Run {
 	expect(openingOf(run).phase).toBe('land');
 	return until(run, (r) => phase(r) === 'yard', ticks(OPENING.landMs) + 2, rules).at(-1)!.run;
 }
-/** ...with the cell fetched, and on their belt. */
-function fetched(): Run {
-	const start = inYard();
-	const cell = openingCell();
-	// Nothing to press: they only have to go near it.
-	const run = after(walked(start, [cell], rules, 2), 60, STILL, rules);
-	expect(run.cells!.belt).toBe(3);
-	return run;
-}
-/** ...and carried to the Cyclone and poured in. */
+/** ...and their canisters carried to the Cyclone and poured in. */
 function filled(): Run {
 	const bike = openingBike();
-	const there = facing(walked(fetched(), [bike], rules), bike, rules);
+	const there = facing(walked(inYard(), [bike], rules), bike, rules);
 	expect(tankNow(there, rules)).toBe('fill');
-	// A press alone does not fill it, nor get on it.
-	const pressed = after(after(there, 1, use, rules), 1, hands({ exitTap: () => true }), rules);
+	// The press going down does not fill it, nor get on it: held on, it pours.
+	const pressed = after(there, 1, use, rules);
 	expect([pressed.tank!.level, pressed.drive ?? null]).toEqual([0, null]);
-	const run = after(pressed, 45, hands({ exitHeld: () => true }), rules);
-	expect(run.tank!.level).toBeCloseTo(3);
+	const run = after(pressed, 75, hands({ exitHeld: () => true }), rules);
+	expect([run.tank!.level, run.cells!.belt]).toEqual([expect.closeTo(6), 0]);
 	return after(run, 30, STILL, rules);
 }
 
 describe('the opening on Earth (#2913)', () => {
-	it('starts behind the crates, crouched, with the Cyclone empty and one cell in the yard', () => {
+	it('starts behind the crates, crouched, with the Cyclone empty and two canisters to fill it from (#4330)', () => {
 		const run = begin(rules);
 		expect(openingOf(run)).toMatchObject({ phase: 'land', ms: 0 });
 		const { x, z } = openingStart();
@@ -71,14 +66,15 @@ describe('the opening on Earth (#2913)', () => {
 		expect(run.foot!.crouch).toBe(1);
 		expect(run.tank!.level).toBe(0);
 		expect(run.waves ?? null).toBeNull();
-		const here = (run.hand?.dropped ?? []).filter((d) => atYard(d.at.x, d.at.z));
-		expect(here.map((d) => d.item.kind)).toEqual(['cell']);
+		expect(run.cells).toMatchObject({ belt: 6, whole: 6 });
+		// Nothing to go looking for.
+		expect((run.hand?.dropped ?? []).some((d) => atYard(d.at.x, d.at.z))).toBe(false);
 		const bike = run.cars!.find((c) => rules.drive!.cars[c.id]?.cls === 'cyclone')!;
 		expect(Math.hypot(bike.x - openingBike().x, bike.z - openingBike().z)).toBeLessThan(0.01);
 		expect(run.scouts).toHaveLength(OPENING.patrol);
 	});
 
-	it('one lands beyond the crates, looks straight at them, moves on, and then the player has control', () => {
+	it('one lands beyond the fence, sweeps right to left, the Regis orders the search, and then the player has control', () => {
 		const run = begin(rules);
 		expect(openingOf(run).phase).toBe('land');
 		const steps = until(run, (r) => phase(r) === 'yard', ticks(OPENING.landMs) + 2, rules);
@@ -91,13 +87,25 @@ describe('the opening on Earth (#2913)', () => {
 			const { position: p, heading } = lander[k]!;
 			return wrap(Math.atan2(pilot.x - p.x, pilot.z - p.z) - heading);
 		};
-		const seen = lander.map((s, k) => (s.alert.sees ? k : -1)).filter((k) => k >= 0);
-		expect(seen.length * STEP_MS).toBeGreaterThan(700);
-		expect(seen[0]!).toBeGreaterThan(down);
-		for (const k of seen) expect(Math.abs(off(k))).toBeLessThan(0.2);
-		// It swept on to them, and off them again.
-		expect(Math.abs(off(down))).toBeGreaterThan(0.4);
-		expect(Math.abs(off(lander.length - 1))).toBeGreaterThan(0.8);
+		// It never rears up at them (#4330), nor stops with its light on them.
+		expect(lander.some((s) => s.alert.sees)).toBe(false);
+		const lit = steps.map(({ run: r }, k) => (gazeAt(r.opening, 0) ? k : -1)).filter((k) => k >= 0);
+		expect(lit[0]!).toBeGreaterThan(down);
+		const on = lit.filter((k) => Math.abs(off(k)) < 0.2);
+		expect(on.length * STEP_MS).toBeLessThan(500);
+		// From its right to its left, past them, all in one sweep.
+		expect(off(lit[0]!)).toBeLessThan(-0.4);
+		expect(off(lit.at(-1)!)).toBeGreaterThan(0.4);
+		for (const k of lit.slice(1))
+			expect(lander[k]!.heading).toBeLessThanOrEqual(lander[k - 1]!.heading);
+		// Then, its light out, she has them go on looking: once, through it, and to the end of the line.
+		const orders = steps.flatMap((s, k) => (s.regis ?? []).map((said) => ({ k, said })));
+		expect(orders).toHaveLength(1);
+		const [{ k: at, said }] = orders as [(typeof orders)[0]];
+		expect(at).toBeGreaterThan(lit.at(-1)!);
+		expect(said).toMatchObject({ kind: 'starts', who: lander[0]!.id, moment: 'lost' });
+		expect(cueOf(said.moment).lines[said.line]!.clip).toBe('regis_lost_2');
+		expect((steps.length - at) * STEP_MS).toBeGreaterThan(cueOf('lost').lines[said.line]!.ms);
 		// The pilot never moved, and nobody was found.
 		expect(steps.at(-1)!.run.foot!.position).toEqual(pilot);
 		expect(steps.every((s) => s.run.scouts!.every((i) => i.alert.state === 'unaware'))).toBe(true);
@@ -110,6 +118,35 @@ describe('the opening on Earth (#2913)', () => {
 		expect(
 			Math.hypot(moved.foot!.position.x - pilot.x, moved.foot!.position.z - pilot.z)
 		).toBeGreaterThan(1);
+	});
+
+	it('has boards the Invid cannot see through, from the crates to the Cyclone (#4330)', () => {
+		const o = rules.scouts!.world.sight.occluders;
+		const [hide, bike] = [openingStart(), openingBike()];
+		for (let ms = 2200; ms < 120_000; ms += 400) {
+			const phase = ms < OPENING.landMs ? 'land' : 'yard';
+			for (const p of posesAt({ phase, ms, walkMs: ms })) {
+				const eye = { x: p.x, y: p.y + SCOUT.eye, z: p.z };
+				for (const k of [0, 0.25, 0.5, 0.75, 1]) {
+					const [x, z] = [hide.x + (bike.x - hide.x) * k, hide.z + (bike.z - hide.z) * k];
+					// Crouched, and standing up.
+					for (const y of [0.9, 1.8])
+						if (!ray(o, eye, { x, y, z }, 'enemySight')) expect.fail(`seen at ${ms}, ${k}, ${y}`);
+				}
+			}
+		}
+		// Nor does the light of its eye come through them, while the picture sees over.
+		for (let ms = 2600; ms < 4000; ms += 100) {
+			const at: Opening = { phase: 'land', ms, walkMs: ms, seed: 0 };
+			expect(gazeAt(at, 0)!.to.x).toBeLessThan(YARD_PLAN.x0);
+			const [p] = posesAt(at);
+			const eye = { x: p!.x, y: SCOUT.eye, z: p!.z };
+			expect(ray(o, openingView(at, 0)!.eye, eye, 'enemySight')).toBeNull();
+		}
+		for (const p of posesAt({ phase: 'turn', ms: OPENING.turnMs - 1, walkMs: 0 })) {
+			const { eye } = openingView({ phase: 'turn', ms: 2700, walkMs: 0, seed: 0 }, 0)!;
+			expect(ray(o, eye, { x: p.x, y: SCOUT.eye, z: p.z }, 'enemySight')).toBeNull();
+		}
 	});
 
 	it('leaves a player who does nothing alone, for as long as they like', () => {
@@ -151,13 +188,30 @@ describe('the opening on Earth (#2913)', () => {
 		}
 	});
 
-	it('does not start empty: the press is refused and nothing turns', () => {
+	it('does not start empty: they get on (#4095), try it, and nothing turns', () => {
 		const bike = openingBike();
 		const there = facing(walked(inYard(), [bike], rules), bike, rules);
-		const step = stepRun(there, use, rules);
-		expect(step.cells?.refused).toBe('empty');
-		expect(step.run.drive ?? null).toBeNull();
-		expect(phase(after(step.run, 60, STILL, rules))).toBe('yard');
+		// A tap: held, the press would pour.
+		const step = stepRun(after(there, 1, use, rules), hands({ exitTap: () => true }), rules);
+		expect(step.drive?.in?.dry).toBe(true);
+		const tried = after(after(step.run, 1, STILL, rules), 60, GAS, rules);
+		expect([phase(tried), tried.drive?.id]).toEqual(['yard', step.run.drive!.id]);
+		// Off again, to pour.
+		const off = after(tried, 1, use, rules);
+		expect([phase(off), off.drive ?? null]).toEqual(['yard', null]);
+	});
+
+	it('starts on one canister, got on with a tap, the other kept (#4330)', () => {
+		const bike = openingBike();
+		const there = after(facing(walked(inYard(), [bike], rules), bike, rules), 1, use, rules);
+		const steps = play(there, 30, hands({ exitHeld: () => true }), rules);
+		// The gauge rises as it is held.
+		const levels = steps.map((s) => s.run.tank!.level);
+		for (let k = 1; k < 25; k++) expect(levels[k]!).toBeGreaterThan(levels[k - 1]!);
+		const one = after(steps.at(-1)!.run, 10, STILL, rules);
+		expect(one.cells!.belt).toBeGreaterThan(2.5);
+		const on = after(after(one, 1, use, rules), 1, hands({ exitTap: () => true }), rules);
+		expect([phase(on), on.drive?.cls]).toEqual(['start', 'cyclone']);
 	});
 
 	it('filled and started by the player, it hums, they all turn at the same moment, and the chase is on', () => {
@@ -205,6 +259,7 @@ describe('the opening on Earth (#2913)', () => {
 		expect(isOpening(run)).toBe(false);
 		expect(run.drive).toMatchObject({ x: chase.drive!.x, z: chase.drive!.z, vx: chase.drive!.vx });
 		expect(run.tank).toEqual(chase.tank);
+		expect(run.cells!.belt).toBe(chase.cells!.belt);
 		expect(run.scouts!.map((s) => s.position)).toEqual(chase.scouts!.map((s) => s.position));
 		// The time in the yard is not the score's, nor the ride's.
 		const started = after(filled(), 1, use, rules);
@@ -232,8 +287,8 @@ describe('the opening on Earth (#2913)', () => {
 		expect(on.every((s) => phase(s.run) !== null)).toBe(true);
 	});
 
-	it('never leaves the player stuck: the cell cannot be thrown away, nor the yard walked out of, nor a shot fired', () => {
-		const run = fetched();
+	it('never leaves the player stuck: the canisters cannot be thrown away, nor the yard walked out of, nor a shot fired', () => {
+		const run = inYard();
 		// Held, the Use throws a cell in town (#2900); here it stays in hand.
 		const held = after(
 			stepRun(run, hands({ exit: () => true, exitHeld: () => true }), rules).run,
@@ -241,10 +296,10 @@ describe('the opening on Earth (#2913)', () => {
 			hands({ exitHeld: () => true }),
 			rules
 		);
-		expect(held.cells!.belt).toBe(3);
+		expect(held.cells!.belt).toBe(6);
 		const put = stepRun(held, hands({ drop: () => true }), rules).run;
 		const lying = after(put, 60 * 100, STILL, rules);
-		expect(lying.cells!.belt).toBe(3);
+		expect(lying.cells!.belt).toBe(6);
 		const shot = play(lying, 30, hands({ shoot: () => true }), rules);
 		expect(shot.some((s) => s.blaster)).toBe(false);
 		// Into the tunnel, and on: it is a dead end till the Cyclone rides it.

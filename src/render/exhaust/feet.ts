@@ -9,6 +9,8 @@
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Nozzle } from '../../core/exhaust/nozzles';
 import type { CraftPlume } from '../../core/exhaust/plume';
+import { bootNozzle } from '../newVeritech';
+import { isNewVeritech } from '../partSwap';
 import type { CraftBurner, Exhaust } from './index';
 
 /** The feet burn in the hero's own colours, shorter: the nozzles are smaller than the tail's. */
@@ -49,10 +51,12 @@ export function createFootBurners(
 	const look = exhaust.look?.veritech;
 	if (!look) return [];
 	const plume: CraftPlume = { ...look, length: FOOT_LENGTH };
+	// The New Veritech's (#4282) are in the soles of its boots, not at the end of a mesh.
+	const boots = isNewVeritech(nodes);
 	const burners: CraftBurner[] = [];
 	for (const node of nodes) {
 		if (!/^Transform:Exhaust\./.test(node.name)) continue;
-		const nozzle = footNozzle(node);
+		const nozzle = boots ? bootNozzle(node.name) : footNozzle(node);
 		if (nozzle) burners.push(exhaust.craft(`${node.name} foot`, node, [nozzle], plume));
 	}
 	return burners;

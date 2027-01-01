@@ -8,5 +8,6 @@ export default toggle({
 	on: 'on',
 	label: 'Earth',
 	about: 'Beat the last wave in City Section 2, then Continue to next level takes you to Earth',
-	issue: 2907
+	issue: 2907,
+	tag: 'view'
 });

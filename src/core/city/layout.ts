@@ -369,6 +369,8 @@ export interface PrefabPlace {
 	 * the same prefab its parts came from. Absent with `?bakedcollision=off`.
 	 */
 	readonly baked?: true;
+	/** A gas station that still stands whole (#4019, core/earth/gasStation), in the ruin's place and on its ground. Absent: the ruin. */
+	readonly whole?: true;
 	/**
 	 * Where its model draws its own ground floor (#1500), in the world: that
 	 * floor's top is the paving's (core/city/ground KERB), so the paving is drawn

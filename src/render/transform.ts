@@ -13,13 +13,17 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Node } from '@babylonjs/core/node';
-import type { Gait } from '../core/guardian/guardian';
+import { defaultGuardianTuning, tuningAt } from '../core/guardian/mode';
+import { smoothstep } from '../core/math';
 import { ARMS_AT_EASE } from './armRest';
 import { HEAD_PART, legOf, WING_PART } from './craftPose';
 import { AIM_KICK, AIM_REACH, solveHold, WIDE_FEET, type GunHold, type Joints } from './gunHold';
 import { AHEAD, easeHead, headTurnTo, type HeadLook, type HeadTurn } from './headLook';
 
+import { BOOT_FLAT, BOOTS, NEW_KNEEL } from './newVeritech';
+import { createPartSwap } from './partSwap';
 import type { AimPose } from './takeAim';
+import { WEIGHT, type CarriedGait } from './weight';
 import {
 	AIR_STRAFE,
 	BATTLOID_CLIP,
@@ -27,6 +31,7 @@ import {
 	FIST,
 	GUARDIAN_CLIP,
 	KNEEL,
+	PARKED_SOLE,
 	PLANT_SWING,
 	SOLES,
 	STANCE
@@ -62,11 +67,15 @@ export interface TransformView {
 	 * standing at ease. `airStrafe`, -1..1 (#3657, + right, - left), poses a
 	 * Battloid's legs asymmetrically while strafing in the air. `aim` (#4077)
 	 * puts both a Battloid's hands on the gun, the barrel at a point in the
-	 * world: call it once the craft is placed.
+	 * world: call it once the craft is placed. A `gait` turned the way the
+	 * machine goes (#4078, ./weight) also steps the legs out, lifts the foot that
+	 * travels and trails a Guardian's; one that answers a landing, a slide, a blow
+	 * or its end (#4079, ./battloidMoves) bends its knees over its feet, takes it
+	 * down onto its knee whatever `crouch` says, and drops its head.
 	 */
 	pose(
 		progress: number,
-		gait: Gait,
+		gait: CarriedGait,
 		stand?: number,
 		park?: number,
 		crouch?: number,
@@ -144,6 +153,50 @@ export function solveReach(
 	bend.multiplyToRef(upper, fore);
 }
 
+/**
+ * A leg bent at the knee (#4079): the hip at `h` stays, the ankle goes from `a`
+ * to `to` (in the rig's frame, nose -z), and the knee, `k` now, comes forward.
+ * `to` is brought in to the leg's length. Writes the thigh's and the shin's
+ * turns and where the knee goes.
+ */
+export function solveLeg(
+	h: Vector3,
+	k: Vector3,
+	a: Vector3,
+	to: Vector3,
+	thigh: Quaternion,
+	shin: Quaternion,
+	knee: Vector3
+): void {
+	const upper = Vector3.Distance(h, k);
+	const lower = Vector3.Distance(k, a);
+	const line = to.subtract(h);
+	const far = Math.min(line.length(), upper + lower - 1e-3);
+	line.normalize();
+	to.copyFrom(h).addInPlace(line.scale(far));
+	const along = (upper * upper + far * far - lower * lower) / (2 * upper * far);
+	const out = upper * Math.sqrt(Math.max(0, 1 - along * along));
+	// Ahead of the line from hip to ankle, square to it.
+	const fore = new Vector3(0, 0, -1);
+	fore.subtractInPlace(line.scale(Vector3.Dot(fore, line))).normalize();
+	// The clip's own knee is a little behind that line: it comes through straight in the first few centimetres.
+	const was = k.subtract(h);
+	const rest = a.subtract(h).normalize();
+	const behind = was.subtract(rest.scale(Vector3.Dot(was, rest)));
+	const through = Math.min(1, Vector3.Distance(a, to) / KNEE_THROUGH);
+	const ease = through * through * (3 - 2 * through);
+	knee
+		.copyFrom(h)
+		.addInPlace(line.scale(along * upper))
+		.addInPlace(fore.scale(out * ease))
+		.addInPlace(behind.scale(1 - ease));
+	Quaternion.FromUnitVectorsToRef(was.normalize(), knee.subtract(h).normalize(), thigh);
+	Quaternion.FromUnitVectorsToRef(a.subtract(k).normalize(), to.subtract(knee).normalize(), shin);
+}
+
+/** How far (rig units) a foot goes before its knee is all the way forward. */
+const KNEE_THROUGH = 0.5;
+
 interface Track {
 	readonly node: TransformNode;
 	readonly rotation?: { evaluate(frame: number): Quaternion } | undefined;
@@ -152,6 +205,8 @@ interface Track {
 	readonly leg: 'R' | 'L' | null;
 	/** A foot's flap (#2573): the turn that levels its sole, and how far it then comes down. */
 	readonly plant: { readonly turn: Quaternion; readonly drop: number } | null;
+	/** The New Veritech's whole boot (#4282): the way its sole faces, in the part's own frame. */
+	readonly boot: Vector3 | null;
 }
 
 export { legOf };
@@ -208,6 +263,25 @@ function plantOf(name: string): Track['plant'] {
 	const turn = new Quaternion();
 	Quaternion.FromUnitVectorsToRef(Vector3.FromArray(flap.sole).normalize(), Vector3.Down(), turn);
 	return { turn, drop: flap.drop };
+}
+
+/** The New Veritech's boot on this pivot (#4282), by the way its sole faces. */
+function bootOf(name: string): Vector3 | null {
+	const boot = BOOTS.find((b) => b.pivot.test(name));
+	return boot ? new Vector3(boot.sole.x, boot.sole.y, boot.sole.z).normalize() : null;
+}
+
+/**
+ * How flat (0..1) a New Veritech's boots are turned as a Guardian (#4282). Today's feet are
+ * nozzles, which the clip points ahead; a boot stands on its sole. The Battloid's own pose has
+ * it flat already.
+ */
+export function bootLevel(progress: number, stand: number): number {
+	const ease = (x: number) => {
+		const k = Math.max(0, Math.min(1, x));
+		return k * k * (3 - 2 * k);
+	};
+	return ease((progress - 0.5) * 2) * (1 - ease(stand));
 }
 
 /**
@@ -302,6 +376,9 @@ const PALM = [-4.24, -1.5, -6.4] as const;
 /** The spine the torso turns and leans about: over the hips, ahead of the backpack. */
 const SPINE = [0, -3.3, -1.9] as const;
 
+/** The ankle each foot turns on: its lower nozzle's pivot. */
+const ANKLES = { R: /Exhaust\.LOWERx?\.R_/, L: /Exhaust\.LOWERx?\.L_/ } as const;
+
 /** No turn: what the feet's levelling eases from (#2573). */
 const LEVEL = Quaternion.Identity();
 
@@ -357,11 +434,13 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		else if (animation.targetProperty === 'position') entry.position = animation;
 		byNode.set(node, entry);
 	}
+	const swap = createPartSwap([...byNode.keys()].flatMap((n) => n.getChildren()));
 	const tracks: Track[] = [...byNode].map(([node, a]) => ({
 		node,
 		...a,
 		leg: legOf(node.name),
-		plant: battloid ? plantOf(node.name) : null
+		plant: battloid && !swap ? plantOf(node.name) : null,
+		boot: swap && bootOf(node.name)
 	}));
 	for (const { node } of tracks) node.rotationQuaternion ??= Quaternion.Identity();
 	hangNoseGear(tracks);
@@ -370,6 +449,65 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	const knee = (leg: 'R' | 'L') => tracks.find((t) => KNEES[leg].test(t.node.name));
 	const knees = { R: knee('R'), L: knee('L') };
 	const kneeAt = { R: new Vector3(), L: new Vector3() };
+	const ankle = (leg: 'R' | 'L') => tracks.find((t) => ANKLES[leg].test(t.node.name));
+	const ankles = { R: ankle('R'), L: ankle('L') };
+	/** Each leg bent at the knee (#4079), this pose: its turns, where its knee was, and what its foot moves by. */
+	const bentLegs = [0, 1].map(() => ({
+		on: false,
+		thigh: new Quaternion(),
+		shin: new Quaternion(),
+		from: new Vector3(),
+		foot: new Vector3()
+	}));
+	const legBent = { R: bentLegs[0]!, L: bentLegs[1]! };
+	const ankleTo = new Vector3();
+	/** Works out `leg` bent as `gait` has it, off the clip's hip, knee and ankle; its knee's place is the new one after. */
+	const bendLeg = (leg: 'R' | 'L', gait: CarriedGait, frame: number) => {
+		const b = legBent[leg];
+		const at = ankles[leg]?.position?.evaluate(frame);
+		b.on = !!gait.bend && !!at && !!hips[leg] && !!knees[leg] && !!rigRoot;
+		if (!b.on) return;
+		const { sink } = gait.bend!;
+		const [right, up, ahead] = gait.bend![leg === 'R' ? 'right' : 'left'];
+		b.foot.copyFromFloats(right, up + sink, -ahead).scaleInPlace(1 / rigRoot!.scaling.y);
+		b.on = b.foot.lengthSquared() > 1e-10;
+		if (!b.on) return;
+		at!.addToRef(b.foot, ankleTo);
+		b.from.copyFrom(kneeAt[leg]);
+		solveLeg(centre[leg], b.from, at!, ankleTo, b.thigh, b.shin, kneeAt[leg]);
+		ankleTo.subtractToRef(at!, b.foot);
+	};
+	/** One part of a leg so bent: the foot carried level, the shin and the thigh turned. */
+	const bentPart = ({ node }: Track, leg: 'R' | 'L') => {
+		const b = legBent[leg];
+		if (/Exhaust/.test(node.name)) {
+			node.position.addInPlace(b.foot);
+			return;
+		}
+		const [turn, from, to] = belowKnee(node.name)
+			? [b.shin, b.from, kneeAt[leg]]
+			: [b.thigh, centre[leg], centre[leg]];
+		node.position.subtractToRef(from, offset);
+		offset.rotateByQuaternionToRef(turn, offset);
+		to.addToRef(offset, node.position);
+		turn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+	};
+	/** A New Veritech's boot `level` (0..1) of the way to flat, once its leg has turned `under` radians more. */
+	const levelBoot = ({ node, boot }: Track, under: number, level: number) => {
+		if (!boot || level <= 0) return;
+		down.copyFromFloats(0, -Math.cos(under), -Math.sin(under));
+		boot.rotateByQuaternionToRef(node.rotationQuaternion!, offset);
+		Quaternion.FromUnitVectorsToRef(offset, down, plantTurn);
+		Quaternion.SlerpToRef(LEVEL, plantTurn, level, plantTurn);
+		plantTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+	};
+	/** A foot's flap `k` (0..1) of the way down flat (#2573). */
+	const levelFlap = ({ node, plant }: Track, k: number) => {
+		if (!plant || k <= 0) return;
+		Quaternion.SlerpToRef(LEVEL, plant.turn, k, plantTurn);
+		plantTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		node.position.y -= plant.drop * k;
+	};
 	const hipTurn = new Quaternion();
 	const rollTurn = new Quaternion();
 	const kneeTurn = new Quaternion();
@@ -419,7 +557,8 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		offset.rotateByQuaternionToRef(rollTurn, offset);
 		c.addToRef(offset, node.position);
 		// The flaps of the foot are carried out, not tilted: their soles stay on the street.
-		if (!track.plant) rollTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		if (!track.plant && !track.boot)
+			rollTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 	};
 	const armTrack = (re: RegExp) => tracks.find((t) => re.test(t.node.name));
 	/** One arm's chain off the clip: two bones and the hand, and what rides the forearm. */
@@ -700,6 +839,109 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		reachHold(gun, hold.gun, stood.gun, k);
 		reachHold(free, hold.free, stood.free, k);
 	};
+	/**
+	 * Where each part of each foot stands on the street (#4347), as a parked Guardian and as a
+	 * Battloid, in the rig's frame with the pivot as high as a Battloid's. The Battloid's place
+	 * is both forms': the ground under a foot is the same all the way, there and back.
+	 */
+	const feet = (() => {
+		const ready = (['R', 'L'] as const).every((leg) => hips[leg] && knees[leg] && ankles[leg]);
+		if (!battloid || !rigRoot || !ready) return null;
+		const parts = tracks.filter((t) => t.leg && /Exhaust/.test(t.node.name));
+		const was = parts.map(({ node }) => [node.position.clone(), node.rotationQuaternion!.clone()]);
+		const frameAt = (stand: number) =>
+			(clipSeconds(true, 1, stand)! / BATTLOID_MARKS.battloid) * last;
+		const stood = (stand: 0 | 1) => {
+			const frame = frameAt(stand);
+			return parts.map((track) => {
+				const { node, leg } = track;
+				node.position.copyFrom(track.position?.evaluate(frame) ?? node.position);
+				node.rotationQuaternion!.copyFrom(
+					track.rotation?.evaluate(frame) ?? node.rotationQuaternion!
+				);
+				centre[leg!].copyFrom(hips[leg!]!.position!.evaluate(frame));
+				kneeAt[leg!].copyFrom(knees[leg!]!.position!.evaluate(frame));
+				if (stand) levelFlap(track, 1);
+				else {
+					levelBoot(track, STANCE.hip + STANCE.knee, 1);
+					bend(track, leg!, STANCE.hip, STANCE.knee);
+				}
+				return { at: node.position.clone(), turn: node.rotationQuaternion!.clone() };
+			});
+		};
+		const parked = stood(0);
+		const up = stood(1);
+		const t = defaultGuardianTuning;
+		const rise = (t.parkFootHeight - t.battloid.footHeight + PARKED_SOLE) / rigRoot.scaling.y;
+		const middle = (of: typeof up, leg: 'R' | 'L') => {
+			const own = of.filter((_, i) => parts[i]!.leg === leg);
+			return own
+				.reduce((sum, p) => sum.addInPlace(p.at), new Vector3())
+				.scaleInPlace(1 / own.length);
+		};
+		for (const leg of ['R', 'L'] as const) {
+			const move = middle(up, leg).subtractInPlace(middle(parked, leg));
+			move.y = rise;
+			parked.forEach((p, i) => parts[i]!.leg === leg && p.at.addInPlace(move));
+		}
+		parts.forEach(({ node }, i) => {
+			node.position.copyFrom(was[i]![0] as Vector3);
+			node.rotationQuaternion!.copyFrom(was[i]![1] as Quaternion);
+		});
+		return new Map(
+			parts.map((track, i) => [
+				track,
+				{
+					parked: parked[i]!,
+					up: up[i]!,
+					/** As the clip and the standing pose have it this pose, before it walks. */
+					now: { at: new Vector3(), turn: new Quaternion() }
+				}
+			])
+		);
+	})();
+	const keptAt = new Vector3();
+	const keptTurn = new Quaternion();
+	/** Notes where the clip and the standing pose (`eased`) would have a part of a foot, were nothing else to move it. */
+	const noteFoot = (track: Track, stand: number, eased: number, level: number) => {
+		const foot = feet?.get(track);
+		if (!foot) return;
+		const { position, rotationQuaternion } = track.node;
+		keptAt.copyFrom(position);
+		keptTurn.copyFrom(rotationQuaternion!);
+		levelFlap(track, plantAmount(stand, 0, 0));
+		levelBoot(track, (STANCE.hip + STANCE.knee) * eased, level);
+		if (eased > 0) bend(track, track.leg!, STANCE.hip * eased, STANCE.knee * eased);
+		foot.now.at.copyFrom(position);
+		foot.now.turn.copyFrom(rotationQuaternion!);
+		position.copyFrom(keptAt);
+		rotationQuaternion!.copyFrom(keptTurn);
+	};
+	/** Carries each foot `k` (0..1) of the way from there to its place on the street (#4347), and bends its leg to it. */
+	const keepFeet = (k: number, stand: number, park: number) => {
+		const t = defaultGuardianTuning;
+		const over = (t.battloid.footHeight - tuningAt(t, stand, park).footHeight) / rigRoot!.scaling.y;
+		const e = smoothstep(0, 1, stand);
+		for (const leg of ['R', 'L'] as const) ankleWas[leg].copyFrom(ankles[leg]!.node.position);
+		for (const [{ node }, { parked, up, now }] of feet!) {
+			Vector3.LerpToRef(parked.at, up.at, e, keptAt);
+			keptAt.y += over;
+			node.position.addInPlace(keptAt.subtractInPlace(now.at).scaleInPlace(k));
+			Quaternion.SlerpToRef(parked.turn, up.turn, e, keptTurn);
+			keptTurn.multiplyInPlace(Quaternion.InverseToRef(now.turn, plantTurn));
+			Quaternion.SlerpToRef(LEVEL, keptTurn, k, keptTurn);
+			keptTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		}
+		for (const leg of ['R', 'L'] as const) {
+			const b = legBent[leg];
+			b.from.copyFrom(knees[leg]!.node.position);
+			ankleTo.copyFrom(ankles[leg]!.node.position);
+			if (Vector3.DistanceSquared(ankleTo, ankleWas[leg]) < 1e-10) continue;
+			solveLeg(centre[leg], b.from, ankleWas[leg], ankleTo, b.thigh, b.shin, kneeAt[leg]);
+			for (const track of tracks) if (track.leg === leg && !feet!.has(track)) bentPart(track, leg);
+		}
+	};
+	const ankleWas = { R: new Vector3(), L: new Vector3() };
 	let fistAt: Vector3 | null = null;
 	/** The fist's point: past the wrist along the forearm, FIST of the model's units. */
 	const fistOf = (wrist: Vector3, from: Vector3, out: Vector3) => {
@@ -868,6 +1110,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			aim = null
 		) {
 			fistAt = null;
+			crouch = Math.max(crouch, gait.fall?.knee ?? 0);
 			// The feet wide as it takes aim (#4077), on a Battloid stood on both.
 			const wide =
 				aim && aim.feet > 0 && stand >= 1
@@ -883,6 +1126,7 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				if (h) centre[leg].copyFrom(h);
 				const k = knees[leg]?.position?.evaluate(frame);
 				if (k) kneeAt[leg].copyFrom(k);
+				bendLeg(leg, gait, frame);
 			}
 			// Stood on its feet (#398): eased, and only on the Guardian pose.
 			const eased = stanceAmount(stand, park);
@@ -891,6 +1135,10 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			// Sideways leg pose while strafing in the air (#3657): Battloid only.
 			const strafe =
 				airStrafe === 0 ? 0 : Math.max(-1, Math.min(1, airStrafe)) * strafeAmount(stand, crouch);
+			// On the ground each foot keeps its place on the street (#4347).
+			const keeps = feet && progress >= 1 && stand < 1 ? (gait.planted ?? 0) : 0;
+			swap?.at(seconds ?? 0);
+			const level = swap ? bootLevel(progress, stand) : 0;
 			for (const track of tracks) {
 				const { node } = track;
 				const q = track.rotation?.evaluate(frame);
@@ -898,18 +1146,26 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				if (q) node.rotationQuaternion!.copyFrom(q);
 				if (p) node.position.copyFrom(p);
 				const angle = track.leg ? (track.leg === 'R' ? gait.right : gait.left) : 0;
+				if (keeps > 0) noteFoot(track, stand, eased, level);
 				// Its soles flat on the street (#2573): before the walk swings the legs.
 				const planted = track.plant ? plantAmount(stand, crouch, angle, strafe) : 0;
-				if (planted > 0 && track.plant) {
-					Quaternion.SlerpToRef(LEVEL, track.plant.turn, planted, plantTurn);
-					plantTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
-					node.position.y -= track.plant.drop * planted;
+				levelFlap(track, planted);
+				// Down as it will be once the leg is in its standing pose, below.
+				levelBoot(track, (STANCE.hip + STANCE.knee) * eased, level);
+				if (track.leg && legBent[track.leg].on) bentPart(track, track.leg);
+				const apart = wide + (gait.out ?? 0);
+				if (apart !== 0 && track.leg && hips[track.leg]) spread(track, track.leg, apart);
+				if (gait.trail && track.leg && hips[track.leg]) {
+					const { hip, knee } = WEIGHT.guardian;
+					bend(track, track.leg, hip * gait.trail, knee * gait.trail);
 				}
-				if (wide > 0 && track.leg && hips[track.leg]) spread(track, track.leg, wide);
+				const lift = (track.leg && gait.lift?.[track.leg === 'R' ? 'right' : 'left']) || 0;
+				if (lift > 0 && hips[track.leg!])
+					bend(track, track.leg!, -WEIGHT.lift.hip * lift, WEIGHT.lift.knee * lift);
 				if (eased > 0 && track.leg && hips[track.leg])
 					bend(track, track.leg, STANCE.hip * eased, STANCE.knee * eased);
 				if (kneel > 0 && track.leg && hips[track.leg]) {
-					const k = KNEEL[track.leg];
+					const k = (swap ? NEW_KNEEL : KNEEL)[track.leg];
 					bend(track, track.leg, k.hip * kneel, k.knee * kneel, k.ankle * kneel);
 				}
 				if (strafe !== 0 && track.leg && hips[track.leg]) {
@@ -935,8 +1191,11 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				node.position.subtractToRef(c, offset);
 				offset.rotateByQuaternionToRef(swing, offset);
 				c.addToRef(offset, node.position);
+				if (track.boot)
+					Quaternion.RotationAxisToRef(Vector3.Right(), -angle * (1 - BOOT_FLAT), swing);
 				swing.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 			}
+			if (keeps > 0) keepFeet(keeps, stand, park);
 			// Its soles come up as the legs go out: what the model comes down by.
 			sunk =
 				wide > 0 && rigRoot ? (centre.R.y - SOLE_Y) * (1 - Math.cos(wide)) * rigRoot.scaling.y : 0;
@@ -953,6 +1212,10 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				? 1 - Math.max(0, Math.min(1, Math.max(reach.amount, reach.gun ?? 0)))
 				: 1;
 			takeAim(stand > 0 ? aim : null, hands);
+			if (gait.fall?.nod && stand >= 1) {
+				Quaternion.RotationAxisToRef(Vector3.Right(), -gait.fall.nod, headQ);
+				turnHead(headQ);
+			}
 			// Reaching in (#701): only stood up in the Battloid pose.
 			if (reach && reach.amount > 0 && stand >= 1) reachOut(reach);
 			for (const { node, clip } of wings) clip.copyFrom(node.rotationQuaternion!);

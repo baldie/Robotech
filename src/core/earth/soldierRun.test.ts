@@ -244,3 +244,32 @@ describe('its laser in the town (#3424)', () => {
 		expect(run.ruins).toEqual(base.ruins);
 	});
 });
+
+describe('two of them with nobody about (#4119)', () => {
+	it('that make for one stop do not hold each other off it', () => {
+		// The furthest stop of the streets from the pilot, who stands out of sight of it.
+		const stops = world.places.rounds
+			.map((p, k) => ({ p, k }))
+			.filter(({ p }) => p.plant === undefined && Math.hypot(p.x, p.z) < 110);
+		const { p, k } = stops.reduce((a, b) =>
+			apart(b.p, at(110, 0)) > apart(a.p, at(110, 0)) ? b : a
+		);
+		const two = [-2, 2].map((dx, i) => {
+			const s = soldierAt(world, { x: p.x + dx, z: p.z }, 0, 50 + i);
+			// On their feet all the while (#4163).
+			return { ...s, flyMs: 1e9, mind: { ...s.mind, next: k } };
+		});
+		const run = { ...placePilot(begin(rules), rules, at(110, 0), EAST), scouts: two };
+		const { steps } = play(run, 60);
+		const seen = steps.flatMap((s) => s.run.scouts!);
+		expect(seen.every((s) => s.alert.state === 'unaware')).toBe(true);
+		for (const { id } of two) {
+			const dwelt = seen.filter((s) => s.id === id && s.mind.dwellMs >= SOLDIER.dwellMs - 50);
+			expect(new Set(dwelt.map((s) => s.mind.next)).size, `Soldier ${id}`).toBeGreaterThan(0);
+		}
+		for (const { run: now } of steps) {
+			const [a, b] = now.scouts!;
+			expect(apart(a!.position, b!.position)).toBeGreaterThan(3.5);
+		}
+	});
+});

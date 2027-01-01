@@ -62,6 +62,8 @@ export type CityEvent =
 	| 'treeLarge'
 	| 'treeSmall'
 	| 'prop'
+	/** A wooden crate breaking apart (#4291). */
+	| 'crate'
 	| 'wall'
 	| 'heavy'
 	| 'roof'
@@ -84,7 +86,11 @@ export type CityEvent =
 	| 'homeCrack'
 	| 'homeBoards'
 	| 'homeRoof'
-	| 'homeWeight';
+	| 'homeWeight'
+	/** An Enforcer's body hitting the ground on Earth (#4167). */
+	| 'giantFalls'
+	/** ...and any smaller Invid's (#4333). */
+	| 'invidFalls';
 
 /**
  * How an event sounds: its clips, its level at the ear (LUFS, before
@@ -96,6 +102,8 @@ export interface CityUse {
 	readonly lufs: number;
 	readonly rate?: number;
 	readonly vary?: number;
+	/** Seconds into its clip it starts, past a quiet lead-in: what is heard as it is seen. Absent: the beginning. */
+	readonly from?: number;
 	/**
 	 * Metres at which it is at half its level, and past which it is not heard:
 	 * CITY_DISTANCE's unless given. A building coming down carries further.
@@ -120,6 +128,15 @@ export const CITY_USES = {
 	treeLarge: { clips: ['large_tree_damage'], lufs: -23 },
 	treeSmall: { clips: ['small_tree_damage'], lufs: -25 },
 	prop: { clips: ['small_generic_damage', 'generic_damage_2'], lufs: -26 },
+	/**
+	 * A crate breaking (#4291), over the splinter of the shot that broke it: the
+	 * prop's own crunches, raised to be heard past the gun. A guess (audio).
+	 */
+	crate: {
+		clips: ['small_generic_damage', 'generic_damage_2'],
+		lufs: -22,
+		turnsWith: 'prop'
+	},
 	wall: { clips: ['concrete_damage'], lufs: -27 },
 	heavy: { clips: ['heavy_concrete_damage'], lufs: -21 },
 	roof: { clips: ['roof_damage'], lufs: -25 },
@@ -190,7 +207,22 @@ export const CITY_USES = {
 		turnsWith: 'timber'
 	},
 	homeRoof: { clips: ['roof_damage'], lufs: -22, rate: 0.9, halfAt: 120, farthest: 900 },
-	homeWeight: { clips: ['building_collapse'], lufs: -29, halfAt: 120, farthest: 900 }
+	homeWeight: { clips: ['building_collapse'], lufs: -29, halfAt: 120, farthest: 900 },
+	/**
+	 * An Enforcer's 28 t hitting the ground (#4167): David's heavy concrete, a
+	 * little slowed, as loud as a building coming down is and carrying as far.
+	 * Its first 0.14 s is all but silent. Taste call (audio), a guess.
+	 */
+	giantFalls: {
+		clips: ['heavy_concrete_damage'],
+		lufs: -20,
+		rate: 0.85,
+		from: 0.14,
+		halfAt: 120,
+		farthest: 900
+	},
+	/** Any smaller Invid's body (#4333): the same, quicker and a good deal quieter. Taste call (audio), a guess. */
+	invidFalls: { clips: ['heavy_concrete_damage'], lufs: -25, rate: 1.2, from: 0.14 }
 } as const satisfies Record<CityEvent, CityUse>;
 
 /**
@@ -214,13 +246,16 @@ export type CityClass =
 	| 'goods'
 	| 'timber'
 	| 'homeGroan'
-	| 'homeFall';
+	| 'homeFall'
+	| 'giant'
+	| 'invid';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
 	carHit: 'carHit',
 	treeLarge: 'tree',
 	treeSmall: 'tree',
 	prop: 'prop',
+	crate: 'prop',
 	wall: 'wall',
 	heavy: 'heavy',
 	roof: 'roof',
@@ -237,7 +272,9 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	homeCrack: 'homeFall',
 	homeBoards: 'homeFall',
 	homeRoof: 'homeFall',
-	homeWeight: 'homeFall'
+	homeWeight: 'homeFall',
+	giantFalls: 'giant',
+	invidFalls: 'invid'
 };
 export const CITY_LIMITS: Readonly<
 	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
@@ -266,7 +303,11 @@ export const CITY_LIMITS: Readonly<
 	timber: { gapMs: 140, voices: { desktop: 3, lowPower: 2 } },
 	homeGroan: { gapMs: 250, voices: { desktop: 2, lowPower: 1 } },
 	// One home's parts come further apart than the gap, up to four sounding at once; two homes' overlap.
-	homeFall: { gapMs: 100, voices: { desktop: 8, lowPower: 4 } }
+	homeFall: { gapMs: 100, voices: { desktop: 8, lowPower: 4 } },
+	// Two going down one after the other are both heard.
+	giant: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } },
+	// A salvo drops several at once: a clatter, not a wall of it.
+	invid: { gapMs: 120, voices: { desktop: 3, lowPower: 2 } }
 };
 /** Voices sounding at once, across every class. */
 export const CITY_VOICES = { desktop: 10, lowPower: 5 } as const;
@@ -303,6 +344,8 @@ export interface CityPlay {
 	readonly rate: number;
 	/** Left (-1) to right (1). */
 	readonly pan: number;
+	/** Seconds into the clip it starts; absent: its beginning. */
+	readonly from?: number;
 	/** Heard `inside` (#719): present, and true, only then. */
 	readonly inside?: true;
 }
@@ -322,6 +365,9 @@ export function cityGain(clip: CityClip, lufs: number): number {
 
 /** A tree this tall (m, scale included) is a large one: pine, fir and spruce are, a sapling is not. */
 export const LARGE_TREE_M = 7;
+
+/** Whether `item` is one of the wooden crates that break (#1210): they splinter where they are hit, and crunch as they go (#4291). */
+export const isCrate = (item: string): boolean => /^breakprops\/crate(-large|-long)?$/.test(item);
 
 /** The event a toppling tree of this height makes. */
 export function treeEvent(heightM: number): 'treeLarge' | 'treeSmall' {
@@ -371,6 +417,7 @@ export function stepCity(
 			gain: cityGain(clip, use.lufs) * near * (0.7 + 0.3 * force) * vary,
 			rate,
 			pan: Math.min(1, Math.max(-1, h.pan ?? 0)),
+			...(use.from ? { from: use.from } : {}),
 			...(h.inside ? { inside: true as const } : {})
 		});
 	}

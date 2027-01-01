@@ -105,6 +105,12 @@ function whiteTexture(scene: Scene): RawTexture {
  * every facet: inked at the city's 40° a pine reads as a dark scribble.
  */
 const CREASE: Partial<Record<KitId, number>> = { trees: 70, grove: 70 };
+/**
+ * ...and an item's: the Earth town's trees far off (#4294) are twenty-sided blobs, every fold of
+ * them 42°. Inked, a tree darkened to a scribble as this copy took over from the finer, round one.
+ */
+export const creaseOf = (id: KitId, item: string): number =>
+	CREASE[id] ?? (id === 'nature' && item.endsWith('.far') ? 70 : 40);
 
 function vertexData(
 	mesh: AbstractMesh,
@@ -282,7 +288,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			? { y: seatAt.y, ...(seatAt.open ? { open: drawnRect(seatAt.open) } : {}) }
 			: null;
 		prims.forEach((prim, k) => {
-			const g = vertexData(prim, CREASE[id] ?? 40, seat);
+			const g = vertexData(prim, creaseOf(id, node.name), seat);
 			if (!g) return;
 			drawn.push(g);
 			const mesh = new Mesh(`${id}/${node.name} ${k}`, scene);

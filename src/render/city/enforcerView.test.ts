@@ -1,6 +1,7 @@
 // An Enforcer as the game draws it (#3426): whole at every moment of a fight, its feet where core counts them, its beam where core has it.
 import { readFileSync } from 'node:fs';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -12,6 +13,7 @@ import {
 	type EnforcerMind
 } from '../../core/earth/enforcer';
 import { beamLine } from '../../core/earth/enforcerBeam';
+import { ENFORCER_FALL } from '../../core/earth/enforcerBody';
 import { scoutAt, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import { STEP_MS } from '../../core/loop';
@@ -19,7 +21,7 @@ import { auditShadows } from '../shadowPolicy';
 import { amiss, enforcer, type Enforcer } from './enforcer.checks';
 import { liveAt, type EnforcerLiving } from './enforcerLive';
 import { ENFORCER_URL, loadEnforcer } from './enforcerModel';
-import { createEnforcerRig, strike, type EnforcerRig } from './enforcerMoves';
+import { ACTS, createEnforcerRig, poseAt, strike, type EnforcerRig } from './enforcerMoves';
 import { createEnforcerView, type EnforcerView } from './enforcerView';
 
 const { world } = townOf(5);
@@ -158,6 +160,31 @@ describe('the view (#3426)', () => {
 		expect(bodies()).toHaveLength(1);
 		for (let t = 0; t < 100; t++) view.frame([s], 1, (clock += 100));
 		expect(bodies()).toHaveLength(0);
+	});
+
+	it('is on its face just as core has it hit the ground, on its feet or out of the air (#4167)', () => {
+		const hits = ENFORCER_FALL.hitMs / 1000 / ACTS.down;
+		expect(poseAt('down', hits).fallen).toBeCloseTo(1, 5);
+		expect(poseAt('down', hits - 0.05).fallen).toBeLessThan(0.95);
+		const s = one({ fall: { ms: ENFORCER_FALL.hitMs, hit: true } });
+		const dead: Scout = { ...s, id: 70, health: { ...s.health, left: 0 }, fell: true };
+		/** How high its eye is over its feet. */
+		const high = () => {
+			const body = bodies()[0]!;
+			const eye = body.getDescendants().find((n) => n.name === 'Eye') as TransformNode;
+			return eye.computeWorldMatrix(true).getTranslation().y - body.position.y;
+		};
+		let clock = 40_000;
+		view.frame([], 1, clock);
+		view.frame([one()], 1, (clock += 16));
+		const stood = high();
+		view.frame([], 1, (clock += 16));
+		// The first frame this page has of it: down already, by core's word, and never upright again.
+		view.frame([{ ...dead, drop: 9 }], 1, (clock += 16));
+		expect(high()).toBeLessThan(stood / 2);
+		view.frame([dead], 1, (clock += 16));
+		expect(high()).toBeLessThan(stood / 2);
+		view.frame([], 1, clock + 16);
 	});
 
 	it('holds off collapsing and sinking while falling out of the sky, then collapses on the ground (#3773)', () => {

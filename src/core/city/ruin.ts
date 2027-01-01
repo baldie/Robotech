@@ -33,7 +33,7 @@
 import { drawFrom, seeded } from '../breach/random';
 import { box, type Box, type BoxSlope } from '../collision/proxy';
 import type { Vec3 } from '../math';
-import type { Building, CityLayout, Rect } from './layout';
+import type { Bridge, Building, CityLayout, Rect } from './layout';
 import type { FootWorld } from '../onfoot/world';
 import type { PlayerId } from '../players/id';
 import { fittingBoxes, GONE_Y } from './fittings';
@@ -657,6 +657,10 @@ export function ownersOf(layout: CityLayout) {
 				const p = plans[id]!;
 				return gap(p.f, r) <= margin && y <= p.top + 1 && y >= p.ground - 1;
 			});
+		},
+		/** The buildings footbridge `b` joins: it goes with either, drawn and solid alike (#4221). */
+		bridge(b: Bridge): number[] {
+			return this.against(b, b.y, 1.5);
 		}
 	};
 }
@@ -951,6 +955,20 @@ export class Ruins {
 		this.state = { ...this.state, pending: [...this.state.pending, hit] };
 	}
 
+	/** Building `id` finished off at `now`, its last leg not held (#4019, a gas station's last pump): it rumbles, then comes down, as any does. */
+	finish(id: number, now: number, where: Vec3, by?: PlayerId): void {
+		if (this.bunker[id] || this.of(id).rumbleAt !== undefined) return;
+		this.waive(id);
+		const hit: Pending = {
+			at: now,
+			building: id,
+			damage: this.max[id]!,
+			where,
+			...(by === undefined ? {} : { by })
+		};
+		this.state = { ...this.state, pending: [...this.state.pending, hit] };
+	}
+
 	/** The least `hp` what never fells it leaves building `id`: still over its last leg, and its windows. */
 	private wreckHp(id: number): number {
 		return this.max[id]! * (this.woundedShare + RUIN_STAGES.short);
@@ -1076,7 +1094,7 @@ export class Ruins {
 		return lastLegAt !== undefined && rumbleAt === undefined ? now - lastLegAt : null;
 	}
 
-	/** A capture's `?shotruin=` (sim, capture only): building `id` comes down as soon as it is finished off. */
+	/** `finish`'s, and a capture's `?shotruin=` (sim, capture only): building `id` comes down as soon as it is finished off. */
 	waive(id: number): void {
 		this.set(id, { waived: true });
 	}

@@ -14,6 +14,13 @@ import type { Scout } from './scout';
 /** Canon's 9.7 m, 8.83 wide with its guns, and 6.41 deep. */
 export const ENFORCER_SIZE = { x: 8.83, y: 9.7, z: 6.41 } as const;
 
+/**
+ * How it goes down (#4167): over onto its face, as render/city/enforcerMoves `down` has it.
+ * Its body meets the ground `hitMs` after it dies, its middle `ahead` of where its feet are
+ * (m). Shot out of the air it goes over this many times as fast, to come down on its face.
+ */
+export const ENFORCER_FALL = { hitMs: 2288, ahead: 5, air: 2.5 } as const;
+
 type Local = readonly [x0: number, x1: number, y0: number, y1: number, z0: number, z1: number];
 /** From its middle on the ground: to its left, up, and ahead (m). Its shell first. */
 const PARTS: readonly Local[] = [

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { apart, dataOf, townOf } from '../earth/scout.checks';
 import { pickShotEnforcer } from '../earth/enforcerPose';
+import type { Vec3 } from '../math';
 import { code, hands } from '../players/hands.checks';
 import { stepRun } from '../run';
 import { buildCityRules } from './cityRules';
@@ -31,16 +32,16 @@ describe('`?shotenforcer=N`, for a capture (#3426)', () => {
 		expect(one?.kind).toBe('enforcer');
 		expect(apart(one!.position, run.foot!.position)).toBeGreaterThan(30);
 		const lit: number[] = [];
-		let through = 0;
+		let onHouse = false;
 		for (let t = 0; t < 60 * 9 && !run.death.mia; t++) {
 			const step = stepRun(run, hands(), rules);
 			const { heavy } = step.scouts ?? {};
 			if (heavy?.lit) lit.push(heavy.lit.n);
-			through = Math.max(through, heavy?.beam?.through.length ?? 0);
+			onHouse ||= heavy?.beam?.building !== undefined;
 			run = step.run;
 		}
 		expect(lit.slice(0, 3)).toEqual([1, 2, 3]);
-		if (where === 'house') expect(through).toBeGreaterThan(0);
+		if (where === 'house') expect(onHouse).toBe(true);
 	});
 
 	it('or stands with its back to them', () => {
@@ -50,6 +51,21 @@ describe('`?shotenforcer=N`, for a capture (#3426)', () => {
 		const p = run.foot!.position;
 		const way = Math.atan2(p.x - one!.position.x, p.z - one!.position.z);
 		expect(Math.cos(way - one!.heading)).toBeLessThan(-0.9);
+	});
+
+	it('or goes down that far off on the first step, once, for its defeat blast (#4295)', () => {
+		expect(pickShotEnforcer('?shotenforcer=45,down')).toEqual(stage(45, 'down'));
+		const rules = rulesFor('');
+		let run = startRun(rules, from(stage(45, 'down')));
+		const downs: { at: Vec3; frame: number }[] = [];
+		for (let frame = 0; frame < 120; frame++) {
+			const step = stepRun(run, hands(), rules);
+			for (const at of step.scouts?.enforcerDown ?? []) downs.push({ at, frame });
+			run = step.run;
+		}
+		expect(downs).toHaveLength(1);
+		expect(downs[0]!.frame).toBe(0);
+		expect(apart(downs[0]!.at, { x: -45, z: 0 })).toBeLessThan(0.5);
 	});
 });
 

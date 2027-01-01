@@ -15,6 +15,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { ROYAL, type RoyalHue } from '../../core/earth/royal';
 import { SWARM, type SwarmMissile } from '../../core/earth/royalSwarm';
+import { BODY_FALL, overBy } from '../../core/earth/bodyFall';
 import { scoutUp, type Scout } from '../../core/earth/scout';
 import { isSmoking } from '../../core/combat/damage';
 import { WORLD_GROUP } from '../groups';
@@ -22,6 +23,7 @@ import { noShadow } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
 import { createLatePoses, reachOf } from './latePose';
 import type { Ball } from './discView';
+import { followRegard, mindsNothing, regardOf, type Minding } from './regard';
 import { liveAt, type RoyalLiving } from './royalLive';
 import { createRoyalModel, loadRoyal, type RoyalModel, type RoyalPaint } from './royalModel';
 import { createRoyalRig, FLIGHT, strike, type RoyalRig } from './royalMoves';
@@ -37,7 +39,8 @@ const EASE = {
 	hit: 200,
 	waverMs: 5200,
 	kick: 260,
-	down: 2100,
+	// On its face at 0.88 of it (./royalMoves `down`), just as core has its body hit the ground (#4333).
+	down: BODY_FALL.royalCommand.hitMs / 0.88,
 	gone: 9000
 } as const;
 /** A missile: how long and thick it is, and the hot trail behind it (m); and their colours. */
@@ -69,7 +72,15 @@ interface Motion {
 	/** Ms since it came to lie; 0 till then. */
 	fallen: number;
 	s: number;
+	/** Its arm up to call, how far down the place it points at is (radians), and what its eye is on (#4060). */
+	call: number;
+	down: number;
+	readonly minds: Minding;
 }
+/** How much slower its eye is than a Soldier's. */
+const HEAVY = 1.2;
+/** Its shoulder is this far over its feet, and its arm goes down no further than this (m, radians). */
+const ARM = { high: 6, most: 0.8 } as const;
 const settledOn = (s: Scout): Motion => ({
 	air: s.flight ? 1 : 0,
 	crouch: 0,
@@ -84,7 +95,10 @@ const settledOn = (s: Scout): Motion => ({
 	since: Infinity,
 	gone: 0,
 	fallen: scoutUp(s) ? 0 : EASE.gone,
-	s: s.id * 1.7
+	s: s.id * 1.7,
+	call: 0,
+	down: 0,
+	minds: mindsNothing()
 });
 
 const toward = (v: number, to: number, by: number) =>
@@ -92,12 +106,13 @@ const toward = (v: number, to: number, by: number) =>
 const smooth = (k: number) => k * k * (3 - 2 * k);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** `m` `ms` on, after `s`. */
-function follow(m: Motion, s: Scout, ms: number): void {
+/** `m` `ms` on, after `s`, the colony at tick `mind`. */
+function follow(m: Motion, s: Scout, ms: number, mind?: number): void {
+	followRegard(m.minds, s, ms, mind, HEAVY);
 	m.s += ms / 1000;
 	m.health += (s.health.left - m.health) * (1 - Math.exp(-ms / EASE.hit));
 	if (!scoutUp(s)) {
-		if (!s.flight) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
+		m.fallen = Math.min(EASE.gone, overBy(m.fallen, s, 'royalCommand', !!s.flight, ms));
 		return;
 	}
 	const { phase, act, point, roused, ms: into } = s.royal!;
@@ -109,7 +124,20 @@ function follow(m: Motion, s: Scout, ms: number): void {
 	const bank = s.speed > 5 ? Math.max(-0.4, Math.min(0.4, -0.18 * turning)) : 0;
 	m.bank += (bank - m.bank) * (1 - Math.exp(-ms / EASE.bank));
 	const on = (v: number, up: boolean, over: number) => toward(v, up ? 1 : 0, ms / over);
-	m.point = on(m.point, !!point && act?.kind !== 'pods', EASE.arm);
+	// Its call is one thing and where it sends them another; without the colony's mind both are one arm out.
+	const { following } = m.minds;
+	const calls = following?.does === 'calls';
+	const points = mind === undefined ? !!point : following?.does === 'points';
+	const free = act?.kind !== 'pods';
+	m.call = on(m.call, calls && free, EASE.arm);
+	m.point = on(m.point, points && free, EASE.arm);
+	if (following?.at && points) {
+		const { at } = following;
+		const off = Math.hypot(at.x - s.position.x, at.z - s.position.z);
+		const under = s.position.y + ARM.high - ('y' in at ? at.y : s.position.y);
+		const to = Math.atan2(under, Math.max(1, off));
+		m.down += (Math.max(0, Math.min(ARM.most, to)) - m.down) * (1 - Math.exp(-ms / EASE.hit));
+	} else if (!m.point) m.down = 0;
 	m.aim = on(m.aim, act?.kind === 'gun', EASE.arm);
 	m.guard = on(m.guard, act?.kind === 'guard', EASE.guard);
 	const opens =
@@ -147,7 +175,11 @@ function livingOf(m: Motion, s: Scout): RoyalLiving | null {
 		lit: act?.kind === 'gun' ? Math.max(0.7 * warms, kick) : 0,
 		struck: Math.min(1, ((m.health - s.health.left) / ROYAL.health) * 6),
 		hurt: isSmoking(s.health) || !scoutUp(s) ? 1 : 0,
-		fallen: Math.min(1, m.fallen / EASE.down)
+		fallen: Math.min(1, m.fallen / EASE.down),
+		call: smooth(m.call),
+		down: m.down,
+		// Its gun, its shields, its pods, a blow and flat out flight come first.
+		regard: regardOf(m.minds, s.knocked ? 1 : Math.max(m.aim, m.guard, m.pods, m.point))
 	};
 }
 
@@ -155,12 +187,14 @@ export interface RoyalView {
 	/**
 	 * The Royal Command Battloids among `invid` as they are `alpha` of the way through the
 	 * step, and the `swarm` in the air. `clock`: the effects' own (ms), which stands still when the game does.
+	 * `mind`: the colony's tick, where they show what they notice and say (#4060).
 	 */
 	frame(
 		invid: readonly Scout[],
 		swarm: readonly SwarmMissile[] | undefined,
 		alpha: number,
-		clock: number
+		clock: number,
+		mind?: number
 	): void;
 	/** The balls at their guns' mouths, as last drawn. */
 	balls(): readonly Ball[];
@@ -231,7 +265,7 @@ export function createRoyalView(
 	return {
 		ready,
 		balls: () => balls,
-		frame(invid, swarm, alpha, clock) {
+		frame(invid, swarm, alpha, clock, mind) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
 			missiles.frame(swarm ?? [], alpha);
@@ -251,7 +285,7 @@ export function createRoyalView(
 				const up = scoutUp(s);
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
-				follow(d.motion, s, ms);
+				follow(d.motion, s, ms, mind);
 				const { model, rig } = d;
 				const { root } = model;
 				const living = livingOf(d.motion, s);

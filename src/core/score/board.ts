@@ -281,54 +281,6 @@ export function projectedRank(ms: number, view: BoardView | null): number | null
 	return ahead < BOARD.show ? ahead + 1 : null;
 }
 
-/**
- * URL words allowed on a speedrun-eligible start (#3750): player control prefs,
- * Options > Graphics switches, the Earth continuation view toggle, and view-only
- * board/HUD words. Any start, wave, seed, debug, or `sim` switch disqualifies the run.
- */
-const SPEEDRUN_ALLOWED_PARAMS = new Set([
-	'pitch',
-	'wheel',
-	'touch',
-	'shadows',
-	'cityshadows',
-	'bloom',
-	'cityfilm',
-	'shafts',
-	'toearth',
-	'scores',
-	'fps',
-	'meterbg',
-	'glyphs'
-]);
-
-/** True when `search` has no start, wave, debug, or `sim` switch (#3750). */
-export function cleanSpeedrunLink(search: string): boolean {
-	for (const [param] of new URLSearchParams(search)) {
-		if (!SPEEDRUN_ALLOWED_PARAMS.has(param.trim().toLowerCase())) return false;
-	}
-	return true;
-}
-
-/** True when a run over is eligible for the Fastest runs board (#3750). */
-export function isSpeedrunEligible(input: {
-	readonly fromNormalStart: boolean;
-	readonly search: string;
-	readonly multiplayer: boolean;
-	readonly why: 'won' | 'mia' | 'quit';
-	readonly endless: boolean;
-	readonly wave: number;
-}): boolean {
-	return (
-		input.fromNormalStart &&
-		!input.multiplayer &&
-		input.why === 'won' &&
-		!input.endless &&
-		input.wave === EARTH_WAVES &&
-		cleanSpeedrunLink(input.search)
-	);
-}
-
 /** The board's address on the multiplayer server (core/net/host): its origin over HTTP(S), at /scores. */
 export function scoresUrl(ws: string): string {
 	return `${ws.replace(/^ws/i, 'http').replace(/\/+$/, '')}/scores`;

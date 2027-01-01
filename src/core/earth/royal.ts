@@ -62,7 +62,7 @@ import {
 	type ScoutStep,
 	type ScoutWorld
 } from './scout';
-import { skyOf, type Sky } from './scoutFly';
+import { placed as onGround, skyOf, type Sky } from './scoutFly';
 
 export const ROYAL = {
 	size: ROYAL_SIZE,
@@ -70,7 +70,7 @@ export const ROYAL = {
 	reach: 3.7,
 	/** Its eye over its feet (m). */
 	eye: 7.4,
-	/** What it takes to put down (#3432, #3439): the most of any Invid (TIERS.leader = 60), so it stays a real fight even against maxed truck upgrades. */
+	/** What it takes to put down (#3432, #3439): as much as TIERS.leader (60), more than any but the Enforcer (#4163), so it stays a real fight even against maxed truck upgrades. */
 	health: 10 * TIERS.grunt,
 	/** Its big gun's mouth held level, and its two pods as it bows to open them: to its right, up from its feet and ahead (m). */
 	muzzle: { side: 1.77, up: 5.9, ahead: 4.97 },
@@ -639,7 +639,7 @@ export function stepRoyal(
 		dtMs,
 		eyesFor(hue)
 	);
-	let { alert } = looked;
+	let alert = onGround(looked.alert, quarry, sky);
 	const sees = alert.state === 'spotted' && alert.sees && !!quarry;
 	const saw = sees ? quarry.position : own.saw;
 	let { wise } = own;

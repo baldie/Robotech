@@ -49,8 +49,8 @@ in that area.
 | `npm run ai:bench` | Times the enemy AI (#192). Not in `ci` |
 | `npm run status -- <n> <verb>` | Sets a ticket's status comment and labels (#1414). See "One status per ticket" below |
 | `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but bakes and sweeps, in parallel: ~20 s on a fast PC, 10+ min on a cloud machine. No asset bake, build or visual (#287, #472) |
-| `npm run ci:fast -- --changed` | What builders run (#4041). The same, but only the tests whose imports reach a file changed since `origin/main`; all of them if it cannot compare. Misses tests that read files from disk; the PR's `ci` runs them all |
-| `npm run ci` | Manual (#1636): builders run `ci:fast` and `build`, push, and let the PR's `ci` and `visual` gate. Run it for bake or LFS changes. CI runs it as `ci <part>` jobs (#1116) |
+| `npm run ci:fast -- --changed` | **What builders run** (#4310): the same, but only the tests whose imports reach a file changed since `origin/main`, plus every test that reads files from disk |
+| `npm run ci` | Manual (#1636): builders run `ci:fast -- --changed` and `build`, push, and let the PR's `ci` and `visual` gate. Run it for bake or LFS changes. CI runs it as `ci <part>` jobs (#1116) |
 
 **Git LFS** (#814). The raw sources (binaries under `assets/source/`, the
 `assets/audio/**/*.wav` masters) are LFS files; `.gitattributes` lists them.
@@ -99,7 +99,7 @@ pulling content that I put in." Scout's reading of it, not David's words
 A feature David should try or choose (off by default, or an A/B look for an
 open card) gets a switch in the menu's **Experimental** section, never only a
 URL query string (#255). It is one `<feature>.experiment.ts` file (#1810):
-URL word, label, one line, issue, `order`.
+URL word, label, one line, issue, `tag` (`sim`/`view`), `order`.
 `toggle()` for on/off, `choice()` for A/B/C, the first option being what ships
 today. Delete the file once the feature is decided. Stored picks become their
 URL word at boot (`experimentSearch`); a word in the link still wins.

@@ -37,10 +37,10 @@ Read and write only with `npm run -s gh:app -- api …`. Never use plain `gh`, n
    worktree, never a human's main checkout. The SessionStart hook
    (`tools/autonomy/session-env.sh`, #2632) already set `ROBOTECH_BUILDER` and
    `GIT_LFS_SKIP_SMUDGE=1`; run `npm ci`.
-3. Use `npm run ci:fast -- --changed` as you edit and before you push (only the
-   quick tests whose imports reach a change; the PR's `ci` runs them all, #4041),
-   and `npm run build` before you push. Run the full `npm run ci` only if bake
-   or LFS files changed (#1636).
+3. Use `npm run ci:fast -- --changed` as you edit and before you push: it runs the
+   quick tests your change can reach, and the PR's `ci` runs them all (#4310).
+   Run `npm run build` before you push too, and the full `npm run ci` only if
+   bake or LFS files changed (#1636).
 4. If the ticket takes out something David put in, check that it quotes his yes
    to that exact thing. If not, leave it in: `CLAUDE.md`, "Ask before removing what David put in".
 5. If a `src/core/` simulation change needs the golden re-pinned, do it

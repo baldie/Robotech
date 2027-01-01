@@ -7,10 +7,10 @@ contact@pocketsquire.com.
 
 Third-party work used in this game, with the attribution its licence requires.
 Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
-must be credited. Ten are not. The large Zentraedi warships and the three
-other riders in Cyclone armour are **CC-BY-NC-SA**: credited, never used commercially,
-and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
-copies shared under the same licence. The Invid Shock Trooper, the Invid
+must be credited. Eleven are not. The large Zentraedi warships, the three
+other riders in Cyclone armour and the white and red Battloid are **CC-BY-NC-SA**: credited,
+never used commercially, and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
+copies shared under the same licence. The Invid Shock Trooper's guns, the Invid
 Enforcer, the Invid Soldier and the Alpha Fighter are **MIT**: their copyright line and licence text,
 both below, travel with every copy. The Royal Command Battloid is used **with its
 maker's permission**, given for this game only: anyone else should ask the maker.
@@ -41,6 +41,43 @@ work is shared. These are the attribution lines the authors supplied, verbatim.
 `assets/source/veritech` — CC-BY-4.0
 
 > This work is based on "Macross Veritech Fighter Second Form" (https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) by Crusty Bread (https://sketchfab.com/CrustyBread) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### The white and red Battloid (#4281)
+
+`assets/source/vf1j-battloid` — CC-BY-NC-SA (Attribution-NonCommercial-ShareAlike)
+
+> This work is based on "SM Phoenix Hawk remix" (https://cults3d.com/en/3d-model/game/sm-phoenix-hawk-remix) by CANDYBARS, a remix of Southern Mountain's original (https://www.thingiverse.com/thing:4640054), both licensed under CC-BY-NC-SA
+
+Two makers: Southern Mountain made the original, and CANDYBARS posed it anew. The
+Cults page names the licence for both; the version was not noted. The files here
+and in the game are a **modified version**: its second pose, turned from a
+3D-printing file into a game model, sized and painted white and red by
+`tools/assets/blender/vf1j.py`. That modified version is shared under the same
+licence, CC-BY-NC-SA (ShareAlike), as the `license.txt` beside it says. The
+NonCommercial term fits this project, which is permanently non-commercial
+(`CONSTITUTION.md` §1). **If the game ever makes money, this model comes out, or
+its makers clear it first.**
+
+### The new jet fighter (#4282)
+
+`assets/source/vf1j-veritech` — CC-BY-NC-SA (Attribution-NonCommercial-ShareAlike)
+
+Parts of the white and red Battloid above (CANDYBARS, Southern Mountain) and of the
+white and red fighter below (Crusty Bread), cut and put on the joints of today's
+jet fighter (Vermillion), whose gear, gun, missiles, cockpit and pilot it keeps, by
+`tools/assets/blender/new_veritech.py` and `tools/assets/graft.ts`. As it holds parts
+of a ShareAlike work, it is shared under that licence, and the note above about money
+holds for it too. The `license.txt` and `license-parts.txt` beside the game's copies
+carry all four credits.
+
+### The white and red fighter (#4281)
+
+`assets/source/vf1j-fighter` — CC-BY-4.0
+
+> This work is based on "Macross Veritech Fighter Second Form" (https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) by Crusty Bread (https://sketchfab.com/CrustyBread) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+A **modified version** of the fallback jet fighter above: turned to face the other
+way, sized and painted white and red by the same script.
 
 ### Star Defense Fortress 1 (SDF-1)
 
@@ -78,7 +115,9 @@ The files here and in the game are a **modified version**, converted and slimmed
 down: fewer triangles, one texture atlas, one skeleton each and no morphs,
 scaled to the bike's true length, the rider's head left out, the visor
 painted dark and the bike's teal fairing panels painted pale blue-green in the
-game (#3408).
+game (#3408). Since #4276 the bike's own two exhaust pipes are not drawn: the two
+it wears are a part of Rand's Cyclone armour below, by DREAMTOYS, under
+CC-BY-NC-SA-4.0.
 
 `assets/source/pilot-cvr3` — CC-BY-4.0, the same work by danyelon: the pilot on
 foot on Earth (#2911) is a **modified version** of that rider, fitted to the
@@ -147,8 +186,10 @@ from one solid figure into a game model, taken apart along its plates, slimmed
 down, painted blue (and repainted pale blue-green in the game since #3408),
 rigged and made to move. Since #3428 it is what the player's Cyclone changes
 into on Earth, its helmet painted dark blue and white (#3685), its parts taking
-the place of danyelon's bike and EricBlend's rider (both above) one by one. That
-modified version is shared
+the place of danyelon's bike and EricBlend's rider (both above) one by one. Since
+#4276 its two exhaust pipes, lined on the side the print has cut open, are on
+danyelon's bike too, so the bike carries a part of this work under this licence.
+That modified version is shared
 under the same licence, CC-BY-NC-SA-4.0 (ShareAlike), as the `license.txt` beside
 it says. The NonCommercial term fits this project, which is permanently
 non-commercial (`CONSTITUTION.md` §1). **If the game ever makes money, this model
@@ -164,15 +205,23 @@ The files here and in the game are a **modified version** of that 3D-printing
 file: put together, its two guns removed, painted, slimmed down and made to
 move.
 
-### Invid Shock Trooper and Trooper (#3246)
+### Invid Shock Trooper and Trooper (#4289, #3246)
 
-`assets/source/invid-shock-trooper` — MIT (https://cults3d.com/en/licenses/#mit)
+`assets/source/invid-shock-trooper` — the body: CC Attribution (CC-BY), its version not known
+
+> Cults design 583490 (https://cults3d.com/:583490) by IronBob. The maker's title for it is not confirmed; the download's folder is named "invid-trooper-wip".
+
+The files here and in the game are a **modified version** of that 3D-printing
+file: slimmed down, its feet cut short inside, painted, made to move, and
+given the two shoulder guns below.
+
+`assets/source/invid-shock-trooper` — the two shoulder guns: MIT (https://cults3d.com/en/licenses/#mit)
 
 > "Invid Shocktrooper / Trooper, articulate (Robotech)" by BrunoJavierLorenzaLE3, from Cults (https://cults3d.com)
 
-The files here and in the game are a **modified version** of that 3D-printing
-file: turned from a printer's kit of 15 parts into a game model, put together,
-slimmed down, painted and made to move.
+The guns here and in the game are a **modified version** of two of that
+3D-printing file's 15 parts: resized, slimmed down, painted and put on the body
+above.
 
 > MIT License
 >
@@ -833,13 +882,16 @@ and the copyright lines stay in each file's name table.
 | An Invid wave setting out, and one being over, on Earth (no new file: `src/core/audio/waveSound.ts`) | David (his own files): `blast_doors` and `exiting_veritech`, listed here | Owned by David, no attribution required (verdict on #145) | Stretches of the shipped clips, slowed and filtered in code (#3453). Setting out: the doors' grind at about 0.6 and 0.5 of its speed, two takes. Over: the hatch's hiss at half speed. He brought no file for either and said to use the city's sounds (#3480 A) |
 | A wooden house coming down on Earth, and groaning before it (no new file: `src/core/audio/timber.ts`) | David (his own files): `large_tree_damage`, `wood_splinter_1` to `_3`, `roof_damage`, `building_collapse`, `building_explosion` and `extra_explosion`, listed here | Owned by David, no attribution required (verdict on #145) | The shipped clips, layered and slowed as they play (#3454). He brought no file for it and said to use the city's sounds (#3480 A) |
 | The rider's shots landing on Earth, on walls, the ground and trees (no new file: `src/core/audio/shotLand.ts`) | David (his own files): `concrete_damage`, `roof_damage`, `small_tree_damage` and `wood_splinter_1` to `_3`, listed here | Owned by David, no attribution required (verdict on #145) | The shipped clips, as the city plays them (#3451). He brought no file for it and said to use the city's sounds (#3480 A) |
+| An Enforcer's body hitting the ground on Earth (no new file: `giantFalls` in `src/core/audio/city.ts`) | David (his own file): `heavy_concrete_damage`, listed here | Owned by David, no attribution required, as that row says | The shipped clip from 0.14 s in, played at 0.85 of its speed (#4167) |
+| Any smaller Invid's body hitting the ground on Earth (no new file: `invidFalls` in `src/core/audio/city.ts`) | David (his own file): `heavy_concrete_damage`, listed here | Owned by David, no attribution required, as that row says | The shipped clip from 0.14 s in, played at 1.2 times its speed and quieter; a Royal Command Battloid's is the Enforcer's, softer (#4333) |
 | Bushes pushed through and rocks hit on Earth (no new file: `src/core/audio/nature.ts`) | David (his own files): `footsteps_grass`, `concrete_damage`, `heavy_concrete_damage`, `small_generic_damage`, `wood_splinter_1` and `wood_splinter_2`, listed here | Owned by David, no attribution required, as those rows say | Short stretches of the shipped clips, layered and played faster or slower (#3466). He brought no file for it and said to use the city's sounds (#3480 A) |
 | Drivable cars' idle loops (`assets/audio/sfx/`): `car_idling`, `truck_idling` | Generated by David with ElevenLabs | Owned by David, no attribution required (per David) | User-supplied WAV masters (#810), brought in by `npm run audio:add`; the shipped OGG and M4A loops (`car_idling_loop`, `truck_idling_loop`) are cut from them by `npm run audio:sfx` with a 0.5 s crossfade, 4 dB down. The cars' and the van's engine, its pitch and level climbing with speed |
 | Fire on Earth, `fire_crackle_loop.wav` (`assets/audio/sfx/`) | Generated by David with ElevenLabs (asked of him by that name in #1186, "Completed this morning", 2026-12-13) | Owned by David, no attribution required, as his other ElevenLabs sounds | User-supplied WAV master (#3452), brought in by `npm run audio:add`; the shipped OGG and M4A loops are cut from it by `npm run audio:sfx`, folded to mono with a 0.5 s crossfade, 6 dB down for codec headroom. Plays from a burning car, a burning Cyclone and burning rubble on Earth; `?firesound=off` silences it |
 | Cyclone armour back jets on Earth (`assets/audio/sfx/`): `earth_armour_jets_loop.wav`, `earth_armour_jump.wav` | Made by David, most with ElevenLabs (#3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied files (#3449; `earth_armour_jets_loop.wav` and `earth_armour_jump.ogg`), brought in by `npm run audio:add`; `earth_armour_jets_loop` is encoded as a mono crossfaded loop (0.25 s block-aligned fade) for sprinting/gliding in armour, and `earth_armour_jump` as a trimmed one-shot (0.34–2.14 s, 3 dB headroom) for leaving the ground on Earth; `?armourjets=off` silences the glide and the burn and restores the Battloid hop. The jump's burn plays David's shipped `afterburner_loop` (above) unchanged |
 | Earth house doors and wooden floor footsteps (`assets/audio/sfx/`): `earth_door_open`, `earth_door_close`, `earth_footstep_wood_loop` | Made by David, most with ElevenLabs (per David on #3652, 2026-12-29) | Owned by David, no attribution required | User-supplied WAV masters (#3456), brought in by `npm run audio:add`; `earth_door_open` and `earth_door_close` ship auto-trimmed as OGG and M4A one-shots for the Earth town's wooden swing doors, and `earth_footstep_wood_loop` ships untrimmed, folded to mono, sliced per step for the wooden floors inside the Earth town's homes |
 | Earth gun overheat, `earth_gun_overheat.wav` (`assets/audio/sfx/`) | Made by David, most with ElevenLabs (#3652, 2026-12-29) | Owned by David, no attribution required | User-supplied WAV master (#3451), brought in by `npm run audio:add`; the shipped OGG and M4A one-shots are encoded from it by `npm run audio:sfx`, silence trimmed, 3 dB down for codec headroom. Plays once when Earth's hand blaster, saddle gun or Cyclone armour gun overheats |
-| Earth rider's gun shot, `rider_laser.wav` (`assets/audio/sfx/`) | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied 2.000 s WAV master (#3708, verdict A on #3369), brought in by `npm run audio:add`; the shipped OGG and M4A one-shots are encoded from it by `npm run audio:sfx`, auto-trimmed to 1.995 s, folded to mono and encoded 3 dB down for codec headroom. Plays for Earth's hand blaster on foot, saddle gun and Cyclone armour gun |
+| Earth rider's gun shot, `rider_laser.wav` (`assets/audio/sfx/`) | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied 2.000 s WAV master (#3708, verdict A on #3369), brought in by `npm run audio:add`; the shipped OGG and M4A one-shots are encoded from it by `npm run audio:sfx`, auto-trimmed to 1.995 s, folded to mono and encoded 3 dB down for codec headroom. Plays for Earth's Cyclone armour gun before any upgrade (the hand blaster and saddle gun moved to `one_blast`, #4275) |
+| Earth rider's default single shot, `one_blast.wav` (`assets/audio/sfx/`) | Not recorded yet. David supplied it (2026-12-31, #4275); who made it is not known here | **Not recorded yet** | User-supplied 0.613 s stereo OGG (#4275), brought in by `npm run audio:add` (decoded to a 32-bit float WAV master); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, whole and in stereo. Plays for Earth's hand blaster before any upgrade and the Cyclone's saddle gun |
 | Earth gun upgrade shots from Lunk's truck (`assets/audio/sfx/`): `earth_shot_level_1`, `earth_shot_level_2`, `earth_shot_level_3`, `earth_armour_shot_level_1`, `earth_armour_shot_level_2`, `earth_armour_shot_level_3` | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied masters (#3469; `earth_shot_level_1.wav`, `earth_shot_level_2.ogg`, `earth_shot_level_3.wav`, `earth_armor_shot_level_1.wav`, `earth_armor_shot_level_2.wav`, `earth_armor_shot_level_3.ogg`), brought in by `npm run audio:add` (`earth_shot_level_2` and `earth_armour_shot_level_3` decoded to 32-bit float WAV masters); the shipped OGG and M4A one-shots are encoded by `npm run audio:sfx` (`earth_shot_level_1` trimmed 0.000–0.740 s past a -26 dBFS end pop, -4 dB headroom; `earth_shot_level_2` trimmed 0.260–1.004 s past quiet pre-noise/silence, folded to mono, -3 dB headroom; `earth_shot_level_3` auto-trimmed 0.000–2.225 s; `earth_armour_shot_level_1` auto-trimmed 0.020–1.580 s; `earth_armour_shot_level_2` auto-trimmed 0.000–2.025 s, folded to mono; `earth_armour_shot_level_3` auto-trimmed 0.231–2.012 s, folded to mono, -3 dB headroom). Play on Earth for hand blaster levels 1–3 and Cyclone armour gun levels 1–3 bought from Lunk's truck (#3439) |
 | The Cyclone changing into armour and back on Earth (`assets/audio/sfx/`): `earth_armour_on.wav`, `earth_armour_off.wav` | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied Ogg Vorbis files (#3447; `earth_armor_on.ogg`, `earth_amor_off.ogg`), brought in by `npm run audio:add` (decoded to 32-bit float WAV masters); the shipped OGG and M4A one-shots are encoded from them by `npm run audio:sfx`, silence trimmed (to 1.220 s and 1.096 s), 5 dB down for codec headroom, `earth_armour_on` folded to mono. Each plays whole as the Cyclone changes into armour, or back to the bike, on Earth. `earth_armour_off` is David's corrected file (2026-12-29), in place of the first one he sent |
 | Being killed on foot on Earth (`assets/audio/sfx/`): `earth_pilot_down_1.wav`, `earth_pilot_down_2.wav` | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied Ogg Vorbis (#3461), brought in by `npm run audio:add` (decoded to WAV masters, folded to mono, encoded 4 dB down for codec headroom); the shipped OGG and M4A one-shots are encoded from them by `npm run audio:sfx`. Alternate without back-to-back repeats when the player is killed on foot on Earth, replacing the Zentraedi explosion or sitting under a killing blast |
@@ -855,10 +907,11 @@ and the copyright lines stay in each file's name table.
 | The Invid Regis's 71 lines, `regis_*.wav` (`assets/audio/sfx/`) | Made by David with an ElevenLabs voice (per David on #3917) | Owned by David, no attribution required | User-supplied WAV masters (#3917), her effect already on them, brought in unchanged by `npm run audio:add`; the shipped OGG and M4A one-shots are encoded from them by `npm run audio:sfx`, whole, folded to mono and 3 dB down for codec headroom. Heard on Earth from the Invid she speaks through (Experimental, `?regis=on`) |
 | Invid weapon shots and charge-up warning on Earth (`assets/audio/sfx/`): `invid_laser_1.wav`, `earth_invid_laser_powering_up.wav` | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied files (#3747; `invid_laser_1.ogg` decoded to WAV master, folded to mono, trimmed 0.215–1.616 s past silent lead-in, encoded 3 dB down for codec headroom; `earth_invid_laser_powering_up.wav` copied byte-for-byte, stereo, trimmed 0.000–0.905 s past silent tail), brought in by `npm run audio:add` and encoded to OGG and M4A by `npm run audio:sfx`. Play on Earth for every armed Invid's laser/plasma shot (scaled louder and lower by size) and charge-up warning before every charged shot |
 | Salvaging scrap on Earth (`assets/audio/sfx/`): `earth_salvage_loop_1.wav`, `earth_salvage_loop_2.wav`, `earth_salvage_done_2.wav`, `earth_salvage_done_3.wav`, `earth_salvage_done_4.wav`, `earth_scrap_pickup.wav` | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied 48 kHz stereo WAV masters (#3465), brought in by `npm run audio:add`; `earth_salvage_loop_1` (4.693 s, 0.307 s block-aligned crossfade) and `earth_salvage_loop_2` (5.589 s, 0.411 s block-aligned crossfade) ship as guarded mono loops; `earth_salvage_done_2..4` (auto-trimmed to 0.560 s, 0.745 s, and 0.665 s, `done_4` 4 dB down for AAC headroom) and `earth_scrap_pickup` (auto-trimmed to 0.995 s, folded to mono) ship as OGG and M4A one-shots encoded by `npm run audio:sfx`. Play on Earth while working a wreck loose, as the parts clatter free, and as the scrap reaches the pilot |
-| The bigger Invid on Earth (`assets/audio/sfx/`): `earth_battloid_engine_loop.wav`, `earth_battloid_pods.wav`, `earth_invid_big_down.wav`, `earth_trooper_burst_1.wav`, `earth_trooper_burst_2.wav`, `earth_trooper_dig_loop.wav` | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied 48 kHz stereo WAV masters (#3956, from his list on #3748), copied byte for byte by `npm run audio:add`; the shipped OGG and M4A files are encoded from them by `npm run audio:sfx`: the engine (2.560 s, 0.15 s crossfade, cut from the file's steady middle) and the digging (2.667 s, 0.4 s crossfade) as guarded mono loops, the rest auto-trimmed (0.805 s, its peak limited to -4 dBFS; 2.150 s; 2.335 s, folded to mono; 2.870 s, 3 dB down for codec headroom). Play on Earth as a Royal Command Battloid flies about and as its missile pods open, as an Enforcer or a Battloid is destroyed, and as a Shock Trooper moves under the ground near you and bursts out of it |
-| The Cyclone's hum, Glass (no file: `src/core/audio/cycloneHum.ts`) | This project, synthesised in code from oscillators (#2904) | This project's own | No recording, sample or generator behind it, and nothing from the show or a game. `tools/audio/hum-clips.ts` renders it to a file from the same code |
+| The bigger Invid on Earth (`assets/audio/sfx/`): `earth_battloid_engine_loop.wav`, `earth_battloid_pods.wav`, `earth_invid_big_down.wav`, `earth_trooper_burst_1.wav`, `earth_trooper_burst_2.wav`, `earth_trooper_dig_loop.wav` | Made by David, most with ElevenLabs (per David on #3652 A, 2026-12-29) | Owned by David, no attribution required | User-supplied 48 kHz stereo WAV masters (#3956, from his list on #3748), copied byte for byte by `npm run audio:add`; the shipped OGG and M4A files are encoded from them by `npm run audio:sfx`: the engine (2.560 s, 0.15 s crossfade, cut from the file's steady middle) and the digging (2.667 s, 0.4 s crossfade) as guarded mono loops, the rest auto-trimmed (0.805 s, its peak limited to -4 dBFS; 2.150 s; 2.335 s, folded to mono; 2.870 s, 3 dB down for codec headroom). Play on Earth as a Royal Command Battloid flies about and as its missile pods open (the same file, a little higher and lighter, as the Cyclone armour's missile panels open, #4088), as an Enforcer or a Battloid is destroyed, and as a Shock Trooper moves under the ground near you and bursts out of it |
+| The Cyclone's engine on Earth (`assets/audio/sfx/`): `cyclone_idle.wav`, `cyclone_ride_loop.wav`, `cyclone_boost_loop.wav`, `cyclone_start.wav`, `cyclone_rev.wav` | Made by David with ElevenLabs (per David on #4284, 2026-12-31) | Owned by David, no attribution required | User-supplied 48 kHz stereo WAV masters (#4284), copied byte for byte by `npm run audio:add`; the shipped OGG and M4A files are encoded from them by `npm run audio:sfx`: the idle (8.981 s, folded to mono), the ride (9.067 s) and the boost (4.992 s) as guarded loops with a 1 s block-aligned crossfade, 3 dB down, and the start and the rev (2.000 s each, the rev folded to mono) whole, 4 dB down for codec headroom. The bike's engine in every state: getting off, running dry and trying an empty tank are made from the same five |
+| The hum of a cracked protoculture cell and a torn Flower of Life, Glass, once the Cyclone's engine (no file: `src/core/audio/cycloneHum.ts`) | This project, synthesised in code from oscillators (#2904) | This project's own | No recording, sample or generator behind it, and nothing from the show or a game. `tools/audio/hum-clips.ts` renders it to a file from the same code |
 | The on-foot noticed hum on Earth (no file: `NOTICED_HUM` in `src/core/audio/cycloneHum.ts`) | This project, synthesised in code from oscillators (#3468) | This project's own | A low Protoculture hum an octave under Glass's idle, with Glass's own note woven in for phone speakers. No recording, sample or generator behind it, and nothing from the show or a game; David brought no file and no city recording is kin to Glass (#3480 A). `tools/audio/hum-clips.ts` renders it from the same code |
-| The Cyclone's tyres, off-road skid, mount/dismount and landings on Earth (no new file: `src/core/audio/cycloneRide.ts`, `src/ui/cycloneRideAudio.ts`) | This project, synthesised in code from noise and oscillators (#3450); road braking/sliding reuses David's `tire_squeal_1` and `tire_squeal_2` above | This project's own (and David's squeals above) | Synthesised rolling tyre loops (road, grass, sand), off-road dirt/grass scrub, getting on/off and drop/wheelie landings; nothing taken from the show or a game |
+| The Cyclone's tyres, off-road skid, mount/dismount and landings on Earth (no new file: `src/core/audio/cycloneRide.ts`, `src/ui/cycloneRideAudio.ts`) | This project, synthesised in code from noise and oscillators (#3450); road braking/sliding reuses David's `tire_squeal_1` and `tire_squeal_2` above | This project's own (and David's squeals above) | Synthesised rolling tyre loops (road, sand), off-road dirt/grass scrub, getting on/off and drop/wheelie landings; nothing taken from the show or a game |
 | The Invid's three voices, Crab, Walker and Hive (no file: `src/core/audio/invidVoices.ts`) | This project, synthesised in code (#3433) | This project's own | No recording, sample or generator behind them, and nothing from the show or a game. Behind Options > Experimental > Invid voice. `tools/audio/invid-clips.ts` renders the card's clips from the same code |
 | A round cracking past the ear (no file: `src/ui/nearMissAudio.ts`) | This project, synthesised in code from noise (#3130) | This project's own | No recording, sample or generator behind it, and nothing from the show or a game. Behind Options > Experimental > Near misses |
 | Deep sand at the edge of Earth, wheels bogging down and boots (no file: `src/core/audio/deepSand.ts`) | This project, synthesised in code from noise (#3463) | This project's own | No recording, sample or generator behind them, and nothing from the show or a game. David brought no files for these (#3480 A) and no city clip fits churning deep sand or a soft sink-and-drag boot step |

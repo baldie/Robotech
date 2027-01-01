@@ -26,6 +26,8 @@ function earth(search: string, seed = 5) {
 	});
 }
 const rules = earth('?biome=earth&cityseed=5');
+/** ...with nobody thrown off it (#4093, ./thrown.test), for what the bike alone does at a wall. */
+const held = earth('?biome=earth&cityseed=5&thrown=off');
 const begin = (r = rules): Run => startRun(r, { from: 'deck', speed: 0, stages: [] });
 const bikeOf = (r = rules) => r.drive!.cars.find((c) => c.cls === 'cyclone');
 const stick = (forward: number, right = 0, sprint = false) =>
@@ -169,8 +171,8 @@ describe('the Cyclone (#2894)', () => {
 			const lot = b.prefab ? b.parts.at(-1)! : b.lot;
 			const x = (lot.x0 + lot.x1) / 2;
 			const z = (lot.z0 + lot.z1) / 2;
-			const run = riding(x, lot.z0 - 25, 0, CYCLONE_FLAT_OUT);
-			for (const { run: now } of play(run, 90, FLAT_OUT)) {
+			const run = riding(x, lot.z0 - 25, 0, CYCLONE_FLAT_OUT, held);
+			for (const { run: now } of play(run, 90, FLAT_OUT, held)) {
 				expect(now.drive, `house ${i}: off it`).toBeTruthy();
 				const d = now.drive!;
 				const inside = d.x > lot.x0 && d.x < lot.x1 && d.z > lot.z0 && d.z < lot.z1;
@@ -200,7 +202,7 @@ describe('the Cyclone (#2894)', () => {
 		let met = 0;
 		for (const post of posts.slice(0, 12)) {
 			const { x, z } = post.center;
-			const steps = play(riding(x, z - 6, 0, CYCLONE_FLAT_OUT), 20, stick(1));
+			const steps = play(riding(x, z - 6, 0, CYCLONE_FLAT_OUT, held), 20, stick(1), held);
 			const first = steps.findIndex((s) => s.drive?.step?.bump !== undefined);
 			if (first >= 0 && Math.abs(steps[first]!.run.drive!.z - z) < 3) met++;
 		}
@@ -230,7 +232,8 @@ describe('the Cyclone (#2894)', () => {
 	});
 
 	it('rides over what is left of a house that came down', () => {
-		const r = earth('?biome=earth&cityseed=5&shotruin=0:rubble');
+		// (A lamp post past it would have them off, #4093.)
+		const r = earth('?biome=earth&cityseed=5&shotruin=0:rubble&thrown=off');
 		const { lot } = townLayout(5).buildings[0]!;
 		const x = (lot.x0 + lot.x1) / 2;
 		let run = after(begin(r), 600, STILL, r);

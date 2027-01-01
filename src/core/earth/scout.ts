@@ -42,7 +42,11 @@
  */
 import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
+import type { Attention } from './colony/attention';
 import type { Sensed } from './colony/evidence';
+import type { Shows } from './colony/shown';
+import type { Fall } from './bodyFall';
+import type { Chip } from './invidStruck';
 import { isRuinId } from './ruinPlans';
 import { box, type Box } from '../collision/proxy';
 import { createHealth, isDown, isSmoking, type Health } from '../combat/damage';
@@ -61,7 +65,15 @@ import { INVID_SCOUT } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import type { World } from '../world/world';
 import { BLEED, stepBleed, type Bled, type Bleeding } from './bleed';
-import { inCone, PEEK, peekLit, peekSweep, type PeekInsides, type PeekLight } from './peek';
+import {
+	inCone,
+	PEEK,
+	peekLit,
+	peekSweep,
+	roomWalls,
+	type PeekInsides,
+	type PeekLight
+} from './peek';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { closeness, feltFrom, type Pulse } from './feel';
 import { FLOWERS, holdsFire, shelterBetween, shelteredIn, type Shelter } from './flowers';
@@ -74,6 +86,8 @@ import {
 	flightTo,
 	FLY,
 	flyOn,
+	heightAt,
+	placed,
 	skyOf,
 	type Flight,
 	type Landing,
@@ -183,8 +197,29 @@ export const SCOUT = {
 
 /** A Soldier's body (#3424, ./soldier), metres: 1.26 wide, 2.28 high, 0.8 deep. */
 export const SOLDIER_SIZE = { x: 1.26, y: 2.28, z: 0.8 } as const;
-/** A Shock Trooper's body (#3425, ./trooper), metres, its guns and its arms and all. */
-export const TROOPER_SIZE = { x: 3.4, y: 4.8, z: 2.8 } as const;
+/**
+ * How tall a Shock Trooper is to the top of its guns, metres (#4289): the one number to change to
+ * make it bigger or smaller. Its body, its reach, its stride, how deep it lies and what it can
+ * get through all go by it, drawn and played. Bigger than canon's 4.8 on purpose (Canon.md).
+ */
+export const TROOPER_TALL = 6.4;
+/** ...and how many times as big as its model was made and everything else of it was measured. */
+export const TROOPER_SCALE = TROOPER_TALL / 6.4;
+/** A Shock Trooper's body (#3425, ./trooper), metres, its guns and its arms, but not the spike its shell ends in. */
+export const TROOPER_SIZE = {
+	x: 4.3 * TROOPER_SCALE,
+	y: TROOPER_TALL,
+	z: 3.8 * TROOPER_SCALE
+} as const;
+/** ...how high its eye is over its feet (m). */
+export const TROOPER_EYE = 4.6 * TROOPER_SCALE;
+/** ...what it can get through, over and under (./openGround), and how much further from the rest it keeps than a Scout does (m). */
+export const TROOPER_GROUND = {
+	body: 2.4 * TROOPER_SCALE,
+	climb: 2.8 * TROOPER_SCALE,
+	head: TROOPER_TALL + 0.2
+} as const;
+export const TROOPER_ELBOW = 0.45 * TROOPER_SCALE;
 /** A Royal Command Battloid's (#3432, ./royal), metres: its body and its arms, not the edges of its shields. */
 export const ROYAL_SIZE = { x: 5, y: 8.75, z: 3.4 } as const;
 /** Told to leave a cracked cell alone (#3424), it feels none this near the spot (m). */
@@ -431,6 +466,10 @@ export interface Scout {
 	readonly mind: ScoutMind;
 	/** Down, and said so (`ScoutStep.down`). */
 	readonly fell?: true;
+	/** Killed: how far over it is, and whether its body has hit the ground (#4333, ./bodyFall). An Enforcer's is its own. */
+	readonly fall?: Fall;
+	/** The blows that hurt it in this step (#4333, ./invidStruck): told and gone as the step ends. */
+	readonly chips?: readonly Chip[];
 	/** What it has bled (#3236); absent where the Invid do not. */
 	readonly bleed?: Bleeding;
 	/** It is flying (#3301, ./scoutFly), or about to, or just down. */
@@ -461,8 +500,21 @@ export interface Scout {
 	readonly edge?: number;
 	/** What it sensed of the last step (#4052, ./colony): its own to go by, and no other's. Absent: nothing, or a run without that. */
 	readonly senses?: readonly Sensed[];
+	/** What it has its mind on, and is used to (#4059, ./colony/attention). Absent: nothing, or a run without that. */
+	readonly attention?: Attention;
+	/** On a page alone: what of its mind shows, in place of `senses` and `attention` (#4065, ./colony/shown). No step reads it. */
+	readonly shows?: Shows;
 	/** Thrown back off its feet (#3585, Boot drop): ground slide and recovery timer. Absent: on its feet. */
 	readonly knocked?: Knocked;
+}
+
+/**
+ * What a Scout with nothing else on does about something it noticed (#4059, ./colony/attend):
+ * goes and looks from `to`, or stands and looks from where it is. It is no lead on anybody.
+ */
+export interface Heed {
+	readonly look: Spot;
+	readonly to?: Spot;
 }
 
 /** What a Scout is after: handed to it, whoever it is. */
@@ -470,6 +522,8 @@ export interface ScoutQuarry {
 	/** Its soles. */
 	readonly position: Vec3;
 	readonly afoot: boolean;
+	/** Held up, dropped or thrown (#4220), and on nothing, whatever they are as high as. */
+	readonly aloft?: true;
 	/** Which way they face (radians), for one that sees them and would know (#3432). */
 	readonly facing?: number;
 }
@@ -766,7 +820,9 @@ export function scoutWorld(
 	bare?: ScoutWorld['bare']
 ): ScoutWorld {
 	const places = scoutPlaces(layout, openGroundOf(layout, world));
-	return { layout, world, sight, places, ...(bare ? { bare } : {}) };
+	// No Invid sees through a wall between two rooms (#4293).
+	const eyes = { ...sight, rooms: roomWalls(layout) };
+	return { layout, world, sight: eyes, places, ...(bare ? { bare } : {}) };
 }
 
 /** A Scout stood at `spot`, on its rounds, knowing nothing. */
@@ -1022,6 +1078,7 @@ const solidBetween = (w: ScoutWorld, a: Vec3, b: Vec3): boolean => {
  * `rumbles` are the houses about to come down: it gets away from one it is at (#3418).
  * `picks` settles what it does next in place of the shipped order (#3507, tools only).
  * `armed`: whether it has its discs (#3895), where there is a run to carry them.
+ * `heed` is what it does about something it noticed (#4059), with nothing else to do but its rounds.
  */
 export function stepScout(
 	was: Scout,
@@ -1037,7 +1094,8 @@ export function stepScout(
 	rumbles: readonly Rumble[] = [],
 	picks?: ScoutPicks,
 	shelter?: Shelter,
-	armed = false
+	armed = false,
+	heed?: Heed
 ): ScoutStep {
 	const before = { position: was.position, heading: was.heading };
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
@@ -1102,7 +1160,7 @@ export function stepScout(
 		null,
 		eyesOf(was, w, light, eye, quarry, openEyes)
 	);
-	let { alert } = looked;
+	let alert = placed(looked.alert, quarry, sky);
 	let mind: ScoutMind = {
 		...untending(was.mind),
 		ms: was.mind.ms + dtMs,
@@ -1116,6 +1174,8 @@ export function stepScout(
 	// Something is there, and it has not made out what, or an engine has just started: it stops
 	// and looks at it. One it is already coming for, it comes for.
 	const startled = !!felt && felt.ms < SCOUT.startle.ms && alert.state === 'heard';
+	/** Something it noticed (#4059): after all it senses of a quarry or Protoculture, and all it is told. */
+	const noticed = alert.state === 'unaware' && !was.told ? heed : undefined;
 	// A house is coming down on it: that before anything (#3418).
 	const falls = was.flight ? undefined : shakenBy(rumbles, here, has);
 	const flees = falls ? clearOfFall(falls, here, sky.ground.free) : null;
@@ -1129,7 +1189,9 @@ export function stepScout(
 					: null
 				: alert.sees && !has && quarry
 					? quarry.position
-					: null;
+					: noticed && !noticed.to
+						? noticed.look
+						: null;
 	/** It goes round by there, while it is after anybody. */
 	const detour = alert.state === 'unaware' ? undefined : via;
 
@@ -1198,13 +1260,16 @@ export function stepScout(
 			const at = place ?? searchGoal(m.search) ?? alert.at;
 			if (at) return { at, look: place?.look ?? (atEngine(at) ? at : null) };
 		}
+		if (noticed?.to) return { at: noticed.to, look: noticed.look };
 		const round = w.places.rounds[m.next];
 		return { at: round ?? here, look: round?.look ?? null };
 	};
 	let goal = goalOf(mind);
 	/** The plant of its own it is on its rounds to, or at (#3228). */
 	const plantOf = (m: ScoutMind) =>
-		alert.state === 'unaware' && !glimpsed && !post ? w.places.rounds[m.next]?.plant : undefined;
+		alert.state === 'unaware' && !glimpsed && !post && !noticed
+			? w.places.rounds[m.next]?.plant
+			: undefined;
 	const plant = plantOf(mind);
 	const { tend } = SCOUT;
 	/** Whether it is up on what `p` is up on, or down where `p` is (#3301). */
@@ -1273,7 +1338,7 @@ export function stepScout(
 			const next = longestLeft(w.places.rounds, mind.been, mind.ms, here, picks);
 			mind = { ...unfelt(unsearched(mind)), fled: null, next, dwellMs: 0, thinkMs: 0 };
 		}
-	} else if (arrived && !post && mind.dwellMs >= dwells) {
+	} else if (arrived && !post && !noticed && mind.dwellMs >= dwells) {
 		const been = mind.been.map((t, k) => (k === mind.next ? mind.ms : t));
 		mind = {
 			...mind,
@@ -1292,7 +1357,9 @@ export function stepScout(
 	const { rounds, search, chase } = speedTuning;
 	// Over the bare sand it hurries, on its rounds or to a torn plant (#3227).
 	const hurries =
-		!!w.bare?.(here) && (alert.state === 'unaware' || plantBound({ alert, mind, position: here }));
+		!!w.bare?.(here) &&
+		!noticed &&
+		(alert.state === 'unaware' || plantBound({ alert, mind, position: here }));
 	const pace =
 		alert.state === 'spotted' || flees
 			? chase
@@ -1307,7 +1374,8 @@ export function stepScout(
 	const goes = w.bleeds && isSmoking(was.health) ? pace * BLEED.limp : pace;
 
 	/** Whom it keeps clear of where it lands: the rest of them, and its quarry. */
-	const clearOf: Taken[] = !was.flight && was.flyMs !== undefined ? [] : others.flatMap(landsBy);
+	const clearOf: Taken[] =
+		!was.flight && was.flyMs !== undefined ? [] : others.flatMap((o) => landsBy(sky, was, o, 0.2));
 	if (has) clearOf.push({ ...alert.at!, by: SCOUT.stand + 0.8 });
 	if (shelteredAt)
 		clearOf.push({ x: shelteredAt.x, y: 0, z: shelteredAt.z, by: FLOWERS.shelterRadius + 0.8 });
@@ -1596,14 +1664,25 @@ export const floorUnder = (
 	fallen?: (building: number) => boolean
 ): number => under(skyOf(w.layout, w.world, fallen), p);
 
-/** Where `s` is, and where it is about to land, for another to keep clear of (#3301). */
-function landsBy(s: Scout): Taken[] {
-	const by = SCOUT.apart.least + 0.2;
-	const at = { ...s.position, by };
-	if (!s.flight) return [at];
-	// It lands about as high as it flies, or lower: near enough for whoever else makes for there.
-	const { x, z } = s.flight.to;
-	return [at, { x, y: s.position.y, z, by }];
+/** How far apart the middles of `a` and `b` are kept (m): out from under an Enforcer's feet (#3426), and a Shock Trooper's elbows. */
+const keptApart = (a: Scout, b: Scout): number =>
+	a.enforcer || b.enforcer
+		? SCOUT.apart.giant
+		: SCOUT.apart.least + ((a.trooper ? 1 : 0) + (b.trooper ? 1 : 0)) * TROOPER_ELBOW;
+
+/**
+ * Where `s` is, and where it is about to land, for `me` to keep clear of (#3301), by `more` than
+ * `scoutsApart` would shove it off from there: landing any nearer, it never gets its feet down (#4346).
+ */
+export function landsBy(sky: Sky, me: Scout, s: Scout, more: number): Taken[] {
+	const by = keptApart(me, s) + more;
+	const { flight, position } = s;
+	if (!flight || flight.phase === 'out') return [{ ...position, by, left: 0 }];
+	const { to } = flight;
+	return [
+		{ ...position, by },
+		{ x: to.x, y: heightAt(sky, to), z: to.z, by, left: apart(position, to) }
+	];
 }
 
 /** `s` with nothing of its flight, its roof or its discs on it, for this step to say again. */
@@ -1721,7 +1800,12 @@ function apartSplit(a: Scout, b: Scout, held?: number): readonly [number, number
 	// Two of those are as good as two Scouts to each other (#3967), but one half out of the ground stays over its hole.
 	const holed = (s: Scout) => !!s.trooper && s.trooper.phase !== 'up';
 	if (holed(a) || holed(b)) return [holed(a) ? 0 : 1, holed(b) ? 0 : 1];
-	// Stationary or airborne bodies share the shove symmetrically.
+	// In the air too (#4346): of two up there, the one nearer where it lands keeps its line.
+	if (a.flight?.phase === 'air' && b.flight?.phase === 'air') {
+		const diff = apart(a.position, a.flight.to) - apart(b.position, b.flight.to);
+		return (Math.abs(diff) > 1e-6 ? diff < 0 : a.id < b.id) ? [0, 1] : [1, 0];
+	}
+	// Stationary bodies share the shove symmetrically, and one in the air with one that is not.
 	if (a.speed <= 0.1 || b.speed <= 0.1 || !a.mind.way.length || !b.mind.way.length)
 		return [0.5, 0.5];
 	const diff = wayLeft(a) - wayLeft(b);
@@ -1742,7 +1826,7 @@ export function scoutsApart(
 	/** The one the Regis is in (#3916), which nobody shoves along. */
 	held?: number
 ): readonly Scout[] {
-	const { least: one, giant, give } = SCOUT.apart;
+	const { give } = SCOUT.apart;
 	const by = scouts.map(() => ({ x: 0, z: 0 }));
 	let any = false;
 	scouts.forEach((a, i) => {
@@ -1750,12 +1834,13 @@ export function scoutsApart(
 		for (let j = i + 1; j < scouts.length; j++) {
 			const b = scouts[j]!;
 			const d = apart(a.position, b.position);
-			// Out from under an Enforcer's feet (#3426).
-			const least = a.enforcer || b.enforcer ? giant : one;
+			const least = keptApart(a, b);
 			if (!scoutUp(b) || b.flight?.sky || buried(b) || d >= least || indoors(a) || indoors(b))
 				continue;
 			// One clear over the other (#3301).
-			if (Math.abs(a.position.y - b.position.y) >= SCOUT.size.y) continue;
+			const lower = a.position.y < b.position.y ? a : b;
+			const tall = lower.trooper ? TROOPER_SIZE.y : SCOUT.size.y;
+			if (Math.abs(a.position.y - b.position.y) >= tall) continue;
 			any = true;
 			// On one spot, each goes its own way.
 			const turn = a.id * 2.4;
@@ -1770,13 +1855,16 @@ export function scoutsApart(
 		}
 	});
 	if (!any) return scouts;
-	const sky = skyOf(w.layout, w.world, fallen);
+	const scoutSky = skyOf(w.layout, w.world, fallen);
 	return scouts.map((s, k) => {
 		const { x, z } = by[k]!;
 		const d = Math.hypot(x, z);
 		if (d < 1e-9) return s;
 		const f = Math.min(1, (give * dtMs) / 1000 / d);
 		const to = { x: s.position.x + x * f, z: s.position.z + z * f };
+		const sky = s.trooper
+			? skyOf(w.layout, w.world, fallen, TROOPER_GROUND.body, TROOPER_GROUND)
+			: scoutSky;
 		// In the air (#3301), not into what is beside it.
 		if (s.flight?.phase === 'air')
 			// Nor out from over where it has let go to drop (#3421).

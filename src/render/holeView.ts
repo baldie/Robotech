@@ -3,7 +3,7 @@
 // (no texture). A hole: a near-black pit, a ring of chipped, paler concrete
 // round it, and soot thrown out past that. A scuff in grass: torn brown earth,
 // darker where the round went in. Fresh, its middle glows for a moment. What an
-// Invid bled (#3236, core/earth/bleedMarks) is a mark of the same pool: neon green,
+// Invid bled (#3236, core/earth/bleedMarks) is a mark of the same pool: dark green,
 // flat and inked, no glow.
 //
 // One mesh, one draw call: thin instances, each a mark's HOLE_STRIDE floats
@@ -70,10 +70,10 @@ export const HOLE_LOOK: Omit<HoleLook, 'hazeRange'> = {
 	earth: [0.2, 0.135, 0.075],
 	burnt: [0.05, 0.035, 0.022],
 	hot: [1, 0.55, 0.18],
-	// Bright neon green, David's word (#3236); kept as built (#3598).
-	goo: [0.28, 1, 0.1],
-	gooShade: [0.08, 0.78, 0.14],
-	gooInk: [0.01, 0.07, 0.03]
+	// A darker green than the neon it was (#3236, #3598): the ticket's word (#4097), how dark a guess.
+	goo: [0.07, 0.34, 0.07],
+	gooShade: [0.035, 0.22, 0.06],
+	gooInk: [0.005, 0.04, 0.015]
 };
 
 /** Metres the quad stands off its face: a hair over the scorch's, so a hole in a scorched street shows on it. */

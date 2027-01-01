@@ -29,6 +29,12 @@ function rideOf(view: View, car: PlayerView['car'], rules: RunRules): CarRide | 
 	return now && packRide(now, car.seat, stock);
 }
 
+/** The last blow on `m`'s shield (#4079), for its body to rock from; nothing before any. */
+const struckOf = ({ shield }: MachineView): Pick<Pose, 'struck'> => {
+	const { hitAt, strength, direction, down } = shield;
+	return hitAt === null ? {} : { struck: { atMs: hitAt, strength, direction, down } };
+};
+
 function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose | null {
 	const p = view.players?.[id];
 	if (!p) return null;
@@ -41,7 +47,7 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 	}
 	const m = Object.values(view.machines ?? {}).find((x) => x.owner === id || x.reservedFor === id);
 	// Missing in action (#3032): lost with their Veritech, nothing is left to draw; lost out of it, it is.
-	if (p.mia) return p.foot && m ? { tick, body: 'craft', ...craftOf(m) } : null;
+	if (p.mia) return p.foot && m ? { tick, body: 'craft', ...craftOf(m), lost: true } : null;
 	if (!p.foot) {
 		if (!m) return null;
 		const arms = packArms(m.arms, (car) => carName(rules.drive?.cars ?? [], car));
@@ -52,10 +58,11 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 			...(p.boost && { boost: true as const }),
 			...(m.air && { air: true as const }),
 			...(m.crouch && { crouch: m.crouch }),
+			...struckOf(m),
 			...(arms && { arms })
 		};
 	}
-	const { position, facing, stance, radar } = p.foot;
+	const { position, facing, stance, radar, look, reacts, shove, job } = p.foot;
 	const car = rideOf(view, p.car, rules);
 	const half = facing / 2;
 	return {
@@ -72,7 +79,15 @@ function poseOf(view: View, id: PlayerId, tick: number, rules: RunRules): Pose |
 		...(m ? { parked: craftOf(m) } : {}),
 		...(p.held ? { held: p.held } : {}),
 		...(radar ? { radar: true as const } : {}),
-		...(car ? { car } : stance === 'stand' ? {} : { stance })
+		...(car
+			? { car }
+			: {
+					...(stance !== 'stand' && { stance }),
+					...(look && { look }),
+					...(reacts && { reacts }),
+					...(shove !== undefined && { shove }),
+					...(job && { job })
+				})
 	};
 }
 

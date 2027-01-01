@@ -179,22 +179,24 @@ To make the GLB again:
 3. If its width changed, the script prints it: put it in `tools/assets/config.ts`.
 4. `npm run assets`, then `npm run assets:verify`.
 
-## The Invid Shock Trooper (#3246)
+## The Invid Shock Trooper (#4289)
 
-**MIT** (BrunoJavierLorenzaLE3, Cults; credited in `CREDITS.md`, with the licence
-text). The download is 15 STLs, about 2.5 million triangles, so it stays here;
+Its body is IronBob's (**CC-BY**, Cults), its two shoulder guns
+BrunoJavierLorenzaLE3's (**MIT**, Cults); both are credited in `CREDITS.md`. The
+downloads are a rigged Blender file and 15 STLs, about 3 million triangles, so they stay here;
 the slimmed-down `assets/source/invid-shock-trooper/trooper.glb` is committed and
 is what `npm run assets` bakes.
 
 | Model | Folder | Files | Source |
 |---|---|---|---|
-| `invid-shock-trooper` | `assets/private/invid_shock_trooper/raw/` | the maker's 15 `.stl` files, as named | https://cults3d.com (the maker's page is not known) |
+| its body | `assets/private/invid_shock_trooper/raw/` | `InvidTrooper2STL_Rigged1.blend` | https://cults3d.com/:583490 |
+| its guns | the same | the maker's 15 `.stl` files, as named (only the gun and its mount are read) | https://cults3d.com (the maker's page is not known) |
 
 To make the GLB again:
 
-1. Copy the STLs into the folder, all in one place, names unchanged.
+1. Copy the Blender file and the STLs into the folder, all in one place, names unchanged.
 2. With Blender 5.3:
-   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/shock_trooper.py -- assets/private/invid_shock_trooper/raw <out folder>`
+   `blender --background --disable-autoexec --factory-startup --python tools/assets/blender/shock_trooper.py -- assets/private/invid_shock_trooper/raw/InvidTrooper2STL_Rigged1.blend assets/private/invid_shock_trooper/raw <out folder>`
    (about a minute; a last word `draft` paints a quarter as much), then copy
    `trooper.glb` into its source folder.
 3. `npx tsx tools/assets/bake-one-model.ts invid-shock-trooper` bakes it alone in
@@ -508,7 +510,7 @@ build.
 | Low Poly Nature Biomes | `assets/private/eh98/LowPolyNatureBiomes_FBX_GLB_OBJ/LowPolyNatureBiomes/` | The Earth town's plants and rocks ring by ring (`nature` kit, #3407: temperate oaks, birches, bushes, ferns, grass tufts, wildflowers, logs, stumps, dead trees, rocks, boulders; jungle `Vine_Hanging` on standing ruins; desert mesa rock, sandstone outcrops, rock arch, saguaros, prickly pear, Joshua trees, desert shrubs and grass, dead desert trees). Winter, jungle (except hanging vines), mushrooms, autumn maples, tumbleweed and ground tiles are left out. From `LowPolyNatureBiomes_FBX_GLB_OBJ.zip`; the same licence terms |
 | (not a pack) Worn homes | `assets/private/eh98/WornHomes/` | Those houses worn down, written by `npx tsx tools/assets/homes.ts` from the two folders above. Run it before `npx tsx tools/assets/bake-one-kit.ts homes yards` |
 | (not a pack) Standing ruins | `assets/private/eh98/WornRuins/` | The five standing ruins opened for walking and recoloured, written by `npx tsx tools/assets/ruins.ts` from Low Poly Post-Apocalyptic City above. Run it before `npx tsx tools/assets/bake-one-kit.ts ruins` |
-| (not a pack) Earth nature | `assets/private/eh98/EarthNature/` | The thirty-eight Earth nature models harmonized to the town's cel palette and recentered on their trunks/bases, written by `npx tsx tools/assets/nature.ts` from Low Poly Nature Biomes above. Run it before `npx tsx tools/assets/bake-one-kit.ts nature` |
+| (not a pack) Earth nature | `assets/private/eh98/EarthNature/` | The thirty-eight Earth nature models harmonized to the town's cel palette and recentered on their trunks/bases, written by `npx tsx tools/assets/nature.ts` from Low Poly Nature Biomes above. The oaks, birches and dead trees are remodelled finer there (#4294, `tools/assets/finerTrees.ts`), the pack's own model kept as each one's `.far`. Run it before `npx tsx tools/assets/bake-one-kit.ts nature` |
 | (not a pack) Earth salvage props | `assets/private/eh98/SalvageProps/` | The 28 salvage prop shells and removable parts (`salvage` kit, #3444), written by `npx tsx tools/assets/salvage.ts` from Kitbash (`kb_cylinder_cluster`, `kb_radiator`), Sci-Fi Station (`wall_damaged`, `server_rack`), City Mega Kit (`fuel_pump`, `fuel_pump_single`, `forklift`, `air_station`), Utilities & Grime (`ac_unit`), Post-Apocalyptic City (`dumpster_rusty`, `trash_bags`), Suburb (`lawn_mower`), Zombies & Military Checkpoint (`checkpoint/props/field_radio_table.glb` only — nothing else from Checkpoint), Japanese Street (`scooter`), and the committed `public/assets/alpha-fighter/picked/alpha.glb`. Run `npx tsx tools/assets/salvage.ts` before `npx tsx tools/assets/bake-one-kit.ts salvage` |
 | Low Poly VFX (Godot) | `assets/private/eh98/LowPolyVFX_Godot4/` | Reference only: no meshes we load |
 

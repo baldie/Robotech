@@ -151,6 +151,19 @@ that makes a scene feel real or feel like toys, and all three of these are
   top of its head lasers, about 10% over canon, at the fighter's canon 14.23 m;
   the 4.0 m Battloid figure is its depth, not a height.
 
+- **Vermilion Squadron's paint: Rick Hunter's VF-1J (#4281).** White all over
+  with red trim, black gun and head lasers, a green visor and dark intakes. The
+  official picture shows a red stripe over the head, a red triangle on the
+  shoulder, a red bar on the forearm and red lamps: that the VF-1J is the Veritech
+  Rick flew leading the squadron, and its two head lasers, are on the same page.
+  [solid] From photographs of the licensed Hi-Metal toy: red chevrons on the
+  chest, a red stripe with the UN Spacy kite on each wing, red bars on the
+  forearms, a red band under each knee, red ventral fins, dark feet and a black
+  ring round the nose. [toy, so likely] Sources:
+  <https://robotech.com/roboverse/mecha/veritech-vf-1j> (which spells it
+  "Vermillion"; we write Vermilion) and
+  <https://mechadamashii.com/toyskits/toys-vf-hi-metal-vf-1j/>. Our two models
+  have four head lasers, as a VF-1S does: the makers' shapes, left as they are.
 - **The gun pod: the GU-11 (#220).** The VF-1's standard weapon is an
   external **55 mm three-barrelled gatling gun pod, the GU-11, made by Howard,
   with 200 rounds, fired at 1,200 rounds a minute**. In Fighter mode it is
@@ -700,6 +713,8 @@ For the Earth biome (#2734, #2746), researched for #2888 on 2026-12-24.
   2026-12-27; no official page checked says it.
 - **Invented for this game:** scrap as money, and Lunk's trucks taking it. On
   screen the word is **Scrap**.
+- **Invented too:** finding your own burnt-out Cyclone from an earlier run, with
+  some of your scrap in it (#4018, Experimental).
 
 ### The Invid Scout (Iigaa)
 
@@ -764,7 +779,9 @@ says 5.4 m). 3.6 m wide and 3.6 m deep; first seen in episode 62.
 <https://robotech.com/roboverse/mecha/invid-trooper> (official). Both are deep
 violet with darker panels, a pale lilac face, grey-green claws and one round red
 eye (the official drawings on those pages). In the game: `invid-shock-trooper`
-(#3246), 4.80 m tall, 3.31 wide and 3.25 deep with its guns, 4.40 m without.
+(#4289), 6.40 m tall, 4.83 wide and 4.87 deep with its guns, 5.74 m without.
+**That is bigger than canon on purpose**: David found the 4.8 m one too small beside
+the player (2026-12-31). `TROOPER_TALL` in `src/core/earth/scout.ts` is its height.
 
 In the game's waves (#3425, `src/core/earth/trooper.ts`, Experimental) it **burrows**
 under grass and sand and comes up in ambush. That is David's idea (2026-12-27); none
@@ -798,7 +815,7 @@ navy shell, pale ice-blue face, hands and feet, one red eye. In the game:
 `invid-enforcer` (#3247), 9.70 m high, 8.83 wide and 6.41 deep.
 
 In the game's waves (#3426, `src/core/earth/enforcer.ts`, Experimental) it walks the
-streets and fires one beam from both shoulder guns through a house. From the pages above:
+streets and fires one beam from both shoulder guns, which wrecks a house. From the pages above:
 the two guns that merge, the small ones under its chin, a shell that shrugs shots off, the
 eye and the back between its engines as the weak spots, and turning worst of all. The
 length of the beam (2.2 s) leans on the Reference Guide's "up to three seconds".
@@ -808,7 +825,8 @@ length of the beam (2.2 s) leans on the Reference Guide's "up to three seconds".
 - **David's** (chat, 2026-12-27): "Their beams have a slow wind up and should shake the
   ground if you're near where a beam hits. Enforcers also shake the ground as it walks."
 - **Invented:** three lights before it fires, that it cannot turn while it does, and that
-  its beam hurts its own side. Flying, which the show's one can, it does not do here.
+  its beam hurts its own side. It flies, as the show's one can, but far slower: over the
+  houses from one street to another, then it has to rest (#4163).
 
 ### The Royal Command Battloid (Gosu): the one that thinks
 
@@ -873,7 +891,8 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
 
 - **David's** (chat, 2026-12-27): "In the show, the soldiers were the smart ones. But
   they only walked. Never ran. They should direct the other invid". The page above
-  says nothing of how it moves or whether it leads.
+  says nothing of how it moves or whether it leads. In the game it still never runs, and
+  since #4163 it also flies, which no page read here shows.
 - **Different from the show's pages:** robotech.com has the Enforcer commanding in
   the field. In this game that job is the Soldier's, by David's word. It gives no
   orders to a Royal Command Battloid, and takes them from one (David, the same day).

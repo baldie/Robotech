@@ -47,7 +47,7 @@ async function skinJointCounts(entry: ManifestEntry): Promise<number[]> {
  * the reason the defect is **dormant** rather than live is that the game loads
  * `slice` variants and the only skinned ones are the pilot's (#421, and David's
  * TRELLIS pilot that replaces it, #649), at 23 joints, and the Cyclone's and
- * its rider's (#3068), at 58 and 22.
+ * its rider's (#3068), at 59 and 22.
  *
  * That is an assumption, not a law, so it is pinned here. What must not happen
  * is that a big skinned `slice` goes by unnoticed, because it moves a dormant
@@ -68,14 +68,14 @@ describe('the committed slice variants', () => {
 			if (counts.length) skinned[`${entry.id}/slice`] = counts;
 		}
 		// The Cyclone's rigid parts are a joint each, so that it is one draw and
-		// not 58 (#3068). As uniforms that is 236 of the 256 vectors, so it is
+		// not 59 (#3068, #4276). As uniforms that is 240 of the 256 vectors, so it is
 		// loaded only where Babylon keeps them in a texture, which every WebGL2
 		// device can read (cycloneModel.ts asks for the texture by name).
 		expect(skinned).toEqual({
 			'pilot/slice': [23],
 			'pilot-trellis/slice': [23],
 			'earth-pilot/slice': [23],
-			'cyclone/slice': [58],
+			'cyclone/slice': [59],
 			'earth-rider/slice': [22],
 			'invid-scout/slice': [16]
 		});
@@ -106,7 +106,9 @@ describe('the committed slice variants', () => {
 			'rand-cyclone/earth',
 			'rook-cyclone/picked',
 			'royal-command-battloid/picked',
-			'vermillion/rig'
+			'vermillion/rig',
+			'vf1j-battloid/picked',
+			'vf1j-fighter/picked'
 		]);
 	});
 

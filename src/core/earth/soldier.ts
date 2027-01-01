@@ -11,7 +11,8 @@
  *   tell it nothing.
  * - **What it knows.** Where it last saw or heard its quarry itself (`Alert.at`),
  *   and nothing of where one it cannot see has gone.
- * - **What it can do.** Walk, never faster than `walk`. Put an arm up, call, and
+ * - **What it can do.** Walk, never faster than `walk`. Fly over the houses, from open
+ *   ground to open ground, where that is sooner (#4163, ./bigFly). Put an arm up, call, and
  *   as it drops tell every Invid near where that was (./invidOrders). Fire a thin,
  *   straight laser from the other forearm at somebody close.
  * - **What it cares about.** Getting clear of a house coming down (#3418, ./houseHarm); an order from higher up; keeping its quarry in sight
@@ -44,6 +45,7 @@ import {
 import { INVID_SOLDIER } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
+import { aloft, falling, hopTo, keptOff, onFeet, SOLDIER_WINGS, unflown } from './bigFly';
 import { holdsFire, type Shelter } from './flowers';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
 import { INDOORS, seesFrom, wayLong, type HouseWays, type Lookout } from './indoors';
@@ -52,6 +54,9 @@ import { outwards, RINGS } from './land';
 import { onGround, stepOn, type OpenGround, type Spot } from './openGround';
 import {
 	bleeding,
+	floorUnder,
+	landsBy,
+	SCOUT,
 	scoutAt,
 	scoutUp,
 	SOLDIER_SIZE,
@@ -64,7 +69,7 @@ import {
 	type ScoutStep,
 	type ScoutWorld
 } from './scout';
-import { FLY } from './scoutFly';
+import { FLY, placed, skyOf, skyOpen, type Landing, type Sky } from './scoutFly';
 import { soldierGround } from './soldierGround';
 
 export { soldierGround } from './soldierGround';
@@ -218,6 +223,8 @@ export interface SoldierSenses {
 	readonly rumbles?: readonly Rumble[];
 	/** Its own plants that it will not fire through (#3586, ./flowers). Absent: none. */
 	readonly shelter?: Shelter;
+	/** Where the players are, that it never lands on one (#4163): nothing it knows, or goes by. */
+	readonly players?: readonly Vec3[];
 }
 
 export interface SoldierStep extends ScoutStep {
@@ -251,7 +258,19 @@ function roundsOf({ places }: ScoutWorld): readonly number[] {
 	return mine;
 }
 
-/** The place on its rounds most worth the walk: left long, not far, and not far from the rest of them. */
+/** Whether two making for `a` and for `b` would keep each other off them (`scoutsApart`): some rounds are the one spot twice. */
+const oneStop = (a: Spot, b: Spot) => apart(a, b) < SCOUT.apart.least;
+
+/** Whether another Soldier has `place`, where this one (`id`) is going: whoever is nearer keeps it (#4119). */
+const beaten = (w: ScoutWorld, place: Spot, here: Spot, id: number, others: readonly Scout[]) =>
+	others.some((s) => {
+		const theirs = s.kind === 'soldier' && scoutUp(s) && w.places.rounds[s.mind.next];
+		if (!theirs || !oneStop(theirs, place)) return false;
+		const nearer = apart(here, place) - apart(s.position, place);
+		return nearer > 0 || (nearer === 0 && s.id < id);
+	});
+
+/** The place on its rounds most worth the walk: left long, not far, not far from the rest of them, and no other Soldier's (#4119). */
 function nextRound(
 	w: ScoutWorld,
 	been: ScoutMind['been'],
@@ -266,10 +285,14 @@ function nextRound(
 				z: near.reduce((sum, s) => sum + s.position.z, 0) / near.length
 			}
 		: here;
+	const taken = others.flatMap((s) =>
+		s.kind === 'soldier' && scoutUp(s) ? (w.places.rounds[s.mind.next] ?? []) : []
+	);
 	let best = 0;
 	let most = -Infinity;
 	for (const k of roundsOf(w)) {
 		const p = w.places.rounds[k]!;
+		if (taken.some((q) => oneStop(p, q))) continue;
 		const left = Math.min((ms - been[k]!) / 1000, 600);
 		const worth = left - apart(p, here) / SOLDIER.walk - apart(p, middle) / 2;
 		if (worth <= most) continue;
@@ -294,6 +317,8 @@ export function soldierAt(
 		...s,
 		kind: 'soldier',
 		soldier: FRESH,
+		// It has come a long way: it walks before it flies (#4163).
+		flyMs: SOLDIER_WINGS.restMs,
 		position,
 		before: { position, heading },
 		health: { max: SOLDIER.health, left: SOLDIER.health },
@@ -402,6 +427,26 @@ function houseAt(w: ScoutWorld, p: Vec3): number | undefined {
 	return lot >= 0 ? lot : w.indoors?.near(p);
 }
 
+/** The town as it flies over it (#4163): it lands where it can walk. */
+const skyFor = (w: ScoutWorld, fallen?: (building: number) => boolean): Sky => ({
+	...skyOf(w.layout, w.world, fallen),
+	ground: soldierGround(w.layout, w.world, fallen)
+});
+
+/** Where a flight toward `goal` could come down, `short` of it (m), the furthest first: with nothing overhead. */
+function* landings(sky: Sky, here: Spot, goal: Spot, short: number): Generator<Spot> {
+	const long = apart(here, goal);
+	const far = Math.min(SOLDIER_WINGS.maxHop, long - short);
+	for (const share of [1, 0.85, 0.7, 0.5]) {
+		const k = (far * share) / Math.max(1, long);
+		const p = sky.ground.free({
+			x: here.x + (goal.x - here.x) * k,
+			z: here.z + (goal.z - here.z) * k
+		});
+		if (skyOpen(sky, p, undefined)) yield p;
+	}
+}
+
 /** A step of one that is down: it stops, and falls if its house has gone (#3548) or it was shot out of the sky. */
 function dead(
 	was: Scout,
@@ -411,7 +456,19 @@ function dead(
 ): SoldierStep {
 	const { position: here } = was;
 	const before = { position: here, heading: was.heading };
+	// Shot out of the air (#4163), or falling since: onto whatever is under it.
 	const house = fallen ? houseAt(w, here) : undefined;
+	if (was.flight?.phase === 'air' || (was.drop && !(house !== undefined && fallen?.(house)))) {
+		const lying = unKnocked(unflown(was));
+		const still: Scout = { ...lying, before, speed: 0, soldier: FRESH, fell: true as const };
+		const fell = falling(skyFor(w, fallen), was, still, dtMs);
+		const at = fell.scout.position;
+		return {
+			...bleeding(was, fell.scout, w, dtMs, { ...at, y: floorUnder(w, at, fallen) }),
+			...(was.fell ? {} : { down: here }),
+			...(fell.landed ? { landed: fell.landed } : {})
+		};
+	}
 	const gone = house !== undefined && !!fallen?.(house);
 	const dropping = was.drop !== undefined;
 	if (was.fell && !dropping && !gone) return { scout: was };
@@ -476,7 +533,16 @@ export function stepSoldier(
 	quarry: ScoutQuarry | null,
 	w: ScoutWorld,
 	dtMs: number,
-	{ noise, others = [], lures = [], fallen, wrecked, rumbles = [], shelter }: SoldierSenses = {}
+	{
+		noise,
+		others = [],
+		lures = [],
+		fallen,
+		wrecked,
+		rumbles = [],
+		shelter,
+		players = []
+	}: SoldierSenses = {}
 ): SoldierStep {
 	if (!scoutUp(was)) return dead(was, w, dtMs, fallen);
 	const { position: here, soldier: own = FRESH } = was;
@@ -493,7 +559,8 @@ export function stepSoldier(
 		const y = inside ? here.y : eased(here.y, ground.height(spot.x, spot.z), t.climb * dt);
 		const next = stepKnocked(was.knocked, dtMs);
 		const scout: Scout = {
-			...unKnocked(was),
+			// Its ball, if it was swelling, goes out (#4163).
+			...onFeet(unKnocked(was), was.flyMs ?? 0),
 			position: { x: spot.x, y, z: spot.z },
 			before,
 			speed: 0,
@@ -534,10 +601,41 @@ export function stepSoldier(
 			? () => (quarry && seesIn(ways!, w, eye, was.heading, quarry) ? 'open' : null)
 			: undefined
 	);
-	let { alert } = looked;
+	let alert = placed(looked.alert, quarry, { ground });
 	const sees = alert.state === 'spotted' && alert.sees;
 	const known = alert.state === 'unaware' ? null : alert.at;
 	const off = known ? apart(known, here) : Infinity;
+	const landsOff = () => {
+		const sky = skyFor(w, fallen);
+		return [
+			...keptOff(players, SOLDIER_WINGS.room),
+			...others.flatMap((o) => landsBy(sky, was, o, 0.4))
+		];
+	};
+	if (was.flight) {
+		// Its ball swelling, in the air, or just down (#4163): it looks and listens, and does nothing else.
+		const sky = skyFor(w, fallen);
+		const { scout, landed } = aloft(sky, was, landsOff(), dtMs, SOLDIER_WINGS, t.turn, known);
+		const now: Scout = {
+			...scout,
+			before,
+			alert,
+			mind: { ...was.mind, ms: was.mind.ms + dtMs, thinkMs: 0, way: [] },
+			soldier: {
+				...own,
+				...{ point: null, laser: null, duck: 0 },
+				restMs: Math.max(0, own.restMs - dtMs),
+				said: known ? own.said : null
+			}
+		};
+		const at = now.position;
+		const over = scout.flight?.phase === 'air';
+		return {
+			...bleeding(was, now, w, dtMs, over ? { ...at, y: floorUnder(w, at, fallen) } : at),
+			...(landed ? { step: at, landed } : {}),
+			...(looked.raised ? { raised: looked.raised } : {})
+		};
+	}
 	/** Whether it faces `p`, near enough. */
 	const faces = (p: Spot) => Math.abs(wrap(toward(here, p) - was.heading)) < 0.5;
 
@@ -558,7 +656,9 @@ export function stepSoldier(
 
 	// Its quarry in a house, as far as it knows, or gone in at the door of one: it goes in after it.
 	const lead = known ?? sent?.at ?? null;
-	const found = lead && rooms ? (sees ? rooms.at(lead) : rooms.near(lead)) : undefined;
+	// Seen going over it in the air (#4260), they are not in it.
+	const inIt = (p: Vec3) => rooms!.at(quarry?.aloft ? quarry.position : p);
+	const found = lead && rooms ? (sees ? inIt(lead) : rooms.near(lead)) : undefined;
 	const taken = (id: number) => others.some((s) => s.soldier?.search?.house === id);
 	const wanted = found === undefined || fallen?.(found) || taken(found) ? undefined : found;
 	// It thinks about one house at a time, that one it is in first: what it has made of it counts from the next step.
@@ -713,6 +813,8 @@ export function stepSoldier(
 				(alert.state === 'spotted' ? roundOn(ground, here, known) : null))
 			: null;
 	let goal: Spot | null = null;
+	/** Flying there, it comes down this far short (m): short of its quarry, or of a door (#4163). */
+	const short = search ? 8 : sees ? t.stand.near : known || chaser ? t.look : sent ? 10 : 0;
 	let look: Spot | null = halts ?? (laser?.phase === 'aim' ? laser.at : (point?.at ?? known));
 	if (flees) {
 		goal = flees;
@@ -737,19 +839,39 @@ export function stepSoldier(
 		goal = apart(look, here) > t.look ? look : null;
 	} else {
 		let place = w.places.rounds[mind.next];
-		const arrived = !!place && apart(ground.free(place), here) < t.there;
+		// Nudged off it by one going by as it stands there, it has still got to it (#4119).
+		const arrived =
+			!!place && apart(ground.free(place), here) < (mind.dwellMs > 0 ? SCOUT.apart.least : t.there);
 		if (arrived && mind.dwellMs >= t.dwellMs) {
 			const been = mind.been.map((ms, k) => (k === mind.next ? mind.ms : ms));
 			const next = nextRound(w, been, mind.ms, here, others);
 			mind = { ...mind, been, next, dwellMs: 0, thinkMs: 0 };
 			place = w.places.rounds[next];
+		} else if (place && beaten(w, place, here, was.id, others)) {
+			const next = nextRound(w, mind.been, mind.ms, here, others);
+			mind = { ...mind, next, dwellMs: 0, thinkMs: 0 };
+			place = w.places.rounds[next];
 		} else mind = { ...mind, dwellMs: arrived ? mind.dwellMs + dtMs : 0 };
 		look = place?.look ?? null;
 		goal = arrived && mind.dwellMs > 0 ? null : (place ?? null);
 	}
+	let hop: Landing | null = null;
 	if (goal && apart(ground.free(goal), here) < t.there * 0.6) goal = null;
 	if (!goal) mind = { ...mind, way: [], thinkMs: 0 };
-	else if (mind.thinkMs <= 0) mind = { ...mind, way: ground.way(here, goal), thinkMs: t.thinkMs };
+	else if (mind.thinkMs <= 0) {
+		const way = ground.way(here, goal);
+		const sky = was.flyMs || flees || skirts ? null : skyFor(w, fallen);
+		if (sky && skyOpen(sky, here, undefined)) {
+			const walk = wayLong(
+				here,
+				way.map((p) => ({ ...p, y: here.y }))
+			);
+			const going = { here, goal, walk, pace: t.walk, lead: known, taken: landsOff() };
+			hop = hopTo(sky, going, landings(sky, here, goal, short), SOLDIER_WINGS);
+		}
+		// It stops first, and thinks again.
+		mind = { ...mind, way: hop ? [] : way, thinkMs: t.thinkMs };
+	}
 	let { way } = mind;
 	while (way.length > 1 && apart(way[0]!, here) < 0.3) way = way.slice(1);
 	if (way !== mind.way) mind = { ...mind, way };
@@ -757,7 +879,9 @@ export function stepSoldier(
 	/** Its head goes down and a shoulder round, or back. */
 	const ducks = (to: 0 | 1) => clamp(own.duck + (to ? dtMs : -dtMs) / t.indoors.duckMs, 0, 1);
 	const ended = () => !!own.search && !search;
-	const done = (now: Scout): SoldierStep => {
+	const done = (went: Scout): SoldierStep => {
+		const lifts = hop && was.speed < 0.05 ? hop : null;
+		const now = onFeet(went, (was.flyMs ?? 0) - dtMs, lifts);
 		const { walked, position } = now;
 		const steps = Math.floor(walked / t.stride) > Math.floor(was.walked / t.stride);
 		return {

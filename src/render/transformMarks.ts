@@ -76,6 +76,12 @@ export const SOLES = [
 ] as const;
 
 /**
+ * How far (m) a parked Guardian's soles were in the street (#4347), on today's rig and the
+ * New Veritech's alike: its planted feet come up by it. ./plantedFeet.test holds them to it.
+ */
+export const PARKED_SOLE = 0.19;
+
+/**
  * The walk's swing (radians) by which a foot is back on the clip's own pose
  * (#2573): flat under the body, and off it no deeper in the street than the
  * clip's. A taste guess (silhouettes).

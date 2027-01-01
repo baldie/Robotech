@@ -9,9 +9,14 @@
  * arms are said (#3006), theirs last. Over those bits, what the pilot holds
  * (#3037): 32 times its place in `HELD`, so it costs no number either; and 128
  * more a Veritech whose damaged hull smokes (#3038), the one they fly or left.
+ * Last of a pilot's, where the helmet looks, if off the body (#4080), then what the
+ * body reacts to (#4082), a claw's with the way it shoved them, and
+ * what their hands are at (#4083).
  */
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
+import { JOBS } from '../../onfoot/handJobs';
+import { REACTS, SHOVE_MAX, type Reacts } from '../../onfoot/reactions';
 import { decodeArms, encodeArms } from './arms';
 import type { CarRide, ParkedCraft, PilotStance, SeatBody, Snap } from './messages';
 
@@ -44,16 +49,27 @@ const RADAR = CROUCH * 2;
 const SLIDE = RADAR * 2;
 /** ...or lying where a throw left them (#4073): this alone on their back, with the slide's on their front. */
 const LYING = SLIDE * 2;
-const FLAGS_MAX = LYING * 2;
+/** ...or braking (#4080), this alone; and a pilot looking off their body, whose angle comes last. */
+const BRAKE = LYING * 2;
+const LOOK = BRAKE * 2;
+/** ...and one whose body reacts to something (#4082): which, by its place in `REACTS`, comes after that, and a claw's shove after it. */
+const REACTING = LOOK * 2;
+/** ...and one with their hands at a job (#4083): which, by its place in `JOBS`, comes last. */
+const WORKING = REACTING * 2;
+const FLAGS_MAX = WORKING * 2;
 /** A pilot's stance (#2348) as its bits, one stance at a time. */
 const STANCE_BITS: Readonly<Record<PilotStance, number>> = {
 	crouch: 2,
 	air: 4,
 	slide: SLIDE,
 	back: LYING,
-	front: LYING + SLIDE
+	front: LYING + SLIDE,
+	brake: BRAKE,
+	// Two of those bits at once are no stance of their own (#4093): thrown off a Cyclone, and rolling.
+	thrown: BRAKE + SLIDE,
+	roll: BRAKE + LYING
 };
-const ALL_STANCES = 2 + 4 + SLIDE + LYING;
+const ALL_STANCES = 2 + 4 + SLIDE + LYING + BRAKE;
 const STANCES = Object.keys(STANCE_BITS) as readonly PilotStance[];
 /** Numbers a car adds (#2489): its key, the seat, pitch, roll, lift, health, and its state's bits. */
 const PER_CAR = 7;
@@ -90,7 +106,10 @@ export function encodeSnap(snap: Snap): number[] {
 				(p.boost ? BOOST : 0) +
 				(p.air ? CRAFT_AIR : 0) +
 				(crouch > 0 ? CROUCH : 0) +
-				(p.radar ? RADAR : 0)
+				(p.radar ? RADAR : 0) +
+				(p.look ? LOOK : 0) +
+				(p.reacts ? REACTING : 0) +
+				(p.job ? WORKING : 0)
 		);
 		const k = p.parked;
 		if (k)
@@ -120,6 +139,10 @@ export function encodeSnap(snap: Snap): number[] {
 			);
 		if (p.arms) out.push(...encodeArms(p.arms));
 		if (crouch > 0) out.push(crouch);
+		if (p.look) out.push(p.look);
+		if (p.reacts) out.push(REACTS.indexOf(p.reacts));
+		if (p.reacts === 'claw') out.push(p.shove ?? 0);
+		if (p.job) out.push(JOBS.indexOf(p.job));
 	}
 	return out;
 }
@@ -142,7 +165,10 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		const form = FORMS[f!];
 		if (!body || !form || !unit(progress!) || !unit(stand!) || !unit(park!)) return null;
 		if (!Number.isInteger(flags!) || flags! < 0 || flags! >= FLAGS_MAX) return null;
-		const low = (flags! & (SLIDE | LYING)) !== 0;
+		const low = (flags! & (SLIDE | LYING | BRAKE)) !== 0;
+		const looks = (flags! & LOOK) !== 0;
+		const reacting = (flags! & REACTING) !== 0;
+		const working = (flags! & WORKING) !== 0;
 		const radar = (flags! & RADAR) !== 0;
 		const hasCrouch = (flags! & CROUCH) !== 0;
 		const air = (flags! & CRAFT_AIR) !== 0;
@@ -150,7 +176,7 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		const smokes = (flags! & SMOKES) !== 0;
 		const flag = flags! % SMOKES;
 		if ((boost || air || hasCrouch) && body !== 'craft') return null;
-		if ((radar || low) && body !== 'pilot') return null;
+		if ((radar || low || looks || reacting || working) && body !== 'pilot') return null;
 		if (low && flag & (STANCE_BITS.crouch | STANCE_BITS.air | CAR)) return null;
 		// Of the craft they fly, or the one parked: with neither, of nothing.
 		if (smokes && body !== 'craft' && !(flag & PARKED)) return null;
@@ -158,6 +184,8 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 		if (!(FLAGS as readonly number[]).includes(flag % HELD_STEP)) return null;
 		const bits = flags! & ALL_STANCES;
 		const stance = STANCES.find((k) => STANCE_BITS[k] === bits);
+		// Two at once (#4080): no stance there is.
+		if (bits && !stance) return null;
 		let parked: ParkedCraft | undefined;
 		if (flag & PARKED) {
 			if (at + PER_PARKED > data.length) return null;
@@ -213,6 +241,24 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 			crouch = data[at++]!;
 			if (!unit(crouch) || crouch <= 0) return null;
 		}
+		let look: number | undefined;
+		if (looks) {
+			if (at >= data.length) return null;
+			look = data[at++]!;
+			if (!look || Math.abs(look) > Math.PI) return null;
+		}
+		let reacts: Reacts | undefined;
+		let shove: number | undefined;
+		if (reacting) {
+			reacts = REACTS[data[at++]!];
+			if (!reacts) return null;
+			if (reacts === 'claw') {
+				shove = data[at++];
+				if (shove === undefined || Math.abs(shove) > SHOVE_MAX) return null;
+			}
+		}
+		const job = working ? JOBS[data[at++]!] : undefined;
+		if (working && !job) return null;
 		players.push({
 			id: id!,
 			pose: {
@@ -234,6 +280,10 @@ export function decodeSnap(data: readonly number[]): Snap | null {
 				...(stance && { stance }),
 				...(held && { held }),
 				...(radar && { radar: true as const }),
+				...(look !== undefined && { look }),
+				...(reacts && { reacts }),
+				...(shove !== undefined && { shove }),
+				...(job && { job }),
 				...(car && { car }),
 				...(boost && { boost: true as const }),
 				...(air && { air: true as const }),

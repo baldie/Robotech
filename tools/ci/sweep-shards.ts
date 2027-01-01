@@ -62,6 +62,7 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/render/city/seams.sweep.test.ts': 52,
 	'src/core/collision/rams.sweep.test.ts': 51,
 	'src/core/earth/houses.sweep.test.ts': 50,
+	'src/core/earth/flyApart.sweep.test.ts': 50,
 	'src/core/net/json.sweep.test.ts': 48,
 	'src/core/city/checkpoints.sweep.test.ts': 47,
 	'tools/assets/bakedCollision.sweep.test.ts': 44,
@@ -153,7 +154,14 @@ export const SWEEP_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/earth/salvageProps.sweep.test.ts': 28,
 	// The same (#4051).
 	'tools/invid/swarm/v2/parity.sweep.test.ts': 62,
-	'tools/invid/swarm/v2/batch.sweep.test.ts': 25
+	'tools/invid/swarm/v2/batch.sweep.test.ts': 25,
+	// The same (#4062).
+	'tools/invid/swarm/colony.trace.sweep.test.ts': 50,
+	// The same (#4063).
+	'tools/invid/swarm/v2/trial.sweep.test.ts': 60,
+	'tools/invid/swarm/v2/trial.cases.sweep.test.ts': 90,
+	// The same (#4067).
+	'tools/invid/swarm/v2/pilot.sweep.test.ts': 22
 };
 
 /** The mean of the sweeps not listed. */
@@ -172,6 +180,8 @@ export const QUICK_SECONDS: Readonly<Record<string, number>> = {
 	// One cloud-session run (#4051), and `scene` below.
 	'tools/invid/swarm/v2/batch.test.ts': 32,
 	'tools/invid/swarm/v2/scene.test.ts': 24,
+	// One cloud-session run (#4063).
+	'tools/invid/swarm/v2/trial.test.ts': 12,
 	'tools/invid/swarm/earth.test.ts': 22,
 	'tools/invid/swarm/runner.test.ts': 21,
 	'src/core/earth/invidWaves.test.ts': 19,
@@ -180,6 +190,8 @@ export const QUICK_SECONDS: Readonly<Record<string, number>> = {
 	'src/core/earth/flowerTear.test.ts': 15,
 	'src/core/net/mp/damageSmoke.test.ts': 15,
 	'src/render/scene.test.ts': 15,
+	// One cloud-session run (#4060).
+	'src/render/city/regard.body.test.ts': 10,
 	'src/core/net/regultWave.test.ts': 15,
 	'src/core/earth/scout.test.ts': 15,
 	'src/core/earth/soldierIndoors.test.ts': 15,

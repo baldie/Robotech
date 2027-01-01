@@ -2,14 +2,17 @@
  * `?shotenforcer=<m>` (#3426, capture and test only; `sim`): the pilot on foot in the
  * Earth town's main street, an Enforcer that far down it. `?shotenforcer=<m>,house`: a
  * house between them, which it saw them go behind; `,back`: right behind it; `,crowd`:
- * the rest of its wave round it, for timing (#3418). Standard on Earth (`#3745`); `?bigger=off` turns it off.
+ * the rest of its wave round it, for timing (#3418); `,dune`: out on the sand, its beam
+ * coming down on the side of a dune behind them (#4290); `,down`: killed where it stands,
+ * for its defeat blast (#4295). Standard on Earth (`#3745`); `?bigger=off` turns it off.
  */
 import { footprintOf } from '../city/ruin';
 import type { Vec3 } from '../math';
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
 import { ENFORCER, enforcerAt, muzzleOf } from './enforcer';
-import { beamLine } from './enforcerBeam';
+import { beamLine, housesTo } from './enforcerBeam';
+import { landTop } from './land';
 import type { Spot } from './openGround';
 import { scoutAt, type Scout, type ScoutWorld } from './scout';
 
@@ -18,7 +21,7 @@ const UP = -Math.PI / 2;
 /** A house it shows over the roof of (m). */
 const LOW = 7;
 
-const WHERE = ['street', 'house', 'back', 'crowd'] as const;
+const WHERE = ['street', 'house', 'back', 'crowd', 'dune', 'down'] as const;
 export interface EnforcerStage {
 	readonly kind: 'enforcer';
 	readonly off: number;
@@ -56,11 +59,31 @@ export function enforcerPose(run: Run, rules: RunRules, { off, where }: Enforcer
 			scouts: [knows ? { ...one, alert } : one, ...(where === 'crowd' ? crowd(world, off) : [])]
 		};
 	};
+	if (where === 'dune') {
+		for (const { kind, box } of world.layout.land ?? []) {
+			if (kind !== 'dune') continue;
+			// Before the dune's middle, on the side the Enforcer is.
+			for (let short = 10; short < 40; short += 2) {
+				const [x, z] = [box.center.x - short, box.center.z];
+				const pilot = { x, y: landTop(world.layout, x, z), z };
+				const one = enforcerAt(world, { x: x - off, z }, -UP);
+				if (Math.abs(one.position.x - x + off) > 0.1 || pilot.y > 0.05) continue;
+				const { to } = beamLine(world, muzzleOf(one), { ...pilot, y: pilot.y + ENFORCER.at });
+				if (landTop(world.layout, to.x, to.z) > 0.5)
+					return set(pilot, -UP, one.position, -UP, true);
+			}
+		}
+		return run;
+	}
 	if (where !== 'house') {
 		const back = where === 'back';
-		return set({ x: 0, y: 0, z: 0 }, UP, { x: -off, z: 0 }, back ? UP : -UP, !back);
+		const staged = set({ x: 0, y: 0, z: 0 }, UP, { x: -off, z: 0 }, back ? UP : -UP, !back);
+		if (where !== 'down') return staged;
+		// Nothing left of it: the run's first step puts it down.
+		const dead = (s: Scout): Scout => ({ ...s, health: { ...s.health, left: 0 } });
+		return { ...staged, scouts: staged.scouts!.map(dead) };
 	}
-	// The first low house with a road before it that its beam goes through to somebody a few steps behind.
+	// The first low house with a road before it that its beam meets on the way to somebody a few steps behind.
 	for (const [k, b] of world.layout.buildings.entries()) {
 		const p = footprintOf(b);
 		const x = (p.x0 + p.x1) / 2;
@@ -73,9 +96,7 @@ export function enforcerPose(run: Run, rules: RunRules, { off, where }: Enforcer
 			const spot = { x, z: r.at };
 			const from = enforcerAt(world, spot, side > 0 ? 0 : Math.PI);
 			const at = { ...pilot, y: ENFORCER.at };
-			const line = beamLine(world, muzzleOf(from), at);
-			if (!line.through.some((t) => t.building === k)) continue;
-			if (Math.abs(line.to.z - r.at) < Math.abs(pilot.z - r.at)) continue;
+			if (!housesTo(world, muzzleOf(from), at)?.includes(k)) continue;
 			return set(pilot, side > 0 ? Math.PI : 0, spot, from.heading, true);
 		}
 	}

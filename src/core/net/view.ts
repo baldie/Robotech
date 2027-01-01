@@ -20,6 +20,7 @@ import type { Arrival } from '../arrival/arrival';
 import { foeById } from '../body/foes';
 import type { ShieldState } from '../collision/shield';
 import type { CarSeat } from '../drive/drive';
+import type { Scout } from '../earth/scout';
 import { hullSmokes } from '../death/death';
 import type { FlightState } from '../flight/model';
 import { armsSeen, reachSeen, type ArmsSeen } from '../guardian/arms';
@@ -29,6 +30,9 @@ import { tellOf, type Lead } from '../guide/lead';
 import type { ItemKind } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { MissileState } from '../missile/missile';
+import { lookSeen } from '../onfoot/footPoses';
+import { jobSeen, type Job } from '../onfoot/handJobs';
+import { reactionSeen, type Reacts } from '../onfoot/reactions';
 import { suitPressOf } from '../onfoot/suitRadar';
 import { lyingOn } from '../onfoot/tossed';
 import { placeAt } from '../place/place';
@@ -46,11 +50,12 @@ import type { Others, Run, RunRules } from '../run';
 import { spacyInstance } from '../spacy/lift';
 import type { PilotStance } from './mp/messages';
 
-/** The run's fields only the server steps by: the last foe id given, the fire on its way to a car, and what the foes hear of the world. */
+/** The run's fields only the server steps by: the last foe id given, the fire on its way to a car, what the foes hear of the world, and what the Invid could sense of it (#4065). */
 export const KEPT = [
 	'foeSerial',
 	'carStrikes',
-	'worldNoise'
+	'worldNoise',
+	'colony'
 ] as const satisfies readonly (keyof Run)[];
 type Kept = (typeof KEPT)[number];
 
@@ -63,6 +68,13 @@ export interface PlayerView {
 		readonly stance: 'stand' | PilotStance;
 		/** Pressing the suit radar button on the left cuff (#1158, #3646). Absent: not. */
 		readonly radar?: true;
+		/** How far the look is turned from the body (#4080): `Pose.look`. Absent: straight ahead. */
+		readonly look?: number;
+		/** What their body reacts to, and a claw's shove (#4082): `Pose.reacts`. Absent: nothing. */
+		readonly reacts?: Reacts;
+		readonly shove?: number;
+		/** What their hands are at (#4083): `Pose.job`. Absent: nothing. */
+		readonly job?: Job;
 	} | null;
 	/** The car they are in, by its id in the world's `cars`; null for none. */
 	readonly car: { readonly id: number; readonly seat: CarSeat } | null;
@@ -158,16 +170,25 @@ function playerSeen(p: Player): PlayerView | PlayerBelow {
 	if (hangar !== null) return { hangar };
 	const { foot, drive } = p;
 	const held = p.repair?.toolkit ? 'kit' : p.carries;
+	const look = foot ? lookSeen(foot.facing, foot.yaw) : 0;
 	return {
 		foot: foot && {
 			position: foot.position,
 			facing: foot.facing,
-			stance: !foot.grounded
-				? 'air'
-				: foot.slide
-					? 'slide'
-					: (lyingOn(foot.tossed) ?? ((foot.crouch ?? 0) > 0.5 ? 'crouch' : 'stand')),
-			...(suitPressOf(foot.radar) > 0.01 ? { radar: true as const } : {})
+			// Off the Cyclone in a tuck and roll (#4093), in the air or along the ground.
+			stance: foot.tumble
+				? foot.grounded
+					? 'roll'
+					: 'thrown'
+				: !foot.grounded
+					? 'air'
+					: foot.slide
+						? 'slide'
+						: (lyingOn(foot.tossed) ??
+							((foot.crouch ?? 0) > 0.5 ? 'crouch' : foot.brake !== undefined ? 'brake' : 'stand')),
+			...(suitPressOf(foot.radar) > 0.01 ? { radar: true as const } : {}),
+			...(look && !drive && { look }),
+			...(drive ? {} : { ...reactionSeen(foot.reaction), ...jobSeen(foot.job) })
 		},
 		car: drive ? { id: drive.id, seat: drive.seat } : null,
 		...(foot && held ? { held } : {}),
@@ -241,15 +262,26 @@ function toldOthers(others: Others): Others {
 	return out;
 }
 
-/** What `id` is sent of `world`, under `rules` (where its hangars are). */
+/** `s` with nothing of its mind, for whoever asks without the rules that say how it looks. */
+function mindless({ senses, attention, ...rest }: Scout): Scout {
+	void [senses, attention];
+	return rest;
+}
+
+/** What `id` is sent of `world`, under `rules` (where its hangars are, and how its Invid's minds look). */
 export function viewOf(
 	world: World,
 	id: PlayerId,
-	rules: Pick<RunRules, 'places'> = {},
+	rules: Pick<RunRules, 'places' | 'scouts'> = {},
 	{ minds = false, still = NOBODY }: ViewOptions = {}
 ): View {
 	const seen: { -readonly [K in keyof Run]: Run[K] } = seatOf(world, id);
+	const { colony } = seen;
 	for (const k of KEPT) delete seen[k];
+	// What each Invid has on its mind goes as how it looks, and no more (earth/colony/shown).
+	if (colony && seen.scouts)
+		seen.scouts =
+			rules.scouts?.colony?.code.shown(seen.scouts, colony.tick) ?? seen.scouts.map(mindless);
 	// Where everybody else is MIA too, `up` has said it already.
 	const till = seen.others?.up && stillTill(world, id, still);
 	if (till !== undefined) seen.others = { ...seen.others!, stillTill: till };

@@ -129,4 +129,8 @@ it('draws an Invid boom at half the intruder’s width and height (#3693)', () =
 	expect(invid.drawn).toBe(full.drawn);
 	expect(invid.width / full.width).toBeCloseTo(0.5, 4);
 	expect(invid.height / full.height).toBeCloseTo(0.5, 4);
+	const small = measure(BOOM_SIZE.invidSmall);
+	expect(small.drawn).toBe(full.drawn);
+	expect(small.width / invid.width).toBeCloseTo(0.6, 4);
+	expect(small.height / invid.height).toBeCloseTo(0.6, 4);
 });

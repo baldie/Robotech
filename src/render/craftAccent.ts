@@ -13,6 +13,10 @@
  * hull, black trim, red lights/markings, green visor, tan ordnance), all decals
  * and textures, cel shading, and screen-door fades, while keeping single-player
  * shaders and yellow accents completely untouched.
+ *
+ * The Veritechs in Rick Hunter's white and red (#4281) are painted on one sheet, so
+ * their red is found pixel by pixel, and only on the paint named `RED_TRIM_PAINT`:
+ * their lamps, nozzles and glass are other materials and never change.
  */
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Material } from '@babylonjs/core/Materials/material';
@@ -41,6 +45,47 @@ export const YELLOW_ACCENT = {
 	peak: 0.839
 } as const;
 
+/**
+ * The hull paint whose red trim takes the pilot's colour, by its material's name in the
+ * file (tools/assets/blender/vf1j.py). Nothing else on that sheet is red.
+ */
+export const RED_TRIM_PAINT = 'Vf1jPaint';
+
+/** That sheet's white and red, linear: `red` its red channel, `rest` its green and blue. */
+export const RED_TRIM = {
+	white: 0.807,
+	red: 0.578,
+	rest: 0.018,
+	/** How red a pixel must be before any of it is taken for trim, and where all its red counts. */
+	from: 0.04,
+	full: 0.12
+} as const;
+
+/**
+ * What a pixel of that sheet becomes in `accent` (all linear RGB). The sheet's edges are
+ * a blend of trim and white, and its weathering darkens both, so this finds how much of
+ * the pixel is trim and how dark it is, and mixes it again with the new colour: no pink
+ * edge is left round a blue stripe. `FRAGMENT` is the same sum in the shader.
+ */
+export function redTrimIn(
+	pixel: readonly [number, number, number],
+	accent: readonly [number, number, number]
+): [number, number, number] {
+	const { white, red, rest, from, full } = RED_TRIM;
+	const [r, g, b] = pixel;
+	const redness = Math.max(0, r - Math.max(g, b)) / Math.max(r, 1e-4);
+	if (redness <= from) return [r, g, b];
+	const ramp = Math.min(1, (redness - from) / (full - from));
+	const share =
+		Math.min(1, (redness * white) / (red - rest + (white - red) * redness)) *
+		ramp *
+		ramp *
+		(3 - 2 * ramp);
+	const shade = r / (white + (red - white) * share);
+	const mix = (to: number) => shade * (white + (to - white) * share);
+	return [mix(accent[0]), mix(accent[1]), mix(accent[2])];
+}
+
 /** Whether a linear RGB paint colour is one of the Veritech's yellow painted accents. */
 export function isYellowAccent(color: {
 	readonly r: number;
@@ -63,7 +108,16 @@ export function accentLinearRgb(hex: string): readonly [number, number, number] 
 const f = (v: number) => v.toFixed(3);
 
 const FRAGMENT = /* glsl */ `
-#ifdef CRAFTACCENT
+#ifdef CRAFTACCENTRED
+	if (craftAccent.a > 0.5) {
+		float craftRedness = max(0.0, surfaceAlbedo.r - max(surfaceAlbedo.g, surfaceAlbedo.b)) / max(surfaceAlbedo.r, 0.0001);
+		if (craftRedness > ${f(RED_TRIM.from)}) {
+			float craftShare = min(1.0, craftRedness * ${f(RED_TRIM.white)} / (${f(RED_TRIM.red - RED_TRIM.rest)} + ${f(RED_TRIM.white - RED_TRIM.red)} * craftRedness)) * smoothstep(${f(RED_TRIM.from)}, ${f(RED_TRIM.full)}, craftRedness);
+			float craftShade = surfaceAlbedo.r / mix(${f(RED_TRIM.white)}, ${f(RED_TRIM.red)}, craftShare);
+			surfaceAlbedo = craftShade * mix(vec3(${f(RED_TRIM.white)}), craftAccent.rgb, craftShare);
+		}
+	}
+#elif defined(CRAFTACCENT)
 	if (craftAccent.a > 0.5 && surfaceAlbedo.r > ${f(YELLOW_ACCENT.minR)} && surfaceAlbedo.g > ${f(YELLOW_ACCENT.minG)} && surfaceAlbedo.b < ${f(YELLOW_ACCENT.maxB)}) {
 		float craftAccentShade = clamp(max(surfaceAlbedo.r, surfaceAlbedo.g) / ${f(YELLOW_ACCENT.peak)}, 0.0, 1.0);
 		surfaceAlbedo = craftAccent.rgb * craftAccentShade;
@@ -73,6 +127,7 @@ const FRAGMENT = /* glsl */ `
 
 class CraftAccentDefines extends MaterialDefines {
 	CRAFTACCENT = false;
+	CRAFTACCENTRED = false;
 }
 
 class CraftAccentPlugin extends MaterialPluginBase {
@@ -82,8 +137,13 @@ class CraftAccentPlugin extends MaterialPluginBase {
 	private b = 0;
 	private active = 0;
 
-	constructor(material: Material, colour: string | null) {
-		super(material, NAME, 305, { CRAFTACCENT: false });
+	/** `redTrim`: it is the white and red sheet's red that changes, not a yellow. */
+	constructor(
+		material: Material,
+		colour: string | null,
+		readonly redTrim: boolean
+	) {
+		super(material, NAME, 305, { CRAFTACCENT: false, CRAFTACCENTRED: false });
 		this.setColour(colour);
 		this._enable(true);
 	}
@@ -112,6 +172,7 @@ class CraftAccentPlugin extends MaterialPluginBase {
 
 	override prepareDefines(defines: CraftAccentDefines): void {
 		defines.CRAFTACCENT = true;
+		defines.CRAFTACCENTRED = this.redTrim;
 	}
 
 	override getClassName(): string {
@@ -140,20 +201,24 @@ function pluginOf(material: Material | null | undefined): CraftAccentPlugin | nu
 	return (material?.pluginManager?.getPlugin(NAME) as CraftAccentPlugin | null) ?? null;
 }
 
-/** The active accent hex (`#rrggbb`) on `material`, or null when using original yellow. */
+/** The active accent hex (`#rrggbb`) on `material`, or null when using its original paint. */
 export function craftAccentOf(material: Material | null | undefined): string | null {
 	return pluginOf(material)?.colour ?? null;
 }
 
+/** By its name or a copy's: another player's craft wears its own clone, `Vf1jPaint #2f6fe0` (./mp/remoteCraft dressedCopy). */
+const isRedTrimPaint = (paint: Material) => paint.name.split(' ')[0] === RED_TRIM_PAINT;
+
 function takesCraftAccent(mesh: AbstractMesh, paint: PBRMaterial): boolean {
 	if (paint.needAlphaBlending() || paint.subSurface.isRefractionEnabled) return false;
+	if (isRedTrimPaint(paint)) return true;
 	if (paint.albedoTexture) return false;
 	return isYellowAccent(paint.albedoColor) || mesh.isVerticesDataPresent(VertexBuffer.ColorKind);
 }
 
 /**
- * Recolours the Veritech's yellow painted accents to `colour` (`#rrggbb`), or
- * restores original yellow when `colour` is null. Leaves textured markings,
+ * Recolours the Veritech's yellow painted accents, or the white and red one's red trim,
+ * to `colour` (`#rrggbb`), or restores the original paint when `colour` is null. Leaves textured markings,
  * glass, and non-yellow flat paints untouched.
  */
 export function accentCraft(meshes: readonly AbstractMesh[], colour: string | null): void {
@@ -170,6 +235,6 @@ export function accentCraft(meshes: readonly AbstractMesh[], colour: string | nu
 		}
 		if (!valid || !takesCraftAccent(mesh, paint)) continue;
 		seen.add(paint);
-		new CraftAccentPlugin(paint, valid);
+		new CraftAccentPlugin(paint, valid, isRedTrimPaint(paint));
 	}
 }

@@ -144,8 +144,8 @@ Then release the issue claim so the slot frees up while CI/review finish:
 1. **Bounded CI poll:** poll
    `npx tsx tools/autonomy/app-token.ts gh api repos/baldie/Robotech/commits/<sha>/check-runs`
    until `ci` and `visual` complete, up to **20 minutes** max.
-   - If either fails, diagnose and fix (running `npm run ci:fast -- --changed` and
-     `npm run build`), push, and re-poll once.
+   - If either fails, diagnose and fix (running the failing test file by name,
+     then `npm run ci:fast -- --changed` and `npm run build`), push, and re-poll once.
    - If CI is still queued/running after 20 minutes, stop cleanly without
      holding the slot; the next sweep will pick up review once green.
 2. **Fresh-context review (when the PR needs review per `review-gate.ts`):**

@@ -804,6 +804,19 @@ export function checkOutput(
 	];
 }
 
+/**
+ * What `checkOutput` can still ask of a model once another's parts are on it (./graft):
+ * its size, its place and the room it takes are checked before they go on.
+ */
+export function checkGrafted(doc: Document, cfg: VariantConfig): Finding[] {
+	return [
+		...checkVertexData(doc),
+		...checkTextures(doc, cfg),
+		...checkSkins(doc),
+		...checkTriangleCeiling(doc, cfg)
+	];
+}
+
 /** The filename every output directory must carry its CC-BY credit in. */
 const CREDIT_FILE = 'license.txt';
 

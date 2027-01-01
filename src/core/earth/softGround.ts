@@ -13,7 +13,7 @@ import { atFlowers } from './flowers';
 import { atGarage } from './garage';
 import { landSurface, landTop } from './land';
 import { atMesa } from './mesa';
-import type { OpenGround, Spot } from './openGround';
+import type { Bulk, OpenGround, Spot } from './openGround';
 import { grown, openGroundOf, planGrid } from './openGround';
 import { atYard } from './passage';
 import { atTruck } from './trucks';
@@ -50,9 +50,10 @@ const made = new WeakMap<OpenGround, SoftGround>();
 export function softGround(
 	layout: CityLayout,
 	world: World,
-	fallen?: (building: number) => boolean
+	fallen?: (building: number) => boolean,
+	by?: Bulk
 ): SoftGround {
-	const ground = openGroundOf(layout, world, fallen);
+	const ground = openGroundOf(layout, world, fallen, by);
 	const cached = made.get(ground);
 	if (cached) return cached;
 	const lots = planGrid(

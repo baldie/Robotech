@@ -22,11 +22,14 @@ export interface Predicted {
 	readonly drift: Drift;
 }
 
+/** `script`'s rules as a shared world has them: no mission text, which is single player's (#4103). */
+const rulesFor = (script: Script) => ({ ...rulesOf(script), nudge: false });
+
 /** `script` for `ticks`, each answer heard `late` steps after the next one (0: before the next step). */
 export function predicted(script: Script, ticks: number, late = 0): Predicted {
 	const server = createLocalServer();
-	server.receive({ kind: 'rules', rules: rulesOf(script) });
-	const rules = rulesOf(script);
+	server.receive({ kind: 'rules', rules: rulesFor(script) });
+	const rules = rulesFor(script);
 	const client = createPredictor();
 	const world = createWorld(startRun(rules, script.start));
 	const seq = client.begin(viewOf(world, SOLO, rules), rules);

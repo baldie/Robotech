@@ -114,7 +114,7 @@ export interface DriveHeard {
 	readonly thrown?: true;
 	/**
 	 * It is a bike's (#2894): no door shuts, its tyres are its own (#3450, ./cycloneRide), its brake slide's (#3587) too, and
-	 * its engine is a hum of its own (#2904, ./cycloneHum), with no key, revs or sputter of a car's.
+	 * its engine is its own (#4284, ./cycloneEngine), with no key, revs or sputter of a car's.
 	 */
 	readonly bike?: true;
 	readonly step?: DriveEvent;

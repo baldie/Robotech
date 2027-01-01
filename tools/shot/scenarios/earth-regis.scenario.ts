@@ -23,12 +23,18 @@ const held = (
 
 export default {
 	'earth-regis-soldier': held('A Soldier 25 m off', 'soldier', 25, 1.4, 5, 45),
-	'earth-regis-trooper': held('A Shock Trooper 25 m off', 'trooper', 25, 2.8, 10),
+	'earth-regis-trooper': held('A Shock Trooper 25 m off', 'trooper', 25, 3.7, 13),
 	'earth-regis-enforcer': held('An Enforcer 35 m off', 'enforcer', 35, 5.4, 20),
 	'earth-regis-scout': held('A Scout 20 m off', 'scout', 20, 1.5, 6.5),
 	'earth-regis-eye': {
 		about: 'A Soldier 25 m off with the Regis in it, from the player’s own eye (#3916)',
 		query: `${EARTH}&saddlegun=off&regis=on&shotregis=soldier:25`,
 		frame: 75
+	},
+	'earth-regis-first': {
+		about:
+			'Her first line of a run, on the Invid that hear it, and on the way back (#4164): --frames 6 --every 40 --at 260 is all of it',
+		query: `${EARTH}&saddlegun=off&regis=on&shotregis=first:25`,
+		frame: 150
 	}
 } satisfies Record<string, Scenario>;

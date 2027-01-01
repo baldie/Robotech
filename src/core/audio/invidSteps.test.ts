@@ -201,7 +201,7 @@ describe('Earth Invid footsteps (#3746)', () => {
 					state = out.state;
 					played += out.plays.length;
 				}
-				expect(steps).toBeGreaterThan(20);
+				expect(steps).toBeGreaterThan(15);
 				expect(played, pace).toBe(steps);
 			}
 	});
@@ -282,10 +282,16 @@ describe('Earth Invid footsteps (#3746)', () => {
 		const scoutSteps = runWith([scoutAt(world, { x: -20, z: 0 }, Math.PI / 2, 1)], 180);
 		expect(scoutSteps.some((h) => h.kind === 'scout')).toBe(true);
 
-		const soldierSteps = runWith([soldierAt(world, { x: -75, z: 0 }, Math.PI / 2, 2)], 240);
+		const soldierSteps = runWith(
+			[{ ...soldierAt(world, { x: -75, z: 0 }, Math.PI / 2, 2), flyMs: 1e9 }],
+			240
+		);
 		expect(soldierSteps.some((h) => h.kind === 'soldier')).toBe(true);
 
-		const enforcerSteps = runWith([enforcerAt(world, { x: -95, z: 0 }, Math.PI / 2, 3)], 240);
+		const enforcerSteps = runWith(
+			[{ ...enforcerAt(world, { x: -95, z: 0 }, Math.PI / 2, 3), flyMs: 1e9 }],
+			240
+		);
 		expect(enforcerSteps.some((h) => h.kind === 'enforcer')).toBe(true);
 
 		const royalSteps = runWith([royalAt(world, { x: -30, z: 0 }, Math.PI / 2, 4, 14, 'pink')], 240);

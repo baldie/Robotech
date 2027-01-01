@@ -278,8 +278,8 @@ nav button:focus-visible::before,
 #meters .can.on[data-part] {
 	--lit: #f08cb4;
 }
-/* The Cyclone's tank refused a rider, being empty (#2897, a ui guess): one
-   ring round its ticks for a moment. No words. */
+/* The Cyclone's tank is empty as its rider gets on (#2897, #4095, a ui guess): one
+   ring round its ticks for a moment. */
 #meters .meter[data-refused] .ticks {
 	outline: 2px solid var(--ui-amber);
 	outline-offset: 2px;
@@ -2103,11 +2103,30 @@ body[data-telemetry='boot'] #lock {
 	background: var(--ui-fill);
 	z-index: -1;
 }
+/* The tank is empty under its rider (#4095, a ui guess): amber on the dark plate, as written. */
+#tank-words {
+	background: var(--ui-fill);
+	padding: var(--ui-space-2) var(--ui-space-4);
+	font-family: var(--ui-font);
+	font-weight: var(--ui-weight);
+	font-size: var(--ui-step-1);
+	letter-spacing: var(--ui-track);
+	color: var(--ui-amber);
+}
 #mission-line strong {
 	color: var(--ui-amber);
 	font-size: var(--ui-step-1);
 	letter-spacing: var(--ui-track);
 	text-transform: uppercase;
+}
+/* How it is done (#4330, a ui guess), under what there is to do. */
+#mission-line span {
+	display: block;
+	color: var(--ui-paper);
+	font-size: var(--ui-step-0);
+}
+#mission-line span[hidden] {
+	display: none;
 }
 body[data-mission-flash] :is(#mission-line, #target) {
 	animation: mission-flash var(--ui-blink) steps(1, end) 2;
@@ -2126,7 +2145,7 @@ body[data-mission-flash] :is(#mission-line, #target) {
    the HUD's amber numerals; the store's and Ready's chips are the column's
    (#1480): the round amber-glyph cap, the word in paper white on its plate.
    A chip it can't take now dims to 45%, as every chip does. */
-#economy :is(.wallet, .clock, .title) {
+#economy :is(.wallet, .clock, .title, .shut) {
 	font-family: var(--ui-font);
 	font-weight: 800;
 	letter-spacing: 0.04em;
@@ -2144,6 +2163,10 @@ body[data-mission-flash] :is(#mission-line, #target) {
 }
 #economy .clock {
 	font-size: clamp(1.1rem, 3.4vmin, 1.6rem);
+	color: var(--ui-amber);
+}
+#economy .shut {
+	font-size: clamp(0.9rem, 2.6vmin, 1.2rem);
 	color: var(--ui-amber);
 }
 #economy .title {
@@ -2269,6 +2292,22 @@ body[data-mission-flash] :is(#mission-line, #target) {
 	letter-spacing: 0.24em;
 	margin-right: -0.24em;
 	text-transform: uppercase;
+}
+/* A tip under it (#4108): plain sentences, so they read easily. It changes in steps. */
+#tip,
+.intro-tip {
+	color: var(--ui-phos);
+	font-family: var(--ui-font);
+	/* A phone's 1rem is 14 px: these are read, not glanced at. */
+	font-size: max(16px, var(--ui-step-0));
+	font-weight: var(--ui-weight);
+	line-height: 1.4;
+}
+#tip > span {
+	transition: opacity 200ms var(--ui-steps);
+}
+#tip > .swap {
+	opacity: 0;
 }
 #biome-card .biome-card-slow {
 	margin-top: var(--ui-space-5);

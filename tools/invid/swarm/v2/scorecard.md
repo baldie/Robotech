@@ -6,8 +6,8 @@ insects that notice what is near them. It pays nothing for catching the player, 
 difficulty, for a formation or for a gesture (Decision 0021). v1's protocol and results are
 untouched.
 
-Nothing here has scored a real encounter yet: the tests use made-up ones. #4063 writes the adapter that
-turns game runs into these events, and #4067 tries it on development towns and locks it.
+The tests here use made-up encounters. [`trial.md`](trial.md) (#4063) plays the real ones on development
+towns and turns them into these events; #4067 locks it.
 
 | File | What it is |
 |---|---|
@@ -16,7 +16,8 @@ turns game runs into these events, and #4067 tries it on development towns and l
 | `scorecard.reduce.ts` | One encounter's events to facts, with the faults and what caused what |
 | `scorecard.axes.ts` | Facts to the five scores |
 | `scorecard.judge.ts` | One arm's card, two arms' verdict, `claims`, `parity`, `headroomFaults` |
-| `scorecard.manifest.ts`, `.json` | The 64 towns kept back, and what has to be pinned before one opens |
+| `scorecard.manifest.ts`, `.json` | The 72 towns kept back, and what has to be pinned before one opens |
+| `scorecard.locked.json` | The lock, `cb5e6d91a08f3a04`: what a search and its final run go by (#4297) |
 | `scorecard.checks.ts` | Made-up colonies, sound and broken |
 
 ```
@@ -50,7 +51,7 @@ turning to, going to or backing from a patch, 0.2 s or longer, after 1 s without
 |---|---|---|---|
 | Responsive | `notice`: the cue, the same run without it, the same cue out of all sense | each witness | Notices within 1 s (nothing by 4 s), and is done with it in time |
 | Collective | `relay`: a chain of three that can each see only the next; the same with neighbors muted; with the last link hidden; with the cue in sight of all | the second and third in the chain | Half for noticing by way of the one before it, half for then getting to the patch. Taken off: whatever it did anyway in the muted run, and past the hidden link |
-| Adaptive | `falseAlarm`: four harmless alarms 12 s apart, then a danger; the same without | each witness | A third each: the fourth holds it for less time than the first, it is calm before the danger, it answers the danger. All of it times how promptly it noticed the first |
+| Adaptive | `falseAlarm`: four harmless alarms 6 s apart, then a danger; the same without | each witness | A third each: the fourth holds it for less time than the first, it is calm before the danger, it answers the danger. All of it times how promptly it noticed the first |
 | | `leaderless`: the Soldier killed after a call; the same with it alive | each follower | It followed, went on following while the leader lived, and within 10 s of the loss (nothing by 30 s) is at something of its own |
 | Plausible | `watch`: five minutes with nobody there, quiet and disturbed | each Scout; each cue | Half for its own life: plants (whole at 10% of its time) and new places (whole at 2.5 a minute). Half for cues that somebody near took up and was done with in time. Both times how steady it is |
 | Competent | `reach`: a patch behind something; the same with no way there | each run | Somebody gets there by a short way with little time wasted, and all are done with it. With no way there, they give up |
@@ -62,7 +63,8 @@ any run of the cell, controls included. One second of it for each Scout takes al
 Quiet runs count it from start to end, so a Scout that looks up now and then cannot be right by
 luck.
 
-`encounter`, `getaway` and `bait` have a player in them. They feed the guardrails and **are
+`encounter`, `getaway`, `bait` and `passing` have a player in them. In `passing` something goes off before
+two Scouts while the player is still out of everybody's sight (#4297), so curiosity has its say first. They feed the guardrails and **are
 never scored**.
 
 ## What caused what
@@ -136,15 +138,15 @@ are simulation only and never judged. `claims` puts no word to emergence and cha
 | development | v1's 24, which #4053 measured | 8 to a verdict | anybody |
 | validation | 16 | 8 | a manifest that is `picked` |
 | final | 24 | 12 | the same |
-| reserve | 24 | 12 | the same, and saying how the final towns were spoiled |
+| reserve | 32 | 12 | the same, and saying how the final towns were spoiled |
 
-The 64 kept back are drawn from one number, passing over every seed v1 drew for any split. v1's
+The 72 kept back are drawn from one number, passing over every seed v1 drew for any split. v1's
 seeds are known here by their hashes, so none of its shut towns was opened to do it. Each split
-has a script of its own of every kind, none of them v1's. **No protected town has been laid out or
-played.**
+has a script of its own of every kind, none of them v1's. **No protected town
+has been played.** Their ground has been read, by the pilots.
 
-1. `reserved` (now): seeds as hashes, everything else empty.
-2. `locked` (#4067, before any search): each town's layout, each script, the game, tools, both
+1. `reserved` (`scorecard.manifest.json`): seeds as hashes, everything else empty.
+2. `locked` (now, `scorecard.locked.json`, #4297, before any search): each town's layout, each script, the game, tools, both
    hand-made tables and Node pinned by hash; sites whose ground will not do listed with the reason; every
    case staged. No layout may turn up twice, or be one already looked at. The towns played are
    the first that will do in the order drawn: `playedBy` works it out, and nobody picks.
@@ -157,14 +159,15 @@ Directed and the best that has really been played, and every axis at least 0.2 a
 
 From #4143's measured pace at four workers (3 and 10 Invid read off between its sizes):
 
-- One arm in one town is 54 runs, about 1.6 minutes. Five whole arms in the 12 final towns are about
+- (Protocol 2, before `passing`; [`pilot.md`](pilot.md) has it measured.) One arm in one town is 54 runs, about 1.6 minutes. Five whole arms in the 12 final towns are about
   1.6 h, and three in the 8 validation towns 0.6 h: both inside two hours.
 - One vector in one town of the search is 18 runs (`fitCases`, five Invid). The least search of
   section 9, with one control arm, is about 1.6 h, of the 1.7 h left after 15% is kept back. **That is tight.**
   Slower v2 senses would not fit, and `fitCases` would have to shrink before the lock.
 - **The bands are narrow for so few towns.** For ±0.05 to hold, the town-to-town spread (standard deviation) of
   a difference has to be under 0.079 in 12 towns, 0.060 in 8. Shares of nine encounters
-  a town may well spread more. #4067 should measure it; if it does, play more encounters, not wider bands.
+  a town may well spread more. #4067 found no spread at all, for no colony choice was ever made in them.
+  `passing` is there for that ([`pilot.md`](pilot.md)).
 
 ## Assumed
 
@@ -172,7 +175,7 @@ From #4143's measured pace at four workers (3 and 10 Invid read off between its 
 - `watch` has no list of witnesses, since nobody can say who will be near after a minute. Its chance is the cue's.
 - Plant and place targets sit above #4053's baseline for plants (3% of the time) and just under it for
   places (2.6 a minute), so there is room to better one and none to gain by running about.
-- The handover needs the runner to change minds at 5 s, which it cannot do yet (#4063).
+- The handover is `trial.play.ts`'s: the rules change between two steps, 5 s in (#4063).
 - A replay may be spot checks: at least one run in 32 made twice. #4143 does one in 16.
 
 ## Changing it
@@ -180,4 +183,12 @@ From #4143's measured pace at four workers (3 and 10 Invid read off between its 
 Bump `VERSION`, pin the new hash in `scorecard.test.ts`, write the manifest again with `--reserve`, and add a
 line here with the reason and whether any result had been seen.
 
+- **4** (2026-12-31, #4297): `passing`, a fourth kind with a player, since no weight had a say in the other three; and 32
+  reserve towns drawn, not 24, since the reserve's `relay` wants a raised yard and found one in 11. The other
+  splits' towns are the ones they were. No bar moved. Development runs had been scored; no protected town had been played,
+  but the ground of the first 64 had been read by #4067's pilot.
+- **3** (2026-12-31, #4067): the alarms of `falseAlarm` are 6 s apart, not 12. A Scout is fresh again
+  after 10 s of quiet, so at 12 nobody could get used to them and a third of that score was out of
+  reach. One still at the patch as the next goes off there is no longer taken for quicker than it could
+  walk. Development runs had been scored (`trial.md`); no protected town had been read or played.
 - **2** (2026-12-31): first version of the second study. No encounter had been scored.

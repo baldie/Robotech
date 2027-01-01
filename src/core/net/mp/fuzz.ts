@@ -84,6 +84,8 @@ function pose(random: Random): Pose {
 		...(body === 'pilot' &&
 			chance(random, 0.4) && { held: pick(random, ['kit', 'tape', 'beacon'] as const) }),
 		...(body === 'pilot' && chance(random, 0.25) && { radar: true as const }),
+		// Looking off to a side (#4080), now and then.
+		...(body === 'pilot' && chance(random, 0.25) && { look: between(random, 0.05, 1.15) }),
 		// Sat in a car (#2489), now and then.
 		...(body === 'pilot' &&
 			chance(random, 0.4) && {
@@ -303,6 +305,10 @@ const OPTIONAL = [
 	'smokes',
 	'held',
 	'radar',
+	'look',
+	'reacts',
+	'shove',
+	'job',
 	'car',
 	'mid',
 	'boost',

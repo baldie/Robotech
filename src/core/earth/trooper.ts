@@ -54,10 +54,12 @@ import {
 	bleeding,
 	HIDING,
 	LEFT_ALONE,
-	SCOUT,
+	landsBy,
 	scoutAt,
 	scoutUp,
 	stepKnocked,
+	TROOPER_EYE,
+	TROOPER_SCALE,
 	TROOPER_SIZE,
 	unKnocked,
 	type Place,
@@ -71,15 +73,16 @@ import {
 	dropOn,
 	flightMs,
 	flyOn,
+	placed,
 	roomAt,
-	skyOf,
 	skyOpen,
 	type FlyTuning,
 	type Landing,
 	type Sky,
 	type Taken
 } from './scoutFly';
-import { softGround, type SoftGround } from './softGround';
+import type { SoftGround } from './softGround';
+import { trooperSky, trooperSoft } from './trooperGround';
 import { GRAB, letGo, stepGrab, type Grab, type Grasp } from './trooperGrab';
 
 export const TROOPER = {
@@ -87,13 +90,13 @@ export const TROOPER = {
 	/** What it takes to put down: two Scouts' worth. A mine right under it does it, or two seconds of the armour's guns. */
 	health: 2 * TIERS.grunt,
 	/** How far its feet are under the ground (m) when buried; above ground it stands at 0. */
-	sunk: { under: 5.2, up: 0 },
+	sunk: { under: 6.9 * TROOPER_SCALE, up: 0 },
 	/** Climbing all the way out onto its feet, and digging back in from there (ms). */
 	climbMs: 2000,
-	/** m/s under the ground: on its rounds, and after somebody. A pilot's sprint is 8.5. */
-	speed: { rounds: 7, hunt: 10.5 },
+	/** m/s under the ground: on its rounds, and after somebody. A pilot's sprint, 8.5, just outruns it (#4163). */
+	speed: { rounds: 5.6, hunt: 8.4 },
 	/** Scout-like ground walking speeds (m/s): patrolling, searching, chasing, and hurrying over bare sand (#3732). */
-	walk: { rounds: 5.2, search: 6, chase: 7.2, sand: 11 },
+	walk: { rounds: 4.16, search: 4.8, chase: 5.76, sand: 8.8 },
 	accel: 14,
 	brake: 26,
 	/** m/s up or down as it steps over a car or a pile. */
@@ -103,7 +106,7 @@ export const TROOPER = {
 	turnFire: 2.0,
 	about: 0.25,
 	/** One footfall every this many metres on foot. */
-	stride: 1.7,
+	stride: 2 * TROOPER_SCALE,
 	/** Flight for longer trips (#3732): brisker than walking, then lands and resumes walking. */
 	fly: {
 		/** Takes flight when the ground trip is at least this long (m). */
@@ -114,13 +117,14 @@ export const TROOPER = {
 		standOff: 20,
 		/** Minimum straight-line hop (m) so it never makes tiny hops on flat ground. */
 		minHop: 18,
-		speed: 15,
-		climb: 8,
-		sink: 5.2,
+		speed: 12,
+		climb: 6.4,
+		sink: 4.16,
 		accel: 12,
 		swellMs: 700,
 		outMs: 400,
-		longestMs: 13_000,
+		/** As long as its longest hop takes: slower since #4163, it reaches as far. */
+		longestMs: 16_250,
 		restMs: 22_000,
 		clear: 2.0
 	},
@@ -152,12 +156,12 @@ export const TROOPER = {
 	/** ...at least this far round from the way they were going (radians): beside them or behind. */
 	round: (75 * Math.PI) / 180,
 	/** Soft ground it needs round it to come up or burrow (m), and the ridge it always pushes up to there first (m). */
-	room: 2.4,
+	room: 3 * TROOPER_SCALE,
 	ridge: 9,
 	/** Two of them come up this far from each other, and one this far from where it last did (m). */
-	apart: 10,
+	apart: 11,
 	/** Above-ground firing: closes into `ideal`, fires up to `far`, never crowds closer than `stand` (m), rests between bursts (ms). */
-	fire: { stand: 6, ideal: 22, far: 48, restMs: 2400, hurtRestMs: 1200 },
+	fire: { stand: 7, ideal: 22, far: 48, restMs: 2400, hurtRestMs: 1200 },
 	/** At a patrol/search spot inside this (m), where it looks about this long (ms). */
 	there: 1.4,
 	dwellMs: { rounds: 1400, search: 900 },
@@ -172,8 +176,12 @@ export const TROOPER = {
 	/** Its underground rounds keep this far in (m, land `outwards`). */
 	rounds: RINGS.green[1],
 	/** Its eye over its feet, and its two barrels: how far to each side of its middle, up from its feet and ahead (m). */
-	eye: 3.5,
-	barrels: { side: 1.307, up: 4.04, ahead: 1.03 },
+	eye: TROOPER_EYE,
+	barrels: {
+		side: 2.015 * TROOPER_SCALE,
+		up: 5.37 * TROOPER_SCALE,
+		ahead: 1.15 * TROOPER_SCALE
+	},
 	/** It fires at this far over its quarry's soles (m). */
 	at: 1.1
 } as const;
@@ -185,7 +193,7 @@ const TROOPER_FLY: FlyTuning = {
 	accel: TROOPER.fly.accel,
 	clear: TROOPER.fly.clear,
 	longestMs: TROOPER.fly.longestMs,
-	feet: 2.5,
+	feet: 3.3 * TROOPER_SCALE,
 	legsMs: 1200,
 	letGo: 0,
 	fall: 20
@@ -570,15 +578,6 @@ function unroofed(s: Scout): Scout {
 	return out;
 }
 
-/** Where `s` is, and where it is about to land, for another to keep clear of. */
-function landsBy(s: Scout): Taken[] {
-	const by = SCOUT.apart.least + 0.4;
-	const at = { ...s.position, by };
-	if (!s.flight) return [at];
-	const { x, z } = s.flight.to;
-	return [at, { x, y: s.position.y, z, by }];
-}
-
 const roofOf = (sky: Sky, p: Spot | Vec3): number | undefined =>
 	'y' in p ? sky.roofUnder(p) : undefined;
 const under = (sky: Sky, p: Vec3): number => {
@@ -678,7 +677,7 @@ function dead(
 	const kept = was.roof === undefined || gone ? {} : { roof: was.roof };
 	const first = was.fell ? {} : { down: position };
 	if (!falls || drop === 0) return { ...bleeding(was, { ...still, ...kept }, w, dtMs), ...first };
-	const sky = skyOf(w.layout, w.world, fallen);
+	const sky = trooperSky(w, fallen);
 	const fell = dropOn(sky, position, drop ?? 0, dtMs);
 	const now: Scout = {
 		...still,
@@ -719,7 +718,7 @@ export function stepTrooper(
 		...(own.grabRestMs ? { grabRestMs: Math.max(0, own.grabRestMs - dtMs) } : {})
 	};
 	if (was.knocked && mine.phase !== 'under' && mine.phase !== 'swell') {
-		const sky = skyOf(w.layout, w.world, senses.fallen);
+		const sky = trooperSky(w, senses.fallen);
 		const on = was.roof !== undefined && sky.roof(was.roof) ? was.roof : undefined;
 		const ground = on === undefined ? sky.ground : sky.roof(on)!;
 		const dt = dtMs / 1000;
@@ -728,7 +727,7 @@ export function stepTrooper(
 		const stepped = speed > 1e-6 ? stepOn(ground, was.position, to, speed * dt) : was.position;
 		const spot =
 			mine.sunk > 0.1
-				? softGround(w.layout, w.world, senses.fallen).at(stepped, 0.6)
+				? trooperSoft(w, senses.fallen).at(stepped, 0.6)
 					? stepped
 					: was.position
 				: stepped;
@@ -796,7 +795,7 @@ function below(
 ): TrooperStep {
 	const t = TROOPER;
 	const { position: here } = was;
-	const soft = softGround(w.layout, w.world, fallen);
+	const soft = trooperSoft(w, fallen);
 	const { alert, fled } = felt(was, own.fled, shakes, dtMs);
 	const lead = alert.at;
 	let { mind } = was;
@@ -1036,7 +1035,7 @@ function above(
 						EYES,
 						null
 					);
-		const { alert } = looked;
+		const alert = placed(looked.alert, quarry, trooperSky(w, fallen));
 		let phase: TrooperPhase = own.phase;
 		let { ms, sunk, restMs } = own;
 		let more: Partial<TrooperStep> = {};
@@ -1102,7 +1101,7 @@ function above(
 	}
 
 	// Above ground (`phase === 'up'`, standing on its feet): Scout-like walking, long-range flight, disc fire.
-	const sky = skyOf(w.layout, w.world, fallen);
+	const sky = trooperSky(w, fallen);
 	const on = was.roof !== undefined && sky.roof(was.roof) ? was.roof : undefined;
 	const ground = on === undefined ? sky.ground : sky.roof(on)!;
 	const eye = { x: here.x, y: here.y + t.eye, z: here.z };
@@ -1118,7 +1117,7 @@ function above(
 		EYES,
 		null
 	);
-	let { alert } = looked;
+	let alert = placed(looked.alert, quarry, sky);
 	const sees = alert.state === 'spotted' && alert.sees && !!quarry;
 	const left = (p: Vec3) => !!was.told?.leave.some((l) => apart(l, p) < LEFT_ALONE);
 	const pulse = feltFrom(
@@ -1144,7 +1143,7 @@ function above(
 		mind = { ...mind, place: null, looked: [], dwellMs: 0, thinkMs: 0 };
 
 	const clearOfTaken: Taken[] =
-		!was.flight && was.flyMs !== undefined ? [] : others.flatMap(landsBy);
+		!was.flight && was.flyMs !== undefined ? [] : others.flatMap((o) => landsBy(sky, was, o, 0.4));
 	if (sees && alert.at) clearOfTaken.push({ ...alert.at, by: t.fire.stand });
 
 	// Currently flying through the air (#3732).
@@ -1438,7 +1437,7 @@ function above(
 		farMs >= t.burrow.holdMs &&
 		leadFar &&
 		on === undefined &&
-		softGround(w.layout, w.world, fallen).at(here, t.room)
+		trooperSoft(w, fallen).at(here, t.room)
 	) {
 		return {
 			...bleeding(

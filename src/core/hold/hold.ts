@@ -62,7 +62,7 @@ export const HOLDS = {
 	fill: 500,
 	/**
 	 * A part salvaged for its scrap (#3438), **from the press**: long enough to think
-	 * about the street behind you. Let go, it keeps what is done. Scout's pick (taste:pacing), a guess.
+	 * about the street behind you. Let go, it starts again from nothing (#4332). Scout's pick (taste:pacing), a guess.
 	 */
 	salvage: 2500
 } as const;

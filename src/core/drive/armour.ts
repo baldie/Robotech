@@ -126,6 +126,8 @@ export const ARMOUR = {
 		...MISSILE,
 		salvo: 4,
 		rippleMs: 70,
+		// Its panels open first (#4088): the first is away six steps, a tenth of a second, after the press.
+		openMs: 116,
 		reloadMs: 5000,
 		lockRange: 110,
 		// It has picked its target by then (`cone`), so these never turn one down.
@@ -182,10 +184,14 @@ export interface Armour {
 	readonly up: boolean;
 	/** Ms until another blow can land. */
 	readonly graceMs: number;
+	/** Which way over the ground the last blow threw it (#4087): away from what dealt it, 1 long. Absent: none has, or from nowhere. */
+	readonly struck?: { readonly x: number; readonly z: number };
 	/** Ms its back thrusters have left to burn, in a jump (#3299). Absent: they are out. */
 	readonly burnMs?: number;
-	/** Ms its knees are still bent from a hard landing (#3299), and whether a jump was pressed meanwhile: it goes as they are done. Absent: they are not. */
-	readonly bent?: { readonly ms: number; readonly jump?: true };
+	/** Ms its knees are still bent from a hard landing (#3299), and whether a jump was pressed meanwhile: it goes as they are done. `drop`: it was a boot drop that hit somebody (#4087). Absent: they are not. */
+	readonly bent?: { readonly ms: number; readonly jump?: true; readonly drop?: true };
+	/** Coming down boots first on an Invid (#4087, ./bootDrop `dropsOnto`). Absent: it is not. */
+	readonly drops?: true;
 	/** It set off to stand up at speed, and has yet to skid to a stop (#3372, ./skid); `jump`: one was pressed meanwhile, and goes as it is slow enough. Absent: it is not skidding. */
 	readonly skid?: { readonly jump?: true };
 	/** It glides over the ground at a sprint (#3393). Absent: it does not. */
@@ -339,6 +345,15 @@ export function unbending(a: Armour, dtMs: number): Armour {
 	return bent.ms > dtMs ? { ...rest, bent: { ms: bent.ms - dtMs } } : rest;
 }
 
+/** `a` coming down on somebody, or not (#4087). */
+export function dropping(a: Armour, on: boolean): Armour {
+	if (on === !!a.drops) return a;
+	if (on) return { ...a, drops: true };
+	const out: { -readonly [K in keyof Armour]: Armour[K] } = { ...a };
+	delete out.drops;
+	return out;
+}
+
 /** `a` with its skid over (#3372). */
 export function unskidded(a: Armour): Armour {
 	if (!a.skid) return a;
@@ -424,6 +439,9 @@ export function armourHit(
 	if (d.health <= 1) return null;
 	let vx = d.vx;
 	let vz = d.vz;
+	const { struck: _, ...whole } = a;
+	void _;
+	let struck: Armour['struck'];
 	if (source) {
 		const x = d.x - source.x;
 		const z = d.z - source.z;
@@ -433,13 +451,14 @@ export function armourHit(
 		const push = Math.max(0, along) + t.knock - along;
 		vx += nx * push;
 		vz += nz * push;
+		struck = { x: nx, z: nz };
 	}
 	return {
 		...d,
 		health: d.health - 1,
 		vx,
 		vz,
-		armour: { ...a, graceMs: t.grace }
+		armour: { ...whole, graceMs: t.grace, ...(struck ? { struck } : {}) }
 	};
 }
 

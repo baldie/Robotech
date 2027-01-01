@@ -10,10 +10,11 @@ import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';
 import { claimFx } from '../../core/city/fxBudget';
 import type { CityLayout } from '../../core/city/layout';
-import { CYCLONE_SIZE, inArmour, standsArmoured, type Drive } from '../../core/drive';
+import type { Drive } from '../../core/drive';
 import { atYard } from '../../core/earth/passage';
 import { SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
 import type { Vec3 } from '../../core/math';
+import { looseBikes, raisedBy } from '../../core/smoke/dustRaised';
 import {
 	createDustTrails,
 	dustClear,
@@ -58,8 +59,12 @@ export interface DustView {
 		scouts: readonly Scout[],
 		alpha: number,
 		clock: number,
-		eye: Vec3
+		eye: Vec3,
+		/** Cyclones that roll on with nobody on them, by `loose`, where the Invid go by their dust (#4065). */
+		loose?: ReturnType<typeof looseBikes>
 	): void;
+	/** For `frame`: the core's own word on which do. */
+	readonly loose: typeof looseBikes;
 	/** Whether `at` is a paved street, where a skid's boots (#3372) strike sparks and raise no dust. */
 	paved(at: Vec3): boolean;
 	/** Small puff of dust at Cyclone armour's feet on touchdown (#3695), `strength` 0..1 at `clock` (ms). */
@@ -69,18 +74,8 @@ export interface DustView {
 	dispose(): void;
 }
 
-/** A slide's dust against its speed's own (#3587). */
-const FAN = 2;
-
 /** Seconds between a knee's wisps (#4085). */
 const SCUFF = 0.07;
-
-/** Where a Cyclone's back wheel meets the ground. */
-export const backWheel = ({ position: p, facing }: { position: Vec3; facing: number }): Vec3 => ({
-	x: p.x - Math.sin(facing) * CYCLONE_SIZE.hd * 0.8,
-	y: p.y,
-	z: p.z - Math.cos(facing) * CYCLONE_SIZE.hd * 0.8
-});
 
 export function createDustView(
 	scene: Scene,
@@ -114,7 +109,7 @@ export function createDustView(
 	let scuffed = 0;
 	return {
 		meshes: [view.mesh, ...(tyres?.meshes ?? [])],
-		frame(drive, rider, scouts, alpha, clock, eye) {
+		frame(drive, rider, scouts, alpha, clock, eye, loose = []) {
 			const now = clock / 1000;
 			// The clock went back: a new run.
 			if (now < last) {
@@ -125,35 +120,22 @@ export function createDustView(
 			const dt = now >= last ? Math.min(now - last, 0.25) : 0;
 			last = now;
 			const sources: DustSource[] = [];
-			// On its wheels only: folded into armour (#2915) it runs on its feet.
-			const rides = drive?.cls === 'cyclone' && rider && !drive.dead && !drive.air;
-			// Skidding into its armour (#3372), it is raised at its boots.
-			if (rides && drive.armour?.skid && standsArmoured(drive))
+			const raised = drive && rider && raisedBy(drive, rider.position, rider.facing);
+			// The trails off, only an armour's skid (#3372) raises any, at its boots.
+			if (raised && (tails || raised.from === 'boots'))
 				sources.push({
-					id: 'boots',
-					at: rider.position,
-					speed: Math.hypot(drive.vx, drive.vz),
-					cyclone: true
-				});
-			// Sliding round (#3587), its whole side throws it up, as if it went faster: a fan.
-			else if (tails && rides && drive.slide && !drive.slide.grips)
-				sources.push({
-					id: 'cyclone',
-					at: rider.position,
-					speed: Math.hypot(drive.vx, drive.vz) * FAN,
+					id: raised.from === 'boots' ? 'boots' : 'cyclone',
+					at: raised.at,
+					speed: raised.speed,
 					cyclone: true,
-					side: {
-						x: Math.sin(rider.facing) * CYCLONE_SIZE.hd * 0.8,
-						z: Math.cos(rider.facing) * CYCLONE_SIZE.hd * 0.8
-					}
+					...(raised.side ? { side: raised.side } : {})
 				});
-			else if (tails && rides && !inArmour(drive))
-				sources.push({
-					id: 'cyclone',
-					at: backWheel(rider),
-					speed: Math.hypot(drive.vx, drive.vz),
-					cyclone: true
-				});
+			if (tails)
+				for (const { id, raised: r } of loose)
+					sources.push({
+						...{ id: `loose:${id}`, at: r.at, speed: r.speed, cyclone: true },
+						...(r.side ? { side: r.side } : {})
+					});
 			const foes: Vec3[] = [];
 			for (const s of scouts) {
 				// A Shock Trooper (#3425) raises its own (./ridgeView).
@@ -170,6 +152,7 @@ export function createDustView(
 				if (tails && s.flight?.phase !== 'air') sources.push({ id: s.id, at, speed: s.speed });
 			}
 			trails.step(now, dt, sources, eye);
+			const rides = drive?.cls === 'cyclone' && rider && !drive.dead && !drive.air;
 			const down = rides ? knee() : null;
 			scuffed = down ? scuffed + dt : 0;
 			if (down && scuffed >= SCUFF) {
@@ -191,6 +174,7 @@ export function createDustView(
 				(p) => dustClear(p, eye, foes) * (yard ? 1 : stormShows(p, eye))
 			);
 		},
+		loose: looseBikes,
 		paved: (at) => onStreet(layout, at),
 		land(at, strength, clock) {
 			const now = clock / 1000;

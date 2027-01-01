@@ -88,7 +88,8 @@ what the PR is meant to deliver. Do not widen its scope.
    issue and the code, stop and say so in a PR comment.
 2. **`ci` red.** Read the failing job's log
    (`gh api repos/baldie/Robotech/actions/runs/<run>/jobs`, then job logs).
-   Reproduce with `npm run ci:fast` and fix the code. Never skip, disable, or
+   Reproduce by running the failing test file by name (`npx vitest run <file>`)
+   and fix the code. Never skip, disable, or
    loosen a test to get green, nor take out something David put in
    (`CLAUDE.md`, "Ask before removing what David put in").
 3. **`visual` red.** Download the run's `visual-diff` artifact

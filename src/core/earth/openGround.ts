@@ -26,6 +26,13 @@ import { isGone, type World, type WorldBox } from '../world/world';
 import { isHomeId } from './homePrefabs';
 import { isRuinId, openRuin } from './ruinPlans';
 
+/** How big one is that gets about: how near its middle comes to what stands (m), and how tall a thing it climbs or walks under. */
+export interface Bulk {
+	readonly body: number;
+	readonly climb: number;
+	readonly head?: number;
+}
+
 /** A spot on plan. */
 export interface Spot {
 	readonly x: number;
@@ -399,8 +406,8 @@ export function openGround(
 	layout: CityLayout,
 	boxes: readonly WorldBox[],
 	fallen: readonly number[] = [],
-	/** Whose: how near its middle comes to what stands (m), and how tall a thing it climbs or walks under. A Scout's. */
-	by: { readonly body: number; readonly climb: number; readonly head?: number } = OPEN_GROUND
+	/** Whose: a Scout's. */
+	by: Bulk = OPEN_GROUND
 ): OpenGround {
 	const head = by.head ?? by.climb + 1;
 	const { ground } = localeOf(layout);
@@ -641,16 +648,15 @@ export function sameFallen(
 	return n === down.length;
 }
 
-const made = new WeakMap<
-	World,
-	{
-		readonly down: readonly number[];
-		readonly gone: number;
-		/** Which of `doorsOf` stood open. */
-		readonly open: readonly boolean[];
-		readonly ground: OpenGround;
-	}
->();
+interface Made {
+	readonly down: readonly number[];
+	readonly gone: number;
+	/** Which of `doorsOf` stood open. */
+	readonly open: readonly boolean[];
+	readonly ground: OpenGround;
+}
+/** By whose it is. */
+const made = new WeakMap<Bulk, WeakMap<World, Made>>();
 
 const garageDoors = new WeakMap<World, readonly WorldBox[]>();
 
@@ -668,11 +674,15 @@ const isOpen = (door: WorldBox) => door.box.center.y < 0;
 export function openGroundOf(
 	layout: CityLayout,
 	world: World,
-	fallen: (building: number) => boolean = () => false
+	fallen: (building: number) => boolean = () => false,
+	/** Whose (one kept object each): a Scout's, or a bigger one's (#4289). */
+	by: Bulk = OPEN_GROUND
 ): OpenGround {
 	const gone = world.gone?.size ?? 0;
 	const doors = doorsOf(world);
-	const kept = made.get(world);
+	let mine = made.get(by);
+	if (!mine) made.set(by, (mine = new WeakMap()));
+	const kept = mine.get(world);
 	if (
 		kept &&
 		kept.gone === gone &&
@@ -685,9 +695,10 @@ export function openGroundOf(
 	const ground = openGround(
 		layout,
 		world.boxes.filter((e) => !isGone(world, e)),
-		down
+		down,
+		by
 	);
-	made.set(world, { down, gone, open: doors.map(isOpen), ground });
+	mine.set(world, { down, gone, open: doors.map(isOpen), ground });
 	return ground;
 }
 

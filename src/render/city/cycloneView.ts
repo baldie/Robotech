@@ -18,7 +18,7 @@ import { pilotCaster, setCarCaster } from '../casters';
 import { BIKE_REACH } from './carSquare';
 import type { Waist } from './cellView';
 import { stanceIn, type ArmourLook } from './cycloneArmour';
-import { fitCyclone } from './cycloneFittings';
+import { FILL, fitCyclone } from './cycloneFittings';
 import { createCycloneJet, JET, PACK_JET, type CycloneJet } from './cycloneJet';
 import { barsIn, createCycloneModel, type CycloneModel, type CycloneModels } from './cycloneModel';
 import { coarseCaster } from './cycloneShadow';
@@ -26,11 +26,10 @@ import { createCycloneSwapModel } from './cycloneSwapModel';
 import { createStandIn } from './cycloneStandIn';
 import { STANDING } from './cycloneStance';
 import type { CityLook } from './looks';
-import { leantBy, roadUnder, type RideLook } from './rideLook';
+import { leantBy, roadUnder, STAND_LEAN, type RideLook } from './rideLook';
 import { LEVEL_ROAD, RIDE, type RidePose, type Road } from './ridePose';
 
-/** Standing with nobody on it, it leans this far onto its stand, to its left (radians). */
-export const PARKED_LEAN = 0.14;
+export const PARKED_LEAN = STAND_LEAN;
 
 /**
  * Burnt out (#2902, #2910), a guess (Taste.md): over on its left side, its bars
@@ -52,6 +51,8 @@ export interface CyclonePose {
 	readonly stance: CarTilt;
 	/** Somebody rides it. Absent: parked. */
 	readonly ridden?: boolean;
+	/** Somebody is drawn getting off it (#4086), though nobody rides it. */
+	readonly leaving?: boolean;
 	/** It rolls on with nobody on it (#3816): its stand is up. */
 	readonly loose?: boolean;
 	/** Its engine runs (core/drive engineOn). */
@@ -73,12 +74,15 @@ export interface BodyPose {
 	/** How far the wheels have rolled (m). */
 	readonly rolled: number;
 	readonly ridden: boolean;
+	readonly leaving: boolean;
 	readonly loose: boolean;
 	readonly running: boolean;
 	readonly wreck: boolean;
 	readonly harm: number;
 	/** Seconds since a cell was put to its tank; NaN for none. */
 	readonly filled: number;
+	/** ...from a hand drawn holding it over the tank (#4083). */
+	readonly byHand: boolean;
 	readonly armour: ArmourLook | null;
 	readonly ride: { readonly pose: RidePose; readonly road: Road } | null;
 }
@@ -93,8 +97,6 @@ export interface CycloneBody {
 	frame(pose: BodyPose, eye: Vec3): void;
 	/** How far behind the bike's middle its armour stands (m, #3428). Absent: over it. */
 	readonly behind?: number;
-	/** Changes into this armour from now on (#3428), once it is a motorcycle and whole. */
-	takes?(armour: AssetContainer): void;
 	/** The tip of its gun in the world, in armour. */
 	muzzle?(): Vec3 | null;
 	hips?(): { readonly at: Vec3; readonly wide: number } | null;
@@ -110,8 +112,8 @@ export interface CycloneView {
 	frame(pose: CyclonePose, eye: Vec3, clock: number): void;
 	/** Drawn at all: a spare (#2902) is nowhere until it is called up. */
 	show(on: boolean): void;
-	/** A cell put in its tank (#2897) at `clock` (ms). */
-	fill(clock: number): void;
+	/** A cell put in its tank (#2897) at `clock` (ms), `byHand` by one drawn holding it (#4083). */
+	fill(clock: number, byHand?: boolean): void;
 	/** The tip of its gun in the world, in armour (#2915), as last drawn; null for a motorcycle. */
 	muzzle(): Vec3 | null;
 	/** Its rider's hips in the world as last drawn, and how the machine is turned (#3436); null with nobody on it. */
@@ -182,19 +184,23 @@ function sameRide(a: BodyPose['ride'], b: BodyPose['ride']): boolean {
 /** So far off the seat, the knee is down. */
 const KNEE_DOWN = 0.8;
 
-/** The real Cyclone on `root`, which stands at the origin. */
-function realBody(scene: Scene, from: CycloneModels, root: TransformNode): CycloneBody {
+/** The real Cyclone on `root`, which stands at the origin; `armour`: the file of what it changes into (#3428), whose exhaust pipes it wears (#4276, `newPipes`). */
+function realBody(
+	scene: Scene,
+	from: CycloneModels,
+	root: TransformNode,
+	armour: AssetContainer | null,
+	newPipes: boolean
+): CycloneBody {
 	const bare = createCycloneModel(scene, from, { ofItsOwn: true });
 	let model: CycloneModel = bare;
 	let behind = 0;
-	let waiting: AssetContainer | null = null;
 	const fittings = fitCyclone(scene, model);
 	model.root.parent = root;
 	// Its jets go with its back, which leans with it (#3393): placed on it stood up.
 	model.change(1);
 	let jet: CycloneJet = createCycloneJet(scene, root, model.joint(JET.on) ?? root);
 	model.change(0);
-	const coarse = coarseCaster(scene, root, model.bike);
 	model.seat(false);
 	/** Its parts' own size and turn, to put a wreck right again. */
 	const parts = [...WRECK.gone, ...Object.keys(WRECK.bent)].flatMap((name) => {
@@ -205,6 +211,8 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	});
 	let casters = [...model.meshes, ...fittings.meshes.filter((m) => m.name === 'Cyclone stand')];
 	let burnt = false;
+	/** How burnt its paint is, 0 to 1. */
+	let soot = 0;
 	let turned = 0;
 	let seated = false;
 	/** Off its seat to one side, and how its rider was last posed (#4085). */
@@ -213,12 +221,9 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 	let pose = 0;
 	let mine = false;
 	let changed = 0;
-	/** Its own armour's file is in (#3428): that is what it changes into. */
-	const suitUp = (armour: AssetContainer) => {
-		const suited = createCycloneSwapModel(scene, bare, armour);
+	if (armour) {
+		const suited = createCycloneSwapModel(scene, bare, armour, newPipes);
 		model = suited;
-		// Fitted with its rider sat as made: posed again next frame.
-		posed = null;
 		behind = suited.behind;
 		model.stand({ ...STANDING, settle: 0 });
 		jet.dispose();
@@ -227,12 +232,17 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			behind: PACK_JET.behind + behind
 		});
 		model.change(0);
-		model.steer(turned);
 		casters = [...casters, ...model.meshes.filter((m) => !bare.meshes.includes(m))];
-	};
+	}
+	// Its rider aside, all that is drawn of it: the pipes are the armour's.
+	const machine = model.meshes.filter((m) => !bare.rider.includes(m) && m.isEnabled(false));
+	const coarse = coarseCaster(
+		scene,
+		root,
+		machine.filter((m) => m.skeleton)
+	);
 	const wreck = (on: boolean) => {
 		burnt = on;
-		model.burn(on ? 1 : 0);
 		for (const { name, node, size, turn } of parts) {
 			const bent = (WRECK.bent as Record<string, number>)[name];
 			if (bent === undefined) node.scaling.copyFrom(on ? size.scale(0) : size);
@@ -240,6 +250,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			else
 				node.rotationQuaternion = Quaternion.RotationYawPitchRoll(0, bent, bent / 2).multiply(turn);
 		}
+		model.mount?.();
 	};
 	return {
 		get meshes() {
@@ -248,11 +259,6 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 		},
 		get behind() {
 			return behind;
-		},
-		takes(armour) {
-			// At once where it can, so its shaders are compiled with the rest at load.
-			if (changed === 0 && !burnt) suitUp(armour);
-			else waiting = armour;
 		},
 		fallen: WRECK.fallen,
 		rides: true,
@@ -271,7 +277,21 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			const at = placeOf(joint);
 			return { ...at, y: at.y - RIDE.puck };
 		},
-		frame({ at, steer, rolled, ridden, loose, running, wreck: blown, harm, filled, armour, ride }) {
+		frame({
+			at,
+			steer,
+			rolled,
+			ridden,
+			leaving,
+			loose,
+			running,
+			wreck: blown,
+			harm,
+			filled,
+			byHand,
+			armour,
+			ride
+		}) {
 			const k = armour?.k ?? 0;
 			// A bike again before it is burnt out, or that would put its parts back.
 			if (k === 0 && changed > 0) {
@@ -282,11 +302,10 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 				wreck(blown);
 				pose++;
 			}
-			if (waiting && k === 0 && !blown) {
-				suitUp(waiting);
-				waiting = null;
-			}
-			const on = ridden && !blown;
+			// Lost in the armour, it burns as it goes down (#4089).
+			const sooty = blown ? 1 : (armour?.fell ?? 0);
+			if (sooty !== soot) model.burn((soot = sooty));
+			const on = (ridden || leaving) && !blown;
 			if (on !== seated) {
 				model.seat((seated = on));
 				pose++;
@@ -314,7 +333,7 @@ function realBody(scene: Scene, from: CycloneModels, root: TransformNode): Cyclo
 			fittings.lights(running && !blown);
 			// Its lamps go with their parts; the light round them stays where a motorcycle's are.
 			fittings.halo(k === 0);
-			if (!blown) fittings.fill(filled);
+			if (!blown) fittings.fill(filled, byHand);
 			// The fine shadow (#2766): ridden, or with its pilot on foot near by; the coarse one else.
 			const near = pilotCaster(scene);
 			const fine = ridden || (!!near && Math.hypot(near.x - at.x, near.z - at.z) < BIKE_REACH);
@@ -346,41 +365,46 @@ export function createCycloneView(
 	look: CityLook,
 	models: Promise<CycloneModels> | null = null,
 	/** The armour it changes into (#3428), one load for every bike; null, or a load that fails, leaves it the form its maker gave it. */
-	armours: Promise<AssetContainer> | null = null
+	armours: Promise<AssetContainer> | null = null,
+	/** Whether it wears that armour's exhaust pipes (#4276), or its own slim ones. */
+	newPipes = true
 ): CycloneView {
 	const root = new TransformNode('Cyclone', scene);
 	root.rotationQuaternion = new Quaternion();
 	let body: CycloneBody | null = models ? null : createStandIn(scene, look, root);
 	let disposed = false;
-	void models?.then(
-		(from) => {
-			if (disposed) return;
-			// Fitted at the origin, whatever frame it comes in on.
-			const [at, turn] = [root.position.clone(), root.rotationQuaternion!.clone()];
-			root.position.setAll(0);
-			root.rotationQuaternion!.copyFromFloats(0, 0, 0, 1);
-			root.computeWorldMatrix(true);
-			body = realBody(scene, from, root);
-			root.position.copyFrom(at);
-			root.rotationQuaternion!.copyFrom(turn);
-			const suited = body;
-			armours?.then(
-				(armour) => !disposed && suited.takes?.(armour),
-				(error: unknown) =>
-					console.error('The Cyclone’s armour could not load: its old form is drawn', error)
-			);
-		},
-		(error: unknown) => {
-			console.error('The Cyclone could not load: its stand-in is drawn', error);
-			if (!disposed) body = createStandIn(scene, look, root);
-		}
-	);
+	// Both before it is drawn, so it never shows in the wrong pipes (#4276).
+	const armoured =
+		armours?.catch((error: unknown) => {
+			if (!disposed)
+				console.error('The Cyclone’s armour could not load: its old form is drawn', error);
+			return null;
+		}) ?? null;
+	const build = (from: CycloneModels, armour: AssetContainer | null) => {
+		if (disposed) return;
+		// Fitted at the origin, whatever frame it comes in on.
+		const [at, turn] = [root.position.clone(), root.rotationQuaternion!.clone()];
+		root.position.setAll(0);
+		root.rotationQuaternion!.copyFromFloats(0, 0, 0, 1);
+		root.computeWorldMatrix(true);
+		body = realBody(scene, from, root, armour, newPipes);
+		root.position.copyFrom(at);
+		root.rotationQuaternion!.copyFrom(turn);
+	};
+	const standIn = (error: unknown) => {
+		console.error('The Cyclone could not load: its stand-in is drawn', error);
+		if (!disposed) body = createStandIn(scene, look, root);
+	};
+	if (models && armoured)
+		void Promise.all([models, armoured]).then(([from, armour]) => build(from, armour), standIn);
+	else void models?.then((from) => build(from, null), standIn);
 	let last: Vec3 | null = null;
 	let lastClock = Number.NaN;
 	/** How far ahead of where core has it it is drawn (m, #3428). */
 	let forth = 0;
 	let rolled = 0;
 	let filledAt = Number.NaN;
+	let byHand = false;
 	return {
 		meshes: () => body?.meshes ?? [],
 		get rides() {
@@ -396,8 +420,11 @@ export function createCycloneView(
 		show(on) {
 			root.setEnabled(on);
 		},
-		fill(clock) {
-			filledAt = clock;
+		fill(clock, hand = false) {
+			// One after another from the hand (#4083), the lid stays up between them.
+			const open = hand && byHand && (clock - filledAt) / 1000 < FILL.hold;
+			filledAt = open ? clock - FILL.lid * 1000 : clock;
+			byHand = hand;
 		},
 		frame(
 			{
@@ -406,9 +433,10 @@ export function createCycloneView(
 				steer,
 				stance,
 				ridden = false,
+				leaving = false,
 				loose = false,
 				running = false,
-				wreck = false,
+				wreck: lost = false,
 				harm = 0,
 				armour = null,
 				ride = null
@@ -416,6 +444,8 @@ export function createCycloneView(
 			eye,
 			clock
 		) {
+			// Lost in the armour, it is that which goes down, on its knees (#4089).
+			const wreck = lost && !(body?.rides && armour?.fell !== undefined);
 			// Burnt out, it lies over on the ground it stood on.
 			const down = wreck ? (body?.fallen ?? WRECK.fallen) : { roll: 0, lift: 0 };
 			const pitch = stance.pitch;
@@ -459,7 +489,19 @@ export function createCycloneView(
 			};
 			body?.frame(
 				{
-					...{ at: over, steer, rolled, ridden, loose, running, wreck, harm, filled },
+					...{
+						at: over,
+						steer,
+						rolled,
+						ridden,
+						leaving,
+						loose,
+						running,
+						wreck,
+						harm,
+						filled,
+						byHand
+					},
 					ride: ride && { pose: ride.pose, road: under() },
 					armour: armour && paced(armour, k >= 1 && run ? (forth - was) / run : 0)
 				},

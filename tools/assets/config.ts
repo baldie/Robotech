@@ -1,5 +1,8 @@
+import { PIPE_TAIL, SLIM_PIPES } from '../../src/render/city/cyclonePipes';
 import { BATTLOID_CLIP, BATTLOID_MARKS } from '../../src/render/transformMarks';
 import type { BackPack, Repaint } from './backPack';
+import type { Graft } from './graft';
+import type { Pipes, Under } from './pipes';
 import type { TransformClip } from './transform';
 
 /**
@@ -91,6 +94,12 @@ export interface VariantConfig {
 	transform?: TransformClip;
 	/** What it carries on its back, put on a joint of its own (#3428, ./backPack). */
 	backPack?: BackPack;
+	/** The pipes on that, each on a joint of its own (#4276, ./pipes). */
+	pipes?: Pipes;
+	/** What hangs under one of its parts, put on a joint of its own (#4276). */
+	under?: Under;
+	/** Another model's parts on this one's pivots (#4282, ./graft). */
+	graft?: Graft;
 	/** One joint's faces painted over (#3428). */
 	repaint?: Repaint;
 	compress: 'draco' | 'meshopt' | 'none';
@@ -223,6 +232,22 @@ const RAND_PACK: BackPack = {
 	wheel: { at: [0.28, 1.69, -0.24], reach: 0.3, half: 0.12 }
 };
 
+/** The exhaust pipes on it (#4276): its light grey, told from the dark body between them. */
+const RAND_PIPES: Pipes = {
+	from: 'pack',
+	paint: [
+		[187, 195, 228],
+		[234, 238, 252],
+		[217, 232, 239]
+	],
+	others: [
+		[28, 31, 52],
+		[74, 78, 94],
+		[40, 42, 60],
+		[22, 22, 28]
+	]
+};
+
 /**
  * His helmet in the colours of the Earth rider's (#3428), so the helmet locking on last does
  * not change its colour, and the visor dark: Scout's pick, not seen by David (Taste.md).
@@ -243,6 +268,48 @@ const RAND_HELMET: Repaint = {
 		[40, 42, 60],
 		[22, 22, 28]
 	]
+};
+
+/**
+ * The New Veritech (#4282): the two painted models of #4281 on today's pivots. What stays of
+ * today's is what David asked for: its gear and doors, its cockpit, pilot and glass, and the
+ * missiles under its wings; and its gun.
+ */
+const NEW_VERITECH: Graft = {
+	parts: 'assets/source/vf1j-veritech/parts.glb',
+	keep: [
+		{ pivot: /^Gear/ },
+		{ pivot: /GUN_Bone/ },
+		{
+			pivot: /Bone\.Wing\./,
+			only: [
+				...['housing2.004_2', 'housing2.004_3', 'housing2.004_4', 'housing2.004_6'],
+				...['housing2.004_7', 'housing2.004_8', 'Black_.002', 'Yellow.001', 'Red.004'],
+				...['Gray', 'Rubber_Black', 'Skin.002']
+			]
+		},
+		{
+			pivot: /CockPit-Nose/,
+			only: [
+				...['Aircraft_BASE_Pilot', 'Pilot_COLOR.006', 'Black_.002', 'DarkGray.002'],
+				...['Window.008', 'housing2.004_1', 'housing2.004_13']
+			]
+		}
+	],
+	// Smaller and further forward: the new canopy is.
+	cockpit: {
+		pivot: /CockPit-Nose/,
+		part: 'nose',
+		size: 0.87,
+		from: [0, 0, -2.74],
+		to: [0, -0.07, -3.14],
+		gather: {
+			material: 'GrayGears.003',
+			into: 'DarkGray.002',
+			min: [-0.6, 0, -3.6],
+			max: [0.6, 1, -2.9]
+		}
+	}
 };
 
 // David's picks: hero #42 (A), Queadluun-Rau #46 (B), SDF-1 #47 (C). Decisions/0008.
@@ -357,6 +424,48 @@ export const MODELS: ModelConfig[] = [
 				join: false,
 				bakePose: false,
 				compress: 'meshopt',
+				textureCompress: 'webp'
+			}
+		}
+	},
+	// The hero again, in the parts of two other models (#4282): Options > Experimental, off.
+	// One model for space and the city alike; the lite one's paint is half the size.
+	{
+		id: 'new-veritech',
+		source: 'assets/source/vermillion/scene.gltf',
+		realWorldLength: 14.23,
+		longestAxis: 'z',
+		variants: {
+			battloid: {
+				targetTriangles: 90_000,
+				maxTriangles: 160_000,
+				pivot: 'centre',
+				maxTextureSize: 2048,
+				keepMaps: ['baseColor'],
+				mask: DECAL_MASK,
+				graft: NEW_VERITECH,
+				vertexColours: { roughness: 0.15 },
+				join: true,
+				bakePose: true,
+				articulate: VF1_GEAR,
+				transform: VF1_BATTLOID,
+				compress: 'draco',
+				textureCompress: 'webp'
+			},
+			'battloid-lite': {
+				targetTriangles: 90_000,
+				maxTriangles: 160_000,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				mask: DECAL_MASK,
+				graft: NEW_VERITECH,
+				vertexColours: { roughness: 0.15 },
+				join: true,
+				bakePose: true,
+				articulate: VF1_GEAR,
+				transform: VF1_BATTLOID,
+				compress: 'draco',
 				textureCompress: 'webp'
 			}
 		}
@@ -581,7 +690,11 @@ export const MODELS: ModelConfig[] = [
 		realWorldLength: 2.4,
 		longestAxis: 'z',
 		variants: {
-			slice: CYCLONE_SETTINGS(32_000)
+			// Its slim pipes on a joint of their own (#4276): the game draws the armour's there.
+			slice: {
+				...CYCLONE_SETTINGS(32_000),
+				under: { from: PIPE_TAIL, to: SLIM_PIPES, height: 0.9 }
+			}
 		}
 	},
 	{
@@ -612,15 +725,15 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
-		// The Invid Shock Trooper (#3246): BrunoJavierLorenzaLE3's, a 3D printer's kit of
-		// about 2.5 million triangles put together, painted, slimmed and jointed by
-		// tools/assets/blender/shock_trooper.py. Its shell, eye, guns, the caps that go on
-		// instead of the guns, and the light in the guns' mouths are a mesh each, on one
-		// skeleton of 22 joints. 4.8 m high with its guns. Its origin is the ground
-		// under its hips, so its pivot stays.
+		// The Invid Shock Trooper (#4289): IronBob's, a 3D printer's model of about 460,000
+		// triangles, with the shoulder guns of BrunoJavierLorenzaLE3's (#3246), put together,
+		// painted, slimmed and jointed by tools/assets/blender/shock_trooper.py. Its shell,
+		// eye, guns, and the light in the guns' mouths are a mesh each, on one skeleton of 22
+		// joints. 6.4 m high with its guns; the game draws it to `TROOPER_TALL`
+		// (src/core/earth/scout.ts). Its origin is the ground under its hips, so its pivot stays.
 		id: 'invid-shock-trooper',
 		source: 'assets/source/invid-shock-trooper/trooper.glb',
-		realWorldLength: 4.8,
+		realWorldLength: 6.4,
 		longestAxis: 'y',
 		variants: {
 			picked: CYCLONE_SETTINGS(16_500)
@@ -708,7 +821,12 @@ export const MODELS: ModelConfig[] = [
 		longestAxis: 'y',
 		variants: {
 			// The player's own on Earth since #3428, and in "Model preview".
-			earth: { ...CYCLONE_SETTINGS(32_500), backPack: RAND_PACK, repaint: RAND_HELMET }
+			earth: {
+				...CYCLONE_SETTINGS(32_700),
+				backPack: RAND_PACK,
+				pipes: RAND_PIPES,
+				repaint: RAND_HELMET
+			}
 		}
 	},
 	{
@@ -736,6 +854,31 @@ export const MODELS: ModelConfig[] = [
 		longestAxis: 'x',
 		variants: {
 			picked: CYCLONE_SETTINGS(18_500)
+		}
+	},
+	{
+		// The Veritech in Rick Hunter's paint, as a Battloid (#4281): CANDYBARS' remix of
+		// Southern Mountain's print, sized and painted white and red by
+		// tools/assets/blender/vf1j.py. 14 m from its soles to its head lasers; the
+		// boosters on its back stand higher. Its origin is the ground under it, so its
+		// pivot stays. Putting it in the game is #4282.
+		id: 'vf1j-battloid',
+		source: 'assets/source/vf1j-battloid/battloid.glb',
+		realWorldLength: 16.24,
+		longestAxis: 'y',
+		variants: {
+			picked: CYCLONE_SETTINGS(45_000)
+		}
+	},
+	{
+		// The same machine as a fighter (#4281): Crusty Bread's Veritech, painted by the
+		// same script. Its origin is its own middle, so its pivot stays.
+		id: 'vf1j-fighter',
+		source: 'assets/source/vf1j-fighter/fighter.glb',
+		realWorldLength: 14.23,
+		longestAxis: 'z',
+		variants: {
+			picked: CYCLONE_SETTINGS(20_000)
 		}
 	},
 	{

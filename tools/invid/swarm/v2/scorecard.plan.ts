@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { TOWNS as V1_TOWNS, townNames as v1TownNames, type Split } from '../protocol';
 
 export { SPLITS, type Split } from '../protocol';
-export const VERSION = 2;
+export const VERSION = 4;
 
 export const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -172,6 +172,31 @@ export const KINDS = {
 			final: ['bait-glass', 'a shot breaks a far window, the pilot stays in cover'],
 			reserve: ['bait-two', 'a cell and a running engine at either end of the street']
 		}
+	},
+	/** The one with a player in which there is something to be curious about before anybody has seen them (#4297). */
+	passing: {
+		axis: null,
+		variants: ['play'],
+		horizonMs: 90_000,
+		sizes: FOUGHT,
+		families: {
+			development: [
+				'passing-smoke',
+				'smoke before them, and then a pilot out of hiding across their street'
+			],
+			validation: [
+				'passing-pane',
+				'a window breaks before them, and then a pilot comes out of hiding'
+			],
+			final: [
+				'passing-flock',
+				'a flock goes up down the street, and then a pilot comes out of hiding'
+			],
+			reserve: [
+				'passing-strike',
+				'a round strikes before them, and then a pilot comes out of hiding'
+			]
+		}
 	}
 } as const satisfies Record<string, Kind>;
 export type KindName = keyof typeof KINDS;
@@ -268,8 +293,8 @@ export const NUMBERS = {
 	settle: { pace: 6, detour: 1.5, searchMs: 35_000 },
 	/** Nothing on its own legs is quicker than this (m/s): sooner is a fault. */
 	topSpeed: 20,
-	/** A harmless alarm is raised `count` times, `everyMs` apart. */
-	repeats: { count: 4, everyMs: 12_000 },
+	/** A harmless alarm is raised `count` times, `everyMs` apart: sooner than one is fresh again (`ATTENTION.recover`, 10 s), or nobody could get used to it. */
+	repeats: { count: 4, everyMs: 6000 },
 	/** With its Soldier gone: still on the order up to `grace`, and at something of its own from `soon` to `late`. */
 	orphan: { graceMs: 3000, soonMs: 10_000, lateMs: 30_000 },
 	/**
@@ -316,7 +341,8 @@ export const TOWNS = {
 	from: V1_TOWNS.from,
 	to: V1_TOWNS.to,
 	/** Drawn. More than are played, since some will lack the ground. */
-	count: { development: 24, validation: 16, final: 24, reserve: 24 },
+	/** The reserve is drawn last, so that more of it moves no other split: a rise is not in every town (#4297). */
+	count: { development: 24, validation: 16, final: 24, reserve: 32 },
 	/** Played: the first so many, in order, whose ground will do for every kind. Never more, never fewer. */
 	played: { development: 8, validation: 8, final: 12, reserve: 12 }
 } as const;
@@ -380,7 +406,9 @@ export function casesOf(
 export const fitCases = (towns: readonly string[]): readonly Case[] =>
 	casesOf('development', towns, [pop(5)], ['notice', 'relay', 'falseAlarm', 'watch', 'reach'])
 		.concat(casesOf('development', towns, [pop(5, 1)], ['leaderless']))
-		.concat(casesOf('development', towns, [pop(5, 1)], ['encounter', 'getaway', 'bait']));
+		.concat(
+			casesOf('development', towns, [pop(5, 1)], ['encounter', 'getaway', 'bait', 'passing'])
+		);
 
 // ---- Freezing ----
 

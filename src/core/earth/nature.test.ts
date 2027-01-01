@@ -2,7 +2,9 @@
 // ring-by-ring species, solidity (pilot, Cyclone, shots), Invid hiding,
 // rock arch pass-through, Flower of Life separation, and Macross City untouched.
 import { describe, expect, it } from 'vitest';
+import { reachOf, standInsOf, trianglesFrom } from '../city/budget';
 import { dressCity, type Placement } from '../city/dressing';
+import { isTreeItem, itemSize, itemTriangles, type ItemRef } from '../city/kits';
 import { macrossCity } from '../city/levels';
 import { kitSolidity } from '../city/solids';
 import { raycast } from '../collision/proxy';
@@ -17,9 +19,12 @@ import { hands, use } from '../players/hands.checks';
 import { stepRun, type Run } from '../run';
 import { cityWorld, footBoxes, groundBoxes } from '../world/city';
 import { begin, rules, sim } from './flowers.checks';
+import { staysOn } from './thrown.checks';
 import { checkEarthNature } from './nature.checks';
 import {
+	NATURE_BARE_IDS,
 	NATURE_COVER_IDS,
+	NATURE_LEAFY_IDS,
 	NATURE_OPEN_IDS,
 	NATURE_SOLID_DRESSING_IDS,
 	NATURE_TREE_IDS,
@@ -60,6 +65,43 @@ describe('Earth town plants and rocks, ring by ring (#3407)', () => {
 		const placed = dressCity(city, { lowPower: false });
 		expect(placed.some((p) => p.item.startsWith('grove/'))).toBe(true);
 		expect(placed.some((p) => p.item.startsWith('nature/'))).toBe(false);
+	});
+
+	it("draws each oak, birch and dead tree finer near, then coarser copies of the same size out to the pack's reach (#4294)", () => {
+		for (const id of [...NATURE_LEAFY_IDS, ...NATURE_BARE_IDS]) {
+			const item: ItemRef = `nature/${id}`;
+			for (const lowPower of [false, true]) {
+				const copies = standInsOf(item, lowPower);
+				const leafy = (NATURE_LEAFY_IDS as readonly string[]).includes(id);
+				expect(copies.map((s) => s.item)).toEqual(
+					leafy ? [`${item}.mid`, `${item}.far`] : [`${item}.far`]
+				);
+				let [near, triangles] = [reachOf(item, lowPower), itemTriangles(item)];
+				for (const s of copies) {
+					// Each takes over where the one before fades, lighter, a tree still, and no bigger or smaller.
+					expect(s.near, s.item).toBe(near);
+					expect(itemTriangles(s.item), s.item).toBeLessThan(triangles / 2);
+					expect(itemSize(s.item), s.item).toEqual(itemSize(item));
+					expect(isTreeItem(s.item), s.item).toBe(true);
+					[near, triangles] = [s.reach, itemTriangles(s.item)];
+				}
+				expect(near).toBe((id === 'dead-desert-tree' ? 420 : 480) * (lowPower ? 0.6 : 1));
+			}
+		}
+	});
+
+	it('keeps the trees within 160,000 triangles, 95,000 on low power, where they stand thickest (#4294)', () => {
+		// Seed 5: 144,118 and 88,857, copies fading over each other and the gather's slack counted.
+		const trees = dressCity(layout, { lowPower: false }).filter((p) => isTreeItem(p.item));
+		for (const [lowPower, line] of [
+			[false, 160_000],
+			[true, 95_000]
+		] as const) {
+			const most = Math.max(
+				...trees.map((t) => trianglesFrom(trees, [t.x, t.y + 2, t.z], lowPower, 20))
+			);
+			expect(most).toBeLessThan(line);
+		}
 	});
 
 	it('classifies every nature item cleanly into post, structure, dressing, or open', () => {
@@ -235,7 +277,7 @@ describe('Earth town plants and rocks, ring by ring (#3407)', () => {
 				const step = stepRun(
 					run,
 					hands({ foot: () => ({ ...STAND_STILL, forward: 1, gas: true }) }),
-					rules
+					staysOn(rules)
 				);
 				run = step.run;
 				if (!bumped && step.drive?.step?.bump !== undefined) {

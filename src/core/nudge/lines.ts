@@ -21,11 +21,16 @@ export const LINES = {
 } as const;
 export type LineId = keyof typeof LINES;
 
+/** How a line's errand is done (#4330), by the Use's `key`; on touch there is none, and the prompt is the button. */
+export const HOW: Partial<Record<LineId, (key: string | null) => string>> = {
+	refuel: (key) =>
+		key
+			? `Stand beside it and hold ${key} to pour in a canister`
+			: 'Stand beside it and hold the Fill tank button to pour in a canister'
+};
+
 /** The lines that call for something: up when the player is lost, blinking twice as they come. */
 export const FLASHES: ReadonlySet<LineId> = new Set<LineId>(['breach']);
-
-export const isLineId = (x: unknown): x is LineId =>
-	typeof x === 'string' && Object.hasOwn(LINES, x);
 
 /** The line on screen, and for how long it has been. */
 export interface LineUp {
@@ -33,14 +38,9 @@ export interface LineUp {
 	readonly ms: number;
 }
 
-/** Who a line greets: only a device that has not done what it asks yet, or everybody. */
-export type MissionText = 'first' | 'every';
-
 /**
- * Options > Experimental > Mission text: null (off) unless `?missiontext=first`
- * or `every`. `sim`: core decides when each line is due.
+ * On every run, for everyone (#4103, David: "mission text every run"), unless
+ * `?missiontext=off`, for captures and tests. `sim`: core decides when each line is due.
  */
-export function pickMissionText(search: string): MissionText | null {
-	const said = new URLSearchParams(search).get('missiontext')?.trim().toLowerCase();
-	return said === 'first' || said === 'every' ? said : null;
-}
+export const pickMissionText = (search: string): boolean =>
+	new URLSearchParams(search).get('missiontext')?.trim().toLowerCase() !== 'off';

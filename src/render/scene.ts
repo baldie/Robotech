@@ -5,7 +5,9 @@ import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math'
 import { ImportMeshAsync, LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import './gltf';
-import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
+import { GAME_MODELS, GAME_VARIANT, NEW_VERITECH_MODEL, variantRoot } from './gameAssets';
+import { craftNozzles, pickNewVeritech } from './newVeritech';
+import { createPartSwap, warmHidden } from './partSwap';
 import { setCraftMeshes } from './casters';
 import { createCraftHold } from './craftHold';
 import { createCraftSnapshot, narrowIndices, type CraftSnapshot } from './craftSnapshot';
@@ -59,8 +61,10 @@ import { createFilmPass } from './city/filmPass';
 import { createHallucinationPass } from './city/hallucinationPass';
 import { pickCityLights } from './city/cityLights';
 import { cityLookOf, setCityAir } from './city/haze';
-import { TOWN_LIGHT } from './city/townLight';
+import { movingLight, TOWN_LIGHT, TOWN_LIGHTS } from './city/townLight';
 import { createDaySky } from './sky/daySky';
+import { createSunDown, type SunDownView } from './sky/sunDownView';
+import { pickSunDown } from '../core/earth/sunDown';
 import { pickBurner } from '../core/exhaust/plume';
 import type { Jet } from '../core/exhaust/scorch';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
@@ -96,6 +100,7 @@ import {
 } from './feetSteer';
 import { pickWingSweep } from './wingSweep';
 import type { ArmReach, createTransformView, TransformView } from './transform';
+import { leanOver, type CarriedGait } from './weight';
 import type { Gait } from '../core/guardian/guardian';
 import {
 	CAMERA_FOV,
@@ -123,6 +128,8 @@ const FOV = CAMERA_FOV;
 export interface GameScene {
 	readonly scene: Scene;
 	readonly mission: MissionView;
+	/** The Earth town's sun, going down with the waves (#4264); null with the switch off, and anywhere else. */
+	readonly sunDown: SunDownView | null;
 	/** A world point on the last rendered frame, in normalised device coordinates (y up) (#270). */
 	project(point: Vec3): { x: number; y: number; behind: boolean };
 	/** How the Fighter's feet are steered from the next `render` on (#2979, render/feetSteer); nothing with `?feetsteer=off`. */
@@ -145,7 +152,8 @@ export interface GameScene {
 		form?: {
 			readonly progress: number;
 			readonly stand?: number;
-			readonly gait: Gait;
+			/** The walk, and how the body carries it (#4078, render/weight). */
+			readonly gait: CarriedGait;
 			/** The model's turn toward the gun's aim (#397), radians about its up, plus right. */
 			readonly turn?: number;
 			/** 0..1 (#398): the legs coming down into the standing pose. */
@@ -168,6 +176,8 @@ export interface GameScene {
 			readonly canopy?: number;
 			/** The pilot is out on foot: the seat is empty. */
 			readonly out?: boolean;
+			/** They are in it, but still drawn climbing in (#4084): the seat is empty until they are. */
+			readonly climbing?: boolean;
 			/** The foot thrusters' target, 0..1 (#398, core/guardian footThrust). */
 			readonly plume?: number;
 			/** The two upper nozzles' target, 0..1 (#2245, core/guardian upperThrust): forward thrust in the air. */
@@ -373,7 +383,9 @@ export async function createScene(
 	const cityAir = pickCityAir(search, lowPower);
 	// Nobody lives in the Earth town (#2889): no window, lamp or shop is lit.
 	// It has a sun and an air of its own (#2890).
-	if (biome === 'earth') setCityAir(scene, cityAir, null, TOWN_LIGHT);
+	// The sun goes down (#4264): a light of its own, that a run changes.
+	const sinking = biome === 'earth' && pickSunDown(search) ? movingLight() : null;
+	if (biome === 'earth') setCityAir(scene, cityAir, null, sinking ?? TOWN_LIGHT);
 	else setCityAir(scene, cityAir, pickCityLights(search, lowPower));
 	// Every Veritech in cel bands (#2839), other players' too; `?craftcel=off` for the smooth paint.
 	setCraftCel(scene, pickCraftCel(search));
@@ -424,8 +436,11 @@ export async function createScene(
 	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
 	// opened in memory and loaded from bytes. The old one was retired in #717.
 	const newSdf1 = biome === 'space';
-	const models = GAME_MODELS;
-	const craftModel = CRAFTS[PLAYER_CRAFT].model;
+	// The New Veritech in its place (#4282, Options > Experimental).
+	const newVeritech = pickNewVeritech(search);
+	const todays = CRAFTS[PLAYER_CRAFT].model;
+	const craftModel = newVeritech ? NEW_VERITECH_MODEL : todays;
+	const models = GAME_MODELS.map((id) => (id === todays ? craftModel : id));
 	const variantOf = (id: string) => (id === craftModel ? craftVariant : GAME_VARIANT);
 	const roots = models.map((id) => variantRoot(id, variantOf(id)));
 	// The new SDF-1's blob is one more file for the load bar, after the models (#589).
@@ -477,7 +492,7 @@ export async function createScene(
 	if (outside) {
 		const { key, haze } = cityLookOf(scene);
 		scene.clearColor = new Color4(...haze, 1);
-		createDaySky(scene, key, haze);
+		createDaySky(scene, key, haze, sinking ? TOWN_LIGHTS[0].sky : undefined);
 	} else createStars(scene);
 	// The battle's silhouettes now; its 3D hulls (#155; `?hulls=flat` for none)
 	// swap in when the flagship arrives. The first frame never waits for them.
@@ -510,7 +525,8 @@ export async function createScene(
 	const [results, newCarrier] = await Promise.all([loading, sealedCarrier]);
 	const loaded = (id: string) => results[models.indexOf(id)]!;
 	const craft = CRAFTS[PLAYER_CRAFT];
-	const hero = loaded(craft.model);
+	const hero = loaded(craftModel);
+	const nozzles = craftNozzles(newVeritech);
 	// Null in the city (#244), which never loads it.
 	newCarrier?.addAllToScene();
 	const carrier = newCarrier ? newCarrier.meshes : null;
@@ -520,7 +536,7 @@ export async function createScene(
 	const { x, y, z, w } = craft.alignment;
 	aircraftHeading.rotationQuaternion = new Quaternion(x, y, z, w);
 	const burner = exhaust.look
-		? exhaust.craft(PLAYER_CRAFT, fighter, craft.nozzles, exhaust.look[PLAYER_CRAFT])
+		? exhaust.craft(PLAYER_CRAFT, fighter, nozzles, exhaust.look[PLAYER_CRAFT])
 		: null;
 	if (shimmerAllowed({ lowPower, burners: !!exhaust.look, search })) {
 		createShimmer(scene, camera, exhaust.burners);
@@ -586,6 +602,8 @@ export async function createScene(
 			);
 		}
 	]);
+	/** What stands unseen in the paint of the New Veritech's hidden parts (#4325). */
+	let warmed: ReturnType<typeof warmHidden> = [];
 	function fit(
 		parts: readonly AbstractMesh[],
 		nodes: readonly TransformNode[],
@@ -594,7 +612,7 @@ export async function createScene(
 	) {
 		// The feet steer (#2979): the space model's nozzles come apart first.
 		const parted = feetSteer ? partNozzles(parts, nodes) : null;
-		feet = parted && createFeetView(parted.pivots, burner, craft.nozzles);
+		feet = parted && createFeetView(parted.pivots, burner, nozzles);
 		const meshes = parted?.meshes ?? parts;
 		heroMeshes = meshes;
 		narrowIndices(meshes);
@@ -604,7 +622,7 @@ export async function createScene(
 		craftFade.fit(meshes);
 		dropCanopy();
 		// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
-		dropCanopy = tuneCanopy(scene, meshes, canopyLook, mission.masked);
+		dropCanopy = tuneCanopy(scene, meshes, canopyLook, mission.masked, () => warmed);
 		tagWorld(meshes);
 		lighting.shade(meshes);
 		// The craft's pixels carry its stencil bit, for the reticle's depth test (#983).
@@ -621,6 +639,11 @@ export async function createScene(
 		// The transformation (#218), scrubbed by the run; only the guardian variant has it.
 		for (const group of groups) group.stop();
 		transform = make ? make(groups) : null;
+		// The New Veritech's own model is one for every form: with nothing to transform it, a Fighter.
+		if (!transform) createPartSwap(nodes);
+		const were = warmed;
+		warmed = warmHidden(nodes);
+		for (const mesh of were) mesh.dispose();
 		// Its torso and arms turn as it takes aim (#4077): merged each on its own pivot.
 		if (takesAim && transform?.turning) letBodyTurn(meshes, transform.turning);
 		// Fighter form starts whole: legs split off only once it leaves Fighter (#2311).
@@ -693,6 +716,7 @@ export async function createScene(
 	return {
 		scene,
 		mission,
+		sunDown: sinking && createSunDown(scene, sinking),
 		shade: (meshes) => lighting.shade(meshes),
 		standIn(meshes, root) {
 			const held = lighting.addStandIn(meshes, root);
@@ -798,7 +822,7 @@ export async function createScene(
 			// Once more on the frame it is back to Fighter, to put every part home:
 			// a replay out of the city (#302) passes no form, mid-transform or not.
 			// The canopy and the seat (#398): open and empty while the pilot is out.
-			cockpit?.pose(form?.canopy ?? 0, !form?.out);
+			cockpit?.pose(form?.canopy ?? 0, !form?.out && !form?.climbing);
 			// The feet's plumes (#398): nothing until it stands on its thrusters.
 			for (const b of footBurners) {
 				b.drive(form?.plume ?? 0, engine.getDeltaTime());
@@ -823,7 +847,9 @@ export async function createScene(
 				fighter.rotationQuaternion!.multiplyInPlace(bodyTurn);
 			}
 			// Leaning in after the hand (#701): the model along the nose, the pivot where it was.
-			aircraftHeading.position.z = form?.reach?.lean ?? 0;
+			// And over its soles as it moves (#4078), before the pose: an aim is solved in the frame it leans.
+			leanOver(aircraftHeading, craft.alignment, form?.gait.lean);
+			aircraftHeading.position.z += form?.reach?.lean ?? 0;
 			// Legs are their own bucket only once it leaves Fighter; whole again on return (#2311).
 			// The copies come over the frames after, not in the one it changes in (#2869).
 			hold.step();
@@ -843,7 +869,7 @@ export async function createScene(
 					form?.airStrafe ?? 0,
 					form?.aim ?? null
 				);
-				aircraftHeading.position.y = gait.bob - transform.sink();
+				aircraftHeading.position.y += gait.bob - transform.sink();
 			}
 			if (wingSweep) transform?.sweep(form?.sweep ?? 0);
 			feet?.tilt(steered);

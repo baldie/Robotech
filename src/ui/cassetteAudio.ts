@@ -17,6 +17,7 @@
 import ogg from '../../assets/audio/music/minmei_song_1.ogg?url';
 import aac from '../../assets/audio/music/minmei_song_1.m4a?url';
 import { songVoice } from '../core/audio/cassetteSong';
+import { fadeGain, MUSIC_MIX } from '../core/audio/musicMix';
 import { SONG_VERB, songImpulse } from '../core/audio/songVerb';
 import type { Ear } from '../core/audio/intruder';
 import type { Vec3 } from '../core/math';
@@ -39,8 +40,10 @@ export interface CassetteAudio {
 	 * Returns the song's level as heard (0 when silent), for the soundtrack's duck.
 	 * `fadeOut`: true when core ended the song on time (stereo still stands), so a
 	 * longer custom file fades out smoothly instead of snapping off (#3581).
+	 * `mia`: the player is MIA, so the song fades out as the soundtrack does
+	 * (#4287) and runs on unheard: in a shared world it is still everyone's.
 	 */
-	frame(stereo: Vec3, playing: boolean, ear: Ear | null, fadeOut?: boolean): number;
+	frame(stereo: Vec3, playing: boolean, ear: Ear | null, fadeOut?: boolean, mia?: boolean): number;
 	/** A restart (#181), or a new disc put in (#1969): the next play starts the song from the top. */
 	rewind(): void;
 	/**
@@ -148,6 +151,8 @@ export function createCassetteAudio(
 	let asking = false;
 	let broken = false;
 	let pausing: ReturnType<typeof setTimeout> | null = null;
+	/** When the MIA fade began (context seconds); -Infinity if no song was playing then, null while not MIA. */
+	let miaFrom: number | null = null;
 
 	function fallbackFromOverride() {
 		if (overrideUrl === null) return;
@@ -264,7 +269,9 @@ export function createCassetteAudio(
 	}
 
 	return {
-		frame(stereo, playing, ear, fadeOut = false) {
+		frame(stereo, playing, ear, fadeOut = false, mia = false) {
+			if (!mia) miaFrom = null;
+			else if (!playing || !wanted) miaFrom = -Infinity;
 			if (!song && !overrideUrl) {
 				stop(fadeOut);
 				return 0;
@@ -274,7 +281,7 @@ export function createCassetteAudio(
 				stop(fadeOut);
 				return 0;
 			}
-			if (route?.ctx !== bus.ctx) connect(bus.ctx, bus.out);
+			if (route?.ctx !== bus.ctx) connect(bus.ctx, bus.song ?? bus.out);
 			const r = route!;
 			wanted = true;
 			if (pausing) {
@@ -283,13 +290,19 @@ export function createCassetteAudio(
 			}
 			const heard = songVoice(stereo, ear);
 			const t = r.ctx.currentTime;
-			r.gain.gain.setTargetAtTime(heard.gain, t, FOLLOW_S);
+			if (mia) miaFrom ??= t;
+			const left =
+				miaFrom === null ? 1 : Math.max(0, 1 - ((t - miaFrom) * 1000) / MUSIC_MIX.fadeMs);
+			const gain = heard.gain * fadeGain(left);
+			r.gain.gain.setTargetAtTime(gain, t, FOLLOW_S);
 			r.pan?.pan.setTargetAtTime(heard.pan, t, FOLLOW_S);
 			if (el && el.paused && (overrideUrl !== null || !el.ended)) start();
-			return broken ? 0 : heard.gain;
+			return broken ? 0 : gain;
 		},
 		rewind() {
 			stop();
+			// Another disc while MIA is not the one that was fading.
+			if (miaFrom !== null) miaFrom = -Infinity;
 			if (el) el.currentTime = 0;
 		},
 		setOverride(url, onBroken) {

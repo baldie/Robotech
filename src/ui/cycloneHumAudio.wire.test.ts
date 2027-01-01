@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hum = vi.hoisted(() => ({
 	made: vi.fn(),
-	fail: vi.fn(),
 	step: vi.fn(),
 	frame: vi.fn(),
 	stop: vi.fn()
@@ -10,7 +9,7 @@ const hum = vi.hoisted(() => ({
 vi.mock('./cycloneHumAudio', () => ({
 	createCycloneHumAudio: () => {
 		hum.made();
-		return { ...hum, sounding: { engine: false, noticed: false } };
+		return { ...hum, sounding: false };
 	}
 }));
 

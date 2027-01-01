@@ -1,7 +1,7 @@
-// A cracked cell's hum (#2900): the Cyclone's own (core/audio/cycloneHum), from
+// A cracked cell's hum (#2900): Glass (core/audio/cycloneHum), from
 // where the cell lies, on the engine's bus. Loaded with the first one thrown.
 // One voice, the nearest's; made when it is first heard and taken down once silent.
-import { STOPPED, humMix, looseShare, stepSpool } from '../core/audio/cycloneHum';
+import { humMix, looseShare, stepSpool } from '../core/audio/cycloneHum';
 import { tramChimePan, type TramEar } from '../core/audio/tram';
 import type { Vec3 } from '../core/math';
 import { voice, type Voice } from './cycloneHumAudio';
@@ -21,7 +21,7 @@ export function createDecoyHumAudio(engine: {
 }): DecoyHumAudio {
 	let made: BaseAudioContext | null = null;
 	let last = 0;
-	let spool = STOPPED;
+	let up = 0;
 	/** Where the one heard lies: it dies from there. */
 	let at: Vec3 | null = null;
 	let playing: { voice: Voice; pan: StereoPannerNode | null } | null = null;
@@ -42,14 +42,14 @@ export function createDecoyHumAudio(engine: {
 			if (calling) {
 				const [near] = [...calling].sort((a, b) => off(a) - off(b));
 				if (near) at = near;
-				spool = stepSpool(spool, near ? 'on' : 'dying', dt);
+				up = stepSpool(up, !!near, dt);
 			}
-			if (spool.up <= 0 || !at) {
+			if (up <= 0 || !at) {
 				playing?.voice.stop();
 				playing = null;
 				return;
 			}
-			const mix = humMix({ speed: 0, boost: 0 }, spool.up);
+			const mix = humMix(up);
 			if (!playing) {
 				const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
 				pan?.connect(out);

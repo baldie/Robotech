@@ -10,6 +10,7 @@ import { DRIVE } from '../core/drive';
 import { townLayout } from '../core/earth/town';
 import { WAVES, type Waves } from '../core/waves/waves';
 import { createCityAudio } from './cityAudio';
+import wireCycloneEngineAudio from './cycloneEngineAudio.wire';
 import wireCycloneHumAudio from './cycloneHumAudio.wire';
 import wireCycloneRideAudio from './cycloneRideAudio.wire';
 import { wireArmourJetsAudio } from './armourJetsAudio.wire';
@@ -91,6 +92,7 @@ const DRIVE_RULES = {
 	tuning: DRIVE,
 	code: {
 		engineOn: () => true,
+		runsLoose: () => false,
 		ARMOUR
 	}
 };
@@ -250,9 +252,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Earth Victory and End run silence every Cyclone and town loop (#3791)', () => {
-	it('silences Cyclone hum when wave 3 is won (riding or seated idling) and on End run, and resumes in Endless', async () => {
+	it('silences the Cyclone engine when wave 3 is won (riding or seated idling) and on End run, and resumes in Endless', async () => {
 		const fake = fakeAudioEngine();
-		const wire = wireCycloneHumAudio({
+		const wire = wireCycloneEngineAudio({
 			engine: fake.engine,
 			search: '',
 			onEarth: true,
@@ -264,7 +266,7 @@ describe('Earth Victory and End run silence every Cyclone and town loop (#3791)'
 		await vi.waitFor(() => {
 			fake.ctx.currentTime += 1 / 60;
 			wire.frame!(frameCtx());
-			expect(bodyDataset['cycloneHum']).toBe('engine');
+			expect(bodyDataset['cycloneEngine']).toBe('ridden');
 		});
 		for (let i = 0; i < 60; i++) {
 			fake.ctx.currentTime += 1 / 60;
@@ -272,7 +274,7 @@ describe('Earth Victory and End run silence every Cyclone and town loop (#3791)'
 		}
 		expect(fake.loud()).toBeGreaterThan(0);
 
-		// Before Victory stamp freezes the world (phaseMs < victoryMs): hum still plays.
+		// Before Victory stamp freezes the world (phaseMs < victoryMs): engine still plays.
 		fake.ctx.currentTime += 1 / 60;
 		wire.frame!(
 			frameCtx({
@@ -281,7 +283,7 @@ describe('Earth Victory and End run silence every Cyclone and town loop (#3791)'
 		);
 		expect(fake.loud()).toBeGreaterThan(0);
 
-		// Victory stamp down while run.drive still holds 18.6 m/s: hum stops immediately.
+		// Victory stamp down while run.drive still holds 18.6 m/s: engine stops immediately.
 		fake.ctx.currentTime += 1 / 60;
 		wire.frame!(
 			frameCtx({
@@ -289,9 +291,9 @@ describe('Earth Victory and End run silence every Cyclone and town loop (#3791)'
 			})
 		);
 		expect(fake.loud()).toBe(0);
-		expect(bodyDataset['cycloneHum']).toBe('');
+		expect(bodyDataset['cycloneEngine']).toBe('');
 
-		// Endless chosen from Victory: hum resumes smoothly.
+		// Endless chosen from Victory: engine resumes smoothly.
 		for (let i = 0; i < 30; i++) {
 			fake.ctx.currentTime += 1 / 60;
 			wire.frame!(
@@ -301,9 +303,9 @@ describe('Earth Victory and End run silence every Cyclone and town loop (#3791)'
 			);
 		}
 		expect(fake.loud()).toBeGreaterThan(0);
-		expect(bodyDataset['cycloneHum']).toBe('engine');
+		expect(bodyDataset['cycloneEngine']).toBe('ridden');
 
-		// End run in endless (`waves.over === 'quit'`) while seated with engine running: hum stops.
+		// End run in endless (`waves.over === 'quit'`) while seated with engine running: engine stops.
 		fake.ctx.currentTime += 1 / 60;
 		wire.frame!(
 			frameCtx({
@@ -311,7 +313,7 @@ describe('Earth Victory and End run silence every Cyclone and town loop (#3791)'
 			})
 		);
 		expect(fake.loud()).toBe(0);
-		expect(bodyDataset['cycloneHum']).toBe('');
+		expect(bodyDataset['cycloneEngine']).toBe('');
 	});
 
 	it('silences the noticed hum on foot (#3468) on Victory, End run and MIA, and resumes in Endless', async () => {
@@ -525,5 +527,36 @@ describe('Earth Victory and End run silence every Cyclone and town loop (#3791)'
 			);
 		}).not.toThrow();
 		await settle();
+	});
+});
+
+describe('riding the Cyclone across the town (#4285)', () => {
+	it('plays the engine alone on grass, and the tyres again back on the road', async () => {
+		const wires = [wireCycloneEngineAudio, wireCycloneRideAudio].map((wire) => {
+			const fake = fakeAudioEngine();
+			const deps = { engine: fake.engine, search: '', onEarth: true, lowPower: () => false };
+			return { fake, wire: wire(deps) };
+		});
+		const [engine, tyres] = wires.map((w) => w.fake);
+		const ride = (at: { x: number; z: number }) => {
+			const run = { ...frameCtx().run, drive: { ...RIDING, y: 0, ...at } };
+			for (const { fake, wire } of wires) {
+				fake.ctx.currentTime += 1 / 60;
+				wire.frame!(frameCtx({ run }));
+			}
+		};
+		const road = { x: 0, z: 0 };
+		await vi.waitFor(() => {
+			ride(road);
+			expect(bodyDataset).toMatchObject({ cycloneEngine: 'ridden', cycloneRide: 'road' });
+		});
+
+		for (let i = 0; i < 60; i++) ride({ x: 40, z: 25 });
+		expect(bodyDataset).toMatchObject({ cycloneEngine: 'ridden', cycloneRide: '' });
+		expect(engine!.loud()).toBeGreaterThan(0);
+		expect(tyres!.activeSources()).toHaveLength(0);
+
+		ride(road);
+		expect(bodyDataset).toMatchObject({ cycloneEngine: 'ridden', cycloneRide: 'road' });
 	});
 });

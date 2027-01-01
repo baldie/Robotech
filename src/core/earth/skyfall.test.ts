@@ -178,17 +178,17 @@ describe('a wave out of the sky (#3431)', () => {
 			const e = enforcerIn(start);
 			expect(inSky(e), label).toBe(true);
 			expect(e.position.y, label).toBeGreaterThan(minY);
-			const landTremors: {
-				readonly at: { x: number; y: number; z: number };
-				readonly speed: number;
-			}[] = [];
+			// Its body hitting the ground stands for the landing, once (#4167).
+			const crashes: { readonly x: number; readonly y: number; readonly z: number }[] = [];
+			const landTremors: number[] = [];
 			const stepTremors: number[] = [];
 			const heavySteps: number[] = [];
 			const touched: { x: number; y: number; z: number }[] = [];
 			const end = play(kill(start, tenth, e.id, e.health.max), 10, tenth, (step) => {
 				for (const t of step.tremors ?? []) {
 					if (t.who !== 'enforcer') continue;
-					if (t.kind === 'land') landTremors.push({ at: t.at, speed: t.speed });
+					if (t.kind === 'land') landTremors.push(step.run.clock);
+					if (t.kind === 'crash') crashes.push(t.at);
 					if (t.kind === 'step') stepTremors.push(step.run.clock);
 				}
 				if (step.scouts?.heavy?.steps?.length) heavySteps.push(step.run.clock);
@@ -200,17 +200,16 @@ describe('a wave out of the sky (#3431)', () => {
 			expect(end.waves!.kills, label).toBe(1);
 			expect(still.position.y, label).toBeLessThan(2);
 			expect(still.flight ?? still.drop, label).toBeUndefined();
-			expect(landTremors, label).toHaveLength(1);
+			expect(crashes, label).toHaveLength(1);
+			const [at] = crashes;
 			expect(
-				tremorShake(
-					{ ...landTremors[0]!.at, z: landTremors[0]!.at.z - 50 },
-					{ kind: 'land', who: 'enforcer', ...landTremors[0]! }
-				),
+				tremorShake({ ...at!, z: at!.z - 50 }, { kind: 'crash', who: 'enforcer', at: at! }),
 				label
 			).toBeGreaterThan(0);
+			expect(landTremors, label).toEqual([]);
 			expect(stepTremors, label).toEqual([]);
 			expect(heavySteps, label).toEqual([]);
-			expect(touched, label).toHaveLength(1);
+			expect(touched, label).toEqual([]);
 		}
 	});
 
@@ -227,13 +226,15 @@ describe('a wave out of the sky (#3431)', () => {
 		const chief = up(run).find((s) => s.kind === 'soldier')!;
 		expect(inSky(chief)).toBe(true);
 		expect(up(run).some((s) => !s.kind && apart(s.position, chief.position) < 25)).toBe(true);
-		const { run: down } = untilDown({ ...run, scouts: [chief] }, crowd);
+		const { downs } = untilDown({ ...run, scouts: [chief] }, crowd);
+		const down = downs[0]!.run;
 		const landed = play(down, 1, crowd).scouts![0]!;
 		expect(landed.flight).toBeUndefined();
-		const later = play(down, 30, crowd).scouts![0]!;
+		// Before it has rested enough to fly (#4163).
+		const later = play(down, 18, crowd).scouts![0]!;
 		expect(later.speed).toBeCloseTo(1.5, 1);
 		const out = (s: Scout) => outwards(s.position.x, s.position.z);
-		expect(out(landed) - out(later)).toBeGreaterThan(35);
+		expect(out(landed) - out(later)).toBeGreaterThan(20);
 	});
 
 	it('is lights first, then shapes: no body till well on the way down, and all of them before they land', () => {

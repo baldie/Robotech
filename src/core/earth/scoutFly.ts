@@ -31,6 +31,7 @@ import { officeAcRect } from './officeStair';
 import { localTop } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { clamp, type Vec3 } from '../math';
+import type { Alert } from '../guide/alert';
 import { LAYER } from '../world/layers';
 import { isGone, type World, type WorldBox } from '../world/world';
 import {
@@ -47,6 +48,7 @@ import {
 	rectShape,
 	shapeRect,
 	STANDS,
+	type Bulk,
 	type OpenGround,
 	type Reach,
 	type Shape,
@@ -136,6 +138,21 @@ export interface Sky {
 	roofUnder(p: Vec3): number | undefined;
 }
 
+/**
+ * `alert` with whom it sees put on the ground they are over while they are `aloft` (#4220): as high
+ * as a low eave is not on the roof, and where they are lost sight of is where it looks for them,
+ * and where one that leads the rest sends them (#4260).
+ */
+export function placed(
+	alert: Alert,
+	quarry: { readonly position: Vec3; readonly aloft?: true } | null,
+	{ ground }: Pick<Sky, 'ground'>
+): Alert {
+	if (!quarry?.aloft || alert.at !== quarry.position) return alert;
+	const { x, z } = quarry.position;
+	return { ...alert, at: { x, y: ground.height(x, z), z } };
+}
+
 /** How big its ball of thrust is, 0 (out) to 1. */
 export function thrustOf(f: Flight | undefined): number {
 	if (!f) return 0;
@@ -202,8 +219,11 @@ function makeSky(
 	world: World,
 	ground: OpenGround,
 	down: ReadonlySet<number>,
-	body: number
+	body: number,
+	by: Bulk
 ): Sky {
+	/** On a roof it keeps so much further than a Scout from the edge and what stands there (m). */
+	const wider = by.body - OPEN_GROUND.body;
 	const boxes = world.boxes.filter((e) => !isGone(world, e));
 	const solids: Filed[] = [];
 	for (const e of boxes) {
@@ -231,7 +251,8 @@ function makeSky(
 				(made = roofFloor(
 					boxes.filter((e) => e.building === id && !!(e.layers & LAYER.BUILDING)).map((e) => e.box),
 					onRoofs[id] ?? [],
-					!!layout.buildings[id]?.prefab
+					!!layout.buildings[id]?.prefab,
+					wider
 				))
 			);
 		return made;
@@ -312,7 +333,8 @@ function roofFloor(
 	parts: readonly World['boxes'][number]['box'][],
 	standing: readonly Standing[],
 	/** A pre-built home (#2912): its roof is the slants either side of its ridge, and nothing under a hole. */
-	home = false
+	home = false,
+	wider = 0
 ): Roof | null {
 	const topOf = (b: (typeof parts)[number]) => b.center.y + b.half.y;
 	const highest = (of: typeof parts) => [...of].sort((a, b) => topOf(b) - topOf(a))[0];
@@ -348,8 +370,9 @@ function roofFloor(
 			z0: Math.min(...rects.map((r) => r.z0)),
 			z1: Math.max(...rects.map((r) => r.z1))
 		},
-		-ROOF.edge
+		-ROOF.edge - wider
 	);
+	const body = ROOF.body + wider;
 	// Past every slant, over a hole in them or a corner, it is as the nearest one's edge.
 	const surface = (x: number, z: number) => {
 		let near = Infinity;
@@ -370,8 +393,8 @@ function roofFloor(
 					...[-feet, 0, feet].flatMap((dx) => [-feet, 0, feet].map((dz) => surface(x + dx, z + dz)))
 				)
 		: surface;
-	const floor = openFloor({ bounds, body: ROOF.body, standing, height });
-	const wide = standing.map((s) => rectShape(grown(s, ROOF.body)));
+	const floor = openFloor({ bounds, body, standing, height });
+	const wide = standing.map((s) => rectShape(grown(s, body)));
 	const stands = (p: Spot) =>
 		p.x >= bounds.x0 &&
 		p.x <= bounds.x1 &&
@@ -404,15 +427,17 @@ export function skyOf(
 	world: World,
 	fallen: (building: number) => boolean = () => false,
 	/** How far off what stands its middle keeps (m): a Scout's, or a bigger one's (#3432). */
-	body: number = OPEN_GROUND.body
+	body: number = OPEN_GROUND.body,
+	/** Whose ground and roofs it gets about on (#4289): a Scout's, unless it says. */
+	by: Bulk = OPEN_GROUND
 ): Sky {
-	const ground = openGroundOf(layout, world, fallen);
+	const ground = openGroundOf(layout, world, fallen, by);
 	let skies = made.get(ground);
 	if (!skies) made.set(ground, (skies = new Map()));
 	let sky = skies.get(body);
 	if (!sky) {
 		const down = new Set(layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : [])));
-		skies.set(body, (sky = makeSky(layout, world, ground, down, body)));
+		skies.set(body, (sky = makeSky(layout, world, ground, down, body, by)));
 	}
 	return sky;
 }
@@ -420,7 +445,7 @@ export function skyOf(
 /** What it stands on at `to`. */
 const floorAt = (sky: Sky, { roof }: Landing): OpenGround =>
 	(roof === undefined ? null : sky.roof(roof)) ?? sky.ground;
-const heightAt = (sky: Sky, to: Landing): number => floorAt(sky, to).height(to.x, to.z);
+export const heightAt = (sky: Sky, to: Landing): number => floorAt(sky, to).height(to.x, to.z);
 
 /** Flight speed, climb, clearance and limits: `FLY` for Scouts, or a bigger Invid's own (#3732). */
 export type FlyTuning = Readonly<
@@ -457,14 +482,20 @@ export const skyOpen = (sky: Sky, p: Spot, on: Landing['roof']): boolean =>
 /** Whom it keeps clear of as it lands: others, by where they are or are about to be, each by so much. */
 export interface Taken extends Vec3 {
 	readonly by: number;
+	/** Another's own place to stand: how far it still is from it (m), 0 once it is on it. Whoever is nearer theirs keeps it (#4346). */
+	readonly left?: number;
 }
+
+/** Whether `t` is in the way of one standing at `p`, `y` up. */
+const blocks = (t: Taken, p: Spot, y: number): boolean =>
+	Math.abs(t.y - y) <= 3 && apart(t, p) < t.by - 1e-6;
 
 /** The spot nearest `to` it can land on with nobody there; null where there is none. */
 export function roomAt(sky: Sky, to: Landing, taken: readonly Taken[]): Landing | null {
 	const floor = floorAt(sky, to);
 	const free = (p: Spot) => {
 		const y = floor.height(p.x, p.z);
-		return taken.every((t) => Math.abs(t.y - y) > 3 || apart(t, p) >= t.by - 1e-6);
+		return !taken.some((t) => blocks(t, p, y));
 	};
 	if (free(to)) return to;
 	let best: Landing | null = null;
@@ -598,6 +629,13 @@ export function flyOn(
 	if (apart(free, to) > 0.01) to = { ...to, ...free };
 	const room = roomAt(sky, to, taken);
 	if (room && room !== to && ms + flightMs(sky, here, room, t) <= t.longestMs) to = room;
+	else if (room !== to) {
+		// It is another's, who is nearer it: both making for it, they would hold each other off it for
+		// good (#4346). It gives way to the next best, or to the ground, however long it has been up.
+		const [y, far] = [heightAt(sky, to), apart(here, to)];
+		if (taken.some((o) => o.left !== undefined && o.left <= far && blocks(o, to, y)))
+			to = room ?? roomAt(sky, sky.ground.free(here), taken) ?? to;
+	}
 
 	const left = apart(here, to);
 	const [ux, uz] = left > 1e-6 ? [(to.x - here.x) / left, (to.z - here.z) / left] : [0, 0];

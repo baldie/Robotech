@@ -44,6 +44,8 @@ export const MISSILE = {
 	salvo: 12,
 	/** Ms between launches in a salvo: the ripple, about half a second for twelve. */
 	rippleMs: 45,
+	/** Ms from the press until the first leaves, its panels opening (#4088). The fighter's pods have none to open. */
+	openMs: 0,
 	/** Ms from the last launch, or the ripple cut short, until the pods can fire again. */
 	reloadMs: 5000,
 	/** Metres: the farthest the lock reaches. */
@@ -395,7 +397,7 @@ export function stepMissiles(
 		salvo = true;
 		state.salvos++;
 		state.queued = dumb ? 1 : t.salvo;
-		state.rippleMs = 0;
+		state.rippleMs = dumb ? 0 : t.openMs;
 		state.salvoDumb = dumb;
 		state.salvoHoming = !dumb && state.lock.locked && world.target !== null;
 		state.salvoOn = state.salvoHoming ? (state.lock.on ?? -1) : -1;
@@ -404,8 +406,10 @@ export function stepMissiles(
 	if (state.queued > 0 && !ready) {
 		// Leaving the fighter mid-ripple, the rest stay on their rails: spent with
 		// their salvo, never given back, and the pods reload as after a whole one (#2719).
+		// With its panels still opening, none has: the salvo is kept (#4088).
+		const kept = !state.salvoDumb && state.queued >= t.salvo;
 		state.queued = 0;
-		state.reloadMs = t.reloadMs;
+		state.reloadMs = kept ? 0 : t.reloadMs;
 	} else if (state.queued > 0) {
 		state.rippleMs -= dtMs;
 		while (state.queued > 0 && state.rippleMs <= 1e-6) {

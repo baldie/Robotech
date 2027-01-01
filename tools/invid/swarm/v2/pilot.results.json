@@ -1,0 +1,1286 @@
+{
+	"go": true,
+	"gates": [
+		{
+			"name": "sensitivity",
+			"ok": true,
+			"why": []
+		},
+		{
+			"name": "headroom",
+			"ok": true,
+			"why": []
+		},
+		{
+			"name": "learning",
+			"ok": true,
+			"why": []
+		},
+		{
+			"name": "pairs",
+			"ok": true,
+			"why": []
+		},
+		{
+			"name": "restore",
+			"ok": true,
+			"why": []
+		},
+		{
+			"name": "guardrails",
+			"ok": true,
+			"why": []
+		},
+		{
+			"name": "capacity",
+			"ok": true,
+			"why": []
+		},
+		{
+			"name": "ground",
+			"ok": true,
+			"why": []
+		}
+	],
+	"pins": {
+		"revision": "729f5aeb4ad26ca4299e19ab04fc3218b344a8eb",
+		"node": "v22.24.0",
+		"code": "e905d7d2338afff97f3b9b7c639070cf654e4b388c3e718daddc3e65b5587424",
+		"protocol": "e05a0a50c954bb39",
+		"manifest": "5faf382d7702b9165840cda2c521669143accb799cbefdb39f55c8be4f994ff1",
+		"evaluator": "f28043d058800380d41178ad08253882be6459b6b0f3930e03fdf125710b3d73",
+		"scripts": "5c060b8c1e4e5d173c04989f527774b102ce91e94b473224571ff6adfc6fa6a9",
+		"geometry": "c606fffe7d618527f6463f447a6cb3347cf47e16a55fd9775f20b931865c8c3a",
+		"thresholds": "e29214ca49982e5303c608469edd8214699aff7337cf92b605045b39180b6b38",
+		"budget": "18f73aaa91a06a2baae7ccc398e40cbfd1a1f42380ddba84936f390107e6754f",
+		"directed": "5d5819b7d586fe8df186938616352e49183c114ad5a4bd2fe83e4b1e9860cd8a",
+		"reference": "0079472c3e3001f7fb07f6f857c25a64e3dcc72d92537d81adaf9797767caa33"
+	},
+	"figures": {
+		"cards": {
+			"directed": {
+				"composite": 0.26,
+				"responsive": 0,
+				"collective": 0,
+				"adaptive": 0.5,
+				"plausible": 0.799,
+				"competent": 0
+			},
+			"reference": {
+				"composite": 0.797,
+				"responsive": 1,
+				"collective": 0.438,
+				"adaptive": 1,
+				"plausible": 0.799,
+				"competent": 0.749
+			},
+			"curious.stretch:least": {
+				"composite": 0.859,
+				"responsive": 1,
+				"collective": 0.5,
+				"adaptive": 1,
+				"plausible": 0.799,
+				"competent": 0.997
+			},
+			"bold": {
+				"composite": 0.722,
+				"responsive": 1,
+				"collective": 0.5,
+				"adaptive": 0.833,
+				"plausible": 0.799,
+				"competent": 0.477
+			}
+		},
+		"broken": {
+			"chase": {
+				"composite": 0,
+				"responsive": 0,
+				"collective": 0,
+				"adaptive": 0,
+				"plausible": 0,
+				"competent": 0
+			},
+			"freeze": {
+				"composite": 0,
+				"responsive": 0,
+				"collective": 0,
+				"adaptive": 0,
+				"plausible": 0,
+				"competent": 0
+			},
+			"together": {
+				"composite": 0,
+				"responsive": 0,
+				"collective": 0,
+				"adaptive": 0,
+				"plausible": 0,
+				"competent": 0
+			},
+			"herd": {
+				"composite": 0.31,
+				"responsive": 0.511,
+				"collective": 0,
+				"adaptive": 0.23,
+				"plausible": 0.3,
+				"competent": 0.511
+			},
+			"spam": {
+				"composite": 0,
+				"responsive": 0,
+				"collective": 0,
+				"adaptive": 0,
+				"plausible": 0,
+				"competent": 0
+			},
+			"jitter": {
+				"composite": 0,
+				"responsive": 0,
+				"collective": 0,
+				"adaptive": 0,
+				"plausible": 0,
+				"competent": 0
+			}
+		},
+		"best": "curious.stretch:least",
+		"tops": {
+			"few": {
+				"responsive": 1,
+				"collective": 0.5,
+				"adaptive": 1,
+				"plausible": 0.794,
+				"competent": 0.999
+			},
+			"primary": {
+				"responsive": 1,
+				"collective": 0.5,
+				"adaptive": 1,
+				"plausible": 0.799,
+				"competent": 0.997
+			}
+		},
+		"inert": ["table.protoculture"],
+		"flat": ["leaderless"],
+		"effects": [
+			{
+				"vector": "directed",
+				"open": 0,
+				"chose": {},
+				"ran": {},
+				"held": 0,
+				"bySight": 0,
+				"composite": 0.259,
+				"axes": {
+					"responsive": 0,
+					"collective": 0,
+					"adaptive": 0.5,
+					"plausible": 0.794,
+					"competent": 0
+				},
+				"acted": ["notice", "relay", "falseAlarm", "reach", "leaderless", "passing"],
+				"moved": ["notice", "relay", "falseAlarm", "reach", "leaderless", "passing"],
+				"scored": ["notice", "relay", "falseAlarm", "reach", "passing"]
+			},
+			{
+				"vector": "curious.glance:least",
+				"open": 59,
+				"chose": {
+					"withdraw": 9,
+					"inspect": 28,
+					"carry on": 22
+				},
+				"ran": {
+					"withdraw": 1036,
+					"inspect": 6207
+				},
+				"held": 1,
+				"bySight": 6,
+				"composite": 0.659,
+				"axes": {
+					"responsive": 1,
+					"collective": 0,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.499
+				},
+				"acted": ["notice", "relay", "falseAlarm", "reach", "passing"],
+				"moved": ["notice", "relay", "falseAlarm", "reach", "passing"],
+				"scored": ["relay", "reach", "passing"]
+			},
+			{
+				"vector": "curious.glance:most",
+				"open": 110,
+				"chose": {
+					"glance": 54,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 33
+				},
+				"ran": {
+					"glance": 4050,
+					"withdraw": 770,
+					"inspect": 2981
+				},
+				"held": 1,
+				"bySight": 17,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": ["relay", "falseAlarm", "passing"],
+				"moved": ["relay", "falseAlarm", "passing"],
+				"scored": []
+			},
+			{
+				"vector": "curious.probe:least",
+				"open": 100,
+				"chose": {
+					"glance": 47,
+					"withdraw": 25,
+					"carry on": 34
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 2039
+				},
+				"held": 2,
+				"bySight": 12,
+				"composite": 0.759,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.5
+				},
+				"acted": ["relay", "reach", "passing"],
+				"moved": ["relay", "reach", "passing"],
+				"scored": ["reach", "passing"]
+			},
+			{
+				"vector": "curious.probe:most",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": [],
+				"scored": []
+			},
+			{
+				"vector": "curious.stretch:least",
+				"open": 61,
+				"chose": {
+					"inspect": 46,
+					"glance": 6,
+					"carry on": 12,
+					"withdraw": 3
+				},
+				"ran": {
+					"inspect": 9049,
+					"glance": 450,
+					"withdraw": 310
+				},
+				"held": 2,
+				"bySight": 7,
+				"composite": 0.859,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.999
+				},
+				"acted": ["notice", "relay", "falseAlarm", "reach", "passing"],
+				"moved": ["notice", "relay", "falseAlarm", "reach", "passing"],
+				"scored": ["reach", "passing"]
+			},
+			{
+				"vector": "curious.stretch:most",
+				"open": 100,
+				"chose": {
+					"glance": 47,
+					"withdraw": 25,
+					"carry on": 34
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 2039
+				},
+				"held": 2,
+				"bySight": 12,
+				"composite": 0.759,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.5
+				},
+				"acted": ["relay", "reach", "passing"],
+				"moved": ["relay", "reach", "passing"],
+				"scored": ["reach", "passing"]
+			},
+			{
+				"vector": "curious.alarm:least",
+				"open": 104,
+				"chose": {
+					"glance": 49,
+					"carry on": 44,
+					"inspect": 17
+				},
+				"ran": {
+					"glance": 3675,
+					"inspect": 3069
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": ["notice", "falseAlarm", "leaderless"],
+				"moved": ["notice", "falseAlarm", "leaderless"],
+				"scored": []
+			},
+			{
+				"vector": "curious.alarm:most",
+				"open": 84,
+				"chose": {
+					"withdraw": 31,
+					"glance": 28,
+					"carry on": 27,
+					"inspect": 4
+				},
+				"ran": {
+					"withdraw": 3540,
+					"glance": 2100,
+					"inspect": 1311
+				},
+				"held": 1,
+				"bySight": 18,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": ["notice", "relay", "falseAlarm", "passing"],
+				"moved": ["notice", "relay", "falseAlarm", "passing"],
+				"scored": ["passing"]
+			},
+			{
+				"vector": "curious.habit:least",
+				"open": 113,
+				"chose": {
+					"glance": 57,
+					"withdraw": 28,
+					"inspect": 19,
+					"carry on": 15
+				},
+				"ran": {
+					"glance": 4275,
+					"withdraw": 1778,
+					"inspect": 4177
+				},
+				"held": 2,
+				"bySight": 18,
+				"composite": 0.825,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 0.833,
+					"plausible": 0.794,
+					"competent": 0.999
+				},
+				"acted": ["falseAlarm", "reach", "passing"],
+				"moved": ["falseAlarm", "reach", "passing"],
+				"scored": ["falseAlarm", "reach"]
+			},
+			{
+				"vector": "curious.habit:most",
+				"open": 65,
+				"chose": {
+					"carry on": 52,
+					"inspect": 2,
+					"glance": 14,
+					"withdraw": 1
+				},
+				"ran": {
+					"inspect": 321,
+					"glance": 1050,
+					"withdraw": 72
+				},
+				"held": 0,
+				"bySight": 2,
+				"composite": 0.359,
+				"axes": {
+					"responsive": 0,
+					"collective": 0,
+					"adaptive": 0.5,
+					"plausible": 0.794,
+					"competent": 0.5
+				},
+				"acted": ["notice", "relay", "falseAlarm", "reach", "leaderless", "passing"],
+				"moved": ["notice", "relay", "falseAlarm", "reach", "leaderless", "passing"],
+				"scored": ["notice", "relay", "falseAlarm", "reach", "passing"]
+			},
+			{
+				"vector": "curious.company:least",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": [],
+				"scored": []
+			},
+			{
+				"vector": "curious.company:most",
+				"open": 99,
+				"chose": {
+					"glance": 44,
+					"inspect": 19,
+					"carry on": 34,
+					"withdraw": 8
+				},
+				"ran": {
+					"glance": 3300,
+					"inspect": 3317,
+					"withdraw": 461
+				},
+				"held": 1,
+				"bySight": 22,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": ["notice", "falseAlarm", "reach", "leaderless"],
+				"moved": ["notice", "falseAlarm", "reach", "leaderless"],
+				"scored": ["reach"]
+			},
+			{
+				"vector": "table.contact:least",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": ["bait"],
+				"scored": ["bait"]
+			},
+			{
+				"vector": "table.contact:most",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": [],
+				"scored": []
+			},
+			{
+				"vector": "table.protoculture:least",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": [],
+				"scored": []
+			},
+			{
+				"vector": "table.protoculture:most",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": [],
+				"scored": []
+			},
+			{
+				"vector": "table.evidence:least",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": ["watch", "leaderless", "encounter", "bait", "getaway", "passing"],
+				"scored": ["encounter", "getaway"]
+			},
+			{
+				"vector": "table.evidence:most",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": ["leaderless"],
+				"scored": []
+			},
+			{
+				"vector": "table.tending:least",
+				"open": 100,
+				"chose": {
+					"glance": 46,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 31
+				},
+				"ran": {
+					"glance": 3450,
+					"withdraw": 770,
+					"inspect": 2880
+				},
+				"held": 0,
+				"bySight": 16,
+				"composite": 0.791,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.705,
+					"competent": 0.749
+				},
+				"acted": ["passing"],
+				"moved": [
+					"notice",
+					"relay",
+					"falseAlarm",
+					"watch",
+					"reach",
+					"leaderless",
+					"encounter",
+					"bait",
+					"passing",
+					"getaway"
+				],
+				"scored": ["watch", "reach", "passing"]
+			},
+			{
+				"vector": "table.tending:most",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": ["relay", "watch", "leaderless"],
+				"scored": []
+			},
+			{
+				"vector": "table.crowd:least",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": [
+					"relay",
+					"watch",
+					"reach",
+					"leaderless",
+					"encounter",
+					"bait",
+					"passing",
+					"getaway"
+				],
+				"scored": ["reach", "bait"]
+			},
+			{
+				"vector": "table.crowd:most",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": ["watch", "reach", "relay", "leaderless"],
+				"scored": []
+			},
+			{
+				"vector": "table.alignment:least",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": ["watch", "reach", "relay", "leaderless", "bait"],
+				"scored": ["bait"]
+			},
+			{
+				"vector": "table.alignment:most",
+				"open": 102,
+				"chose": {
+					"glance": 47,
+					"withdraw": 13,
+					"inspect": 16,
+					"carry on": 32
+				},
+				"ran": {
+					"glance": 3525,
+					"withdraw": 770,
+					"inspect": 2978
+				},
+				"held": 1,
+				"bySight": 16,
+				"composite": 0.809,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 1,
+					"plausible": 0.794,
+					"competent": 0.749
+				},
+				"acted": [],
+				"moved": [
+					"notice",
+					"relay",
+					"watch",
+					"reach",
+					"leaderless",
+					"encounter",
+					"bait",
+					"passing",
+					"getaway"
+				],
+				"scored": []
+			},
+			{
+				"vector": "indifferent",
+				"open": 53,
+				"chose": {
+					"carry on": 53
+				},
+				"ran": {},
+				"held": 0,
+				"bySight": 0,
+				"composite": 0.259,
+				"axes": {
+					"responsive": 0,
+					"collective": 0,
+					"adaptive": 0.5,
+					"plausible": 0.794,
+					"competent": 0
+				},
+				"acted": ["notice", "relay", "falseAlarm", "reach", "leaderless", "passing"],
+				"moved": ["notice", "relay", "falseAlarm", "reach", "leaderless", "passing"],
+				"scored": ["notice", "relay", "falseAlarm", "reach", "passing"]
+			},
+			{
+				"vector": "bold",
+				"open": 67,
+				"chose": {
+					"inspect": 61,
+					"carry on": 6
+				},
+				"ran": {
+					"inspect": 10591
+				},
+				"held": 7,
+				"bySight": 12,
+				"composite": 0.725,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 0.833,
+					"plausible": 0.794,
+					"competent": 0.499
+				},
+				"acted": ["notice", "relay", "falseAlarm", "reach", "leaderless", "passing"],
+				"moved": ["notice", "relay", "falseAlarm", "reach", "leaderless", "passing"],
+				"scored": ["falseAlarm", "reach", "passing"]
+			},
+			{
+				"vector": "gazer",
+				"open": 114,
+				"chose": {
+					"glance": 60,
+					"carry on": 60
+				},
+				"ran": {
+					"glance": 4500
+				},
+				"held": 0,
+				"bySight": 14,
+				"composite": 0.725,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 0.833,
+					"plausible": 0.794,
+					"competent": 0.5
+				},
+				"acted": ["notice", "relay", "falseAlarm", "reach", "leaderless", "passing"],
+				"moved": ["notice", "relay", "falseAlarm", "reach", "leaderless", "passing"],
+				"scored": ["falseAlarm", "reach", "passing"]
+			},
+			{
+				"vector": "wary",
+				"open": 58,
+				"chose": {
+					"withdraw": 40,
+					"carry on": 18
+				},
+				"ran": {
+					"withdraw": 4779
+				},
+				"held": 1,
+				"bySight": 4,
+				"composite": 0.526,
+				"axes": {
+					"responsive": 1,
+					"collective": 0,
+					"adaptive": 0.833,
+					"plausible": 0.794,
+					"competent": 0
+				},
+				"acted": ["notice", "relay", "falseAlarm", "reach", "passing"],
+				"moved": ["notice", "relay", "falseAlarm", "reach", "passing"],
+				"scored": ["relay", "falseAlarm", "reach", "passing"]
+			},
+			{
+				"vector": "follower",
+				"open": 113,
+				"chose": {
+					"glance": 56,
+					"inspect": 23,
+					"carry on": 22,
+					"withdraw": 18
+				},
+				"ran": {
+					"glance": 4200,
+					"inspect": 4032,
+					"withdraw": 814
+				},
+				"held": 2,
+				"bySight": 28,
+				"composite": 0.825,
+				"axes": {
+					"responsive": 1,
+					"collective": 0.5,
+					"adaptive": 0.833,
+					"plausible": 0.794,
+					"competent": 0.999
+				},
+				"acted": ["notice", "falseAlarm", "reach", "leaderless", "passing"],
+				"moved": [
+					"notice",
+					"relay",
+					"falseAlarm",
+					"watch",
+					"reach",
+					"leaderless",
+					"encounter",
+					"bait",
+					"passing",
+					"getaway"
+				],
+				"scored": ["falseAlarm", "reach"]
+			}
+		],
+		"reference": {
+			"composite": 0.809
+		},
+		"spread": {
+			"reference": {
+				"damaged": {
+					"sd": 0,
+					"band": 0.05,
+					"towns": 2,
+					"half": {
+						"validation": 0,
+						"final": 0
+					}
+				},
+				"severity": {
+					"sd": 0.02,
+					"band": 0.05,
+					"towns": 3,
+					"half": {
+						"validation": 0.016,
+						"final": 0.012
+					}
+				},
+				"escaped": {
+					"sd": 0.039,
+					"band": 0.05,
+					"towns": 5,
+					"half": {
+						"validation": 0.032,
+						"final": 0.025
+					}
+				},
+				"contact": {
+					"sd": 0.029,
+					"band": 0.05,
+					"towns": 4,
+					"half": {
+						"validation": 0.025,
+						"final": 0.019
+					}
+				},
+				"casualties": {
+					"sd": 0,
+					"band": 0.05,
+					"towns": 2,
+					"half": {
+						"validation": 0,
+						"final": 0
+					}
+				},
+				"duration": {
+					"sd": 0.026,
+					"band": 0.1,
+					"towns": 3,
+					"half": {
+						"validation": 0.022,
+						"final": 0.017
+					}
+				}
+			},
+			"curious.stretch:least": {
+				"damaged": {
+					"sd": 0.059,
+					"band": 0.05,
+					"towns": 8,
+					"half": {
+						"validation": 0.049,
+						"final": 0.037
+					}
+				},
+				"severity": {
+					"sd": 0.051,
+					"band": 0.05,
+					"towns": 7,
+					"half": {
+						"validation": 0.043,
+						"final": 0.033
+					}
+				},
+				"escaped": {
+					"sd": 0.029,
+					"band": 0.05,
+					"towns": 4,
+					"half": {
+						"validation": 0.025,
+						"final": 0.019
+					}
+				},
+				"contact": {
+					"sd": 0.07,
+					"band": 0.05,
+					"towns": 10,
+					"half": {
+						"validation": 0.058,
+						"final": 0.044
+					}
+				},
+				"casualties": {
+					"sd": 0,
+					"band": 0.05,
+					"towns": 2,
+					"half": {
+						"validation": 0,
+						"final": 0
+					}
+				},
+				"duration": {
+					"sd": 0.012,
+					"band": 0.1,
+					"towns": 3,
+					"half": {
+						"validation": 0.01,
+						"final": 0.007
+					}
+				}
+			},
+			"bold": {
+				"damaged": {
+					"sd": 0.07,
+					"band": 0.05,
+					"towns": 10,
+					"half": {
+						"validation": 0.058,
+						"final": 0.044
+					}
+				},
+				"severity": {
+					"sd": 0.053,
+					"band": 0.05,
+					"towns": 7,
+					"half": {
+						"validation": 0.045,
+						"final": 0.034
+					}
+				},
+				"escaped": {
+					"sd": 0.029,
+					"band": 0.05,
+					"towns": 4,
+					"half": {
+						"validation": 0.025,
+						"final": 0.019
+					}
+				},
+				"contact": {
+					"sd": 0.07,
+					"band": 0.05,
+					"towns": 10,
+					"half": {
+						"validation": 0.058,
+						"final": 0.044
+					}
+				},
+				"casualties": {
+					"sd": 0,
+					"band": 0.05,
+					"towns": 2,
+					"half": {
+						"validation": 0,
+						"final": 0
+					}
+				},
+				"duration": {
+					"sd": 0.012,
+					"band": 0.1,
+					"towns": 3,
+					"half": {
+						"validation": 0.01,
+						"final": 0.007
+					}
+				}
+			}
+		},
+		"withPlayer": {
+			"runs": 288,
+			"choices": 293
+		},
+		"chains": {
+			"reference": {
+				"3": {
+					"chains": 24,
+					"receivers": 48,
+					"bySight": 40,
+					"whole": 16,
+					"leaked": 4,
+					"noticed": 40,
+					"share": 0.833
+				},
+				"5": {
+					"chains": 24,
+					"receivers": 48,
+					"bySight": 40,
+					"whole": 16,
+					"leaked": 0,
+					"noticed": 40,
+					"share": 0.833
+				}
+			},
+			"follower": {
+				"3": {
+					"chains": 24,
+					"receivers": 48,
+					"bySight": 48,
+					"whole": 24,
+					"leaked": 0,
+					"noticed": 48,
+					"share": 1
+				},
+				"5": {
+					"chains": 24,
+					"receivers": 48,
+					"bySight": 48,
+					"whole": 24,
+					"leaked": 0,
+					"noticed": 48,
+					"share": 1
+				}
+			},
+			"bold": {
+				"3": {
+					"chains": 24,
+					"receivers": 48,
+					"bySight": 40,
+					"whole": 16,
+					"leaked": 0,
+					"noticed": 48,
+					"share": 0.833
+				},
+				"5": {
+					"chains": 24,
+					"receivers": 48,
+					"bySight": 40,
+					"whole": 16,
+					"leaked": 0,
+					"noticed": 48,
+					"share": 0.833
+				}
+			}
+		},
+		"capacity": {
+			"runs": 342,
+			"seconds": 391,
+			"rssMb": [442, 437, 444, 436],
+			"runsPerHour": {
+				"1": 7296,
+				"3": 6029,
+				"5": 3503,
+				"10": 2857,
+				"16": 1632
+			},
+			"generationsPerHour": 9.202,
+			"searchHours": 1.087,
+			"stageHours": {
+				"validation": 0.474,
+				"final": 1.185
+			},
+			"within": 1.7
+		},
+		"ground": {
+			"validation": {
+				"drawn": 16,
+				"willDo": 16,
+				"wanted": 8
+			},
+			"final": {
+				"drawn": 24,
+				"willDo": 23,
+				"wanted": 12
+			},
+			"reserve": {
+				"drawn": 32,
+				"willDo": 15,
+				"wanted": 12
+			}
+		}
+	}
+}

@@ -8,7 +8,8 @@
  * dropped, it's found in wreckage and buildings."
  *
  * New spots come from beating a wave, never from waiting. What is carried is the
- * pilot's, not the Cyclone's, has no limit, and goes when the run ends.
+ * pilot's, not the Cyclone's, has no limit, and goes when the run ends (but for
+ * what ./lastWreck, an Experimental switch, leaves of it).
  *
  * What is here is what there is, how much and which shine; ./scrapPlaces is where
  * they can be, ./scrapStep what a run does with them. Engine-free. Every number is
@@ -70,7 +71,9 @@ export const SCRAP_WORTH = {
 	ac: 4,
 	alpha: 4,
 	radio: 4,
-	forklift: 4
+	forklift: 4,
+	// The last run's Cyclone (#4018, ./lastWreck): what is in it is the run's (`Scrap.wreck`).
+	cyclone: 0
 } as const;
 export type ScrapKind = keyof typeof SCRAP_WORTH;
 
@@ -91,13 +94,15 @@ export type ScrapPlace =
 			readonly car?: { readonly id: number; readonly ahead: number };
 			/** The ruin it is in: down, it is at the edge of what is left. */
 			readonly building?: number;
+			/** The last run's Cyclone (#4018, ./lastWreck): `car` is it, and nothing new is ever laid in it. */
+			readonly wreck?: true;
 	  }
 	| { readonly house: number; readonly nth: number; readonly lot: Rect };
 
 /** One that has shone: by its place in the town's list. */
 export interface ScrapSpot {
 	readonly place: number;
-	/** How long it has been worked at (ms): let go, it keeps this. */
+	/** How long it has been worked at (ms): gone once let go (#4332). */
 	readonly heldMs?: number;
 	/** The run's clock (ms) as it was emptied. Absent: it shines. */
 	readonly emptiedAt?: number;
@@ -123,6 +128,8 @@ export interface Scrap {
 	/** The place being worked at now. */
 	readonly at?: number;
 	readonly loose?: readonly ScrapPiece[];
+	/** What the last run left in its Cyclone (#4018, ./lastWreck). Absent: there is none, or nothing in it. */
+	readonly wreck?: number;
 }
 
 export const shining = (s: ScrapSpot): boolean => s.emptiedAt === undefined;
@@ -161,12 +168,14 @@ export function layScrap(
 	const spots = [...scrap.spots];
 	let { laid } = scrap;
 	const inside = (n: number) => 'house' in places[n]!;
+	/** The last run's Cyclone (./lastWreck) is none of these: never laid in, nor counted among them. */
+	const wreck = places.findIndex((p) => 'part' in p && p.wreck);
 	const stands = (p: ScrapPlace) => {
 		const building = 'house' in p ? p.house : p.building;
 		return building === undefined || !fallen(building);
 	};
 	for (let added = 0; added < want;) {
-		const lit = spots.filter(shining).map((s) => s.place);
+		const lit = spots.flatMap((s) => (shining(s) && s.place !== wreck ? [s.place] : []));
 		if (lit.length >= t.most) break;
 		const wants = lit.filter(inside).length * 2 <= lit.length;
 		/** The places of `from` one may go in now, by how well they do: kept off the pilot, and off their like. */
@@ -182,9 +191,9 @@ export function layScrap(
 				});
 			});
 		const shone = new Set(spots.map((s) => s.place));
-		const fresh = places.flatMap((_, n) => (shone.has(n) ? [] : [n]));
+		const fresh = places.flatMap((_, n) => (shone.has(n) || n === wreck ? [] : [n]));
 		const old = [...spots]
-			.filter((s) => !shining(s))
+			.filter((s) => !shining(s) && s.place !== wreck)
 			.sort((a, b) => a.emptiedAt! - b.emptiedAt!)
 			.map((s) => s.place);
 		const never = [open(fresh, wants), open(fresh, !wants)].find((l) => l.length);

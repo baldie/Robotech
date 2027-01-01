@@ -1,6 +1,6 @@
 /**
  * The Cyclone's ground, brake, mount and landing sounds on Earth (#3450):
- * rolling tyres on road, grass and sand; braking/sliding (David's existing
+ * rolling tyres on road and sand (none on grass, #4285); braking/sliding (David's existing
  * `tire_squeal_1`/`_2` on road, synthesised scrubbing slide off-road); getting
  * on and off; and landing after a drop or a wheelie coming down.
  *
@@ -25,13 +25,16 @@ import { DRIVE_CLIPS, driveGain, type DriveHeard } from './drive';
 /** What the Cyclone's tyres meet on Earth. */
 export type CycloneSurface = 'road' | 'grass' | 'sand';
 
+/** The surfaces with a rolling tyre loop. David had the one on grass removed (#4285): only the engine is heard there. */
+export type RollingSurface = Exclude<CycloneSurface, 'grass'>;
+
 /** The city squeal clips reused for Cyclone braking/sliding on asphalt (#810, #3480 A). */
 export const ROAD_SKID_CLIPS = ['tire_squeal_1', 'tire_squeal_2'] as const;
 export type RoadSkidClip = (typeof ROAD_SKID_CLIPS)[number];
 
 /**
  * `?cyclonesound=off` (or 0, false): `view`. Silences the Cyclone's tyre,
- * brake, mount and landing sounds; its Glass engine hum keeps playing.
+ * brake, mount and landing sounds; its engine (./cycloneEngine) keeps playing.
  */
 export function pickCycloneSound(search: string): boolean {
 	const raw = new URLSearchParams(search).get('cyclonesound')?.trim().toLowerCase();
@@ -43,8 +46,8 @@ export const CYCLONE_RIDE = {
 	roll: {
 		/** Ground speed (m/s) below which the tyres roll silently. */
 		minSpeed: 0.5,
-		/** Base output gains per surface (tuned to sit cleanly under Glass's -20..-17 LUFS hum). */
-		gain: { road: 0.24, grass: 0.21, sand: 0.22 },
+		/** Base output gains per surface (tuned to sit cleanly under the engine, as loud as the -20..-17 LUFS hum it was). */
+		gain: { road: 0.24, sand: 0.22 },
 		/** Playback rate standing-crawl to flat out (200 km/h). */
 		rate: { low: 0.82, top: 1.5 },
 		/** Speed share (0..1 of flat out) where top-end road wind begins to swell in. */
@@ -129,7 +132,7 @@ export function cycloneSurface(
 
 /** What the rolling tyre loop wants this frame. Null when silent. */
 export interface CycloneRoll {
-	readonly surface: CycloneSurface;
+	readonly surface: RollingSurface;
 	/** Ground speed as a share of flat-out (0..1). */
 	readonly speed: number;
 	/** High-speed wind rush share (0..1), strongest on road at top speed. */
@@ -142,7 +145,7 @@ export interface CycloneRoll {
 
 /**
  * The Cyclone's rolling tyre sound this frame. Null when not riding a Cyclone,
- * airborne, folded into armour, or nearly stopped.
+ * airborne, folded into armour, on grass (#4285), or nearly stopped.
  */
 export function cycloneRoll(
 	d:
@@ -152,7 +155,7 @@ export function cycloneRoll(
 	surface: CycloneSurface,
 	flatOut = CYCLONE_FLAT_OUT
 ): CycloneRoll | null {
-	if (!d || d.cls !== 'cyclone' || d.air) return null;
+	if (!d || d.cls !== 'cyclone' || d.air || surface === 'grass') return null;
 	// Once folding into armour, its wheels are leaving the ground; while braking to start (k === 0) they still roll.
 	if (d.armour && d.armour.k >= 0.25) return null;
 	const { minSpeed, gain, rate, windFrom } = CYCLONE_RIDE.roll;

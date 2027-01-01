@@ -2,17 +2,21 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { STAND_STILL } from '../onfoot';
+import { placePilot } from '../onfoot/placePilot';
 import { TOSSED, lyingOn } from '../onfoot/tossed';
 import { hands } from '../players/hands.checks';
 import { applyHit, driveOffer, stepRun, useOffer, type Run, type RunStep } from '../run';
 import { apart } from './scout.checks';
+import { skyOf } from './scoutFly';
 import {
+	byLowEave,
 	facing,
 	grabOf,
 	grabRules as rules,
 	holding,
 	howOf,
 	play,
+	pointedOut,
 	press,
 	running,
 	SAND,
@@ -246,5 +250,87 @@ describe('the Use near the bike (#4073)', () => {
 		const { steps } = play(taken(), 1, () => all);
 		expect(steps.every((s) => howOf(s.run) === 'held')).toBe(true);
 		expect(steps.some((s) => s.blaster?.shot)).toBe(false);
+	});
+});
+
+describe('thrown over a low eave (#4220)', () => {
+	/** Till they are thrown, and then till they are up again. */
+	const thrown = (watched = false) => {
+		const { run, house } = byLowEave(watched);
+		const up = play(
+			run,
+			8,
+			() => STILL,
+			(r) => howOf(r) === 'thrown'
+		).run;
+		expect(howOf(up)).toBe('thrown');
+		const { steps } = play(up, 4);
+		// The case it is: over the lot in the air, as high as the eave, and down on the ground.
+		const { lot } = rules.scouts!.world.layout.buildings[house]!;
+		const over = steps.some(({ run: { foot } }) => {
+			const { x, y, z } = foot!.position;
+			return !foot!.grounded && y > 2 && x > lot.x0 && x < lot.x1 && z > lot.z0 && z < lot.z1;
+		});
+		expect(over, 'over the lot').toBe(true);
+		expect(steps.at(-1)!.run.foot!.position.y).toBeLessThan(0.5);
+		return steps;
+	};
+	const toRoof = (steps: readonly RunStep[], id: number) =>
+		steps.filter((s) => s.run.scouts!.find((o) => o.id === id)?.flight?.to.roof !== undefined)
+			.length;
+
+	it('nobody is on the roof, and the one that threw them does not fly up there', () => {
+		expect(toRoof(thrown(), 50)).toBe(0);
+	});
+
+	it('nor does a Scout that sees it from further off', () => {
+		expect(toRoof(thrown(true), 51)).toBe(0);
+	});
+});
+
+describe('told where somebody is by one that sees them, beside a low house (#4260)', () => {
+	const { run: near, house } = byLowEave();
+	const { layout, world } = rules.scouts!.world;
+	const { lot } = layout.buildings[house]!;
+	const eave = (r: Run) => {
+		const { x, y, z } = r.foot!.position;
+		return y > 2 && x > lot.x0 && x < lot.x1 && z > lot.z0 && z < lot.z1;
+	};
+	/** Told of them as they are in `run`: each step's one, till it has had time to get there. */
+	const sent = (run: Run, ...lead: Lead) => {
+		const { steps } = play(pointedOut(run, ...lead), 6);
+		const ones = steps.map((s) => s.run.scouts!.find((o) => o.id === 53)!);
+		expect(ones[0]!.told, 'told').toMatchObject({ by: 52, phase: 'go' });
+		expect(ones[0]!.alert, 'and only told').toMatchObject({ state: 'heard', sees: false });
+		return { steps, up: ones.findIndex((s) => s.flight?.to.roof === house), ones };
+	};
+	type Lead = Parameters<typeof pointedOut> extends [Run, ...infer L] ? L : never;
+	const LEADS: Lead[] = [
+		['soldier', 'scout', [-12, -8]],
+		['soldier', 'shockTrooper', [-50, -20]],
+		// It has its Scouts stand round the house, and sends the rest there.
+		['royalCommand', 'shockTrooper', [-50, -20]]
+	];
+
+	it.each(LEADS)('thrown over its eave: by a %s, a %s does not fly up there', (...lead) => {
+		const { run } = play(
+			near,
+			10,
+			() => STILL,
+			(r) => howOf(r) === 'thrown' && eave(r)
+		);
+		expect(eave(run), 'over the lot, as high as the eave').toBe(true);
+		const { steps, up } = sent(run, ...lead);
+		expect(steps.at(-1)!.run.foot!.position.y, 'down on the ground').toBeLessThan(0.5);
+		expect(up).toBe(-1);
+	});
+
+	it.each(LEADS)('standing on its roof: by a %s, a %s does', (...lead) => {
+		const roof = skyOf(layout, world).roof(house)!;
+		const { x, z } = roof.free({ x: lot.x1 - 3, z: (lot.z0 + lot.z1) / 2 });
+		const run = placePilot({ ...near, scouts: [] }, rules, { x, y: roof.surface(x, z), z }, 0);
+		const { up, ones } = sent(run, ...lead);
+		expect(up).toBeGreaterThanOrEqual(0);
+		expect(ones[up]!.alert.sees, 'before it sees them itself').toBe(false);
 	});
 });

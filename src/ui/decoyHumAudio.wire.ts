@@ -1,7 +1,7 @@
 /**
  * Page wiring for a cracked cell's hum (#2900) and a torn Flower of Life's
- * (#3227, #3721), and of a Cyclone rolling on by itself (#3816): its own hum,
- * from where each pulse is.
+ * (#3227, #3721), from where each pulse is. A Cyclone rolling on by itself
+ * (#3816) sounds its own engine: ./cycloneEngineAudio.wire.
  */
 import { lazySound } from './lazySound';
 import { frameSoundEnded, type SoundWire, type SoundWireDeps } from './soundWire';
@@ -17,9 +17,7 @@ export default function wireDecoyHumAudio(deps: SoundWireDeps): SoundWire {
 			const { run, rules, inCity, paused, seenEar } = ctx;
 			const calling = [
 				...(rules.decoy?.code.loosePulses(run, rules) ?? []),
-				...(rules.flowers?.code.tornPulses(run, rules) ?? []),
-				// A Cyclone rolling on with nobody on it (#3816).
-				...(run.cars ?? []).filter((c) => rules.drive?.code.runsLoose(c)).map((at) => ({ at }))
+				...(rules.flowers?.code.tornPulses(run, rules) ?? [])
 			];
 			if (calling.length) decoy.want();
 			const live = inCity && !frameSoundEnded(ctx) && !paused;

@@ -52,8 +52,8 @@ const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(
  * no entry. One missing here is counted as "not shown", never copied.
  */
 export const LINK_SWITCHES = list(`
-	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour armourjets arrival at atrium
-	autopilot avenue bakedcollision barragewarn battle battloidpace bay beacon beaconcut beaconfire
+	acquire acunits aiedit aim aimarc aimhelp airrush alertsfx ambience announce armour armourfall armourjets armourmoves armoursalvo arrival at atrium
+	autopilot avenue bakedcollision barragewarn battle battloidmoves battloidpace bay beacon beaconcut beaconfire
 	beaconpose beam beams bigboom bigger billboard biome biomecard birds boomat boostwake bootdrop bossmoves bosszoom
 	brakeslide breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm
 	carblast carrypose cassette cassettebeat ceilingdust cityair cityink citylights cityseed climb
@@ -61,21 +61,21 @@ export const LINK_SWITCHES = list(`
 	depotbeacon depotfall depotmast destroidcut discshow door doorsfx doorspace drive earth earthres
 	elevators enddoors enemy engine entry explosions facefire fallback fardoors feetsteer fighterbox fightergun
 	fighterkeys film firesound flank floor flowers foeburn foeglass foepath foeshields foesound foot footjets footshake
-	footwork fps fullmsg gear glass glassfix glaughop glyphs grapple gravity guardian gunbrass gunfx
-	hand harm headlook hear highground holddress hop hopcracks hulledge hullrow hulls impactsfx
+	footwork fps fullmsg gear glass glassfix glaughop glyphs grapple gravity guardian gunbrass gunfx gunstance
+	hand handjobs harm headlook hear highground holddress hop hopcracks hulledge hullrow hulls impactsfx
 	insidesmoke interior interiors intro intruder invidbleed invidpose jumpsfx kit kithud kitshow landing landmarks
 	lanterns lasers learned liftdeckaudio light lightsout lookaround looktilt lootbeam meterbg meters miahush
 	miaturn missiles mission motes mouseaim mousefire mouseturn mpchat mpchatdemo mpghosts mphost muffle
 	newsfx occlusion office overheat panes perf pickupword pilot pilotlean pilotshadow pitch pods
 	podstep podwalk poseat posecount posespeed poseview posewalk precompile prefabdoors protoculture radarfoes radarloot radarmap radarzoom
-	radioshow raidflight raids rau raurig reach regultai regultlab repair repairhud repairkit repairpose retell
+	radioshow raidflight raids rau raurig reach reactions regultai regultlab repair repairhud repairkit repairpose retell
 	reticle reticledepth roads roam rolloff ruinfloor ruinstages scorch scores search seat seatdist
 	shared shelves shield shieldprobe shieldregen shieldsfx shieldtint shimmer shiphits shopboards
-	shopmark shotbleed shotbunch shotcam shotcarside shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotkills
+	shopmark shotbleed shotblow shotbunch shotcam shotcarside shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotinvid shotkills
 	shotlift shotmastmarks shotmines shotpeek shotpilot shotregis shotroyal shotruin shotscrap shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
 	signals signband skid skill skybattle slantroof smoketime songnote songrun songverb spacetransform
 	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies supplydraw supplyseed swarm tactics
-	takeoffhint tapeshow telemetry thing tiltall timings touch trampose tramride treefire tunnel tvs unhangar
+	takeoffhint tapeshow telemetry thing tiltall timings tips touch trampose tramride treefire tunnel tvs unhangar
 	unstick usekey wave waves wheel wheelie whoosh windowsight wingsweep worldnoise wounded wreck
 `);
 

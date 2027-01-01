@@ -5,7 +5,7 @@ import { continueSearch } from './continue/continue';
 import { INVID_WAVES, pickOpening, wavesOnEarth } from './earth/invidWaves';
 import { begin, killAll, play, rulesFor, up } from './earth/invidWaves.checks';
 import { invidCount, OPENING_MOST, trooperCount } from './earth/waveCounts';
-import { cleanSpeedrunLink } from './score/board';
+import { cleanSpeedrunLink } from './score/speedrun';
 import { START_BIOMES, startBiomeSearch } from './startBiome';
 import {
 	loadStartWave,

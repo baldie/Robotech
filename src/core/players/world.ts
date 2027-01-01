@@ -29,6 +29,7 @@ import {
 	letGo,
 	noPresses,
 	quarryOf,
+	flinchedAt,
 	spendProtoculture,
 	stepPlayer,
 	stepRun,
@@ -110,6 +111,7 @@ export const OWNER = {
 	mesa: 'world',
 	opening: 'world',
 	mines: 'player',
+	pumps: 'world',
 	cars: 'split',
 	intro: 'player',
 	roll: 'player',
@@ -769,7 +771,27 @@ export function stepWorld(
 		events.push(...stepEvents(id, { ...was, mission, others }, step, rules));
 		next = othersAfter(next, after, id, step, rules);
 	}
+	next = startledBy(next, steps, rules);
 	return { world: broughtBack(allReady(next, rules, still), rules, still), steps, events };
+}
+
+/** `world` with everybody on foot flinching at what went off close by in another's step of the tick (#4082). */
+function startledBy(
+	world: World,
+	steps: Readonly<Record<PlayerId, RunStep>>,
+	rules: RunRules
+): World {
+	const ids = Object.keys(steps);
+	if (ids.length < 2) return world;
+	let { players } = world;
+	for (const id of ids) {
+		const p = players[id];
+		if (!p?.foot || p.drive || p.mia) continue;
+		const others = ids.filter((other) => other !== id).map((other) => steps[other]!);
+		const foot = flinchedAt(p.foot, p.blaster, others, rules);
+		if (foot !== p.foot) players = { ...players, [id]: { ...p, foot } };
+	}
+	return players === world.players ? world : { ...world, players };
 }
 
 /**

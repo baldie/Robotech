@@ -183,6 +183,37 @@ describe('a pose track (#1556)', () => {
 		expect(mid.parked).toEqual(parked);
 	});
 
+	it("turns a pilot's look between poses, and straightens it out (#4080)", () => {
+		const track = createPoseTrack({ delayMs: 0 });
+		const walk: Pose = { ...line(0, 0), body: 'pilot' };
+		track.push(walk);
+		track.sample(0);
+		track.push({ ...walk, tick: 6, look: 0.6 });
+		const looks: number[] = [];
+		for (let now = 0; now <= 200; now += 10) looks.push(track.sample(now)?.look ?? 0);
+		expect(looks.some((l) => l > 0.1 && l < 0.5)).toBe(true);
+		expect(Math.max(...looks)).toBeCloseTo(0.6, 6);
+	});
+
+	it('keeps what a pilot reacts to between poses, and a shove with it (#4082)', () => {
+		const track = createPoseTrack({ delayMs: 0 });
+		const walk: Pose = { ...line(0, 0), body: 'pilot' };
+		track.push(walk);
+		track.sample(0);
+		track.push({ ...walk, tick: 6, reacts: 'claw', shove: 0.5 });
+		const between = [10, 30, 50].map((now) => track.sample(now));
+		expect(between.map((p) => [p?.reacts, p?.shove])).toEqual(between.map(() => ['claw', 0.5]));
+	});
+
+	it("keeps what a pilot's hands are at between poses (#4083)", () => {
+		const track = createPoseTrack({ delayMs: 0 });
+		const still: Pose = { ...line(0, 0), body: 'pilot' };
+		track.push(still);
+		track.sample(0);
+		track.push({ ...still, tick: 6, job: 'beacon' });
+		expect([10, 30, 50].map((now) => track.sample(now)?.job)).toEqual(Array(3).fill('beacon'));
+	});
+
 	it("keeps a pilot's stance between poses: the newer pose's, never lost (#2348)", () => {
 		const track = createPoseTrack({ delayMs: 0 });
 		const walk = {

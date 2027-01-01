@@ -120,7 +120,7 @@
 			"cyclone.glb",
 			"license.txt"
 		],
-		"bytes": 455043,
+		"bytes": 455367,
 		"sourceTriangles": 29959,
 		"triangles": 29959,
 		"primitives": 1,
@@ -136,7 +136,12 @@
 			"join": false,
 			"bakePose": false,
 			"compress": "draco",
-			"textureCompress": "webp"
+			"textureCompress": "webp",
+			"under": {
+				"from": "Part.Turbina002",
+				"to": "Part.Pipes",
+				"height": 0.9
+			}
 		}
 	},
 	{
@@ -321,15 +326,15 @@
 		"id": "invid-shock-trooper",
 		"variant": "picked",
 		"source": "assets/source/invid-shock-trooper/trooper.glb",
-		"sourceHash": "a7e7776856247893",
+		"sourceHash": "9b904ad17073a176",
 		"outputs": [
 			"license.txt",
 			"trooper.glb"
 		],
-		"bytes": 306246,
+		"bytes": 239597,
 		"sourceTriangles": 15964,
 		"triangles": 15964,
-		"primitives": 5,
+		"primitives": 4,
 		"images": 1,
 		"settings": {
 			"targetTriangles": null,
@@ -455,6 +460,282 @@
 			],
 			"join": false,
 			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "new-veritech",
+		"variant": "battloid",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"baseColor_1.webp",
+			"baseColor_2.webp",
+			"license-parts.txt",
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 4322359,
+		"sourceTriangles": 231189,
+		"triangles": 119102,
+		"primitives": 77,
+		"images": 9,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"graft": {
+				"parts": "assets/source/vf1j-veritech/parts.glb",
+				"keep": [
+					{
+						"pivot": {}
+					},
+					{
+						"pivot": {}
+					},
+					{
+						"pivot": {},
+						"only": [
+							"housing2.004_2",
+							"housing2.004_3",
+							"housing2.004_4",
+							"housing2.004_6",
+							"housing2.004_7",
+							"housing2.004_8",
+							"Black_.002",
+							"Yellow.001",
+							"Red.004",
+							"Gray",
+							"Rubber_Black",
+							"Skin.002"
+						]
+					},
+					{
+						"pivot": {},
+						"only": [
+							"Aircraft_BASE_Pilot",
+							"Pilot_COLOR.006",
+							"Black_.002",
+							"DarkGray.002",
+							"Window.008",
+							"housing2.004_1",
+							"housing2.004_13"
+						]
+					}
+				],
+				"cockpit": {
+					"pivot": {},
+					"part": "nose",
+					"size": 0.87,
+					"from": [
+						0,
+						0,
+						-2.74
+					],
+					"to": [
+						0,
+						-0.07,
+						-3.14
+					],
+					"gather": {
+						"material": "GrayGears.003",
+						"into": "DarkGray.002",
+						"min": [
+							-0.6,
+							0,
+							-3.6
+						],
+						"max": [
+							0.6,
+							1,
+							-2.9
+						]
+					}
+				}
+			},
+			"vertexColours": {
+				"roughness": 0.15
+			},
+			"join": true,
+			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
+			"transform": {
+				"clip": "__ActionLegGERWALKgunner",
+				"from": 6.3,
+				"to": 15.999999999999998,
+				"step": 0.1,
+				"lead": 0.4,
+				"name": "Battloid",
+				"carry": [
+					"GearDoor.MainL",
+					"GearDoor.MainR"
+				]
+			},
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "new-veritech",
+		"variant": "battloid-lite",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"baseColor_1.webp",
+			"baseColor_2.webp",
+			"license-parts.txt",
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 2153757,
+		"sourceTriangles": 231189,
+		"triangles": 119102,
+		"primitives": 77,
+		"images": 9,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"graft": {
+				"parts": "assets/source/vf1j-veritech/parts.glb",
+				"keep": [
+					{
+						"pivot": {}
+					},
+					{
+						"pivot": {}
+					},
+					{
+						"pivot": {},
+						"only": [
+							"housing2.004_2",
+							"housing2.004_3",
+							"housing2.004_4",
+							"housing2.004_6",
+							"housing2.004_7",
+							"housing2.004_8",
+							"Black_.002",
+							"Yellow.001",
+							"Red.004",
+							"Gray",
+							"Rubber_Black",
+							"Skin.002"
+						]
+					},
+					{
+						"pivot": {},
+						"only": [
+							"Aircraft_BASE_Pilot",
+							"Pilot_COLOR.006",
+							"Black_.002",
+							"DarkGray.002",
+							"Window.008",
+							"housing2.004_1",
+							"housing2.004_13"
+						]
+					}
+				],
+				"cockpit": {
+					"pivot": {},
+					"part": "nose",
+					"size": 0.87,
+					"from": [
+						0,
+						0,
+						-2.74
+					],
+					"to": [
+						0,
+						-0.07,
+						-3.14
+					],
+					"gather": {
+						"material": "GrayGears.003",
+						"into": "DarkGray.002",
+						"min": [
+							-0.6,
+							0,
+							-3.6
+						],
+						"max": [
+							0.6,
+							1,
+							-2.9
+						]
+					}
+				}
+			},
+			"vertexColours": {
+				"roughness": 0.15
+			},
+			"join": true,
+			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
+			"transform": {
+				"clip": "__ActionLegGERWALKgunner",
+				"from": 6.3,
+				"to": 15.999999999999998,
+				"step": 0.1,
+				"lead": 0.4,
+				"name": "Battloid",
+				"carry": [
+					"GearDoor.MainL",
+					"GearDoor.MainR"
+				]
+			},
 			"compress": "draco",
 			"textureCompress": "webp"
 		}
@@ -592,14 +873,14 @@
 			"license.txt",
 			"rand.glb"
 		],
-		"bytes": 1027478,
+		"bytes": 1030292,
 		"sourceTriangles": 32062,
-		"triangles": 32062,
+		"triangles": 32602,
 		"primitives": 2,
 		"images": 1,
 		"settings": {
 			"targetTriangles": null,
-			"maxTriangles": 32500,
+			"maxTriangles": 32700,
 			"pivot": "source",
 			"maxTextureSize": 2048,
 			"keepMaps": [
@@ -690,6 +971,48 @@
 					"reach": 0.3,
 					"half": 0.12
 				}
+			},
+			"pipes": {
+				"from": "pack",
+				"paint": [
+					[
+						187,
+						195,
+						228
+					],
+					[
+						234,
+						238,
+						252
+					],
+					[
+						217,
+						232,
+						239
+					]
+				],
+				"others": [
+					[
+						28,
+						31,
+						52
+					],
+					[
+						74,
+						78,
+						94
+					],
+					[
+						40,
+						42,
+						60
+					],
+					[
+						22,
+						22,
+						28
+					]
+				]
 			},
 			"repaint": {
 				"joint": "head",
@@ -1272,6 +1595,62 @@
 				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
 				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
 			},
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vf1j-battloid",
+		"variant": "picked",
+		"source": "assets/source/vf1j-battloid/battloid.glb",
+		"sourceHash": "61de0a355991ebb3",
+		"outputs": [
+			"battloid.glb",
+			"license.txt"
+		],
+		"bytes": 588922,
+		"sourceTriangles": 43681,
+		"triangles": 43681,
+		"primitives": 3,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 45000,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vf1j-fighter",
+		"variant": "picked",
+		"source": "assets/source/vf1j-fighter/fighter.glb",
+		"sourceHash": "1d18895842ff6555",
+		"outputs": [
+			"fighter.glb",
+			"license.txt"
+		],
+		"bytes": 383801,
+		"sourceTriangles": 19669,
+		"triangles": 19669,
+		"primitives": 3,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 20000,
+			"pivot": "source",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
 			"compress": "draco",
 			"textureCompress": "webp"
 		}
