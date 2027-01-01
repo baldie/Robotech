@@ -158,9 +158,10 @@ export function clothAt(c: Cloth, k: number, move: ClothMove, to: Float32Array, 
 		z += (heap.z - z) * own;
 		const lies =
 			0.05 + 0.3 * Math.abs(Math.sin(c.x[k]! * 1.9 + c.z[k]! * 2.3) * Math.cos(c.x[k]! * 0.7));
+		/** What is under it here, or just behind: a nose comes through no fold. */
+		const over = Math.max(c.top(x, z), c.top(x, z - 0.45), c.top(x, z - 0.9) - 0.1);
 		// It slides over what is under it until it is past the nose.
-		y =
-			own === 0 ? y : Math.max(lies, Math.max(y * (1 - own), c.top(x, z) + 0.25) * (1 - own ** 4));
+		y = own === 0 ? y : Math.max(lies, Math.max(y * (1 - own), over + 0.25) * (1 - own ** 4));
 	}
 	to[i] = x;
 	to[i + 1] = y;

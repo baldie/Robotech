@@ -16,9 +16,13 @@ const HOLDING = [{ frame: 6, down: ['KeyF'] }];
 
 export default {
 	'earth-hangar-street': at('street', 'The hangar from the street before it', { hud: true }),
-	'earth-hangar-side': at('street', 'The hangar from the street, a little to one side', {
-		camera: 'pilot,20,~38,-8'
-	}),
+	'earth-hangar-side': at(
+		'street',
+		'The hangar from down the street: its chequer and its windsock',
+		{
+			camera: '119.5:7:190,48,24,-3'
+		}
+	),
 	'earth-hangar-door': at(
 		'door',
 		'In its doorway: a shape under a cloth, and a bigger one behind',

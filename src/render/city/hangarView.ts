@@ -75,8 +75,8 @@ const PAINTED = [0.5, 0.66, 0.82, 1] as const;
 const STAGE_MS = 1400;
 /** The wing that droops (its left): from this far out (m), and how far down (radians). */
 const DROOP = { from: 2, hinge: 1.62, by: 0.5 } as const;
-/** What their light does to the cloth behind them, by colour. */
-const GLOW = [1.5, 0.85, 0.25] as const;
+/** The colour their light turns the cloth behind them. */
+const GLOW = [1, 0.74, 0.42] as const;
 /** How bright the engines stand once mended: a pilot light, until it is ready. */
 const PILOT_LIGHT = 0.42;
 
@@ -129,6 +129,21 @@ function shed(h: HangarPlace): Geometry {
 	slab([-w + wall / 2, w - wall / 2], [-0.02, 0.045], [-d + wall / 2, d - 0.04], LOOK.slab);
 	slab([-gap, gap], [-0.02, 0.03], [d - 0.04, d + 6], LOOK.slab);
 	slab([-0.12, 0.12], [0.045, 0.085], [-3.5, d - 0.08], LOOK.line);
+
+	// A kerb round the foot of its walls, inside.
+	for (const s of [-1, 1]) {
+		const [a, b] = [s * (w - wall), s * (w - wall - 0.14)].sort((p, q) => p - q) as [
+			number,
+			number
+		];
+		slab([a, b], [0.045, 0.34], [-d + wall, d - wall], LOOK.foot);
+	}
+	slab(
+		[-w + wall + 0.14, w - wall - 0.14],
+		[0.045, 0.34],
+		[-d + wall, -d + wall + 0.14],
+		LOOK.foot
+	);
 
 	// The side walls: sheets a stride wide, in two shades, on a low footing; rust here and there.
 	const sheets = 20;
@@ -294,7 +309,7 @@ function shed(h: HangarPlace): Geometry {
 				number,
 				number
 			];
-			slab([a, b], [0.045, eaves], [o - 0.1, o + 0.1], LOOK.rib);
+			slab([a, b], [0.34, eaves], [o - 0.1, o + 0.1], LOOK.rib);
 		}
 
 	// The windsock, over the front of its roof: a mast, and what is left of the sock hanging off it.
@@ -371,8 +386,10 @@ function clothMesh(
 			const warm = glow
 				? glow * Math.exp(-(at[k * 3]! ** 2 / 7 + (at[k * 3 + 2]! - 5) ** 2 / 14))
 				: 0;
-			for (let i = 0; i < 3; i++)
-				colors[k * 4 + i] = Math.min(0.97, color[i]! * shade * (1 + warm * GLOW[i]!));
+			for (let i = 0; i < 3; i++) {
+				const own = color[i]! * shade;
+				colors[k * 4 + i] = own + (GLOW[i]! - own) * 0.85 * warm;
+			}
 		}
 	};
 	place({});
