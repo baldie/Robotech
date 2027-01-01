@@ -1,6 +1,6 @@
 {
-  "source": "tower-local status line on David's PC",
-  "updated_at": "2027-01-01T08:44:26.370Z",
+  "source": "tower-local: status line, or a headless sweep's rate_limit_event",
+  "updated_at": "2027-01-01T08:49:16.136Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 59,
@@ -9,9 +9,9 @@
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2027-01-01T08:19:53.815Z",
+    "updated_at": "2027-01-01T08:49:16.146Z",
     "five_hour": {
-      "remaining_percentage": 89,
+      "remaining_percentage": 88,
       "resets_at": "2027-01-01T11:24:29Z"
     },
     "seven_day": {
@@ -34,14 +34,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2026-12-31T08:44:26.912Z",
+      "since": "2026-12-31T08:49:19.190Z",
       "by_agent": {
         "tower": {
-          "input": 2205,
-          "output": 670424,
-          "cache_write": 7446378,
-          "cache_read": 128783789,
-          "messages": 950
+          "input": 2238,
+          "output": 681098,
+          "cache_write": 7565637,
+          "cache_read": 130623492,
+          "messages": 966
         }
       }
     },
@@ -50,11 +50,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 9069,
-          "output": 3368824,
-          "cache_write": 32761740,
-          "cache_read": 583480842,
-          "messages": 4011
+          "input": 9102,
+          "output": 3379498,
+          "cache_write": 32880999,
+          "cache_read": 585320545,
+          "messages": 4027
         }
       }
     }
