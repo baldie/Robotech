@@ -871,7 +871,7 @@ export const HAND_POSE = {
 	throw: { back: 0.95, through: 1.7, dip: 0.3, lean: 0.24, turn: 0.35, elbow: 0.12, bend: 0.5 },
 	pour: { up: 0.27, short: 0.13, tip: 2.05, from: 0.35, tips: [60, 230], rest: 0.2 },
 	scrap: { apart: 0.1, dig: 0.07, every: 420, pull: [2100, 2460], haul: 0.26, rise: 0.1 },
-	mine: { grip: 0.154, ahead: 0.2, off: [340, 640], turn: 0.4, drop: 0.3, swing: -0.55 },
+	mine: { grip: 0.097, ahead: 0.2, off: [340, 640], turn: 0.4, drop: 0.3, swing: -0.55 },
 	beacon: { grip: 0.095, ahead: 0.2, off: [330, 560] },
 	/** The most the body bends to bring a hand to its work, on its feet and on a knee. */
 	stoop: { pitch: 0.55, lean: 0.85, thigh: 1.05, knee: 1.65 },

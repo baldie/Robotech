@@ -7803,7 +7803,7 @@ engine.runRenderLoop(() => {
 			alpha
 		);
 		openingWire?.frame(run, alpha);
-		mineFrame(seen?.eye ?? view.eye);
+		mineFrame((shotCamView(alpha, pilotNow) ?? seen ?? view).eye);
 		cellFrame(seen?.eye ?? view.eye, alpha);
 		if (run.scouts) {
 			// Where each Scout is and what it knows, for a headless check.
