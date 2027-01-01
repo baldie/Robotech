@@ -38,7 +38,7 @@ import { HIVE } from './hive';
 import { RINGS } from './land';
 import { royalAt, withRoyalEdge, type RoyalHue } from './royal';
 import { SCOUT, scoutAt, scoutUp, withEdge, type Scout, type ScoutWorld } from './scout';
-import { comesDown, fromSky, sandIn, SKYFALL } from './skyfall';
+import { comesDown, fromSky, landsAt, sandIn, SKYFALL } from './skyfall';
 import { soldierAt, type Bigger } from './soldier';
 import { TROOPER, trooperAt } from './trooper';
 import { trooperSoft } from './trooperGround';
@@ -350,8 +350,10 @@ function pickBunches(
 	const sand = sandIn(run, rules);
 	const off = (a: { x: number; z: number }, b: { x: number; z: number }) =>
 		Math.hypot(a.x - b.x, a.z - b.z);
+	// Where each is, or is coming down to (#4360): a reserve sets out with others still in the sky.
+	const theirs = about.map((s) => landsAt(s) ?? s.position);
 	const good = (p: { x: number; z: number }) =>
-		off(p, player) > clear && about.every((s) => off(s.position, p) > apart) && sand(p);
+		off(p, player) > clear && theirs.every((s) => off(s, p) > apart) && sand(p);
 	const bunch = (many: number, turn: () => number) => {
 		let way = turn();
 		let spots = abreast(many, way);
