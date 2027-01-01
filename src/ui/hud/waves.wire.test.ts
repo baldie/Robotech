@@ -13,7 +13,10 @@ import {
 	type Run,
 	type RunRules
 } from '../../core/run';
+import { biomeName } from '../../core/biomeCard/card';
+import { pickBiome } from '../../core/city/pick';
 import { citySim } from '../../core/city/simCity';
+import { canMark, nextBiome } from '../../core/continue/continue';
 import { TIERS } from '../../core/combat/damage';
 import { createArmour } from '../../core/drive/armour';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
@@ -439,8 +442,12 @@ describe('the closed-shop hint near Lunk’s truck (#4165)', () => {
 describe('Continue to next level (#2907)', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('is on the Victory screen with a next biome, and goes on, never again', () => {
-		const page = openedInSpace('Earth');
+	it('is on a default single-player win, and goes on, never again (#3413)', () => {
+		// As main.ts asks it, for a plain link: no switch anywhere (main.test.ts holds the call).
+		const kept = { getItem: () => null, setItem() {}, removeItem() {} };
+		const next = nextBiome({ canLeave: canMark(kept), from: pickBiome(''), shared: false });
+		expect(next).toBe('earth');
+		const page = openedInSpace(biomeName(next!).name);
 		const { rules, run } = stood('chase', '&wave=won', () => []);
 		const won = { ...run, waves: { ...run.waves!, phase: 'won' as const, phaseMs: 60_000 } };
 		page.show(won, rules);

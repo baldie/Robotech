@@ -4,7 +4,7 @@ import { pickBiome, pickCitySeed } from '../city/pick';
 import { citySim } from '../city/simCity';
 import { TIERS } from '../combat/damage';
 import { pickOpening, wavesOnEarth } from '../earth/invidWaves';
-import { EXPERIMENTS } from '../experiments';
+import { experimentSearch, EXPERIMENTS, loadExperiments } from '../experiments';
 import { introEnabled } from '../intro/launch';
 import { cityRulesData } from '../net';
 import { buildCityRules } from '../net/cityRules';
@@ -12,8 +12,10 @@ import { isRunStart, startRun, type RunStart } from '../net/start';
 import { code, hands } from '../players/hands.checks';
 import { applyHit, stepRun, type Run, type RunRules } from '../run';
 import { scoreOf } from '../score/score';
+import { cleanSpeedrunLink } from '../score/speedrun';
 import { canGoAgain } from '../waves/waves';
 import {
+	canMark,
 	carriedOf,
 	clearForTitle,
 	consumeContinue,
@@ -22,7 +24,6 @@ import {
 	isCarried,
 	markContinue,
 	nextBiome,
-	pickContinue,
 	titleReturnUrl,
 	type Carried
 } from './continue';
@@ -58,23 +59,32 @@ const blocked = {
 };
 
 describe('whether there is a next level (#2907)', () => {
-	it('is Earth from Macross City with the switch on; nowhere with it off, in a shared world, or from Earth', () => {
+	it('is Earth from Macross City for every single-player run; nowhere with storage blocked, in a shared world, or from Earth (#3413)', () => {
 		// The page that flew the space chase stays the space page once it is in the city.
 		for (const from of ['space', 'city'] as const) {
-			expect(nextBiome({ on: true, from, shared: false })).toBe('earth');
-			expect(nextBiome({ on: false, from, shared: false })).toBeNull();
-			expect(nextBiome({ on: true, from, shared: true })).toBeNull();
+			expect(nextBiome({ canLeave: canMark(store()), from, shared: false })).toBe('earth');
+			expect(nextBiome({ canLeave: canMark(blocked), from, shared: false })).toBeNull();
+			expect(nextBiome({ canLeave: canMark(null), from, shared: false })).toBeNull();
+			expect(nextBiome({ canLeave: true, from, shared: true })).toBeNull();
 		}
-		expect(nextBiome({ on: true, from: 'earth', shared: false })).toBeNull();
+		expect(nextBiome({ canLeave: true, from: 'earth', shared: false })).toBeNull();
 	});
 
-	it('is one switch in Experimental, off by default', () => {
-		const entries = EXPERIMENTS.filter((e) => e.issue === 2907);
-		expect(entries.map((e) => [e.label, e.kind])).toEqual([['Earth', 'switch']]);
-		const [off, on] = entries[0]!.options;
-		expect(off!.value).toBeNull();
-		expect(pickContinue('')).toBe(false);
-		expect(pickContinue(`?${entries[0]!.param}=${on!.value}`)).toBe(true);
+	it('asks whether a mark can be left without leaving one', () => {
+		const s = store({ 'robotech.skipIntro': '1' });
+		expect(canMark(s)).toBe(true);
+		expect(s.kept).toEqual({ 'robotech.skipIntro': '1' });
+	});
+
+	it('has no switch: an old link or stored pick still works and does nothing (#3413)', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'toearth' || e.issue === 2907)).toBe(false);
+		const stored = loadExperiments(store({ 'robotech.experiments': '{"toearth":"on"}' }));
+		expect(experimentSearch('?cityseed=7', stored)).toBe('?cityseed=7');
+		for (const old of ['?toearth=on', '?toearth=off']) {
+			expect(pickBiome(old), old).toBe(pickBiome(''));
+			expect(cleanSpeedrunLink(old), old).toBe(true);
+			expect(pickOpening(continueSearch(old)), old).toEqual(pickOpening(continueSearch('')));
+		}
 	});
 });
 
