@@ -1701,11 +1701,12 @@ export function worldHeld(run: Run, rules: RunRules): boolean {
  * Whether the run's clock holds with its world: under the victory stamp (#447),
  * which "Go for high score" lifts, so no time spent there is play (#3204): not
  * in the score, nor to a lit fuse or an item left lying. The stamp times itself
- * (`Waves.phaseMs`). MIA and the cutscenes hold the world and run the clock on:
+ * (`Waves.phaseMs`). End run's screen (#1590) the same (#4466), so nothing blows
+ * or falls on the player behind it. MIA and the cutscenes hold the world and run the clock on:
  * their screens, and the trams, go by it.
  */
 export function clockHeld(run: Run, rules: RunRules): boolean {
-	return !run.death.mia && victorious(run.waves, rules.waves);
+	return !run.death.mia && (!!run.waves?.quit || victorious(run.waves, rules.waves));
 }
 
 /** Whether the world's part of this tick is done, so this step is its player's alone (#2429). */
@@ -2853,6 +2854,12 @@ export function stepPlayer(
 	return { ...step, run: others ? { ...after, others } : after };
 }
 
+/** `frozen`, its clock held too where `clockHeld` says so (#3204, #4466). */
+function heldStill(run: Run, input: RunInput, rules: RunRules): Run {
+	const still = frozen(run, input);
+	return clockHeld(run, rules) ? { ...still, clock: run.clock } : still;
+}
+
 /** The step, all but its pickups (`stepRun`). */
 function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// Every foe carries its id before anything saves a reference to it (#1540).
@@ -2863,17 +2870,11 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		run = rules.invid?.code.lastCounted(run) ?? run;
 		const over = overNow(run)!;
 		const ended = { ...run, waves: { ...run.waves!, over: over.why, phaseMs: 0 } };
-		return { run: frozen(ended, input), contact: null, hit: null, over };
+		return { run: heldStill(ended, input, rules), contact: null, hit: null, over };
 	}
 	// MIA (#441), the victory stamp down (#447), or End run (#1590): the world holds still.
 	if (run.death.mia || run.waves?.quit || victorious(run.waves, rules.waves)) {
-		const still = frozen(run, input);
-		// Under the stamp the clock holds too (#3204).
-		return {
-			run: clockHeld(run, rules) ? { ...still, clock: run.clock } : still,
-			contact: null,
-			hit: null
-		};
+		return { run: heldStill(run, input, rules), contact: null, hit: null };
 	}
 	// A raid's cutscene (#834): the player held, the wave flying in, guns quiet. A world that
 	// plays no cut scenes (#1599) plays the same arrival on in play, nobody held.
@@ -6542,8 +6543,8 @@ function invidHeld(s: Scout): Scout {
  * MIA (#441): the run holds on the killing blow. Every press is read and
  * dropped (every one of `PRESSES`, core/net/messages: core/skipTap.test), so
  * none banks up into the retry; only the clock moves. A cutscene holds the
- * run the same way, and the victory stamp, whose step holds the clock too
- * (`clockHeld`). `used`: the Use already read this step (a cutscene's
+ * run the same way, and the victory stamp and End run, whose steps hold the
+ * clock too (`clockHeld`). `used`: the Use already read this step (a cutscene's
  * skip). A dropped Use's release tap is owed and dropped too (#1564).
  */
 function frozen(run: Run, input: RunInput, used = false): Run {
