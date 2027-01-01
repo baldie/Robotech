@@ -145,3 +145,20 @@ describe('the Gallant (#3245)', () => {
 		expect(span(gunAt, (p) => p.x * out).hi - reach.hi).toBeGreaterThan(0.14);
 	});
 });
+
+it('is made with the Earth pilot, out of sight, before it is ever held (#4469)', async () => {
+	const fresh = new Scene(new NullEngine());
+	const pilot = createPilotView(fresh, CITY_LOOK, 'cvr3');
+	await pilot.ready;
+	const blasters = () => fresh.meshes.filter((m) => /^Pilot blaster/.test(m.name));
+	await vi.waitFor(() => expect(blasters()).toHaveLength(1));
+	expect(blasters()[0]!.name).toBe('Pilot blaster R');
+	expect(blasters()[0]!.isEnabled()).toBe(false);
+	// Held, it is the same one: nothing is made in that frame.
+	const made = [fresh.meshes.length, fresh.materials.length];
+	pilot.show({ x: 0, y: 0, z: 0, facing: 0, stride: 0, gait: 0, blaster: 'R', aim: 1 });
+	expect([fresh.meshes.length, fresh.materials.length]).toEqual(made);
+	expect(blasters()[0]!.isEnabled()).toBe(true);
+	pilot.dispose();
+	fresh.getEngine().dispose();
+});
