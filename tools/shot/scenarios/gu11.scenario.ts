@@ -79,7 +79,7 @@ export default {
 		camera: 'craft,20,~-120,20'
 	},
 	'gun-fire-left': firing(
-		'A Battloid in sustained fire (#4479): the left hand under the barrels, from its left',
+		'A Battloid in sustained fire (#4479): from its left, the barrels out past the forearm',
 		'craft,21,~92,3,0.5'
 	),
 	'gun-fire-right': firing(

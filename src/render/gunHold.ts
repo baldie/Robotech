@@ -41,9 +41,9 @@ export const GUN_HOLD: HoldAt = {
 /** The New Veritech's (#4386): its GU-11 is thicker, its hands and chest are others. Held by ./transform.grip.test. */
 export const GU11_HOLD: HoldAt = {
 	...GUN_HOLD,
-	gun: [-0.4, -0.1, -6.6],
+	gun: [-0.25, 0.05, -6.52],
 	// The barrel lies in the palm, not on a fingertip (#4479).
-	under: { along: 1.11, down: 0.845, out: -0.16 },
+	under: { along: 1.11, down: 0.9, out: -0.16 },
 	palm: 125 * RAD,
 	elbow: { ...GUN_HOLD.elbow, gun: [1, -1, 0] }
 };
