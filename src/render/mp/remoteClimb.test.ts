@@ -55,36 +55,30 @@ const beside = (tick: number, over: Partial<Pose> = {}): Pose => ({
 });
 
 /** The seats drawn, each pilot's copy with what it was last shown, and the seated figure's last word. */
-function drawn(climbs = true) {
+function drawn() {
 	const pilots: { climb: Climbing | null; gone: boolean; ready: boolean }[] = [];
 	let seated: boolean | null = null;
 	let loads = true;
-	const seats = createRemoteSeats(
-		{
-			craft: () => ({
-				root: new TransformNode('mp-craft', scene),
-				meshes: [MeshBuilder.CreateBox('hull', {}, scene)],
-				form: () => undefined,
-				cockpit: (_, on) => void (seated = on),
-				dispose: () => undefined
-			}),
-			pilot: (): CraftCopy => {
-				const made = { climb: null as Climbing | null, gone: false, ready: loads };
-				pilots.push(made);
-				return {
-					root: new TransformNode('mp-pilot', scene),
-					meshes: [],
-					ready: () => made.ready,
-					place: (_, climb) => void (made.climb = climb ?? null),
-					dispose: () => void (made.gone = true)
-				};
-			}
-		},
-		true,
-		true,
-		true,
-		climbs
-	);
+	const seats = createRemoteSeats({
+		craft: () => ({
+			root: new TransformNode('mp-craft', scene),
+			meshes: [MeshBuilder.CreateBox('hull', {}, scene)],
+			form: () => undefined,
+			cockpit: (_, on) => void (seated = on),
+			dispose: () => undefined
+		}),
+		pilot: (): CraftCopy => {
+			const made = { climb: null as Climbing | null, gone: false, ready: loads };
+			pilots.push(made);
+			return {
+				root: new TransformNode('mp-pilot', scene),
+				meshes: [],
+				ready: () => made.ready,
+				place: (_, climb) => void (made.climb = climb ?? null),
+				dispose: () => void (made.gone = true)
+			};
+		}
+	});
 	const show = (pose: Pose, over: Partial<RemotePlayer> = {}) =>
 		seats.update([{ id: 2, name: 'Ada', colour: '#22ccaa', pose, ...over }]);
 	return {
@@ -97,7 +91,7 @@ function drawn(climbs = true) {
 }
 
 describe("another player's climb (#4084)", () => {
-	it('out: from the seat to their feet, over in half a second, and none for a page that has it off', () => {
+	it('out: from the seat to their feet, over in half a second', () => {
 		const d = drawn();
 		d.show(inIt(100));
 		d.show(beside(102));
@@ -112,10 +106,6 @@ describe("another player's climb (#4084)", () => {
 		expect(heights.filter((y) => y > 1).length).toBeGreaterThan(3);
 		d.show(beside(131));
 		expect(d.pilots[0]!.climb).toBeNull();
-		const off = drawn(false);
-		off.show(inIt(100));
-		off.show(beside(102));
-		expect(off.pilots[0]!.climb).toBeNull();
 	});
 
 	it('in: their pilot goes up to the seat, which is empty until they are there', () => {
@@ -175,20 +165,14 @@ describe("another player's climb (#4084)", () => {
 
 	it('in, on a page whose Veritech has not loaded, leaves nobody standing in the street', () => {
 		let gone = false;
-		const seats = createRemoteSeats(
-			{
-				craft: null,
-				pilot: () => ({
-					root: new TransformNode('mp-pilot', scene),
-					meshes: [],
-					dispose: () => void (gone = true)
-				})
-			},
-			true,
-			true,
-			true,
-			true
-		);
+		const seats = createRemoteSeats({
+			craft: null,
+			pilot: () => ({
+				root: new TransformNode('mp-pilot', scene),
+				meshes: [],
+				dispose: () => void (gone = true)
+			})
+		});
 		const show = (pose: Pose) => seats.update([{ id: 2, name: 'Ada', colour: '#22ccaa', pose }]);
 		show(beside(100));
 		expect(gone).toBe(false);
