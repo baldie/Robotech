@@ -2,8 +2,7 @@
  * `?shotscrap=<kind>[:<state>]` (#3438, capture and test only; `sim`): the pilot before
  * the town's first part of that kind, shining, nothing of it worked out. `held`: half
  * worked out; `out`: its pieces just out; `empty`: emptied; `far`: across the room or
- * the street from it. `cyclone`, with `?lastwreck=on`: your last wreck (./lastWreck),
- * left up the street.
+ * the street from it. `cyclone`: your last wreck (./lastWreck), left up the street.
  */
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';

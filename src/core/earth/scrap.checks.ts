@@ -164,7 +164,7 @@ export function checkScrap(seed: number, houses = Infinity): string[] {
 	for (const kind of OUTDOORS)
 		if (!all.some((p) => 'part' in p && p.part.kind === kind)) say(`no ${kind}`);
 	for (const p of all) {
-		if (!('part' in p)) continue;
+		if (!('part' in p) || p.wreck) continue;
 		const { part } = p;
 		const it = `${part.kind} at ${part.x.toFixed(1)}, ${part.z.toFixed(1)}`;
 		if (!walkedTo(boxes, before(part))) say(`${it}, out of reach`);
@@ -192,6 +192,7 @@ export function checkScrap(seed: number, houses = Infinity): string[] {
 	// Each is had from where a pilot would stand to it.
 	const run = begin(r);
 	all.forEach((p, n) => {
+		if ('part' in p && p.wreck) return;
 		if ('house' in p && !(ids.indexOf(p.house) < houses)) return;
 		if (salvageNow(at(n, run, r), r) !== n) say(`${JSON.stringify(p)}, not to be had`);
 	});

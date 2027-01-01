@@ -51,7 +51,7 @@ import { boxOf, furnitureBoxes, planFurniture } from '../onfoot/furniture';
 import { pickShelves, shelvesOf } from '../onfoot/shelfGoods';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { SCRAP } from '../earth/scrap';
-import { clearGround, pickLastWreck, wreckPlace } from '../earth/lastWreck';
+import { clearGround, wreckPlace } from '../earth/lastWreck';
 import { houseParts, scrapPlaces } from '../earth/scrapPlaces';
 import { SCRAP_CODE } from '../earth/scrapStep';
 import { STANDS } from '../earth/openGround';
@@ -392,8 +392,7 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 			? { code: OPENING_CODE }
 			: null;
 	/** The Cyclone of the run before this one, which stands nowhere of its own. */
-	const lost =
-		insides && pickDrive(search) && pickLastWreck(search) ? cyclonesOf(sim, search).at(-1) : null;
+	const lost = insides && pickDrive(search) ? cyclonesOf(sim, search).at(-1) : null;
 	return insides
 		? {
 				...rules,
@@ -422,7 +421,7 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 						...(lost ? [wreckPlace(lost)] : [])
 					],
 					houses: houseParts(sim.layout, insides.indoors, (id) => standingBut(sim, id)),
-					// Your last wreck (#4018, Experimental).
+					// Your last wreck (#4018, standard since #4343).
 					...(lost
 						? {
 								wreck: {
@@ -870,15 +869,15 @@ export function drivingStock(sim: CitySim) {
 /**
  * The Earth town's Cyclones, their ids after every street car's: the one that
  * stands where a run starts (#2894), then its spares (#2902), which are nowhere
- * until a garage opens on them, and, with `?lastwreck=on`, the one the last run
- * left (#4018), nowhere until a run starts with it. None elsewhere.
+ * until a garage opens on them, and the one the last run left (#4018, #4343),
+ * nowhere until a run starts with it. None elsewhere.
  */
 export function cyclonesOf(sim: CitySim, search: string): ParkedCar[] {
 	if (pickBiome(search) !== 'earth') return [];
 	const { heading, ...at } =
 		pickMesaStart(search) === 'opening' ? openingBike() : cycloneSpot(sim.spawn);
 	const first = driveCode.drivableCars(drivingStock(sim)).length;
-	return Array.from({ length: 1 + GARAGE.spares + (pickLastWreck(search) ? 1 : 0) }, (_, k) =>
+	return Array.from({ length: 1 + GARAGE.spares + 1 }, (_, k) =>
 		driveCode.cycloneAt(first + k, at, heading)
 	);
 }
