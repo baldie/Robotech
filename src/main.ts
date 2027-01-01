@@ -4661,13 +4661,15 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
 	// The boombox playing (#1482), else the one that played last, else the first.
 	const playing = playingStereo(c, sites);
 	songFrom = playing?.at ?? songFrom ?? sites.stereos[0]?.at ?? null;
+	const mia = run.death.mia !== null;
 	if (discInserted && songFrom) {
 		discInserted = false;
-		const click = insertVoice(songFrom, ear);
-		engineSound.film.discInsert(click.scale, click.pan);
+		if (live && !mia) {
+			const click = insertVoice(songFrom, ear);
+			engineSound.film.discInsert(click.scale, click.pan);
+		}
 	}
 	const playingNow = live && songOn(c, run.clock);
-	const mia = run.death.mia !== null;
 	const heard =
 		(songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded, mia)) ?? 0;
 	discSongEnded = false;
@@ -5790,7 +5792,7 @@ engine.runRenderLoop(() => {
 			for (const at of step.scouts.launches ?? [])
 				foeHeard.push({ kind: 'gun', at, loud: ROYAL_LOUD.launches });
 			for (const at of step.scouts.bursts ?? []) armourWire.burst(at, ARMOUR_FELT.boom, true);
-			// One of a wave down on the sand out there (#3431): a far thud, and what it throws up. A stand-in sound.
+			// One of a wave down on the sand out there (#3431), or a big one from a flight (#4393): a thud, and what it throws up. A stand-in sound.
 			for (const at of step.scouts.touched ?? []) {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
 				touchdownDust(at, INVID_LANDS_DUST);

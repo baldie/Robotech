@@ -2136,7 +2136,7 @@ export interface RunStep {
 		readonly enforcerDown?: readonly Vec3[];
 		/** Where any Scout began to swell its ball of thrust, to fly (#3301). */
 		readonly lifts?: readonly Vec3[];
-		/** Where any of a wave touched down out of the sky (#3431, earth/skyfall): its dust, and its thud. */
+		/** Where any of a wave touched down out of the sky (#3431, earth/skyfall), or a big one from a flight of its own (#4393): its dust, and its thud. */
 		readonly touched?: readonly Vec3[];
 		/** Whose body hit the ground, and where (#4333, earth/bodyFall): once a fall. An Enforcer's is in `heavy`. */
 		readonly crashes?: readonly InvidCrash[];
