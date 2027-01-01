@@ -5,7 +5,13 @@ import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math'
 import { ImportMeshAsync, LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import './gltf';
-import { GAME_MODELS, GAME_VARIANT, NEW_VERITECH_MODEL, variantRoot } from './gameAssets';
+import {
+	GAME_MODELS,
+	GAME_VARIANT,
+	heroVariant,
+	NEW_VERITECH_MODEL,
+	variantRoot
+} from './gameAssets';
 import { craftNozzles, pickNewVeritech } from './newVeritech';
 import { createPartSwap, warmHidden } from './partSwap';
 import { setCraftMeshes } from './casters';
@@ -274,11 +280,10 @@ export interface SceneOptions {
 	 */
 	readonly biome?: Biome;
 	/**
-	 * Which variant of the player's craft to load: `'guardian'` (#218, the
-	 * city) keeps its transformation, `'battloid'` (#219) the whole of it. The
-	 * slice otherwise.
+	 * Whether the player's craft changes form here (#218, #219): which of its
+	 * files that means is gameAssets' `heroVariant`.
 	 */
-	readonly craftVariant?: string;
+	readonly craftTransforms?: boolean;
 	/**
 	 * Builds the transform's view from the hero's clips (render/transform,
 	 * #218): passed in by main.ts, which loads that module only with Guardian on.
@@ -355,7 +360,7 @@ export async function createScene(
 		search = (globalThis as { location?: { search?: string } }).location?.search ?? '',
 		lowPower = isLowPower(),
 		biome = 'space',
-		craftVariant = GAME_VARIANT,
+		craftTransforms = false,
 		transform: makeTransform = null
 	}: SceneOptions = {}
 ): Promise<GameScene> {
@@ -436,11 +441,12 @@ export async function createScene(
 	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
 	// opened in memory and loaded from bytes. The old one was retired in #717.
 	const newSdf1 = biome === 'space';
-	// The New Veritech in its place (#4282, Options > Experimental).
+	// The New Veritech in its place (#4282), but for `?newveritech=off` (#4342).
 	const newVeritech = pickNewVeritech(search);
 	const todays = CRAFTS[PLAYER_CRAFT].model;
 	const craftModel = newVeritech ? NEW_VERITECH_MODEL : todays;
 	const models = GAME_MODELS.map((id) => (id === todays ? craftModel : id));
+	const craftVariant = heroVariant(craftModel, craftTransforms, lowPower);
 	const variantOf = (id: string) => (id === craftModel ? craftVariant : GAME_VARIANT);
 	const roots = models.map((id) => variantRoot(id, variantOf(id)));
 	// The new SDF-1's blob is one more file for the load bar, after the models (#589).

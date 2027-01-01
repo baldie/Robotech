@@ -557,7 +557,7 @@ import { FLASH_SIZE } from './core/earth/beamScorch';
 import { tremorFelt } from './core/earth/tremors';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
-import { GAME_VARIANT, transformVariant } from './render/gameAssets';
+import { transformVariant } from './render/gameAssets';
 import { pickNewVeritech, WINGTIP } from './render/newVeritech';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
@@ -1136,8 +1136,7 @@ const game = await createScene(engine, overlay?.progress, {
 	search,
 	// Guardian loads the hero with its transformation kept (tools/assets, #218);
 	// Battloid, with the whole of it (#219); a low-power device, their lite forms (#258).
-	craftVariant:
-		guardianTuning || pickNewVeritech(search) ? transformVariant(heroLite) : GAME_VARIANT,
+	craftTransforms: !!guardianTuning,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 // The shadow audit (#1650, tools/shot/shadows.ts): every standing, opaque mesh
@@ -5831,6 +5830,13 @@ engine.runRenderLoop(() => {
 			foeHeard.push({ kind: 'step', at: step.opening.landed, loud: 1 });
 			touchdownDust(step.opening.landed);
 		}
+		// The one right behind on the ride (#4337): each foot as it comes down, and its last disc on the mouth, which brings the rocks down.
+		if (step.opening?.footfall)
+			invidStepHeard.push({ kind: 'scout', at: step.opening.footfall, chases: true });
+		if (step.opening?.mouth) {
+			boom(step.opening.mouth, { size: BOOM_SIZE.invidSmall, dust: 1 });
+			graze.spark(step.opening.mouth, FLASH_SIZE);
+		}
 		// Every foe's footfall swings the shotengai's lanterns near it, by its weight (#1056).
 		const lanterns = lanternsNow();
 		if (lanterns) for (const e of stomps) lanterns.kick('step', e.at, stompScale(e));
@@ -7666,7 +7672,10 @@ engine.runRenderLoop(() => {
 			mind === undefined
 				? undefined
 				: dust?.loose(run.cars, (id) => rules.drive?.cars[id]?.cls, run.drive?.id);
-		dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow, loose);
+		dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow, {
+			...(loose ? { loose } : {}),
+			ride: run.opening?.phase === 'ride'
+		});
 		// The light one peeks in with (#3237), on the walls of the house the pilot is in.
 		cityHere()?.searchLight?.frame(
 			run.scouts ?? [],

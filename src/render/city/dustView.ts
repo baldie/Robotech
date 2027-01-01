@@ -60,8 +60,12 @@ export interface DustView {
 		alpha: number,
 		clock: number,
 		eye: Vec3,
-		/** Cyclones that roll on with nobody on them, by `loose`, where the Invid go by their dust (#4065). */
-		loose?: ReturnType<typeof looseBikes>
+		more?: {
+			/** Cyclones that roll on with nobody on them, by `loose`, where the Invid go by their dust (#4065). */
+			readonly loose?: ReturnType<typeof looseBikes>;
+			/** The staged ride into the Earth town (#4337, `RIDE_DUST`). */
+			readonly ride?: boolean;
+		}
 	): void;
 	/** For `frame`: the core's own word on which do. */
 	readonly loose: typeof looseBikes;
@@ -73,6 +77,16 @@ export interface DustView {
 	reset(): void;
 	dispose(): void;
 }
+
+/**
+ * The staged ride (#4337), seen from ahead of the rider with an Invid right behind: the
+ * Cyclone's tail as if it went this many times as fast, or there is hardly any at a ride's
+ * pace, and a spray off its back wheel, as thick as a slide's (#3587), at so many times;
+ * and no more of it thinned before the Invid than leaves this share (in play, nearly
+ * all of it is: there it may not hide one). That only while the eye is on it: `seen`,
+ * the cosine of how far off the middle of the picture it is, from gone to there. Guesses (taste: pacing), not yet seen by David.
+ */
+const RIDE_DUST = { as: 2, spray: 1.5, keep: 0.25, seen: [0.68, 0.85] } as const;
 
 /** Seconds between a knee's wisps (#4085). */
 const SCUFF = 0.07;
@@ -105,11 +119,23 @@ export function createDustView(
 	const tyres = marks ? createTyreMarks(scene, layout, { lowPower }) : null;
 	const range = new Vector3();
 	const budget = lowPower ? BUDGET.lowPower : BUDGET.desktop;
+	const ahead = new Vector3();
+	/** The least of a puff the ride shows, whatever it hides (`RIDE_DUST`): all of it once none of `foes` is in the picture. */
+	const rideKeeps = (eye: Vec3, foes: readonly Vec3[]): number => {
+		scene.activeCamera?.getDirectionToRef(Vector3.Forward(), ahead);
+		const { keep, seen } = RIDE_DUST;
+		const most = foes.reduce((m, f) => {
+			const [x, y, z] = [f.x - eye.x, f.y - eye.y, f.z - eye.z];
+			return Math.max(m, (x * ahead.x + y * ahead.y + z * ahead.z) / (Math.hypot(x, y, z) || 1));
+		}, -1);
+		const k = Math.min(1, Math.max(0, (most - seen[0]) / (seen[1] - seen[0])));
+		return 1 + (keep - 1) * k;
+	};
 	let last = Number.NaN;
 	let scuffed = 0;
 	return {
 		meshes: [view.mesh, ...(tyres?.meshes ?? [])],
-		frame(drive, rider, scouts, alpha, clock, eye, loose = []) {
+		frame(drive, rider, scouts, alpha, clock, eye, { loose = [], ride = false } = {}) {
 			const now = clock / 1000;
 			// The clock went back: a new run.
 			if (now < last) {
@@ -126,9 +152,17 @@ export function createDustView(
 				sources.push({
 					id: raised.from === 'boots' ? 'boots' : 'cyclone',
 					at: raised.at,
-					speed: raised.speed,
+					speed: raised.speed * (ride ? RIDE_DUST.as : 1),
 					cyclone: true,
 					...(raised.side ? { side: raised.side } : {})
+				});
+			if (ride && tails && raised?.from === 'wheel')
+				sources.push({
+					id: 'spray',
+					at: raised.at,
+					speed: raised.speed * RIDE_DUST.spray,
+					cyclone: true,
+					side: { x: 0, z: 0 }
 				});
 			if (tails)
 				for (const { id, raised: r } of loose)
@@ -167,11 +201,12 @@ export function createDustView(
 			view.material.setVector3('hazeRange', range);
 			// A wave's own is lost out there as the wave is (#3445): it never stands up out of a clear horizon.
 			const yard = atYard(eye.x, eye.z);
+			const least = ride ? rideKeeps(eye, foes) : 0;
 			view.frame(
 				trails.system,
 				now,
 				budget,
-				(p) => dustClear(p, eye, foes) * (yard ? 1 : stormShows(p, eye))
+				(p) => Math.max(least, dustClear(p, eye, foes)) * (yard ? 1 : stormShows(p, eye))
 			);
 		},
 		loose: looseBikes,

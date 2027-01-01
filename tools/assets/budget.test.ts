@@ -74,8 +74,9 @@ describe('checkBudget', () => {
 
 	it('weighs what Earth loads by itself: its own variants, its slices and the hero (#3428)', () => {
 		const entries = [
-			entry('vermillion', 'slice', 2_000_000),
-			entry('vermillion', 'battloid', 3_000_000),
+			entry('new-veritech', 'battloid', 3_000_000),
+			entry('new-veritech', 'battloid-lite', 2_000_000),
+			entry('vermillion', 'battloid', 9_000_000),
 			entry('vermillion', 'rig', 50_000_000),
 			entry('cyclone', 'slice', 1_000_000),
 			entry('meltrandi', 'slice', 9_000_000),
@@ -91,6 +92,17 @@ describe('checkBudget', () => {
 		) as ManifestEntry[];
 		expect(entries.filter((e) => e.variant === 'earth').length).toBeGreaterThan(0);
 		expect(checkEarthBudget(entries, SLICE_BUDGET_BYTES)).toEqual([]);
+	});
+
+	it('charges today’s slice for the craft flown now, which is no heavier, on a PC or a phone (#4342)', () => {
+		const entries = JSON.parse(
+			readFileSync(join(REPO_ROOT, 'public/assets/manifest.json'), 'utf8')
+		) as ManifestEntry[];
+		const bytes = (id: string, variant: string) =>
+			entries.find((e) => e.id === id && e.variant === variant)!.bytes;
+		const slice = bytes('vermillion', 'slice');
+		expect(bytes('new-veritech', 'battloid')).toBeLessThanOrEqual(slice);
+		expect(bytes('new-veritech', 'battloid-lite')).toBeLessThanOrEqual(slice);
 	});
 
 	it('says the total is slice-only, and does not count rig bytes in it', () => {

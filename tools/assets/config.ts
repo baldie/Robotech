@@ -277,6 +277,7 @@ const RAND_HELMET: Repaint = {
  */
 const NEW_VERITECH: Graft = {
 	parts: 'assets/source/vf1j-veritech/parts.glb',
+	maxTextureSize: 2048,
 	keep: [
 		{ pivot: /^Gear/ },
 		{ pivot: /GUN_Bone/ },
@@ -428,8 +429,9 @@ export const MODELS: ModelConfig[] = [
 			}
 		}
 	},
-	// The hero again, in the parts of two other models (#4282): Options > Experimental, off.
-	// One model for space and the city alike; the lite one's paint is half the size.
+	// The hero again, in the parts of two other models (#4282): what everyone flies (#4342).
+	// One model for space and the city alike. What it keeps of the old one is as sharp as the
+	// old one has it; its own paint is twice that, and in the lite one the same.
 	{
 		id: 'new-veritech',
 		source: 'assets/source/vermillion/scene.gltf',
@@ -440,7 +442,7 @@ export const MODELS: ModelConfig[] = [
 				targetTriangles: 90_000,
 				maxTriangles: 160_000,
 				pivot: 'centre',
-				maxTextureSize: 2048,
+				maxTextureSize: 1024,
 				keepMaps: ['baseColor'],
 				mask: DECAL_MASK,
 				graft: NEW_VERITECH,
@@ -459,7 +461,7 @@ export const MODELS: ModelConfig[] = [
 				maxTextureSize: 1024,
 				keepMaps: ['baseColor'],
 				mask: DECAL_MASK,
-				graft: NEW_VERITECH,
+				graft: { ...NEW_VERITECH, maxTextureSize: 1024 },
 				vertexColours: { roughness: 0.15 },
 				join: true,
 				bakePose: true,

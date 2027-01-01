@@ -82,10 +82,15 @@ const enforcer = (where: Vec3) => {
 	const s = enforcerAt(world, { x: where.x - 30, z: where.z }, 0, 7);
 	return joined(where, s, { ...s, enforcer: { ...s.enforcer!, phase: 'lights', aim: where } });
 };
-const trooper = (from: 'swell' | 'dig') => {
+/** One under the ground told of as it goes `from` one thing `to` another. */
+const trooper = (from: 'under' | 'dig', to: 'swell' | 'climb', ordered = false) => {
 	const s = trooperAt(world, { x: SAND.x - 20, z: 0 }, 0, 7, true);
-	const as = (phase: 'swell' | 'dig' | 'climb') => ({ ...s, trooper: { ...s.trooper!, phase } });
-	return joined(SAND, as(from), as('climb'));
+	const told = ordered ? { ordered: true as const } : {};
+	const as = (phase: typeof from | typeof to) => ({
+		...s,
+		trooper: { ...s.trooper!, phase, ...told }
+	});
+	return joined(SAND, as(from), as(to));
 };
 const act = { kind: 'gun', ms: 0 } as unknown as RoyalMind['act'];
 const cell = { at: at(SAND.x + 5, 0), reach: 260, runs: true, loose: true } as const;
@@ -115,7 +120,7 @@ const SCENES: Readonly<Record<RegisMoment, readonly RegisHears[]>> = {
 	flowers: [turned(plant, (s) => sees(s, plant), { shelter })],
 	pink: [royal('pink', {}, SAND)].map((s) => joined(SAND, s, sees(s, SAND))),
 	green: [royal('green', {}, SAND)].map((s) => joined(SAND, s, royal('green', { act }, SAND))),
-	trooper: [trooper('swell')],
+	trooper: [trooper('under', 'swell')],
 	enforcer: [enforcer(SAND), enforcer(house)],
 	decoy: [turned(SAND, (s) => feels(s, cell.at), { pulses: [cell] })],
 	decoyed: [
@@ -217,7 +222,11 @@ describe('the Regis’s lines (#3917)', () => {
 
 	it('come of nothing that is not so', () => {
 		// A Trooper that thinks better of digging in; a pink one already roused.
-		expect(heard(trooper('dig'), 30)).not.toContain('regis_trooper_1');
+		const rise = (h: RegisHears) => [...heard(h, 30).values()].includes('trooper');
+		expect(rise(trooper('dig', 'climb'))).toBe(false);
+		// Nor of one she has told to rise doing so (#4338).
+		expect(rise(trooper('under', 'swell'))).toBe(true);
+		expect(rise(trooper('under', 'swell', true))).toBe(false);
 		const roused = royal('pink', { roused: { ms: 0, quietMs: 0 } }, SAND);
 		expect([...heard(joined(SAND, roused, sees(roused, SAND)), 30).values()]).not.toContain('pink');
 		// With nobody noticed she speaks to no player, and with somebody in sight she is not idle.

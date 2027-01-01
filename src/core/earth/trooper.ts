@@ -22,7 +22,8 @@
  *   burrowing again when the player is far away (with hysteresis and cooldown so distance
  *   jitter near the threshold never causes repeated surfacing and diving).
  *
- * It never comes up without a ridge and then a swell of the ground, a second of it.
+ * It never comes up without a ridge and then a swell of the ground, a second of it; told to
+ * by the Regis (`toldToRise`, #4338), with the swell alone.
  * Nor nearer its quarry than `near`, nor burrows while the player is nearby: those are
  * this module's rules for it (`crowded`, `quarryAt`), as where a wave comes down is
  * ./skyfall's, and tell it nothing about where an unseen quarry is.
@@ -242,6 +243,8 @@ export interface TrooperMind {
 	/** Its grab (#4073, ./trooperGrab), and the ms till it may try another. Absent: none, and at once. */
 	readonly grab?: Grab;
 	readonly grabRestMs?: number;
+	/** The Regis has told it to rise (#4338), and it has not broken out yet. Absent: she has not. */
+	readonly ordered?: true;
 }
 
 /** Something that shakes the ground, and how far off that is felt (m). */
@@ -325,6 +328,20 @@ export function trooperAt(
 			health: TROOPER.health
 		}
 	};
+}
+
+/**
+ * `s` told by the Regis to rise (#4338, ./regis `obeyed`): under the ground, it comes up where
+ * it lies or at the nearest ground it can, its own timers and its ridge aside. Any other, as it was.
+ */
+export function toldToRise(s: Scout): Scout {
+	const { trooper, mind } = s;
+	if (!trooper || !scoutUp(s)) return s;
+	if (trooper.phase === 'swell') return { ...s, trooper: { ...trooper, ordered: true } };
+	if (trooper.phase !== 'under') return s;
+	// Wherever it was making for, it looks for somewhere nearer.
+	const now = { ...mind, way: [], thinkMs: 0 };
+	return { ...s, mind: now, trooper: { ...trooper, ordered: true, spot: null } };
 }
 
 /** Its eye in guide/alert's words. */
@@ -527,6 +544,23 @@ function emerge(
 			return { at: { x: p.x, y: soft.ground.height(p.x, p.z), z: p.z }, from: run };
 		}
 	}
+	return null;
+}
+
+/** The nearest ground to come up through there is, by a few metres, told to rise (#4338): no ridge first. Null: none that near. */
+function nearby(
+	soft: SoftGround,
+	here: Spot,
+	taken: readonly Spot[],
+	crowded: (p: Spot) => boolean
+): Ambush | null {
+	for (let off = 1.5; off < 12; off += 1.5)
+		for (let k = 0; k < WAYS; k++) {
+			const p = round(here, (k / WAYS) * 2 * Math.PI, off);
+			if (crowded(p) || taken.some((q) => apart(p, q) < TROOPER.apart)) continue;
+			if (soft.at(p, TROOPER.room))
+				return { at: { x: p.x, y: soft.ground.height(p.x, p.z), z: p.z }, from: p };
+		}
 	return null;
 }
 
@@ -815,11 +849,13 @@ function below(
 				trooper: { ...own, phase: 'under', ms: 0, spot: null, last: here, fled }
 			});
 		const out = own.ms >= t.swellMs;
+		const risen: { -readonly [K in keyof TrooperMind]: TrooperMind[K] } = { ...own, fled };
+		if (out) delete risen.ordered;
 		return said(
 			{
 				...was,
 				alert,
-				trooper: { ...own, fled, ...(out ? { phase: 'climb' as const, ms: 0, last: here } : {}) }
+				trooper: out ? { ...risen, phase: 'climb', ms: 0, last: here } : risen
 			},
 			out ? { breaks: here } : {}
 		);
@@ -835,8 +871,13 @@ function below(
 
 	// Keep underground trips brief (#3732): once its brief underground timer expires, emerge on soft ground.
 	const underCap = lead ? t.burrow.underMaxMs : t.burrow.underRoamMs;
-	const timeUp = own.ms >= underCap && own.restMs <= 0;
-	if (timeUp && !was.told?.look && own.run >= t.ridge && soft.at(here, t.room) && !crowded(here)) {
+	// Told to rise (#4338), its time is up now, whoever has called it, and it needs no ridge first.
+	const { ordered = false } = own;
+	const rested = ordered || own.restMs <= 0;
+	const timeUp = ordered || (own.ms >= underCap && rested);
+	const called = !!was.told?.look && !ordered;
+	const ridgeM = ordered ? 0 : t.ridge;
+	if (timeUp && !called && own.run >= ridgeM && soft.at(here, t.room) && !crowded(here)) {
 		return said(
 			{
 				...was,
@@ -860,7 +901,8 @@ function below(
 		if (broken) spot = null;
 		if ((!spot || apart(here, spot.at) > 45) && mind.thinkMs <= 0) {
 			const aim = lead ?? w.places.rounds[mind.next] ?? here;
-			const picked = emerge(w, soft, here, aim, takenSpots(), crowded);
+			const near = ordered ? nearby(soft, here, takenSpots(), crowded) : null;
+			const picked = near ?? emerge(w, soft, here, aim, takenSpots(), crowded);
 			if (picked && (!spot || apart(here, picked.at) + 5 < apart(here, spot.at))) {
 				spot = picked;
 				mind = { ...mind, way: [], thinkMs: t.thinkMs * 4 };
@@ -890,7 +932,9 @@ function below(
 	// The way there: to where its ridge starts, and on along that.
 	let goal: Spot | null;
 	// Called (./invidOrders), it stops and waits for the word.
-	if (was.told?.look) goal = null;
+	if (called) goal = null;
+	// Told to rise, straight there, deep under whatever stands between.
+	else if (ordered && spot) goal = spot.at;
 	else if (spot)
 		goal = own.run + apart(here, spot.at) > t.ridge + 0.5 && clearIn ? spot.at : spot.from;
 	// Nowhere to come up at them: near them all the same, till it surfaces or forgets them.
@@ -922,7 +966,7 @@ function below(
 	const dt = dtMs / 1000;
 	let { way } = mind;
 	const left = way.reduce((d, p, k) => d + apart(p, k ? way[k - 1]! : here), 0);
-	const top = lead ? t.speed.hunt : t.speed.rounds;
+	const top = lead || ordered ? t.speed.hunt : t.speed.rounds;
 	const wish = Math.min(top, Math.sqrt(2 * t.accel * left));
 	const speed = eased(was.speed, wish, t.accel * dt * (wish < was.speed ? 2 : 1));
 	let go = Math.min(speed * dt, left);
@@ -945,9 +989,9 @@ function below(
 	const walked = was.walked + gone;
 	const there = !!spot && apart(at, spot.at) < 0.05;
 	const swells =
-		(there || (timeUp && !was.told?.look)) &&
-		own.restMs <= 0 &&
-		run >= t.ridge &&
+		(there || (timeUp && !called)) &&
+		rested &&
+		run >= ridgeM &&
 		!crowded(at) &&
 		soft.at(at, t.room);
 	// Its ridge broke or met hard ground too near the spot to push up another, over a sliver of
@@ -955,11 +999,12 @@ function below(
 	// would break it there again, for ever (#3776).
 	const broke =
 		!!spot &&
+		!ordered &&
 		(((goal === spot.at || runningIn) && !ridge && apart(at, spot.at) < t.ridge + 1) ||
 			(runningIn && !clearIn && apart(here, spot.at) < t.ridge + 1) ||
 			(goal === spot.from && apart(at, spot.from) < 0.05 && !soft.along(at, spot.at, 0.6)));
 	// There, and it will not do, or no way to it: it goes and tries another.
-	const elsewhere = broke || (there && !swells && own.restMs <= 0);
+	const elsewhere = broke || (there && !swells && rested);
 	const stretch = 4;
 	const ridged = ridge && Math.floor(walked / stretch) > Math.floor(was.walked / stretch);
 	return said(
