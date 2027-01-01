@@ -16,6 +16,7 @@
  */
 import { streetPavedAt, type CityLayout } from '../city/layout';
 import { CYCLONE_FLAT_OUT, LAND_MIN, type Drive } from '../drive';
+import { atHangar } from '../earth/alphaHangar';
 import { atGarage } from '../earth/garage';
 import { greenAt, landTop, sandAt } from '../earth/land';
 import { tunnelAt } from '../earth/passage';
@@ -99,13 +100,13 @@ const OVER_LAND = 0.5;
 
 /**
  * Which ground surface the Cyclone's tyres meet at `at` on Earth:
- * - `'road'` on streets, in the mesa tunnel, on garage concrete, on roofs, and
+ * - `'road'` on streets, in the mesa tunnel, on the garages' and the hangar's concrete, on roofs, and
  *   on bare broken concrete/rubble in the ruins ring;
  * - `'sand'` in the desert ring and on dunes;
  * - `'grass'` on the overgrown green yards and lawns in and around town.
  */
 export function cycloneSurface(
-	layout: Pick<CityLayout, 'streets' | 'land' | 'garages'> | null | undefined,
+	layout: Pick<CityLayout, 'streets' | 'land' | 'garages' | 'hangar'> | null | undefined,
 	at: Vec3
 ): CycloneSurface {
 	if (!layout?.land) return 'road';
@@ -121,7 +122,7 @@ export function cycloneSurface(
 		if (onDirt) return 'sand';
 	}
 	if (tunnelAt(at.x, at.z) !== null) return 'road';
-	if (atGarage(layout.garages, at.x, at.z, 0)) return 'road';
+	if (atGarage(layout.garages, at.x, at.z, 0) || atHangar(layout.hangar, at.x, at.z)) return 'road';
 	const top = landTop(layout, at.x, at.z);
 	if (at.y > top + OVER_LAND) return 'road';
 	const sand = sandAt(at.x, at.z);
