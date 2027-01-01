@@ -38,6 +38,8 @@ export interface Box {
 	readonly gentle?: true;
 	/** Loose rubble (#3267): driven over, but no slope to be thrown off (drive/air). */
 	readonly rubble?: true;
+	/** A broken window's sill somebody climbed onto (#4506, onfoot/openWindows): off it, the pilot may walk down any drop. */
+	readonly sill?: true;
 }
 
 /**

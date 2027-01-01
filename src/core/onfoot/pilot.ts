@@ -646,7 +646,8 @@ function moveBody(
 	let top = groundAt(position.x, position.z);
 	// An edge: on its feet, it goes no further than a drop it would not jump
 	// down. It slides along the edge on whichever axis keeps it up, or stops.
-	if (body.grounded && !jumped && was.y - top > tuning.ledge) {
+	// Not off a broken window's sill (#4506): it climbed up there to go through.
+	if (body.grounded && !jumped && was.y - top > tuning.ledge && !onSill(boxes, was)) {
 		const along = [
 			{ x: position.x, z: was.z },
 			{ x: was.x, z: position.z }
@@ -669,6 +670,10 @@ function moveBody(
 	body.vy = vy;
 	return landed;
 }
+
+/** Whether soles at `p` stand on a broken window's sill (`Box.sill`, #4506). */
+const onSill = (boxes: readonly Box[], p: Vec3): boolean =>
+	boxes.some((b) => b.sill && Math.abs(floorBelow([b], p.x, p.y + 1e-6, p.z) - p.y) < 1e-3);
 
 /**
  * One step standing in a moving lift car (#634): on its floor at `y`, where

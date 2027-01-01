@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pane } from '../city/glass';
 import type { Box } from '../collision/proxy';
+import { createPilot, PILOT, STAND_STILL, stepPilot } from './pilot';
 import { crossesPane, cutOpenings, OPENING, openWindows, paneIndex } from './openWindows';
 
 /** A 2 x 1.5 m window, 1 m up, in a wall along x facing -z at z = 0. */
@@ -83,5 +84,20 @@ describe('broken windows as ways in (#2896)', () => {
 		expect(crossesPane(pane, { ...from, z: 3 }, { x: 0, y: 0, z: -1 })).toBeCloseTo(3);
 		expect(crossesPane(pane, { ...from, x: 12 }, { x: 0, y: 0, z: 1 })).toBeNull();
 		expect(crossesPane(pane, from, { x: 0, y: 0, z: -1 })).toBeNull();
+	});
+
+	it('lets somebody on a sill they climbed walk off it down any drop, and a pane to the floor keeps its edge (#4506)', () => {
+		// Up on the fourth floor, walking out over the sill: its top `sill` m over the floor.
+		const out = (sill: number) => {
+			const up = { ...pane, y: 12 + sill + pane.height / 2 };
+			const storey: Box = { ...wall, center: { ...wall.center, y: 14 } };
+			const boxes = cutOpenings([storey], [up]);
+			let pilot = createPilot({ x: 10, y: 12 + sill, z: 0.17 }, Math.PI);
+			for (let t = 0; t < 30; t++)
+				pilot = stepPilot(pilot, { ...STAND_STILL, forward: 1 }, 1000 / 60, PILOT, boxes).pilot;
+			return pilot.position.z;
+		};
+		expect(out(1.05)).toBeLessThan(-0.5);
+		expect(out(0.25)).toBeGreaterThan(-0.01);
 	});
 });
