@@ -69,6 +69,22 @@ describe('`?shotenforcer=N`, for a capture (#3426)', () => {
 	});
 });
 
+it('`?shotenforcer=N,gas` has its beam set off a gas station, with Scouts in among the pumps (#4345)', () => {
+	expect(pickShotEnforcer('?shotenforcer=30,gas')).toEqual(stage(30, 'gas'));
+	const rules = buildCityRules(dataOf(5, OPEN), code);
+	let run = startRun(rules, from(stage(30, 'gas')));
+	expect(run.scouts).toHaveLength(4);
+	const blew: number[] = [];
+	for (let t = 0; t < 60 * 2; t++) {
+		const step = stepRun(run, hands(), rules);
+		blew.push(...(step.pumps?.blew ?? []));
+		run = step.run;
+	}
+	expect(blew).toHaveLength(2);
+	expect(run.scouts!.filter((s) => !s.kind && s.health.left > 0)).toEqual([]);
+	expect(run.death.mia).toBeFalsy();
+});
+
 it('the town’s rules bring the Enforcer by default, and leave it out with ?bigger=off (#3426, #3745)', () => {
 	expect(rulesFor('').scouts!.enforcers).toBeDefined();
 	expect(rulesFor('&bigger=waves').scouts!.enforcers).toBeDefined();

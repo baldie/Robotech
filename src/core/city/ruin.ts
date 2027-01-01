@@ -956,7 +956,7 @@ export class Ruins {
 	}
 
 	/** Building `id` finished off at `now`, its last leg not held (#4019, a gas station's last pump): it rumbles, then comes down, as any does. */
-	finish(id: number, now: number, where: Vec3, by?: PlayerId): void {
+	finish(id: number, now: number, where: Vec3, by?: null): void {
 		if (this.bunker[id] || this.of(id).rumbleAt !== undefined) return;
 		this.waive(id);
 		const hit: Pending = {

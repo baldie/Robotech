@@ -12,6 +12,7 @@ import { PRODUCERS, sensesOf, withColony } from '../../../src/core/earth/colony'
 import type { Channel, Fact } from '../../../src/core/earth/colony/evidence';
 import type { Producer } from '../../../src/core/earth/colony/producers';
 import { shown } from '../../../src/core/earth/colony/shown';
+import { herless } from '../../../src/core/earth/regis';
 import { openGroundOf, type Spot } from '../../../src/core/earth/openGround';
 import type { Scout } from '../../../src/core/earth/scout';
 import { soldierAt } from '../../../src/core/earth/soldier';
@@ -63,12 +64,12 @@ const FORGOTTEN = FLOOD.to + 122;
 export const soldiersAmong = (units: number) => Math.floor(units / 5);
 
 const CODE = { core: { stepGuardian }, view: { gunAim }, foot: onFoot };
-/** The town by the game's own rules, its Invid as they were before the swarm: ./colony.arms puts an arm on. Built afresh, as a town keeps what is broken in it. */
+/** The town by the game's own rules, but for the Regis (#4340), its Invid as they were before the swarm: ./colony.arms puts an arm on. Built afresh, as a town keeps what is broken in it. */
 export function townRules(words = '&swarm=current', lowPower = false, seed = TOWN): RunRules {
 	const search = `?biome=earth&cityseed=${seed}&death=off&bigger=waves${words}`;
 	const data = cityRulesData(search, { seed, lowPower, arrival: false, supplySeed: 1 });
 	const sim = citySim(data.search, seed, { lowPower, graze: data.graze });
-	return buildCityRules(data, CODE, { sim });
+	return herless(buildCityRules(data, CODE, { sim }));
 }
 
 const EVERY_WAY: readonly Channel[] = ['sight', 'flash', 'pulse', 'sound', 'shake'];

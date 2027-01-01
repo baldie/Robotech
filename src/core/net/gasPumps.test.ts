@@ -1,17 +1,22 @@
-// The gas stations' pumps in a run (#4019): shot as the game shoots them, through `stepRun`.
+// The gas stations' pumps in a run (#4019, for everyone since #4345): shot as the game shoots them, through `stepRun`.
 import { describe, expect, it } from 'vitest';
 import { groundTop } from '../city/ground';
-import { GAS_PUMPS, pumpId, type GasStation } from '../earth/gasPumps';
+import { enforcerAt, FRESH } from '../earth/enforcer';
+import { GAS_PUMPS, pickGasPumps, pumpId, type GasStation } from '../earth/gasPumps';
 import { SCRAP_CODE } from '../earth/scrapStep';
-import { scoutAt, scoutUp } from '../earth/scout';
-import { soldierAt } from '../earth/soldier';
+import type { Disc } from '../earth/invidDiscs';
+import { MINE } from '../earth/mines';
+import { scoutAt, scoutUp, type Scout } from '../earth/scout';
+import { SOLDIER, soldierAt } from '../earth/soldier';
 import { dataOf, townOf } from '../earth/scout.checks';
+import { trooperAt } from '../earth/trooper';
+import { experimentSearch, EXPERIMENTS, loadExperiments } from '../experiments';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import { placePilot } from '../onfoot/placePilot';
 import { stepEvents } from '../players/events';
 import { code, hands } from '../players/hands.checks';
-import { createWorld, SOLO } from '../players/world';
+import { createWorld, joinWorld, seatOf, SOLO, stepWorld, withSeat } from '../players/world';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { buildCityRules } from './cityRules';
 import { jsonUnsafe, throughJson } from './json.checks';
@@ -20,6 +25,7 @@ import { startRun } from './start';
 import { createLoopback, createNetClient } from './transport';
 import { viewOf } from './view';
 
+/** An old link's word, or a stored pick's (#4345): it asks for what everybody has. */
 const ON = '&gaspumps=on';
 const rulesOf = (more = ON, seed = 5): RunRules =>
 	buildCityRules(dataOf(seed, more), code, { sim: townOf(seed, more).sim });
@@ -74,15 +80,29 @@ const lit = (run: Run): Run => ({
 const FAR: Vec3 = { x: -420, y: 0, z: -300 };
 
 describe('the gas pumps in a run (#4019)', () => {
-	it('blow at every station of the bigger town with the switch, and at none without it', () => {
+	it('blow at every station with a clean link, and at none with ?gaspumps=off (#4345)', () => {
 		for (const seed of [1, 5, 9, 42]) {
-			const [on, today] = [rulesOf(ON, seed), rulesOf('', seed)];
+			const [clean, wrecks] = [rulesOf('', seed), rulesOf('&gaspumps=off', seed)];
 			expect(
-				on.pumps?.at.map((s) => s.pumps.length),
+				clean.pumps?.at.map((s) => s.pumps.length),
 				`seed ${seed}`
 			).toEqual([2, 2]);
-			expect(today.pumps ?? null).toBeNull();
+			expect(wrecks.pumps ?? null).toBeNull();
 		}
+		expect(['', '?gaspumps=on', '?gaspumps=off', '?gaspumps=0'].map(pickGasPumps)).toEqual([
+			...[true, true],
+			...[false, false]
+		]);
+	});
+
+	it('have no switch in Experimental any more, and a stored pick does no harm (#4345)', () => {
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('gaspumps');
+		const stored = loadExperiments({
+			getItem: () => JSON.stringify({ gaspumps: 'on' }),
+			setItem: () => {}
+		});
+		expect(stored).toEqual({});
+		expect(experimentSearch('', stored)).toBe('');
 	});
 
 	it('take a few of the pilot’s rounds, then one goes, then the other, then the station', () => {
@@ -138,7 +158,7 @@ describe('the gas pumps in a run (#4019)', () => {
 		expect([dies(3), dies(14)]).toEqual([true, false]);
 	});
 
-	it('go for a blast of the pilot’s beside one, and never for the Invid’s', () => {
+	it('go for a blast beside one, the pilot’s or the Invid’s, and for none far off (#4345)', () => {
 		const s = station();
 		const beside = off(s, 2);
 		const run = placePilot(begin(), rules, FAR, 0);
@@ -149,14 +169,15 @@ describe('the gas pumps in a run (#4019)', () => {
 		expect(blew(play(mined, 1500))).toHaveLength(2);
 		const step = (told: Partial<RunStep>) =>
 			rules.pumps!.code.pumpsStruck({ run, contact: null, hit: null, ...told }, rules).run.pumps;
-		const car = { id: 1, at: beside };
-		expect(step({ carBlasts: [car] })).toBeDefined();
-		expect(step({ carBlasts: [{ ...car, who: 'scout' }] })).toBeUndefined();
-		expect(step({ street: { blasts: [car] } })).toBeDefined();
-		expect(step({ street: { blasts: [{ ...car, who: 'soldier' }] } })).toBeUndefined();
-		expect(step({ invidHits: [{ who: 'enforcer', at: beside, damage: 20 }] })).toBeUndefined();
-		// Nor for one of the pilot's far away.
-		expect(step({ carBlasts: [{ id: 1, at: off(s, 12) }] })).toBeUndefined();
+		for (const who of [{}, { who: 'scout' as const }, { who: 'soldier' as const }]) {
+			const [near, far] = [2, 12].map((d) => ({ id: 1, at: off(s, d), ...who }));
+			expect(step({ carBlasts: [near!] })).toBeDefined();
+			expect(step({ street: { blasts: [near!] } })).toBeDefined();
+			expect(step({ carBlasts: [far!] })).toBeUndefined();
+			expect(step({ street: { blasts: [far!] } })).toBeUndefined();
+		}
+		// A claw on the wall there is no shot, and no blast.
+		expect(step({ invidHits: [{ who: 'scout', at: beside, damage: 2 }] })).toBeUndefined();
 	});
 
 	it('are off the street once they have gone, and what was left to salvage in one with it', () => {
@@ -209,5 +230,169 @@ describe('the gas pumps in a run (#4019)', () => {
 		expect(jsonUnsafe(steps.at(-1)!.run.pumps)).toEqual([]);
 		const view = viewOf(createWorld(steps.at(-1)!.run), SOLO, rules);
 		expect(throughJson(view).pumps).toEqual(steps.at(-1)!.run.pumps);
+	});
+});
+
+const { world: ground } = rules.scouts!;
+/** The heart of the first pump, and a spot `aside` m to one side of it: level with it, and clear of the second. */
+function mark(aside = 0): Vec3 {
+	const [a, b] = station().pumps;
+	const [x, z] = [b!.prop.x - a!.prop.x, b!.prop.z - a!.prop.z];
+	const d = Math.hypot(x, z);
+	const { center } = a!.box;
+	return { x: center.x + (z / d) * aside, y: center.y, z: center.z - (x / d) * aside };
+}
+/** From `far` m off the pump, and over `aside` with it, so that what goes astray goes by. */
+function lined(far: number, aside: number) {
+	const to = mark(aside);
+	const [out, heart] = [off(station(), far), mark()];
+	const from = { x: out.x + to.x - heart.x, y: to.y, z: out.z + to.z - heart.z };
+	const long = Math.hypot(to.x - from.x, to.z - from.z);
+	return { from, to, dir: { x: (to.x - from.x) / long, y: 0, z: (to.z - from.z) / long } };
+}
+/** A run with the pilot far away and `scouts` there; always one Scout at the least, a long way off. */
+const among = (scouts: readonly Scout[] = [], more: Partial<Run> = {}): Run => ({
+	...placePilot(begin(), rules, FAR, 0),
+	scouts: [scoutAt(ground, { x: 0, z: 0 }, 0, 99), ...scouts],
+	...more
+});
+/** `n` discs on their way, one behind another. */
+const discs = (n: number, aside: number, who?: Disc['who']): Disc[] =>
+	Array.from({ length: n }, (_, k) => {
+		const { from, dir } = lined(4 + k, aside);
+		const disc = { id: `t:${k}`, from, dir, side: 0 as const, ageMs: 0, beforeMs: 0 };
+		return who ? { ...disc, who } : disc;
+	});
+/** A Soldier each whose laser goes on the next step or so. */
+const lasers = (n: number, aside: number): Scout[] =>
+	Array.from({ length: n }, (_, k) => {
+		const { from, to } = lined(9 + 2 * k, aside);
+		const s = soldierAt(ground, from, facing(from, to), k + 1);
+		const ms = SOLDIER.laser.aimMs - 20;
+		return { ...s, soldier: { ...s.soldier!, laser: { phase: 'aim' as const, ms, at: to } } };
+	});
+/** An Enforcer with its beam just on. */
+const beaming = (aside: number): Scout => {
+	const { from, to } = lined(30, aside);
+	const s = enforcerAt(ground, from, 0, 1);
+	const heading = facing(s.position, to);
+	const aim = { ...to, y: 0 };
+	return { ...s, heading, enforcer: { ...FRESH, phase: 'beam', aim } };
+};
+/** A Royal Command Battloid's missile, coming down `far` m off the pump. */
+const missile = (far: number): NonNullable<Run['swarm']>[number] => {
+	const aim = off(station(), far);
+	const from = { ...aim, y: aim.y + 3 };
+	const at = { at: from, before: from, from, dir: { x: 0, y: -1, z: 0 }, aim };
+	return { id: 'm:0', by: 98, nth: 0, ...at, ageMs: 500, blind: true };
+};
+const first = pumpId(0, 0);
+const ENOUGH = GAS_PUMPS.hits;
+
+describe('the gas pumps and the Invid’s fire (#4345)', () => {
+	it.each<[string, (n: number, aside: number) => Run]>([
+		['a Soldier’s laser', (n, aside) => among(lasers(n, aside))],
+		[
+			'the discs of a Shock Trooper, or an Enforcer’s chin',
+			(n, aside) => among([], { discs: discs(n, aside) })
+		],
+		['a Scout’s discs', (n, aside) => among([], { discs: discs(n, aside, 'scout') })],
+		['a Royal’s gun', (n, aside) => among([], { discs: discs(n, aside, 'royalCommand') })]
+	])('go for enough hits of %s, and for no fewer, and none that goes by', (_, shot) => {
+		const hit = play(shot(ENOUGH, 0), 1500);
+		expect(blew(hit).map((b) => b.id)).toEqual([first, pumpId(0, 1)]);
+		const short = play(shot(ENOUGH - 1, 0), 1500);
+		expect(blew(short)).toEqual([]);
+		expect(short.at(-1)!.run.pumps).toEqual({ [first]: { hits: ENOUGH - 1 } });
+		const astray = play(shot(ENOUGH, 1.6), 1500);
+		expect(astray.at(-1)!.run.pumps).toBeUndefined();
+	});
+
+	it('go for an Enforcer’s beam on one, and not for one that goes by', () => {
+		const on = play(among([beaming(0)]), 1500);
+		expect(on.some((s) => s.scouts?.heavy?.beam)).toBe(true);
+		expect(blew(on).map((b) => b.id)).toEqual([first, pumpId(0, 1)]);
+		const by = play(among([beaming(4)]), 1500);
+		expect(by.some((s) => s.scouts?.heavy?.beam)).toBe(true);
+		expect(by.at(-1)!.run.pumps).toBeUndefined();
+	});
+
+	it('go for each of two Enforcers’ beams, whichever of them fired last', () => {
+		const other = { ...beaming(4), id: 2 };
+		for (const two of [
+			[beaming(0), other],
+			[other, beaming(0)]
+		])
+			expect(blew(play(among(two), 300)).map((b) => b.id)).toEqual([first]);
+	});
+
+	it('go for a Royal’s missile that bursts beside one, and not for one far off', () => {
+		const near = play(among([], { swarm: [missile(2)] }), 1500);
+		expect(near.flatMap((s) => s.scouts?.bursts ?? [])).toHaveLength(1);
+		expect(blew(near).map((b) => b.id)).toEqual([first, pumpId(0, 1)]);
+		const wide = play(among([], { swarm: [missile(12)] }), 1500);
+		expect(wide.flatMap((s) => s.scouts?.bursts ?? [])).toHaveLength(1);
+		expect(wide.at(-1)!.run.pumps).toBeUndefined();
+	});
+
+	it('kill a Scout beside one that the Invid set off, hurt a bigger one, and leave one out of reach', () => {
+		const near = [
+			scoutAt(ground, off(station(), 3), 0, 1),
+			trooperAt(ground, off(station(), 7), 0, 2, true),
+			scoutAt(ground, off(station(), MINE.reach + 4), 0, 3)
+		];
+		const steps = play(among(near, { discs: discs(ENOUGH, 0) }), 1500);
+		const k = steps.findIndex((s) => s.pumps?.blew);
+		expect(k, 'their own discs set it off').toBeGreaterThan(0);
+		const of = (run: Run, id: number) => run.scouts!.find((s) => s.id === id)!;
+		const now = steps[k]!.run;
+		expect(scoutUp(of(now, 1))).toBe(false);
+		expect(scoutUp(of(now, 2))).toBe(true);
+		expect(of(now, 2).health.left).toBeLessThan(near[1]!.health.left);
+		expect(of(now, 3).health).toEqual(near[2]!.health);
+	});
+});
+
+describe('the gas pumps in a shared world (#4345)', () => {
+	/** Ada far away, Ben `far` m to one side of the pump, or the other way about; the pump about to take the Invid's discs. */
+	const shared = (far: number, benNear: boolean) => {
+		const spot = mark(far);
+		const at = { ...spot, y: groundTop(sim.layout, spot.x, spot.z) };
+		const near = placePilot(begin(), rules, at, 0);
+		const away = { ...placePilot(begin(), rules, FAR, 0) };
+		const fired = { scouts: among().scouts!, discs: discs(ENOUGH, 0) };
+		const [ada, ben] = benNear ? [away, near] : [near, away];
+		return joinWorld(createWorld({ ...ada, ...fired }, 'ada'), 'ben', ben);
+	};
+	const go = (world: ReturnType<typeof shared>, ms: number) => {
+		let blasts = 0;
+		for (let t = 0; t < ms / STEP_MS; t++) {
+			const out = stepWorld(world, { ada: STILL, ben: STILL }, rules);
+			world = out.world;
+			blasts += out.events.filter((e) => e.kind === 'pumps' && e.said.blew).length;
+		}
+		return { world, blasts };
+	};
+	const lost = (world: ReturnType<typeof shared>) =>
+		['ada', 'ben'].filter((id) => world.players[id]!.mia);
+
+	it('go once for all, and kill whoever is beside one, whichever of them that is', () => {
+		for (const benNear of [false, true]) {
+			const { world, blasts } = go(shared(4.5, benNear), 1500);
+			expect(blasts).toBe(2);
+			expect(lost(world)).toEqual([benNear ? 'ben' : 'ada']);
+		}
+		expect(lost(go(shared(14, true), 1500).world)).toEqual([]);
+	});
+
+	it('bring the station down on whoever is under it, whoever that is', () => {
+		for (const id of ['ada', 'ben']) {
+			const { world, blasts } = go(shared(14, true), 1500);
+			expect(blasts).toBe(2);
+			const mid = middle(station());
+			const at = { ...mid, y: groundTop(sim.layout, mid.x, mid.z) };
+			const in_ = withSeat(world, id, placePilot(seatOf(world, id), rules, at, 0));
+			expect(lost(go(in_, 9000).world)).toEqual([id]);
+		}
 	});
 });

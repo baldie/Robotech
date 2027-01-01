@@ -36,12 +36,13 @@
  * Invid; its picks are drawn from the run's own wave seed. Sound and looks read the
  * record and `RunStep.regis`, and decide nothing.
  *
- * Off by default (`?regis=on`, Options > Experimental). Every number is a guess
- * (taste:pacing), not yet seen by David.
+ * In every run on Earth (#4340: David kept her, 2026-12-31). Every number was a guess
+ * (taste:pacing), kept as it is.
  */
 import { seeded } from '../breach/random';
 import { STEP_MS } from '../loop';
 import { clamp, type Vec3 } from '../math';
+import type { RunRules } from '../run';
 import { ENFORCER } from './enforcer';
 import type { Pulse } from './feel';
 import { FLOWERS, PATCH, shelteredIn, type Shelter } from './flowers';
@@ -156,9 +157,6 @@ export type RegisSaid = {
 	| { readonly kind: 'over' }
 	| { readonly kind: 'cut'; readonly why: RegisCut }
 );
-
-export const pickRegis = (search: string): boolean =>
-	new URLSearchParams(search).get('regis')?.trim().toLowerCase() === 'on';
 
 /** Her as a run starts: she lets whoever chases the player into town get on with it. */
 export const QUIET: Regis = {
@@ -625,5 +623,13 @@ export function spoken(
 export const obeyed = (scouts: readonly Scout[], said: readonly RegisSaid[]): readonly Scout[] =>
 	said.some((s) => s.kind === 'starts' && s.moment === 'trooper') ? scouts.map(toldToRise) : scouts;
 
-/** What `RunRules.scouts.regis` brings with it, with the switch on. */
+/** What `RunRules.scouts.regis` brings with it. */
 export const REGIS_CODE = { holds, spoken, obeyed, shown } as const;
+
+/** `rules` without her, for the tools that watch or measure the Invid by themselves. The game never asks for it. */
+export function herless(rules: RunRules): RunRules {
+	if (!rules.scouts) return rules;
+	const { regis, ...scouts } = rules.scouts;
+	void regis;
+	return { ...rules, scouts };
+}

@@ -30,6 +30,7 @@ _(none yet)_
 | 2026-12-29 | 0 vulnerabilities | minor and patch only (same list as 2026-12-28) | nothing (no vulnerability, no major-version lag) | none |
 | 2026-12-30 | 1 moderate: `minimatch` 11.0.10 (GHSA-p9q2-3w37-w9wr), development tools only | minor and patch only (same list as 2026-12-29) | #3970 (the vulnerability); no major-version lag | none |
 | 2026-12-31 | 1 high: `ws` 8.23.3 (GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525), used by the co-op server; 2 moderate: `glob` 14.0.7 and `rimraf`, which pulls it in, development tools only | minor and patch only (same list as 2026-12-30) | #4211 (all three); no major-version lag | #2948, #2670 |
+| 2027-01-01 | 0 vulnerabilities (#4211's three are gone) | minor and patch only (same list as 2026-12-31, less `rimraf` and `ws`) | nothing (no vulnerability, no major-version lag) | #2670 |
 
 ## Watching
 
