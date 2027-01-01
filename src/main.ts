@@ -4662,13 +4662,15 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
 	// The boombox playing (#1482), else the one that played last, else the first.
 	const playing = playingStereo(c, sites);
 	songFrom = playing?.at ?? songFrom ?? sites.stereos[0]?.at ?? null;
+	const mia = run.death.mia !== null;
 	if (discInserted && songFrom) {
 		discInserted = false;
-		const click = insertVoice(songFrom, ear);
-		engineSound.film.discInsert(click.scale, click.pan);
+		if (live && !mia) {
+			const click = insertVoice(songFrom, ear);
+			engineSound.film.discInsert(click.scale, click.pan);
+		}
 	}
 	const playingNow = live && songOn(c, run.clock);
-	const mia = run.death.mia !== null;
 	const heard =
 		(songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded, mia)) ?? 0;
 	discSongEnded = false;
