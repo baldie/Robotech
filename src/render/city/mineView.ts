@@ -16,7 +16,7 @@ import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { KitCarrier } from '../../core/depot/carry';
 import { MINE } from '../../core/earth/mines';
-import { add, smoothstep, type Vec3 } from '../../core/math';
+import { add, length, scale, smoothstep, sub, type Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { castShadow, noShadow } from '../shadowPolicy';
 import { applyCanisterPart, canisterBodyMaterial, celCanister } from './canisterModel';
@@ -27,7 +27,8 @@ import { faceEye, softLight } from './softLight';
 /**
  * The light: how thick the lit glass is near by (m); the least it is across (m) at `holds` m,
  * grown from nothing at `flat` m and on past it, to stay as big on screen; its glow's reach round it (m), which grows from `spreads` m off, but slower, so
- * it marks one across a street and is no blot from the far end of town. A guess
+ * it marks one across a street and is no blot from the far end of town, and how far before
+ * the display it is drawn (m), so the mine never cuts through it. A guess
  * (taste: colour-lighting), not yet seen by David.
  */
 export const MINE_LIGHT = {
@@ -36,7 +37,8 @@ export const MINE_LIGHT = {
 	flat: 3,
 	holds: 6,
 	glow: 0.4,
-	spreads: 4
+	spreads: 4,
+	ahead: 0.17
 } as const;
 /** Further than this (m) none is drawn. */
 const REACH = 120;
@@ -141,7 +143,12 @@ export function createMineView(
 	) => {
 		if (!shown.length && !mesh.isEnabled(false)) return;
 		shown.forEach((m, k) => {
-			const p = add(m, turned(from, m.yaw));
+			let p = add(m, turned(from, m.yaw));
+			if (faces) {
+				const off = sub(faces, p);
+				const d = Math.max(length(off), 1e-3);
+				p = add(p, scale(off, Math.min(MINE_LIGHT.ahead, d / 2) / d));
+			}
 			at.set(p.x, p.y, p.z);
 			if (faces) faceEye(p, faces, turn);
 			else Quaternion.RotationYawPitchRollToRef(m.yaw, 0, 0, turn);

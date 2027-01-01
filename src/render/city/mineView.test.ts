@@ -144,7 +144,15 @@ describe('the proximity mine (#4482)', () => {
 		);
 		expect(wide).toBeCloseTo((MINE_LIGHT.size * 90) / MINE_LIGHT.holds, 2);
 		expect(mesh('Mines: glow').thinInstanceCount).toBe(1);
-		expect(Vector3.Distance(placed('Mines: glow', 0), seat)).toBeLessThan(1e-4);
+		// Its glow is on the line from there to the eye, clear of the mine's own length.
+		const glow = placed('Mines: glow', 0);
+		const eye = new Vector3(5, 0, 90);
+		expect(Vector3.Distance(glow, seat)).toBeCloseTo(MINE_LIGHT.ahead, 4);
+		expect(MINE_LIGHT.ahead).toBeGreaterThan(MINE.across / 2);
+		expect(Vector3.Distance(glow, eye) + MINE_LIGHT.ahead).toBeCloseTo(
+			Vector3.Distance(seat, eye),
+			3
+		);
 		view.frame([{ x: 0, y: 0, z: 0, yaw }], { x: 0, y: 1, z: 0 });
 		expect(mesh('Mines: lights').isEnabled()).toBe(false);
 		expect(mesh('Mines: glow').isEnabled()).toBe(false);
