@@ -179,7 +179,9 @@ export interface Radar {
 		spare?: (FoeAt & { readonly shape?: LootShape; readonly colour?: string }) | null,
 		range?: number,
 		/** Salvage points still to take (#4098, Earth): each a contact of kind `salvage`, within the rim only. */
-		salvage?: readonly FoeAt[]
+		salvage?: readonly FoeAt[],
+		/** The hangar with the Alpha Fighter in it, once its cloth is off (#4362, Earth): held on the edge however far. */
+		alpha?: FoeAt | null
 	): RadarFrame;
 	/**
 	 * The streets and buildings under the scope (#1236, ./radarPlan), in scope

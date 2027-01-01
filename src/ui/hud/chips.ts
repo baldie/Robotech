@@ -91,8 +91,11 @@ export function useChips(
 	fill: number,
 	mash: number | null = null,
 	/** What `drive` offers is a bike (#2894). */
-	bike = false
+	bike = false,
+	/** What the Alpha Fighter's repair still asks for, in scrap (#4362). */
+	price: number | null = null
 ): ChipView[] {
+	void price;
 	const key = useGlyph(device);
 	const chip = (word: string, role: ChipRole, extra: Partial<ChipView> = {}): ChipView => ({
 		word,

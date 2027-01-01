@@ -64,7 +64,14 @@ export const HOLDS = {
 	 * A part salvaged for its scrap (#3438), **from the press**: long enough to think
 	 * about the street behind you. Let go, it starts again from nothing (#4332). Scout's pick (taste:pacing), a guess.
 	 */
-	salvage: 2500
+	salvage: 2500,
+	/**
+	 * The cloth pulled off the Alpha Fighter (#4362), **from the press**: a good tug.
+	 * A guess (taste:pacing).
+	 */
+	uncover: 1200,
+	/** Scrap put into it (#4362), **from the press**: a salvage's time. A guess (taste:pacing). */
+	mend: 2500
 } as const;
 
 /** A held action's name: one row of `HOLDS`. */

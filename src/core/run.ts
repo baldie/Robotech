@@ -325,6 +325,8 @@ import type { SwingDoorRules } from './earth/swingDoorStep';
 import type { FallenBox } from './worldStep';
 import type { Pumps, PumpsTold } from './earth/gasPumps';
 import type { GasPumpRules } from './earth/gasPumpStep';
+import type { AlphaHangar, HangarTold } from './earth/alphaHangar';
+import type { AlphaHangarRules, HangarHold } from './earth/alphaHangarStep';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
 	mineHold,
@@ -740,6 +742,8 @@ export interface RunRules {
 	} | null;
 	/** The gas stations' pumps, which blow and bring them down (#4019, earth/gasPumpStep; Experimental `?gaspumps=on`). Absent or null: none do. */
 	readonly pumps?: GasPumpRules | null;
+	/** The hangar with the Alpha Fighter in it (#4362, earth/alphaHangarStep; Experimental `?alphahives=on`). Absent or null: there is none. */
+	readonly alphaHangar?: AlphaHangarRules | null;
 	/**
 	 * The sandstorm that ends the world (#2899, core/earth/storm): its own code, as `drive`'s
 	 * is, so only a run on Earth loads it. Absent or null: none.
@@ -1578,6 +1582,10 @@ export interface Run {
 	readonly mines?: Mines;
 	/** What the gas stations' pumps have been through (#4019, earth/gasPumps). Absent: nothing. */
 	readonly pumps?: Pumps;
+	/** The hangar with the Alpha Fighter in it (#4362, earth/alphaHangar). Absent without its rules. */
+	readonly alphaHangar?: AlphaHangar;
+	/** The pilot's own hold at the jet in there (#4362). Absent: none. */
+	readonly hangarHold?: HangarHold;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
 	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules. The server's alone: no page is sent it. */
@@ -2120,6 +2128,8 @@ export interface RunStep {
 	};
 	/** The gas stations' pumps this step (#4019, earth/gasPumps): each blast is among `mines.blew` too. Absent: nothing. */
 	readonly pumps?: PumpsTold;
+	/** What happened at the Alpha Fighter's hangar this step (#4362, earth/alphaHangar). Absent: nothing. */
+	readonly alphaHangar?: HangarTold;
 	/**
 	 * What the Invid Scouts did this step (#2895): where feet came down, where
 	 * any just found their quarry (#3692), and where any went down. Absent: nothing.
@@ -4199,6 +4209,10 @@ export type UseOffer =
 	// A shining part (#3438): a hold salvages it, with something at the pilot's feet for a tap or not.
 	| 'salvage'
 	| 'pickSalvage'
+	// The Alpha Fighter in its hangar (#4362): a hold pulls its cloth off, then puts scrap into it; with none, it says so.
+	| 'uncover'
+	| 'mendAlpha'
+	| 'mendShort'
 	// In a Shock Trooper's claw (#4073): pressed again and again, it breaks free.
 	| 'struggle'
 	| null;

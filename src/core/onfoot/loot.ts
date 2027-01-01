@@ -28,7 +28,7 @@ export const LOOT_KINDS: readonly LootKind[] = [
  * What the radar marks: a pickup by its kind, a foe (#654), the spare
  * Veritech waiting at its bay (#676), or the stereo in its radio shop (#690).
  */
-export type RadarKind = LootKind | 'foe' | 'spare' | 'stereo' | 'salvage';
+export type RadarKind = LootKind | 'foe' | 'spare' | 'stereo' | 'salvage' | 'alpha';
 
 /** A radar mark's shape on the pilot's storey: told apart by shape as well as colour. */
 export type LootShape =
@@ -153,7 +153,8 @@ export const ALWAYS_SHOWN: Readonly<Record<RadarKind, boolean>> = {
 	stereo: true,
 	salvage: false,
 	spare: true,
-	beacon: true
+	beacon: true,
+	alpha: false
 };
 
 /** The kinds always shown on the radar (#998), in one list. */
@@ -173,7 +174,9 @@ export const radarLook = (
 				? STEREO_LOOK
 				: kind === 'salvage'
 					? SALVAGE_LOOK
-					: LOOT_LOOK[kind];
+					: kind === 'alpha'
+						? SALVAGE_LOOK
+						: LOOT_LOOK[kind];
 
 /** A kind's colour as sRGB, 0 to 1 a channel, for a shader. */
 export function lootRgb(kind: LootKind): [number, number, number] {

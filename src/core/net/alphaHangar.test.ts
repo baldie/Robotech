@@ -1,0 +1,228 @@
+// The hangar with the Alpha Fighter in it, in a run (#4362): the cloth pulled, the jet
+// paid for, as the game does it, through `stepRun`, `stepWorld` and a server's rules.
+import { describe, expect, it } from 'vitest';
+import { ALPHA_HANGAR, type AlphaHangar } from '../earth/alphaHangar';
+import { pickShotHangar } from '../earth/alphaHangarPose';
+import { spotFrom } from '../earth/garage';
+import { dataOf, townOf } from '../earth/scout.checks';
+import { HOLDS } from '../hold/hold';
+import { STEP_MS } from '../loop';
+import * as onFoot from '../onfoot';
+import { placePilot } from '../onfoot/placePilot';
+import { stepEvents } from '../players/events';
+import { code, hands } from '../players/hands.checks';
+import { createWorld, joinWorld, SOLO, stepWorld, type World } from '../players/world';
+import {
+	activeHold,
+	stepRun,
+	useOffer,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
+import { buildCityRules } from './cityRules';
+import { jsonUnsafe, throughJson } from './json.checks';
+import { createLocalServer } from './server';
+import { startRun, type StartStage } from './start';
+import { viewOf } from './view';
+
+const ON = '&alphahives=on';
+const rulesOf = (more = ON, seed = 5): RunRules =>
+	buildCityRules(dataOf(seed, more), code, { sim: townOf(seed, more).sim });
+const rules = rulesOf();
+
+const STILL = hands();
+/** The Use down, from its press on; the sticks pushed, to see whether they move anybody. */
+const HOLD = (walking = false) => {
+	let first = true;
+	return hands({
+		exit: () => {
+			const was = first;
+			first = false;
+			return was;
+		},
+		exitHeld: () => true,
+		...(walking ? { foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) } : {})
+	});
+};
+/** The hangar's rules; the test fails here with none. */
+function kit() {
+	expect(rules.alphaHangar, 'the town has the hangar').toBeTruthy();
+	return rules.alphaHangar!;
+}
+/** The run with nobody about, `scrap` on the pilot, and them a step off the jet's nose, facing it. */
+function atJet(scrap = 0, hangar: Partial<AlphaHangar> = {}): Run {
+	const h = kit().at;
+	const run = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+	expect(run.alphaHangar).toEqual({ stage: 0, paid: 0 });
+	const { x, z } = spotFrom(h, 0, ALPHA_HANGAR.alpha + 5.1 + 0.9);
+	return placePilot(
+		{
+			...run,
+			scouts: [],
+			scrap: { ...run.scrap!, have: scrap },
+			alphaHangar: { ...run.alphaHangar!, ...hangar }
+		},
+		rules,
+		{ x, y: 0, z },
+		h.yaw + Math.PI
+	);
+}
+function play(run: Run, ms: number, input: RunInput = STILL, r = rules): RunStep[] {
+	const steps: RunStep[] = [];
+	for (let t = 0; t < ms / STEP_MS; t++) steps.push(stepRun(steps.at(-1)?.run ?? run, input, r));
+	return steps;
+}
+const end = (steps: readonly RunStep[]) => steps.at(-1)!.run;
+const told = (steps: readonly RunStep[]) => steps.flatMap((s) => s.alphaHangar ?? []);
+const onMap = (run: Run) => rules.alphaHangar!.code.hangarOnRadar(run, rules);
+const BARE = { uncoveredAt: 0 };
+const LONG = Math.max(HOLDS.uncover, HOLDS.mend) + 400;
+
+describe('the Alpha Fighter’s hangar in a run (#4362)', () => {
+	it('is there with the switch, and nowhere without it', () => {
+		expect(kit().at).toBe(townOf(5, ON).sim.layout.hangar);
+		expect(rulesOf('').alphaHangar ?? null).toBeNull();
+		expect(startRun(rulesOf(''), { from: 'deck', speed: 0, stages: [] }).alphaHangar).toBe(
+			undefined
+		);
+	});
+
+	it('stops whoever walks in from the street at the jet, which they have walked up to', () => {
+		const { at: h } = kit();
+		const from = spotFrom(h, 0, ALPHA_HANGAR.deep / 2 + 8);
+		const run = placePilot(atJet(), rules, { x: from.x, y: 0, z: from.z }, h.yaw + Math.PI);
+		const on = end(play(run, 9000, hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) })))
+			.foot!.position;
+		const off = Math.hypot(on.x - h.x, on.z - h.z);
+		expect(off).toBeGreaterThan(ALPHA_HANGAR.alpha + 5);
+		expect(off).toBeLessThan(ALPHA_HANGAR.alpha + 7);
+	});
+
+	it('has its cloth pulled off by a hold, standing still, and is on the map from then on', () => {
+		const run = atJet(40);
+		expect(useOffer(run, rules)).toBe('uncover');
+		expect(onMap(run)).toBeNull();
+		const steps = play(run, LONG, HOLD(true));
+		expect(activeHold(steps[40]!.run, rules)).toMatchObject({ action: 'uncover' });
+		expect(told(steps)).toHaveLength(1);
+		expect(told(steps)[0]).toMatchObject({ uncovered: true });
+		const k = steps.findIndex((s) => s.alphaHangar);
+		expect(k * STEP_MS).toBeGreaterThan(HOLDS.uncover - HOLDS.press - 100);
+		expect(steps[k]!.run.alphaHangar!.uncoveredAt).toBe(steps[k]!.run.clock);
+		const [a, b] = [run.foot!.position, steps[k]!.run.foot!.position];
+		expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.05);
+		const { at: h } = kit();
+		expect(onMap(end(steps))).toMatchObject({ x: h.x, z: h.z });
+		// The same press pays for nothing: the scrap is all there.
+		expect(end(steps).scrap!.have).toBe(40);
+		expect(end(steps).alphaHangar).toMatchObject({ stage: 0, paid: 0 });
+	});
+
+	it('starts the pull again from nothing once let go', () => {
+		const half = end(play(atJet(), HOLDS.uncover * 0.7, HOLD()));
+		expect(half.hangarHold?.heldMs).toBeGreaterThan(0);
+		const let_ = end(play(half, 50));
+		expect(let_.hangarHold).toBeUndefined();
+		const again = play(let_, HOLDS.uncover * 0.7, HOLD());
+		expect(told(again)).toEqual([]);
+		expect(end(again).alphaHangar!.uncoveredAt).toBeUndefined();
+	});
+
+	it('is repaired by three payments, each a hold of its own, for 30 scrap in all', () => {
+		let run = atJet(35, BARE);
+		const have: number[] = [];
+		for (const stage of [1, 2, 3]) {
+			expect(useOffer(run, rules)).toBe('mendAlpha');
+			const steps = play(run, LONG, HOLD());
+			expect(told(steps)).toMatchObject([{ stage, paid: ALPHA_HANGAR.stages[stage - 1] }]);
+			run = end(play(end(steps), 100));
+			expect(run.alphaHangar).toMatchObject({ stage, paid: 0 });
+			have.push(run.scrap!.have);
+		}
+		expect(have).toEqual([27, 17, 5]);
+		// Ready: there is no more to do to it.
+		expect(useOffer(run, rules)).toBeNull();
+		expect(told(play(run, LONG, HOLD()))).toEqual([]);
+	});
+
+	it('takes what the pilot has toward a stage, and with nothing says what it needs', () => {
+		const some = end(play(atJet(5, BARE), LONG, HOLD()));
+		expect(some.alphaHangar).toMatchObject({ stage: 0, paid: 5 });
+		expect(some.scrap!.have).toBe(0);
+		const code = rules.alphaHangar!.code;
+		expect(code.hangarOfferPrice(some.alphaHangar)).toBe(3);
+		const let_ = end(play(some, 100));
+		expect(useOffer(let_, rules)).toBe('mendShort');
+		const after = play(let_, LONG, HOLD());
+		expect(told(after)).toEqual([]);
+		expect(end(after).alphaHangar).toEqual(let_.alphaHangar);
+	});
+
+	it('stirs the Beta’s cloth when it is touched, and never takes it off', () => {
+		const { at: h } = kit();
+		const { x, z } = spotFrom(h, 6.2, ALPHA_HANGAR.beta);
+		const by = placePilot(atJet(40), rules, { x, y: 0, z }, h.yaw - Math.PI / 2);
+		const steps = play(by, 2500, hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) }));
+		expect(told(steps).length).toBeGreaterThan(0);
+		expect(told(steps).every((t) => t.stirred && !t.uncovered)).toBe(true);
+		const held = play(end(steps), LONG, HOLD());
+		expect(useOffer(end(steps), rules)).toBeNull();
+		expect(end(held).alphaHangar!.uncoveredAt).toBeUndefined();
+		expect(end(held).scrap!.have).toBe(40);
+	});
+
+	it('is covered again in a new run', () => {
+		expect(end(play(atJet(0), LONG, HOLD())).alphaHangar!.uncoveredAt).toBeDefined();
+		const next = startRun(rules, { from: 'deck', speed: 0, stages: [] });
+		expect(next.alphaHangar).toEqual({ stage: 0, paid: 0 });
+	});
+
+	it('is one for everybody: one pulls the cloth, both pay out of their own scrap, both are told', () => {
+		const start = atJet(6);
+		let world: World = joinWorld(createWorld(start, 'ada'), 'ben', atJet(9));
+		const heard: string[] = [];
+		const go = (ms: number, inputs: Record<string, RunInput>) => {
+			for (let t = 0; t < ms / STEP_MS; t++) {
+				const out = stepWorld(world, inputs, rules);
+				world = out.world;
+				for (const e of out.events)
+					if (e.kind === 'alphaHangar') heard.push(e.who === null ? 'all' : 'one');
+			}
+		};
+		go(LONG, { ada: HOLD(), ben: STILL });
+		expect(world.alphaHangar?.uncoveredAt).toBeDefined();
+		go(100, { ada: STILL, ben: STILL });
+		go(LONG, { ada: HOLD(), ben: STILL });
+		expect(world.alphaHangar).toMatchObject({ stage: 0, paid: 6 });
+		go(LONG, { ada: STILL, ben: HOLD() });
+		expect(world.alphaHangar).toMatchObject({ stage: 1, paid: 0 });
+		expect([world.players['ada']!.scrap!.have, world.players['ben']!.scrap!.have]).toEqual([0, 7]);
+		expect(heard).toEqual(['all', 'all', 'all']);
+	});
+
+	it('goes the same on a server, as plain data', () => {
+		const built = createLocalServer({ guardian: code, city: buildCityRules });
+		built.receive({ kind: 'world', world: dataOf(5, ON) });
+		expect(built.rules!.alphaHangar?.at).toEqual(kit().at);
+		const steps = play(atJet(8, BARE), LONG, HOLD());
+		const k = steps.findIndex((s) => s.alphaHangar);
+		const all = stepEvents(SOLO, steps[k - 1]!.run, steps[k]!, rules);
+		expect(all.filter((e) => e.kind === 'alphaHangar')).toMatchObject([{ who: null }]);
+		expect(jsonUnsafe(end(steps).alphaHangar)).toEqual([]);
+		const view = viewOf(createWorld(end(steps)), SOLO, rules);
+		expect(throughJson(view).alphaHangar).toEqual(end(steps).alphaHangar);
+	});
+
+	it('is posed by ?shothangar=, a start a server takes', () => {
+		const stage = (v: string) => pickShotHangar(`?shothangar=${v}`);
+		expect(stage('reveal')).toEqual({ kind: 'hangar', state: 'reveal' });
+		expect(stage('teapot')).toBeNull();
+		const posed = (v: string) =>
+			startRun(rules, { from: 'deck', speed: 0, stages: [stage(v) as StartStage] });
+		expect(useOffer(posed('cloth'), rules)).toBe('uncover');
+		expect(useOffer(posed('mend1'), rules)).toBe('mendAlpha');
+		expect(posed('ready').alphaHangar).toMatchObject({ stage: 3 });
+	});
+});

@@ -87,6 +87,10 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// A shining part (#3438): a hold takes the scrap in it.
 	salvage: 'Hold: Salvage',
 	pickSalvage: 'Pick up · Hold: Salvage',
+	// The Alpha Fighter in its hangar (#4362): its cloth, then its repair, priced by `priced`.
+	uncover: 'Hold: Pull the cloth',
+	mendAlpha: 'Hold: Repair',
+	mendShort: 'Needs scrap',
 	// In a Shock Trooper's claw (#4073).
 	struggle: 'Press repeatedly to break free'
 };
@@ -173,8 +177,11 @@ export function useView(
 	device: InputDevice,
 	held: boolean,
 	fill: number,
-	mash: number | null = null
+	mash: number | null = null,
+	/** What the Alpha Fighter's repair still asks for, in scrap (#4362). */
+	price: number | null = null
 ): RadialView | null {
+	void price;
 	// On touch the prompt is the button (#2355): no key to mash, so it says tap.
 	const mashes = mashWord(offer, device);
 	const label = mashes ?? useLabel(offer);
