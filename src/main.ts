@@ -313,7 +313,7 @@ import type { Carrier, DepotView } from './render/city/depotView';
 import { pilotHarm } from './core/onfoot/pilotHealth';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
-import { pickClimb, type Way } from './render/climb';
+import type { Way } from './render/climb';
 import { beaconFrom } from './render/city/setDown';
 import type { wireBlaster } from './render/blaster.wire';
 import type { SupplyView } from './render/city/supplyView';
@@ -2910,7 +2910,6 @@ const padReplay = createPadReplay();
  */
 let footStage: FootStage | null = null;
 /** Out of the Veritech or into it since the last frame (#4084), for the climb to be drawn. */
-const climbOn = pickClimb(search);
 let climbs: Way | null = null;
 /** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
 let ownLivery: Livery = 'red';
@@ -6544,7 +6543,7 @@ engine.runRenderLoop(() => {
 	const onFeet = playerMode === 'foot' && !ownEyes && down === null && !gunOut;
 	const getsOff = cityHere()?.drive?.leaving(onFeet ? pilotNow : null, run.cars, fxClock) ?? false;
 	footStage?.leaving(getsOff);
-	const boarded = climbOn && down === null ? run.mode : null;
+	const boarded = down === null ? run.mode : null;
 	footStage?.climb(
 		boarded && { at: pose.position, turn: pose.orientation, stand: boarded.stand },
 		climbs

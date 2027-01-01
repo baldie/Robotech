@@ -58,7 +58,7 @@ function framesIn(before: (stage: ReturnType<typeof createFootStage>) => void, c
 	return n;
 }
 
-it('draws the climb in for under half a second, and none switched off or lost where they stood (#4084)', () => {
+it('draws the climb in for under half a second, and none with nothing to climb or lost where they stood (#4084)', () => {
 	const n = framesIn(() => {});
 	expect(n * STEP_MS).toBeGreaterThan(300);
 	expect(n * STEP_MS).toBeLessThan(500);
