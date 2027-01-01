@@ -20,6 +20,7 @@ import { applyHit, driveOffer, stepRun, type Run, type RunInput, type RunStep } 
 import { FEEL } from './feel';
 import { scoutAt, scoutUp } from './scout';
 import { townOf } from './scout.checks';
+import { clawing } from './thrown.checks';
 
 // The main street open from end to end: no barricade (#3270), so no saddle gun (saddleGun.test).
 const SEARCH = '?biome=earth&cityseed=5&saddlegun=off';
@@ -709,6 +710,26 @@ describe('its guns (#2915)', () => {
 			const taken = applyAct(steps.at(-1)!.run, rules, { kind: 'cars', cars: [theirs] });
 			expect(taken.drive).toBeNull();
 			expect(bursts(play(taken, 110, STILL))).toEqual(plain);
+		});
+
+		it('a Scout’s claw knocking its rider off the motorcycle does not take the missiles too (#4449)', () => {
+			const run = armoured();
+			const plain = bursts(sent(run, stays));
+			// Folded back, and away on the gas fast enough for a claw to throw them (#4093).
+			const steps = sent(run, folds, 1);
+			const last = () => steps.at(-1)!.run;
+			while (inArmour(last().drive)) steps.push(stepRun(last(), STILL, rules));
+			const throws = rules.drive!.tuning.thrown!.claw;
+			while (forwardSpeed(last().drive!) < throws + 0.5)
+				steps.push(stepRun(last(), stick(1), rules));
+			const up = last().drive!.armour!.missiles.slots.filter((m) => m.live);
+			expect(up, 'still in the air').toHaveLength(4);
+			const off = stepRun(clawing(last(), rules), STILL, rules);
+			expect(off.drive?.thrown, 'thrown off').toBe(true);
+			expect(off.run.drive).toBeNull();
+			steps.push(off, ...play(off.run, 110, STILL));
+			expect(bursts(steps)).toEqual(plain);
+			expect(steps.at(-1)!.run.aloft, 'gone once they are').toBeUndefined();
 		});
 
 		it('the server’s run is the same run, each time (#3298)', () => {
