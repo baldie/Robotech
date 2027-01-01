@@ -104,6 +104,9 @@ const startWord = (search: string) =>
 /** Where a run that opens with the chase starts (#2734 beat 8): on the sand, west of the ruins, the town ahead. */
 export const chaseStart = () => ({ x: -RINGS.spine - INVID_WAVES.chase.out, z: 0 });
 
+/** Stub (#4358). */
+export const pickEarthWaves = (_search: string): number => 0;
+
 /** `?wave=3` (capture, test and the Dev section's Start on Wave #, core/startWave; `sim`) opens on that wave, `?wave=lull` in the lull after wave 1, `?wave=won` on Victory after wave 3, `?wave=endless` on wave 4 endless. */
 export function pickOpening(search: string): InvidWaveRules['opening'] {
 	const word = new URLSearchParams(search).get('wave')?.trim().toLowerCase();

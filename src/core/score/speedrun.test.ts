@@ -3,7 +3,6 @@
 // loading, opening and Victory wait adding nothing, and verifies normal-start eligibility.
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
-import { TIERS } from '../combat/damage';
 import {
 	carriedOf,
 	consumeContinue,
@@ -61,7 +60,11 @@ function killCityFoes(run: Run, rules: RunRules): Run {
 function killEarthFoes(run: Run, rules: RunRules): Run {
 	let cur = run;
 	for (const s of (cur.scouts ?? []).filter(scoutUp)) {
-		cur = applyHit(cur, { victim: { kind: 'scout', id: s.id }, damage: TIERS.leader }, rules).run;
+		cur = applyHit(
+			cur,
+			{ victim: { kind: 'scout', id: s.id }, damage: s.health.max * 4 },
+			rules
+		).run;
 	}
 	return cur;
 }
@@ -76,7 +79,7 @@ function memoryStorage() {
 }
 
 describe('full-game speedrun clock across Macross City and Earth (#3750)', () => {
-	it('plays a finished run across the change from Macross City to Earth: time is both parts added, pauses, opening and victory wait add nothing, and relay accepts it (#3750)', () => {
+	it('plays a finished run across the change from Macross City to Earth: time is both parts added, pauses, opening and victory wait add nothing, and relay accepts it (#3750, #4358)', () => {
 		// 1. Play Macross City from arrival through all 3 waves to Victory.
 		const cityRules = buildRules('?biome=city&cityseed=5', true);
 		let city = startRun(cityRules, { from: 'arrival', speed: 150, stages: [] });
@@ -155,7 +158,7 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 		// Move pilot out of harm's way on foot so Invid don't kill the pilot during test steps.
 		earth = placePilot(earth, earthRules, { x: 0, y: 0, z: 560 }, 0);
 
-		// Clear all 3 Earth waves (~2s of fight per wave, Ready through lulls).
+		// Clear all 8 Earth waves (~2s of fight per wave, Ready through lulls).
 		for (let wave = 0; wave < EARTH_WAVES; wave++) {
 			if (earth.waves!.phase === 'quiet') {
 				earth = stepMs(earth, earthRules, 100, READY);
@@ -163,7 +166,9 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 			expect(earth.waves!.phase).toBe('fighting');
 			earth = stepMs(earth, earthRules, 2_000);
 			earth = killEarthFoes(earth, earthRules);
-			earth = stepMs(earth, earthRules, 100);
+			// What was shot down out of the sky falls first: the big ones from high up.
+			for (let t = 0; t < 900 && earth.waves!.phase === 'fighting'; t++)
+				earth = stepRun(earth, STILL, earthRules).run;
 		}
 		expect(earth.waves!.phase).toBe('won');
 		const earthTownMs = earth.waves!.wonAt! - earthStartClock;
@@ -177,12 +182,12 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 
 		// Total time is city + Earth town added together (within 1 tick rounding).
 		expect(earthAtOnce.ms).toBeCloseTo(cityCarried.ms + earthTownMs, 3);
-		expect(earthAtOnce.kills).toBe(20);
-		expect(earthAtOnce.scouts).toBe(13);
+		expect(earthAtOnce.kills).toBe(7 + 74);
+		expect(earthAtOnce.scouts).toBe(64);
 		expect(earthAtOnce.wave).toBe(EARTH_WAVES);
 
 		// And the relay accepts this honest run on the Fastest runs board.
-		expect(speedLeastMs()).toBeGreaterThan(0);
+		expect(speedLeastMs('speed8')).toBeGreaterThan(0);
 		expect(
 			postRefusal(
 				{
@@ -194,7 +199,7 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 					wave: earthAtOnce.wave,
 					build: '#3750'
 				},
-				'speed'
+				'speed8'
 			)
 		).toBeNull();
 	}, 25_000);
@@ -257,6 +262,19 @@ describe('speedrun eligibility (#3750)', () => {
 		expect(isSpeedrunEligible({ ...base, why: 'quit' })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, endless: true })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, wave: 2 })).toBe(false);
+	});
+
+	it('counts a run when wave eight is beaten, and no longer at the third (#4358)', () => {
+		const at = (wave: number) =>
+			isSpeedrunEligible({
+				fromNormalStart: true,
+				search: '?toearth=on',
+				multiplayer: false,
+				why: 'won',
+				endless: false,
+				wave
+			});
+		expect(Array.from({ length: 10 }, (_, k) => k + 1).filter(at)).toEqual([8]);
 	});
 
 	it('keeps a finished run that has a looks-or-sound-only Experimental switch on, and refuses one that changes the rules (#4234)', () => {

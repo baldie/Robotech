@@ -21,7 +21,10 @@ import { WAVES, waveFoes, type Waves } from '../waves/waves';
 import { nameRefusal, type NameRefusal } from './vulgar';
 
 /** The boards there are: Macross City's, Earth's (#2906), and Fastest runs (#3750). */
-export type BoardList = 'city' | 'earth' | 'speed';
+export type BoardList = 'city' | 'earth' | 'speed' | 'speed8';
+
+/** The boards of times: runs of three waves on Earth, and of eight (#4358). */
+export type SpeedList = 'speed' | 'speed8';
 
 /** How many the relay keeps, how many the menu shows, a build label's most characters. */
 export const BOARD = { keep: 100, show: 10, buildMost: 40 } as const;
@@ -175,6 +178,9 @@ export function scoutsIn(post: ScorePost, list: BoardList = 'city'): number {
 	return list === 'city' ? 0 : Math.min(post.kills, scoutsMost(post.wave));
 }
 
+/** Stub (#4358). */
+export const fullRun = (_list: SpeedList) => ({ kills: 0, scouts: 0, wave: 0 });
+
 /** Whether a run that got as far as `post` says could have brought down what it says. */
 function killsHold(post: ScorePost, list: BoardList): boolean {
 	const scouts = scoutsIn(post, list);
@@ -199,7 +205,7 @@ function killsHold(post: ScorePost, list: BoardList): boolean {
  * city victory hold, plus minimum kill pace across all required foes.
  * Lulls (quietMs) can be skipped with Ready and Earth's opening is off the clock.
  */
-export function speedLeastMs(): number {
+export function speedLeastMs(_list: SpeedList = 'speed8'): number {
 	const cityTransitions = Math.max(0, WAVES.lineup.length - 1);
 	const arrivalMs = Math.floor((ARRIVAL.length / ARRIVAL.speed[1]) * 1000);
 	const breachDelayMs = Math.min(RAID.blastMs, DOORS.openMs);

@@ -12,6 +12,8 @@ const FIRST = [1, 4, 8, 10] as const;
 const MOST = 16;
 /** Earth is won after this many waves (#3411); past it, the player may finish or go endless. */
 export const EARTH_WAVES = 3;
+/** What it was before (#4358): `?earthwaves=3`, and the old Fastest runs board. */
+export const THREE_WAVES = 3;
 /** The furthest wave a run may be asked to open on (`?wave=`, and the Dev section's Start on Wave #, #4045). */
 export const OPENING_MOST = 99;
 /** The first wave index (0-based) that reaches the phone cap `MOST` (wave 9: 16 Invid). */

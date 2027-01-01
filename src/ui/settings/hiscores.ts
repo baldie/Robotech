@@ -11,6 +11,7 @@ import {
 	type BoardList,
 	type BoardView,
 	type PostRefusal,
+	type SpeedList,
 	type ScorePost
 } from '../../core/score/board';
 import { runText, scoreText, timeText } from '../hud/nameEntry';
@@ -138,7 +139,7 @@ export const BEST_SPEED_KEY = 'robotech.speed.best';
 const MINE_MOST = 100;
 
 /** This device's own best speedrun time in ms, or null if none stored (#3750). */
-export function bestSpeedMs(store: MineStore | null): number | null {
+export function bestSpeedMs(store: MineStore | null, _list: SpeedList = 'speed8'): number | null {
 	try {
 		const raw = store?.getItem(BEST_SPEED_KEY);
 		if (raw === null || raw === undefined) return null;
@@ -237,7 +238,7 @@ export function mountHiscores(dialog: HTMLElement, source: HiscoresSource, fetch
 	const urls: Readonly<Record<BoardList, string | null>> =
 		typeof source === 'object' && source !== null
 			? source.urls
-			: { city: source, earth: source, speed: source };
+			: { city: source, earth: source, speed: source, speed8: source };
 	const initial: BoardList =
 		typeof source === 'object' && source !== null ? (source.initial ?? 'city') : 'city';
 

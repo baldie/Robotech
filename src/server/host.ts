@@ -82,6 +82,8 @@ export interface MpServerOptions {
 	readonly earthScores?: ScoreStore;
 	/** ...and Fastest runs, a list of its own at `/scores/speed` (#3750). */
 	readonly speedScores?: ScoreStore;
+	/** Stub (#4358). */
+	readonly speed8Scores?: ScoreStore;
 	/** Where David's sessions are kept (#3864, src/server/timings); absent, in memory. */
 	readonly timings?: TimingsFiles;
 	/** Maximum number of concurrent rooms before answering `busy` (#2214). */

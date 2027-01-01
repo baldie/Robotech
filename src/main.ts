@@ -2582,7 +2582,8 @@ const scoresRelay = mpServerUrl(import.meta.env.PROD);
 const scoresUrls: Readonly<Record<BoardList, string | null>> = {
 	city: pickScoresUrl(search, scoresRelay, 'city'),
 	earth: pickScoresUrl(search, scoresRelay, 'earth'),
-	speed: pickScoresUrl(search, scoresRelay, 'speed')
+	speed: pickScoresUrl(search, scoresRelay, 'speed'),
+	speed8: pickScoresUrl(search, scoresRelay, 'speed8')
 };
 const scoresUrl = onEarth ? scoresUrls.earth : scoresUrls.city;
 // Capture-only speedrun preview (`?shotspeed=<ms>`, `view`): only with `?scores=off` or a local relay,
