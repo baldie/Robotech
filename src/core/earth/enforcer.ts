@@ -31,6 +31,7 @@
  * Taste call (taste:pacing): every number is a guess, not yet seen by David.
  */
 import { TIERS } from '../combat/damage';
+import { skyward } from './airTuning';
 import { aloft, ENFORCER_WINGS, falling, hopTo, keptOff, onFeet, unflown } from './bigFly';
 import { ALERT, createAlert, stepAlert, type AlertTuning } from '../guide/alert';
 import { INVID_ENFORCER } from '../guide/skill';
@@ -95,6 +96,12 @@ export const ENFORCER = {
 	at: 1.1,
 	/** Facing it this nearly (radians), it begins. */
 	aim: 0.04,
+	/**
+	 * A jet in the air (#4364), no further from its guns than this (m): it begins facing it this
+	 * nearly (radians), and its guns and then its beam follow it, no faster than this (m/s). One that
+	 * hangs there is burnt, and one that goes by is not.
+	 */
+	sky: { far: 104, aim: 0.35, follows: 26 },
 	/** Beams it gives a place where it has seen and felt nothing since. */
 	tries: 2,
 	/** What its beam takes off one of its own in a second, and how often it can hurt its quarry (ms). */
@@ -215,8 +222,17 @@ const eased = (v: number, to: number, most: number) => v + clamp(to - v, -most, 
 const upright = (yaw: number): Quat => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 const over = (p: Vec3, by: number): Vec3 => ({ x: p.x, y: p.y + by, z: p.z });
 
+/** `p` moved to `to`, by no more than `most` (m). */
+function after3(p: Vec3, to: Vec3, most: number): Vec3 {
+	const d = { x: to.x - p.x, y: to.y - p.y, z: to.z - p.z };
+	const k = Math.min(1, most / Math.max(1e-9, Math.hypot(d.x, d.y, d.z)));
+	return { x: p.x + d.x * k, y: p.y + d.y * k, z: p.z + d.z * k };
+}
+
 /** Its eye in guide/alert's words. */
 const EYES: AlertTuning = { ...ALERT, ...INVID_ENFORCER, lookMs: 0 };
+/** ...on a jet in the sky (#4364). */
+const EYES_UP = skyward(EYES);
 const NOBODY: ScoutQuarry = { position: { x: 1e9, y: 0, z: 0 }, afoot: true };
 
 const streets = new WeakMap<ScoutWorld['places'], readonly number[]>();
@@ -369,6 +385,8 @@ export function stepEnforcer(
 	const dt = dtMs / 1000;
 	const ground = enforcerGround(w.layout, w.world, fallen);
 
+	/** A jet up in the air (#4364): it neither goes after it nor leaves the ground, and has its beam for one that comes near. */
+	const jet = !!quarry?.flying;
 	// What it sees, and feels.
 	const eye = over(here, t.eye);
 	const looked = stepAlert(
@@ -378,7 +396,7 @@ export function stepEnforcer(
 		upright(was.heading),
 		quarry ?? NOBODY,
 		dtMs,
-		EYES,
+		jet ? EYES_UP : EYES,
 		null
 	);
 	let { alert } = looked;
@@ -392,7 +410,9 @@ export function stepEnforcer(
 	const lead = alert.state === 'unaware' ? null : alert.at;
 	const off = lead ? apart(lead, here) : Infinity;
 	// Right under it, it has nothing to do about them: it goes on its way.
-	const known = lead && off > t.chin.near ? lead : null;
+	const gunsOff = (p: Vec3) => Math.hypot(apart(p, here), p.y - here.y - t.muzzle.y);
+	const inSky = !!lead && (sees || !!felt) && gunsOff(lead) < t.sky.far;
+	const known = lead && (jet ? inSky : off > t.chin.near) ? lead : null;
 
 	let { phase, ms, aim, line, spent, restMs, chinMs, burntMs } = own;
 	let { gun, target, bursts, goal, route, after, standMs } = own;
@@ -452,7 +472,7 @@ export function stepEnforcer(
 	}
 
 	// Its chin, for somebody close.
-	const close = sees && !!known && !barred && off < t.chin.reach;
+	const close = sees && !!known && !jet && !barred && off < t.chin.reach;
 	const firing = gun.heldMs !== null;
 	const faces = (p: Spot, by: number) => Math.abs(wrap(toward(here, p) - was.heading)) < by;
 	if (sees && quarry) target = over(quarry.position, t.at);
@@ -474,8 +494,7 @@ export function stepEnforcer(
 	const halts = told?.look;
 	const inReach = () =>
 		!!known &&
-		off >= (sees ? near : t.chin.near) &&
-		off <= far &&
+		(jet || (off >= (sees ? near : t.chin.near) && off <= far)) &&
 		reaches(w, here, known, fallen, shelter);
 	let stands = false;
 	if (idle && known && !halts) {
@@ -483,7 +502,7 @@ export function stepEnforcer(
 		if (mind.thinkMs <= 0) {
 			mind = { ...mind, way: [], thinkMs: t.thinkMs };
 			if (inReach()) [goal, route, after] = [null, [], known];
-			else if (!standMs && (moved || !goal)) {
+			else if (!jet && !standMs && (moved || !goal)) {
 				const to = standFor(w, ground, here, known, fallen, shelter);
 				[goal, route, after] = [to, roadsOf(w.layout).route(here, to), known];
 				standMs = t.standMs;
@@ -511,7 +530,8 @@ export function stepEnforcer(
 	}
 
 	// Its shoulder guns: three lights, the beam, and a while to cool.
-	const lined = known && stands && !restMs && faces(known, t.aim);
+	const lined =
+		known && stands && !restMs && (!jet || sees) && faces(known, jet ? t.sky.aim : t.aim);
 	if (phase === 'walk' && lined && !barred && reaches(w, here, known, fallen, shelter)) {
 		[phase, ms] = ['lights', 0];
 		aim = known;
@@ -536,6 +556,10 @@ export function stepEnforcer(
 		[goal, route, after] = [null, [], null];
 		mind = { ...mind, thinkMs: 0 };
 	}
+	// After a jet it swings on, as slowly as that is (#4364).
+	const swings =
+		jet && sees && inSky && !!aim && (phase === 'beam' || (phase === 'lights' && ms > lightMs));
+	if (swings) aim = after3(aim!, lead!, t.sky.follows * dt);
 	if (phase === 'beam' && aim) {
 		// Straight ahead, as far off as that is: what is in the way of it now is ./enforcerStep's to find.
 		const at = outOf(was, { x: 0, y: aim.y - here.y + t.at, z: apart(aim, here) });
@@ -565,7 +589,7 @@ export function stepEnforcer(
 		next ??
 		(phase === 'walk'
 			? (halts ?? (known && (stands || close || firing) ? known : (place?.look ?? null)))
-			: phase === 'lights' && ms <= lightMs
+			: swings || (phase === 'lights' && ms <= lightMs)
 				? aim
 				: null);
 	const turned =
@@ -577,9 +601,10 @@ export function stepEnforcer(
 	// By air, where that is sooner (#4163): it looks into it once a second, and first comes to a stand.
 	let { lifts } = own;
 	const top = sandAt(here.x, here.z) > 0.5 ? t.sand : t.walk;
-	if (!walks) lifts = undefined;
+	if (!walks || jet) lifts = undefined;
 	else if (
 		!lifts &&
+		!jet &&
 		goal &&
 		!was.flyMs &&
 		Math.floor(mind.ms / 1000) > Math.floor(was.mind.ms / 1000)

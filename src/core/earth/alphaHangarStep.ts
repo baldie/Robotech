@@ -21,6 +21,7 @@ import {
 	type HangarPlace,
 	type HangarTold
 } from './alphaHangar';
+import type { AIR_CODE } from './airHunt';
 import type { ALPHA_FLIGHT_CODE } from './alphaFlightStep';
 import { NO_ALPHA_LEVELS, pileCans } from './alphaPile';
 import { benchAt, broughtHome, canTaken, partNow, pileNow } from './alphaPileStep';
@@ -36,6 +37,8 @@ export interface AlphaHangarRules {
 	readonly at: HangarPlace;
 	/** The jet's own (#4473). */
 	readonly flight: typeof ALPHA_FLIGHT_CODE;
+	/** The Invid that go up after it (#4364). Absent: none does. */
+	readonly air?: typeof AIR_CODE;
 }
 
 /** What the Use would do at the Alpha: pull its cloth off, put scrap into it, or make a part of it better (#4368); and at the bench, take a canister. */

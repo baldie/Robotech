@@ -19,6 +19,7 @@ import { SEAT_COLOURS } from './colour';
 import {
 	MP_VERSION,
 	type CarUp,
+	type LobbyInfo,
 	type Pose,
 	type PoseArms,
 	type RoomDown,
@@ -227,6 +228,14 @@ function goodUp(random: Random): RoomUp {
 			...(random() < 0.5 ? { seed: int(random, 1_000_000) - 1000 } : {})
 		};
 	if (roll < 0.2) return { kind: 'bye' };
+	// What a page in the lobby says (#4494).
+	if (roll < 0.25)
+		return {
+			kind: 'me',
+			name: pick(random, ['Rick', 'Lisa']),
+			colour: pick(random, SEAT_COLOURS).hex
+		};
+	if (roll < 0.28) return { kind: pick(random, ['loaded', 'here', 'start'] as const) };
 	const start = int(random, 10_000);
 	const records = Array.from({ length: int(random, RECORDS_MAX + 1) }, (_, i) =>
 		wireRecord(random, start + i)
@@ -247,6 +256,13 @@ function roster(random: Random): RosterEntry[] {
 	}));
 }
 
+/** A world's lobby (#4494), before Start or after. */
+function lobby(random: Random): LobbyInfo {
+	const seats = () => Array.from({ length: int(random, 8) }, (_, i) => i + 1);
+	const waits = chance(random, 0.3) ? { waits: seats() } : {};
+	return { host: 1 + int(random, 8), loaded: seats(), start: seats(), ...waits };
+}
+
 function goodDown(random: Random): RoomDown {
 	const roll = random();
 	if (roll < 0.15)
@@ -256,11 +272,13 @@ function goodDown(random: Random): RoomDown {
 			you: 1,
 			tick: int(random, 10_000),
 			roster: roster(random),
-			seed: random() < 0.2 ? null : int(random, 1_000_000)
+			seed: random() < 0.2 ? null : int(random, 1_000_000),
+			...(chance(random, 0.3) && { lobby: lobby(random) })
 		};
 	if (roll < 0.25)
-		return { kind: 'refused', why: pick(random, ['full', 'version', 'gone'] as const) };
+		return { kind: 'refused', why: pick(random, ['full', 'version', 'gone', 'cap'] as const) };
 	if (roll < 0.4) return { kind: 'roster', roster: roster(random) };
+	if (roll < 0.5) return { kind: 'lobby', lobby: lobby(random) };
 	const players = Array.from({ length: int(random, 9) }, (_, i) => ({
 		id: i + 1,
 		pose: pose(random)
@@ -320,10 +338,19 @@ const OPTIONAL = [
 	'throwMs',
 	'threw',
 	'reach',
-	'aim'
+	'aim',
+	// Whom a lobby's Start waits for, and a welcome's lobby (#4494).
+	'waits',
+	'lobby'
 ];
 const optional = (o: Record<string, unknown>): readonly string[] =>
-	o['kind'] === 'hello' ? ['seed'] : OPTIONAL;
+	o['kind'] === 'hello'
+		? ['seed']
+		: o['kind'] === 'me'
+			? ['name', 'colour']
+			: o['kind'] === 'lobby'
+				? []
+				: OPTIONAL;
 
 /** Gives `o` an own property `key`, `__proto__` included (plain assignment would set the prototype). */
 const define = (o: object, key: string, value: unknown) =>

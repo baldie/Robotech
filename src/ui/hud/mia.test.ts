@@ -30,6 +30,14 @@ describe('the MIA screen of a world of several (#3032)', () => {
 			'World lost at wave 3'
 		);
 	});
+
+	it('the score they made together is up with it, before the lobby (#4494)', () => {
+		const score = '12,034 points · 12 down · 3:05';
+		expect(miaWaitLine({ ...wait, lostAt: 3, score }, 'touch')).toBe(
+			`World lost at wave 3 · ${score}`
+		);
+		expect(miaWaitLine({ ...wait, score }, 'touch')).toBe('Back in when the wave is cleared');
+	});
 });
 
 describe('the MIA screen hides the HUD (#1286)', () => {

@@ -35,6 +35,17 @@ export const SWARM = {
 	lifeMs: 5000
 } as const;
 
+/** ...at a jet in the air (#4364): faster than it cruises, and wide in its turns, so breaking hard is the way out. Guesses. */
+export const SWARM_FAST = {
+	...SWARM,
+	leaves: 70,
+	top: 225,
+	accel: 150,
+	litMs: 260,
+	turn: 1.15,
+	blind: 38
+} as const;
+
 /** One missile in the air. */
 export interface SwarmMissile {
 	readonly id: string;
@@ -51,6 +62,8 @@ export interface SwarmMissile {
 	readonly ageMs: number;
 	/** It has got near, and follows them no more. */
 	readonly blind?: true;
+	/** At a jet in the air (#4364): it goes as `SWARM_FAST` has it. */
+	readonly fast?: true;
 }
 
 /** One as it leaves `from`, on the back of one facing `heading`, for `aim`. */
@@ -62,7 +75,8 @@ export function launched(
 		at,
 		heading,
 		of = SWARM.count,
-		close
+		close,
+		fast
 	}: {
 		readonly id: string;
 		readonly nth: number;
@@ -73,6 +87,8 @@ export function launched(
 		readonly of?: number;
 		/** At a wall, and not at somebody. */
 		readonly close?: true;
+		/** At a jet in the air (#4364). */
+		readonly fast?: true;
 	},
 	by: number
 ): SwarmMissile {
@@ -89,7 +105,8 @@ export function launched(
 		from,
 		dir: { x: Math.sin(yaw) * flat, y: Math.sin(up), z: Math.cos(yaw) * flat },
 		aim: at,
-		ageMs: 0
+		ageMs: 0,
+		...(fast ? { fast } : {})
 	};
 }
 
@@ -103,11 +120,11 @@ export function stepSwarm(
 	lands: (from: Vec3, to: Vec3, m: SwarmMissile) => Vec3 | null,
 	stepMs: number
 ): { readonly swarm: readonly SwarmMissile[]; readonly landed: readonly Vec3[] } {
-	const t = SWARM;
 	const left: SwarmMissile[] = [];
 	const landed: Vec3[] = [];
 	const dt = stepMs / 1000;
 	for (const m of swarm) {
+		const t = m.fast ? SWARM_FAST : SWARM;
 		const ageMs = m.ageMs + stepMs;
 		const aim = m.blind ? m.aim : (sees(m.by) ?? m.aim);
 		// Its own spot in the ring round them, so they do not come in as one.

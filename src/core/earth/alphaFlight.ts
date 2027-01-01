@@ -76,7 +76,7 @@ export const ALPHA_FLIGHT = {
 		blast: { full: 6, reach: 10 },
 		cone: 24,
 		share: 50,
-		lockRange: 900,
+		lockRange: 420,
 		reloadMs: 4000,
 		fuse: 4
 	}

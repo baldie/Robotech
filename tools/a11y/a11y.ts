@@ -70,6 +70,16 @@ const SCREENS: Screen[] = [
 		tabRoot: '.mp-chat'
 	},
 	{
+		// Scripted players (`?mplobbydemo=three`, debug): the real page, no server.
+		name: 'lobby',
+		about: 'The multiplayer lobby (#4494): players, your name and colour, chat and Start',
+		query: 'intro=0&mplobbydemo=three',
+		reach: async (page) => {
+			await page.waitForSelector('.mp-lobby[open]', { timeout: 10_000 });
+		},
+		tabRoot: '.mp-lobby'
+	},
+	{
 		// The demo's roster (`?mpchatdemo=1`, debug): the real Players section, no server.
 		name: 'roster',
 		about: 'The pause menu in a multiplayer world (#2241): Players, and Mute on each other one',

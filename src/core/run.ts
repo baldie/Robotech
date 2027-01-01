@@ -329,6 +329,7 @@ import type { HiveRules } from './earth/hiveStep';
 import type { GasPumpRules } from './earth/gasPumpStep';
 import type { AlphaHangar, HangarTold } from './earth/alphaHangar';
 import type { AlphaHangarRules, HangarHold } from './earth/alphaHangarStep';
+import type { InvidBlow } from './earth/airHunt';
 import type { AlphaFlight, AlphaFlightTold } from './earth/alphaFlight';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
@@ -390,6 +391,7 @@ import {
 	scoutsApart,
 	scoutUp,
 	stepScout,
+	type ScoutQuarry,
 	type ScoutStep,
 	type Scout,
 	type ScoutWorld
@@ -1622,6 +1624,8 @@ export interface Around {
 	readonly quarry: Quarry;
 	/** Nothing goes for them or hurts them now: still arriving, or stepped by nobody. */
 	readonly safe?: true;
+	/** Up in the air in the Alpha Fighter (#4364, earth/airborne). */
+	readonly flies?: true;
 }
 
 /** What the foes fired this step: where it goes, whoever it reaches (#3031). To the players after the first, the barrage's rounds are in it (#3033). */
@@ -1634,6 +1638,8 @@ export interface FoeFire {
 	readonly pumps?: readonly Vec3[];
 	/** Where killed Enforcers came down as the world moved (#4461), for everybody else under one. Absent: none did. */
 	readonly fell?: readonly Fell[];
+	/** What the Invid did to the others with a jet up (#4364, earth/airHunt). Absent: nothing. */
+	readonly blows?: readonly InvidBlow[];
 }
 
 /** A teammate's damaged Veritech (#3033), as somebody with a kit finds it. */
@@ -1883,6 +1889,8 @@ export interface RunStep {
 	 * tracers and the street hit, and the shells that burst.
 	 */
 	readonly intruderFire?: FoeFire;
+	/** What the Invid did to players other than the one whose step this is, with a jet up (#4364, earth/airHunt). Absent: nothing. */
+	readonly invidBlows?: readonly InvidBlow[];
 	/**
 	 * Where each city foe that started a sharp turn this step is (#482,
 	 * guide/creak): the lead and the wave's escorts, for the actuator.
@@ -2319,20 +2327,25 @@ export function quitRun(run: Run): Run {
 export function wonOver(run: Run): RunOver | null {
 	const w = run.waves;
 	if (!w || w.phase !== 'won' || runLost(run)) return null;
+	return overOf(w, 'won', (w.wonAt ?? run.clock) + (w.beforeMs ?? 0));
+}
+
+/**
+ * The score of a shared world that is lost, or null while it is not (#4494): what its players made
+ * together, for a page that came in too late to hear it end (`overNow` says so once).
+ */
+export function lostOver(run: Run): RunOver | null {
+	const w = run.waves;
+	return w?.over === 'mia' ? overOf(w, 'mia', run.clock + (w.beforeMs ?? 0)) : null;
+}
+
+/** What a run that ended so, in `ms`, was worth. */
+function overOf<W extends RunOver['why']>(w: Waves, why: W, ms: number): RunOver & { why: W } {
 	const kills = w.kills ?? 0;
 	const scouts = w.scouts ?? 0;
 	const worth = w.worth ?? 0;
-	const ms = (w.wonAt ?? run.clock) + (w.beforeMs ?? 0);
-	return {
-		why: 'won',
-		kills,
-		scouts,
-		worth,
-		score: scoreOf({ kills, scouts, worth, ms }),
-		ms,
-		wave: w.index + 1,
-		endless: !!w.endless
-	};
+	const score = scoreOf({ kills, scouts, worth, ms });
+	return { why, kills, scouts, worth, score, ms, wave: w.index + 1, endless: !!w.endless };
 }
 
 /** How the run ends this step (#1590), if it does: a death, or End run. */
@@ -2341,20 +2354,7 @@ function overNow(run: Run): (RunOver & { readonly why: 'mia' | 'quit' }) | null 
 	// In a shared world (#2429) only the last one's death ends it, and one step says so.
 	const dead = runLost(run);
 	if (!w || w.over || worldDone(run) || (!dead && !w.quit)) return null;
-	const kills = w.kills ?? 0;
-	const scouts = w.scouts ?? 0;
-	const worth = w.worth ?? 0;
-	const ms = run.clock + (w.beforeMs ?? 0);
-	return {
-		why: dead ? 'mia' : 'quit',
-		kills,
-		scouts,
-		worth,
-		score: scoreOf({ kills, scouts, worth, ms }),
-		ms,
-		wave: w.index + 1,
-		endless: !!w.endless
-	};
+	return overOf(w, dead ? 'mia' : 'quit', run.clock + (w.beforeMs ?? 0));
 }
 
 /**
@@ -3014,9 +3014,14 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const felled = (s: RunStep) => rules.scouts?.crush?.crushes(s, rules) ?? s;
 	const crushed = (s: RunStep) =>
 		rules.scouts?.crush?.crushReach(s, theirFire(run)?.fell ?? [], rules) ?? s;
+	// What the Invid did to this player in another's step, with a jet up (#4364).
+	const struck = (s: RunStep) =>
+		rules.alphaHangar?.air?.reached(s, theirFire(run)?.blows ?? [], rules) ?? s;
 	// In the opening (#2913) they walk its rounds.
 	const stalked = !moveWorld
-		? crushed(rules.pumps?.code.pumpsReach(flown, theirFire(run)?.pumps ?? [], rules) ?? flown)
+		? struck(
+				crushed(rules.pumps?.code.pumpsReach(flown, theirFire(run)?.pumps ?? [], rules) ?? flown)
+			)
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
 			: blasted(
@@ -6956,7 +6961,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	if (!rules.scouts || !run.scouts?.length) return step;
 	if (run.death.mia) return regisTold(step, step, rules);
 	const { foot } = run;
-	const quarry = {
+	const body = {
 		position: bodyAt(run),
 		afoot: capsOf(run).body === 'pilot',
 		// A jump is their own, and may well be up on a roof.
@@ -6964,12 +6969,16 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			? { aloft: true as const }
 			: {})
 	};
+	// With a jet up (#4364), who each of them is after; null without one, and all is as it was.
+	const air = rules.alphaHangar?.air;
+	const hunt = air?.huntOf(run, body) ?? null;
+	const quarry: ScoutQuarry = hunt?.mine ?? body;
 	const { world, soldiers, troopers, enforcers, royals, regis: her, swarm: trial } = rules.scouts;
 	// None of the big ones lands on one of them (#4163).
 	const players = [quarry.position, ...othersAt(run)];
 	// The one the Regis is in (#3916) stands and gestures.
 	const speaks = her && run.regis?.speaks;
-	const pulses = pulsesOf(step, rules);
+	const allPulses = pulsesOf(step, rules);
 	const fallen = rules.ruins?.fallen;
 	const rumbles = rules.ruins?.rumbles();
 	const shelter = rules.flowers?.code.shelterNow(run, rules);
@@ -6986,9 +6995,15 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const hidden = !!keeps?.hides(run, rules, quarry.position);
 	// The experiment (#3507) sees them all as the step began, and never `now`, which changes as each one goes.
 	const picks = trial?.code.picksOf(trial, run.scouts, world, rules.storm?.stormHides);
+	/** Another player that Invid is after in this step, by its place among them. */
+	const whose = now.map((s) => hunt?.of(s).id);
 	const went = now.map((s, k): SoldierStep & TrooperStep & EnforcerStep & RoyalStep => {
+		const quarry: ScoutQuarry = hunt?.of(s) ?? body;
+		const pulses = hunt?.feels(s, allPulses) ?? allPulses;
 		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
-		const lost = hidden || !!rules.storm?.stormHides(s.position, quarry.position);
+		// A jet is up over it (#4364).
+		const lost =
+			!quarry.flying && (hidden || !!rules.storm?.stormHides(s.position, quarry.position));
 		// A guard of the hive's (#4365) has places and a reach of its own.
 		const guards = s.hive && keeps ? keeps : null;
 		const home = guards ? rules.hive!.world : world;
@@ -7000,12 +7015,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		const peeked = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.peek ?? []) : []));
 		const seen = lost || guards?.strays(rules, quarry.position) ? null : quarry;
 		const others = now.filter((o, i) => i !== k && scoutUp(o));
-		const out =
-			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
-			rules.invid?.code.comesDown(s, run, rules, now) ??
-			guards?.idles(s, run, rules, players) ??
-			her?.holds(s, speaks, now, world, rumbles) ??
-			(s.royal && royals
+		/** Its own mind's step. */
+		const minds = (s: Scout): SoldierStep & TrooperStep & EnforcerStep & RoyalStep =>
+			s.royal && royals
 				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
 				: s.enforcer && enforcers
 					? enforcers.stepOne(s, seen, world, pulses, fallen, shelter, players)
@@ -7052,7 +7064,15 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 									shelter,
 									!!troopers,
 									minded?.heeds[k]
-								));
+								);
+		const out =
+			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
+			rules.invid?.code.comesDown(s, run, rules, now) ??
+			guards?.idles(s, run, rules, players) ??
+			her?.holds(s, speaks, now, world, rumbles) ??
+			// Up after a jet (#4364), or on its way.
+			hunt?.step(s, { quarry, seen, pulses, others, fallen, shelter }, world, minds) ??
+			minds(s);
 		now[k] = minded?.turned(k, out.scout) ?? out.scout;
 		return out;
 	});
@@ -7062,25 +7082,25 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const told = relayed.scouts;
 	let next: Run = { ...run, scouts: scoutsApart(told, world, STEP_MS, fallen, speaks?.who) };
 	const minds = trial?.code.toldOf(trial, run.scouts, next.scouts!, world, {
-		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
+		...{ pulses: allPulses, rumbles, picks, hides: rules.storm?.stormHides }
 	});
 	const orders = relayed.orders;
 	const curious = minded?.told(next.scouts!);
 	const cues =
 		minded && rules.scouts.colony!.curious!.code.cuesOf(run.scouts, next.scouts!, run.colony!.tick);
 	const beforeHarm = next.pilotHurt?.damage ?? 0;
-	for (const w of went) {
-		if (!w.struck || next.death.mia) continue;
-		next = applyHit(
-			next,
-			{
-				victim: { kind: 'pilot' },
-				damage: SCOUT.claw.damage,
-				source: w.scout.position,
-				invid: w.scout.kind ?? 'scout'
-			},
-			rules
-		).run;
+	const blows: InvidBlow[] = [];
+	for (const [k, w] of went.entries()) {
+		if (!w.struck) continue;
+		const hit: Hit = {
+			victim: { kind: 'pilot' },
+			damage: SCOUT.claw.damage,
+			source: w.scout.position,
+			invid: w.scout.kind ?? 'scout'
+		};
+		const to = whose[k];
+		if (to !== undefined) blows.push({ to, hit });
+		else if (!next.death.mia) next = applyHit(next, hit, rules).run;
 	}
 	// Off the Cyclone by a claw (#4093): told as any way off it is.
 	const clawedOff =
@@ -7100,14 +7120,14 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 					}
 				}
 			: {};
-	const lased = soldiers?.firing(next, went, quarry, rules);
+	const lased = soldiers?.firing(next, went, quarry, rules, hunt?.others);
 	if (lased) next = lased.run;
 	const beams = lased?.beams ?? [];
-	const flown = troopers?.flying(next, went, quarry, rules);
+	const flown = troopers?.flying(next, went, quarry, rules, hunt?.others);
 	if (flown) next = flown.run;
 	const pilotHurt = !next.death.mia && (next.pilotHurt?.damage ?? 0) > beforeHarm;
 	const beforeSwarm = next.death.mia;
-	const swarm = royals?.swarming(next, went, quarry, rules);
+	const swarm = royals?.swarming(next, went, quarry, rules, hunt?.others);
 	if (swarm) next = swarm.run;
 	const swarmKilled = !beforeSwarm && !!next.death.mia;
 	const bursts = (swarm?.landed ?? []).map((l) => l.at);
@@ -7117,8 +7137,14 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const warns = went.flatMap((w) =>
 		w.warns && w.scout.royal?.act?.kind === 'pods' ? [w.warns] : []
 	);
-	const heaved = enforcers?.heaving(next, went, quarry, rules);
+	const heaved = enforcers?.heaving(next, went, quarry, rules, hunt?.others);
 	if (heaved) next = heaved.run;
+	blows.push(
+		...(lased?.blows ?? []),
+		...(flown?.blows ?? []),
+		...(swarm?.blows ?? []),
+		...(heaved?.blows ?? [])
+	);
 	const heavy = heaved?.heavy;
 	const over = bodiesFall(next, went);
 	next = over.run;
@@ -7186,6 +7212,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		...(orders ? { orders } : {}),
 		...(said.regis ? { regis: said.regis } : {}),
 		...(invidShots.length ? { invidWeapons: invidShots } : {}),
+		...(blows.length ? { invidBlows: blows } : {}),
 		...(harm.length ? { invidHits: [...(step.invidHits ?? []), ...harm] } : {}),
 		...(tremors.length ? { tremors: [...(step.tremors ?? []), ...tremors] } : {}),
 		...(steps.length ||

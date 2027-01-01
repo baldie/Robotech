@@ -16,7 +16,7 @@
 import { createPadMenu } from '../../core/input/menu';
 import { NAME_MAX, nameRefusal, REFUSAL_TEXT } from '../../core/score/vulgar';
 import { createMenuFocus, type FocusTarget } from '../settings/controller';
-import { padEdit, prefillName, type NameEditAct } from './nameEdit';
+import { createPadEdits, padEdit, prefillName, type NameEditAct } from './nameEdit';
 
 /** What the entry shows: the run's score and what it is made of. */
 export interface NameEntryView {
@@ -52,6 +52,11 @@ export function runText(kills: number, ms: number): string {
 	return `${kills} down · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** "12,034 points · 12 down · 3:05" (#4494) */
+export function scoreLine({ score, kills, ms }: NameEntryView): string {
+	return `${scoreText(score)} points · ${runText(kills, ms)}`;
+}
+
 /** "3:05.4" (#3411): a run's time to the tenth, never rounded up to one it did not make. */
 export function timeText(ms: number): string {
 	// The clock is a sum of 60ths: a hair under a tenth is that tenth.
@@ -59,12 +64,6 @@ export function timeText(ms: number): string {
 	const s = Math.floor(tenths / 10);
 	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${tenths % 10}`;
 }
-
-/** Pad buttons and axes the letter editor reads beyond the menu's (core/input/menu). */
-const PAD_LEFT = 14;
-const PAD_RIGHT = 15;
-const PAD_DELETE = 2;
-const STICK_X = 0;
 
 export function createNameEntry(
 	parent: HTMLElement,
@@ -127,7 +126,7 @@ export function createNameEntry(
 	const targets = (): FocusTarget[] => (screen.hidden ? [] : [field, save, skip]);
 	const focus = createMenuFocus(targets, () => document.activeElement);
 	const pad = createPadMenu();
-	const held = new Set<string>();
+	const padEdits = createPadEdits();
 	/** A save on its way to the relay: Save waits, Skip still closes. */
 	let saving = false;
 
@@ -232,18 +231,7 @@ export function createNameEntry(
 		/** Every frame, so a held button is never a fresh press. */
 		pollPads(pads: readonly (Gamepad | null)[]) {
 			const intents = pad.poll(pads);
-			const now = new Set<string>();
-			for (const p of pads) {
-				if (!p || p.connected === false || p.mapping !== 'standard') continue;
-				const x = p.axes[STICK_X] ?? 0;
-				const limit = (k: string) => (held.has(k) ? 0.3 : 0.6);
-				if (p.buttons[PAD_LEFT]?.pressed || x <= -limit('left')) now.add('left');
-				if (p.buttons[PAD_RIGHT]?.pressed || x >= limit('right')) now.add('right');
-				if (p.buttons[PAD_DELETE]?.pressed) now.add('delete');
-			}
-			const fresh = [...now].filter((k) => !held.has(k)) as NameEditAct[];
-			held.clear();
-			for (const k of now) held.add(k);
+			const fresh = padEdits.poll(pads);
 			if (screen.hidden) return;
 			const onField = document.activeElement === field;
 			for (const act of fresh) {

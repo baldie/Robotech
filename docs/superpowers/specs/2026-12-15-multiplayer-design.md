@@ -375,15 +375,19 @@ If the cap ever rises past 8, this section is the one to redo.
 - **Memory.** Each room holds a city's sim data. How many relay rooms fit in 256 or 512 MB is measured in phase 1b, and how many stepped worlds in phase 4a; the directory has a room cap and reports `busy` beyond it.
 - **A deploy or a crash ends every world.** Clients get `bye`, see "The server restarted", and go back to the list. No save, no migration.
 
-## 5. The world list and the fresh-world rule
+## 5. The world list, and worlds players ask for
 
-A pure function in core, `directory.ts`, unit-tested without a server:
+**Changed 2027-01-01 (#4494, David).** The fresh-world rule, which always kept one empty world open, is gone. A new world is an offer on the list, and runs only once a player asks for it.
 
-- **Fresh** means: wave 5 or lower, and at least one seat free. (David's "around wave 5"; the number is one constant.)
-- **The rule.** After every join, leave and wave change: if no world is fresh, open one at wave 1. If more than one world is empty, close the extras. An empty world that is not the only fresh one closes after 60 s, long enough for a reconnect.
-- **So there is always exactly one place for a newcomer**, and never a pile of empty worlds.
+Pure functions in core, `core/net/mp/worlds.ts`, unit-tested without a server; the server is `src/server/host.ts`:
+
+- **Asking for one.** `hello.create` names the biome; whoever asked is its host, and the world begins in its lobby (6.4). City only: Earth is listed as coming soon until its co-op is built (#3434).
+- **Closing.** A world nobody is in, its lobby or its game, closes after 60 s. Nothing is kept open for nobody.
+- **The cap.** At most 3 worlds, lobbies and games together, and no new one while 8 or more play in those there are. Past either: "All servers are busy. Join one, or try again soon." Measured 2027-01-01 on a 4-core cloud machine, in the third wave, of the 16.7 ms a tick has: 1 player 1.9 ms, 2 players 2.6, 3 players 5.7, 4 players 6.2, 8 players 13.7. A lobby steps nothing, and its city holds about 58 MB of the relay's 512. Two full worlds still do not fit: three that open small and all fill up would fall behind. A second server costs money, so it is David's call.
+- **Opening one holds the others up** for the 2 to 3 s its city takes to build, as the first join of a world always has. Starting again after a game does not: it is the same city.
+- **An old page** is still listed something to join, and told "A new version is out" when it does.
 - **Order**: lowest wave first, then most players, then oldest. Full worlds sort where their wave puts them and are locked.
-- **A row**: wave, biome, players out of 8, ping. **Through phase 6 every world is a city world** and every row reads City: space has no waves and no foe of its own until phase 7, so a space row's wave would mean nothing. From phase 7 the biome shown is where most of a world's players are (a tie reads City), which is also where a joiner arrives. That is my reading of "wave, biome" for a world that holds both zones; David can overrule it (section 12, assumption 3).
+- **A row**: wave (or "In lobby", #4494), biome, players out of 8, ping. **Through phase 6 every world is a city world** and every row reads City: space has no waves and no foe of its own until phase 7, so a space row's wave would mean nothing. From phase 7 the biome shown is where most of a world's players are (a tie reads City), which is also where a joiner arrives. That is my reading of "wave, biome" for a world that holds both zones; David can overrule it (section 12, assumption 3).
 - **Empty** means no seated player and no held seat (section 6.3). A world whose players all dropped at once stays open until their holds run out.
 - **Ping** is measured by the client: three `ping` round trips on the list's socket, the median shown. One process, so every row shows the same number until there are regions; the row still carries it so the layout does not change later.
 - **Races.** The list is a few seconds old. Joining a world that filled meanwhile gets `refused: full`; the client marks the row locked and stays on the list.
@@ -422,7 +426,8 @@ Decided, with the row (phase 2's `mpjoin` switch on, then standard when the phas
 
 - **Single player is unchanged.** Click or Space launches, as today, with no delay from the list. Enter and a pad button launch as they do today. A click on a world button is a click on that button, not a launch.
 - **Each world is its own button**: biome, wave, players `n/8`, ping, in that order. Lowest wave first (section 5, already decided). A full world shows `8/8 · full` with the lock (the word since #3023), and cannot be pressed, except by a page whose own seat it is keeping (6.3): that one reads `8/8 · your seat is held` and opens (#4429).
-- **Choosing a world** opens the name and colour window (6.2) for that world, pre-filled from `robotech.name`; its Join joins that world.
+- **Choosing a world that is still in its lobby, or a new server, goes straight to the lobby** (6.4, #4494). Until the new title (#4495) the row ends with a "New server · City" button.
+- **Choosing a world whose game is on** opens the name and colour window (6.2) for that world, pre-filled from `robotech.name`; its Join joins that world.
 - **The heading** "MULTIPLAYER · N playing" sits over the row: N is the sum of seated players across worlds (section 5). There is no separate Multiplayer button (assumption 16).
 - **The list is fetched once the page is loaded and idle**, with a 2 s limit, and never delays anything; after the first answer it refreshes every 3 s while the title shows. This is new: a single-player visit now contacts the game server (and, on a host that sleeps, wakes it). No name, no id, nothing stored. His answer decides this: a row that shows players, wave and ping on the first screen has to ask before anything is pressed. It is assumption 13.
 - **The row's quiet states.** It never grows into a wall of text, and single player is never delayed by any of them:
@@ -467,7 +472,7 @@ One window, opened by choosing a world on the title (6.1): the name and colour f
   A new version is out.    [ RELOAD ]
 ```
 
-- **A link can carry a world** (`?world=<id>`): the title opens this window for it once the list has answered. No invites beyond that.
+- **A link can carry a world** (`?world=<id>`): the title opens this window for it once the list has answered, or its lobby if its game has not started (#4494). No invites beyond that.
 
 ### 6.3 Joining and leaving
 
@@ -479,6 +484,22 @@ One window, opened by choosing a world on the title (6.1): the name and colour f
 - **Leaving and coming back** to the same world inside the same wave gives the same seat state: a player who was MIA is still MIA (section 8.2). The token decides, not the name.
 - **Idle**: no input for 3 minutes frees the seat, with a warning line at 2:30. An open menu does not stop that clock: its hands-off records are no input (#3029). The throttle is a lever that stays where it was left, so it is input only while it moves (#3216). In a shared world the page says the warning, in the menu while that is open and over the game while it is not, and a page whose seat was freed stands still and asks for a new seat once when the menu closes or somebody takes the controls. If the world has filled meanwhile (`refused: full`), the page stays still, stops asking until a fresh touch or menu close, and says the world is full so the player can leave it or try again once a place opens (#3802).
 - **A driven car is parked on leave** (#1942 audit, OWN-11; phase 2): a player who leaves or is freed while driving leaves the car parked where it stopped, with no driver. *Done in the relay with #2489 (`core/net/mp/cars`): a driven car rides its driver's pose, the room keeps every moved car nobody drives, and the first in a car has it. Since #2490 a car seats two, each seat first in: the passenger is carried by the driver's page, gets out alone, and has the car if left alone in it.*
+
+### 6.4 The lobby (#4494)
+
+David, 2027-01-01: "in this screen, the level loads in the background while the player waits. It has a list of players who are connected, and the existing controls to type. If there is more than 1 player, the person who started the server can elect to start." His answers are on the ticket; the numbers marked † are Tower's or the builder's guesses.
+
+The rules are `core/net/mp/lobby.ts`, stepped on the room's tick: **the room decides, a page only asks**. No clock, wave or enemy runs in a lobby, and nobody is in the world until the game begins.
+
+- **The page** (`ui/mp/lobby.ts`): where it is; everybody's name, colour, host mark and whether their level has loaded; your name and colour; the chat of 7.3 with six phrases of its own; Start and Leave. Full screen over the level, which starts loading as the page opens.
+- **Start** is the host's with two or more there. Alone it is offered after 60 s as "Start alone", and the world stays on the list. If the host leaves, it passes to whoever has waited longest. If they do nothing for 2 minutes with others waiting, it is everybody's, until they stir. Any press, chat or change of name or colour is doing something.†
+- **Somebody still loading at Start** is waited for, up to 20 s†, then arrives as a late joiner does.
+- **Name and colour** change for everybody at once. A taken colour cannot be picked. Both are settled once the game begins.
+- **A dropped connection** keeps its place, name and colour as a seat is held in a game (6.3), and the page goes straight back to it.
+- **Idle**: the 3 minutes of 6.3 do not apply. Nobody at the page for 10 minutes†, warned half a minute before, and the place is given up, so a forgotten tab does not use up one of the few worlds.
+- **Every way in**: a keyboard, a gamepad or a finger alone does all of it. Arrows or the stick move one marker, Enter or A presses; on the name a pad's A takes hold of it and up and down turn its letters. Esc and B go to Leave and press nothing.
+
+On the wire (version 31): `hello.create`, `me`, `loaded`, `here` and `start` up; `lobby` down, and in the `welcome`, null once the game begins.
 
 ## 7. In the world
 
@@ -585,7 +606,7 @@ David asked me to think both through and propose. They are one question: his wor
 
 - **MIA is yours.** Your view holds on the MIA stamp, as today, then follows a teammate (tap to change). The world goes on.
 - **You come back when the wave is cleared**, or after 45 s if it drags, in a fresh Veritech through the doors with the alarm. With one player in the world, the wave cannot clear without them, so their MIA ends the world: a solo shared world is a single-player run.
-- **All down at once**: the world ends. Everyone sees "World lost at wave 12" and goes back to the list. The world closes; the fresh-world rule has already opened another.
+- **All down at once**: the game ends. Everyone sees "World lost at wave 12" with the score they made together, and then the same players are back in the world's lobby (6.4, #4494), its host still the host, to start again at wave 1 in the same city.
 - **Leaving is not dying, and not an escape.** A player who leaves or drops is not counted as down. One who rejoins the same world in the same wave gets their seat back as it was, MIA included. When the last player up leaves, or their seat is held after a drop, whoever is down waits for no wave: they are back at once, each behind the other (#3648). Only the last one *dying* ends the world.
 - **Only active seats count.** A seat with no input for 20 s is not counted toward the wave's budget or the alive cap, and does not keep a world alive: a world whose every active player is down ends, whoever is idling in a corner. The budget is recounted when a seat leaves, so joining before a wave and leaving after it inflates nothing.
 - **A newcomer's strength.** What a player gains over a run is their wallet: Protoculture and the upgrade levels bought with it (#1616, #1822). A joiner at wave 12 starts with the levels of whichever living player has spent least on upgrades, and that player's Protoculture (`core/economy` `joinerWallet`), so they are not a liability and not a gift. Not their bought missiles or beacon. With nobody living, they start with nothing, as on wave 1.
@@ -1100,7 +1121,7 @@ One choice each, for the decision cards. My pick is marked. **All ten are answer
 - **C.** One way only, as today: space to city. This drops "move between them freely".
 - **Decided: C** (#1555): no wall-door exit, no "Go to space" row. Sections 7.2 and phase 7.
 
-Not on a card, because they follow from a card or are cheap to undo: the six quick phrases, the fresh-world threshold, the generator's three numbers, the hold, idle and inactive times. Each is one constant, named in section 12.
+Not on a card, because they follow from a card or are cheap to undo: the six quick phrases, the generator's three numbers, the hold, idle and inactive times. Each is one constant, named in section 12.
 
 Not on a card **yet**, because it cannot be answered yet: the host that steps worlds. It is filed after phase 4a with `stepWorld`'s milliseconds for 1 and 8 players and the bytes a second, one choice, blocking.
 
