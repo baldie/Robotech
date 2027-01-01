@@ -108,7 +108,7 @@ describe('in a run', () => {
 		expect(rulesOf(words).scouts!.swarm).toMatchObject({ mind: 'B', muted: false });
 	});
 
-	it.each([4, 5, 6, 8, 11])(
+	it.each([4, 7, 10, 13, 19])(
 		'wave %i has the same Invid in every setting, all of them stepped',
 		(n) => {
 			const words = `${WAVE}&wave=${n}`;
