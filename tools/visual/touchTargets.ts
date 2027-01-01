@@ -3,7 +3,7 @@
 // controls each moment shows un-hidden, at small and large screens in both
 // holds and after turning from one to the other. No game boots (no build, no
 // GPU): the layout is CSS alone, so this takes seconds.
-import { appendFileSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Browser } from 'playwright';
 import { devices } from 'playwright';
@@ -116,9 +116,7 @@ export async function touchTargetFaults(
 			await page.goto(served.url, { waitUntil: 'load' });
 			const look = async (label: string) => {
 				const layout = await readTouchControls(page);
-				if (process.env['TT_DEBUG'])
 					appendFileSync(
-						process.env['TT_DEBUG'],
 						`${moment.name} ${label} ${JSON.stringify(layout.controls.map((c) => [c.id, Math.round(c.right - c.left), Math.round(c.bottom - c.top), Math.round(c.left), Math.round(c.top)]))}\n`
 					);
 				for (const p of [...touchLayoutProblems(layout), ...touchTargetProblems(layout)])
