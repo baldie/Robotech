@@ -84,8 +84,13 @@ function kneeAngle(hip: Vector3, knee: Vector3, foot: Vector3): number {
 	return Math.acos(Math.max(-1, Math.min(1, Vector3.Dot(u, v))));
 }
 
-describe.each(['battloid', 'battloid-lite'])('Battloid airborne strafe pose (#3657), %s', (v) => {
-	const dir = `public/assets/vermillion/${v}/`;
+describe.each([
+	'vermillion/battloid',
+	'vermillion/battloid-lite',
+	'new-veritech/battloid',
+	'new-veritech/battloid-lite'
+])('Battloid airborne strafe pose (#3657), %s', (v) => {
+	const dir = `public/assets/${v}/`;
 	const engine = new NullEngine();
 	const scene = new Scene(engine);
 	let rig: AssetContainer;

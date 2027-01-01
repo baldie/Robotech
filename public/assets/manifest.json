@@ -484,7 +484,7 @@
 			"textures/housing2.004_7_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 4322359,
+		"bytes": 2440865,
 		"sourceTriangles": 231189,
 		"triangles": 119102,
 		"primitives": 77,
@@ -493,7 +493,7 @@
 			"targetTriangles": 90000,
 			"maxTriangles": 160000,
 			"pivot": "centre",
-			"maxTextureSize": 2048,
+			"maxTextureSize": 1024,
 			"keepMaps": [
 				"baseColor"
 			],
@@ -505,6 +505,7 @@
 			},
 			"graft": {
 				"parts": "assets/source/vf1j-veritech/parts.glb",
+				"maxTextureSize": 2048,
 				"keep": [
 					{
 						"pivot": {}
@@ -643,6 +644,7 @@
 			},
 			"graft": {
 				"parts": "assets/source/vf1j-veritech/parts.glb",
+				"maxTextureSize": 1024,
 				"keep": [
 					{
 						"pivot": {}

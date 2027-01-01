@@ -107,7 +107,7 @@ describe('createScene', () => {
 
 		expect(game.scene.meshes.map((mesh) => mesh.name)).toEqual(
 			expect.arrayContaining([
-				'/assets/vermillion/slice/scene.gltf',
+				'/assets/new-veritech/battloid/scene.gltf',
 				'sealed sdf1b',
 				'Breach',
 				'stars'
@@ -306,7 +306,7 @@ describe('the city biome (#244)', () => {
 		const idle = createMission();
 		for (let i = 0; i < 3; i++) game.mission.update(idle, idle, 0);
 		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect(requested).toContain('/assets/vermillion/slice/scene.gltf');
+		expect(requested).toContain('/assets/new-veritech/battloid/scene.gltf');
 		expect(requested.some((url) => url.includes('/sdf1/'))).toBe(false);
 		expect(requested.some((url) => url.includes('/meltrandi/'))).toBe(false);
 		// The load bar still ends, over the one model it waited for.
@@ -336,7 +336,7 @@ describe('the battle hulls (#155 review)', () => {
 		let craftIn: () => void = () => {};
 		loader.files = (_scene, url, onParsed) => {
 			asked.push(url);
-			if (!url.includes('vermillion')) return Promise.resolve();
+			if (!url.includes('new-veritech')) return Promise.resolve();
 			parsed = () => onParsed?.({});
 			return new Promise((resolve) => (craftIn = resolve));
 		};
@@ -344,7 +344,7 @@ describe('the battle hulls (#155 review)', () => {
 		const building = createScene(engine);
 		const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 		await settle();
-		expect(asked.some((url) => url.includes('vermillion'))).toBe(true);
+		expect(asked.some((url) => url.includes('new-veritech'))).toBe(true);
 		expect(hulls()).toEqual([]);
 		parsed();
 		await settle();
@@ -488,6 +488,24 @@ describe('the backdrop at infinity (#1086, #1234)', () => {
 	});
 });
 
+describe('the player’s craft (#4342)', () => {
+	it.each([
+		['', 'new-veritech', 'vermillion'],
+		['?newveritech=off', 'vermillion', 'new-veritech']
+	])('with the link "%s" is %s, and never downloads %s as well', async (search, flown, other) => {
+		for (const biome of ['space', 'city'] as const) {
+			const requested: string[] = [];
+			loader.files = async (_scene, url) => void requested.push(url);
+			const game = await createScene(engine, undefined, { search, biome });
+			// The run's arrival in the city fetches it again, whole: the same craft.
+			await game.loadCraft('battloid', createTransformView);
+			expect(requested.filter((url) => url.includes(`/${flown}/`))).toHaveLength(2);
+			expect(requested.filter((url) => url.includes(`/${other}/`))).toEqual([]);
+			game.scene.dispose();
+		}
+	});
+});
+
 describe('the craft table (#152)', () => {
 	it('lists every craft model among the models a browser can load', () => {
 		for (const craft of Object.values(CRAFTS)) expect(LOADED_MODELS).toContain(craft.model);
@@ -495,7 +513,9 @@ describe('the craft table (#152)', () => {
 
 	it('hangs each craft model off a node turned by its alignment, and its plumes off the pivot', async () => {
 		// The intruder flies as its craft only with the battle pods off (#619).
-		const game = await createScene(engine, undefined, { search: '?pods=off' });
+		const game = await createScene(engine, undefined, {
+			search: '?pods=off&newveritech=off'
+		});
 		game.mission.update(createMission(), createMission(), 0);
 		await game.mission.loaded;
 		const check = (id: CraftId) => {

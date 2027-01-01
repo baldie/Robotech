@@ -21,6 +21,8 @@ import {
 export interface Graft {
 	/** The parts, relative to the repo root. */
 	readonly parts: string;
+	/** The longest side of the parts' own paint; what stays of the baked model keeps the variant's `maxTextureSize`. */
+	readonly maxTextureSize: number;
 	/** What stays of the baked model: a pivot, and the materials kept on it (all of them without). */
 	readonly keep: readonly { readonly pivot: RegExp; readonly only?: readonly string[] }[];
 	/** The cockpit, made to fit the new nose: how it is scaled, about where, and what it takes along. */

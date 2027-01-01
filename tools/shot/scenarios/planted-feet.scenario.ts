@@ -6,7 +6,7 @@ export const order = 4347;
 /**
  * The feet planted as it changes between Guardian and Battloid on the street (#4347), half
  * way, from an eye that stands still just over the street. 0.1 s a frame: `--frames 8 --every 3 --at 39`
- * is the whole change up. `--query newveritech=on` is the New Veritech (#4282).
+ * is the whole change up. `--query newveritech=off` is the old Veritech (#4342).
  */
 const STREET = 'biome=city&cityseed=7&intro=0&at=guardianstreet&death=off';
 /** Where `guardianstreet` stands it in city 7, down +x: the eye under a metre over the street, looking up at it. */

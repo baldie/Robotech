@@ -164,7 +164,7 @@ export function checkBudget(entries: ManifestEntry[], limitBytes: number): Findi
 const EARTH_MODELS = [
 	...['cyclone', 'earth-rider', 'earth-pilot', 'invid-scout', 'lunk-truck', 'gallant', 'canister'],
 	'mine',
-	'vermillion'
+	'new-veritech'
 ] as const;
 
 /**
@@ -365,7 +365,8 @@ async function processVariant(
 	}
 	if (settings.graft) {
 		const hung = await hangParts(doc, io, join(REPO_ROOT, settings.graft.parts), settings.graft);
-		await resizeTextures(doc, settings.maxTextureSize);
+		// What stayed is at the variant's own size already (above), so this is the new parts' paint.
+		await resizeTextures(doc, settings.graft.maxTextureSize);
 		console.log(`assets: ${model.id}/${variant} takes ${hung} new ones`);
 	}
 	let scaleFactor = 1;

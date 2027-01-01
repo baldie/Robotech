@@ -6,7 +6,7 @@ export const order = 1596;
 /**
  * The pilot climbing out of the Veritech and back in (#4084):
  * the button pressed on `OUT`, then again on `IN`. A frame is a thirtieth of a
- * second, the climb out 13 of them. `--query newveritech=on` is the New Veritech.
+ * second, the climb out 13 of them. `--query newveritech=off` is the old Veritech (#4342).
  */
 const STREET = `${SHOT_CITY}&at=guardianstreet&death=off`;
 const OUT = 30;
