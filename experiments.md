@@ -95,6 +95,10 @@
 | A black Royal Command Battloid (PR #4414) or the chips off a hit Invid (#4379) slow Earth | 0 | closed on cloud CPU: both as their base, no new shader in play; graphics card and several black ones at once untried | E63 |
 | Macross City runs at 22 ms a frame and freezes 2.5-3.1 s on entry on David's PC (sessions of 2026-12-31) | 0 | freezes closed: loading behind the card, counted as play by the recorder (#4417); slow frames not reproduced: the PC was building, and its quiet night draws still city views in 4.4-5.0 ms | E64 |
 | The window dolls' view is first made about 1.5 s into a plain city start: one shader and a 63-83 ms frame (cloud desktop, profiled) → ask for it behind the card, as a join does (#3221) | 0 | open, not tried | E65 |
+| The first time the rider leaves the Cyclone, the blaster (shape and shader) and the pilot's four-bone painted shadow shader are made in play (#4469) → make both behind the card | 1 | open until merged (PR #4471): links in play `2 -> 0`, the two frames `136-159 -> 97-110 ms` | E66 |
+| One broken prop makes every kind of Invid's map of the town again in one step (#4470); E37 measured Scouts only | 0 | open, for a builder: about 15 ms warm in Node for all kinds, 4 ms for Scouts alone | E67 |
+| The endless waves of #4360 (up to 4 Battloids, 16 Invid out) cost more than the old wave 11 (#4445, #3414) | 0 | closed on cloud CPU: waves 9, 14 and 16 cost less; real phone unmeasured | E68 |
+| `noticed` events cause David's phone hitches (#3414) | 0 | closed: it is a state set on every step an Invid sees a pilot on foot; capture fix is #4472 | E66 |
 
 ## Experiments
 
@@ -1458,7 +1462,7 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 
 ### E62, update — the salvo's shadow shader, fixed (#4416)
 
-- **Status:** open until merged (PR #4421) · **Commit:** `052b06230` against `050a532fd`
+- **Status:** kept (PR #4421, merged 2027-01-01 09:48Z) · **Commit:** `052b06230` against `050a532fd`
 - **Hypothesis:** Babylon's `ShaderMaterial` adds `VERTEXCOLOR` for any mesh with colours, so one coloured triangle on `City shadow hull` (`warmShader`) makes that shader behind the card and covers every coloured caster to come.
 - **Rejection criterion (on #4416 first):** a shader built after the card in any changed load, the frame no shorter in any pair, or a changed picture.
 - **Before / after, 4 pairs, no profiler:** links 1 1 1 1 -> 0 0 0 0; frame 247 28 32 30 28 -> 24 28 23 24 ms; p50 19.2 19.1 18.8 18.8 -> 19.5 19.4 19.1 19.0 (level); p95 33.8 28.3 31.5 26.3 -> 31.6 28.1 31.0 28.0 (level). Shaders behind the card 72 and 72.
@@ -1487,3 +1491,36 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Status:** open, cause found, nothing changed
 - **Cause:** `windowGlint.wire.ts` makes `windowGlintView`, and `createPickupView` in it, in the first frame that asks, about 1.5 s after the card (`windowGlints=8`; frame 87 from the street, 94 over the roofs). One shader links, in a frame of 63 and 83 ms (cloud desktop, profiled). A join already asks for it behind the card (`ask()`, #3221).
 - **Next action:** have a plain city start ask behind its card too; four pairs, links in play must go `1 -> 0`.
+
+### E66 — The first time off the Cyclone freezes two frames (#4469)
+
+- **Status:** open until merged · **Commit:** `d48c6e376` · **PR:** #4471
+- **Device / profile:** cloud, headless Chromium, phone page at DPR 0.5, GL draws skipped, readable build
+- **Scenario:** `harness/oneE66.sh <name> "&wave=12"`: Earth seed 5, `at=chase&death=off`, 43 s for the wave to land, ride into town until thrown off the bike (frame 1694 or 1695), firing.
+- **Prior attempts:** never tried here. Same family as E56, E62 (coloured casters), E40, E19.
+- **Lead:** David's phone captures (#4026): 44.6 (`drive`) then 105 ms; 69.8 (`drive noticed`), 46.1, 39.4 ms.
+- **Cause:** `holdBlaster` makes the gun's mesh and material when first held; `City shadow pilot` is first asked for with `VERTEXCOLOR` and `NUM_BONE_INFLUENCERS 4`.
+- **Rejection criterion (on #4469 first):** a shader built in play in any changed load, the two frames no shorter in any pair, or a changed picture.
+- **Before / after, 4 pairs, no profiler:** links 2 2 2 2 -> 0 0 0 0; first frame 116 73 77 90 -> 47 49 44 42; second 43 63 62 67 -> 55 61 53 59; both 159 136 139 157 -> 102 110 97 101; p50 8.0 8.2 8.5 8.4 -> 8.0 8.2 8.4 8.4; p95 13.1 13.9 14.2 14.3 -> 13.4 13.5 14.1 14.3.
+- **Visual evidence:** `shotpilot=-447:0:0:90`, no loading card, `FROZEN=1`, frames 60, 110, 140: 0 pixels differ. Do not compare pictures of loads that go through the card: it takes 8 or 15 frames, and play drifts apart.
+- **Left over:** the first frame still uploads 1.6 MB, not looked into. The second is mostly E67.
+- **Rollback:** revert the PR.
+
+### E67 — One broken prop, every Invid's map (#4470)
+
+- **Status:** open, cause found, for a builder
+- **Scenario:** `harness/groundBench.ts <seed>` in Node: 60 props broken one by one, each kind's map asked for after each.
+- **Numbers, warm median (longest), ms, seeds 5 and 11:** all 15.0 (29.4), 15.7 (32.5); Scout ground 2.9, 2.7; Scout sky 1.3, 1.4; Soldier 4.2, 4.1; Trooper sky 4.7, 4.3; Royal sky 1.1, 1.1. The first break, code cold: 54 and 62.
+- **In play:** 30 to 37 ms of the step after the throw (profiled, `harness/who.cjs <r.json> <frame> openGround`).
+- **Differs from E37:** that closed it at about 1 ms with Scouts only, before the other kinds had maps of their own.
+
+### E68 — The new endless waves (#4445)
+
+- **Status:** no-change (measured only) · **Commit:** `d48c6e376`, `earthendless=old` against today's
+- **Numbers, 700 frames riding in and fighting, tests running on the machine at the time:** old 11: p50 12.6 11.3, p95 22.1 21.9, draws 125, 392k triangles. Wave 16: p50 9.4 9.3, p95 19.6 19.3, draws 103, 309k. Wave 9 (one load): 10.8, 20.6, 106. Wave 14 (one load): 11.0, 20.3, 122.
+- **#3414 closed on it:** David's landscape capture of the old wave 11 with the bigger Invid missed 14 of 6,221 frames, CPU p95 11.7 ms. His portrait one was the Scouts-only link (`bigger=off`).
+- **Not covered:** a real phone on the new waves; the hive (#4427) was not timed.
+
+### Nights on David's PC, 2026-12-31 to 2027-01-01 (set 1 to 2, so a guide only)
+
+- City stills 4.4-5.0 -> 3.0-3.4 ms; space work 4.0 -> 2.4; barrage p95 15.9 -> 15.6 (over 13.33), its longest 32 -> 16; Scouts p95 11.8 -> 12.6 (ranges overlap); fall p95 9.7 -> 11.8 (ranges overlap); Soldier 9.3 -> 9.2.

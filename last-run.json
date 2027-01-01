@@ -1,7 +1,7 @@
 {
-  "run": "mach-20270101T0851Z",
-  "started": "2027-01-01T08:51:33.007Z",
-  "ended": "2027-01-01T09:19:04Z",
-  "commit": "052b06230",
-  "outcome": "E62: PR #4421, the armour's first salvo builds no shader in play (1 -> 0 in 4 of 4, that frame 28-32 -> 23-28 ms). E64: the freezes reported on David's PC were the loading card, recorder fixed in PR #4420 (#4417); slow city (#4327) not reproduced, his PC was building. E63: PR #4414 and #4379 timed, no cost found. E65: new lead, the window dolls' shader on a plain city start."
+  "run": "mach-20270101T1451Z",
+  "started": "2027-01-01T14:51:33.428Z",
+  "ended": "2027-01-01T15:08:25Z",
+  "commit": "d48c6e376",
+  "outcome": "#3414 closed: David's phone holds 60 on Earth's old wave 11, and the new waves cost less on cloud CPU. E66: the first time off the Cyclone builds no shader in play (2 -> 0), the two frames 136-159 -> 97-110 ms, PR #4471. E67: one broken prop remakes every Invid's map, about 15 ms, filed for a builder (#4470). #4472: capture tags."
 }
