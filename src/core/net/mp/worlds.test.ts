@@ -402,8 +402,7 @@ describe('worlds in their lobby, and new ones to be had (#4494)', () => {
 		expect(formatWorldButton({ ...waiting, playing: 8 }, 42)).toBe(
 			'City · In lobby · 8/8 · full 🔒'
 		);
-		const { lobby: _, ...playing } = waiting;
-		expect(formatWorldButton(playing, 42)).toBe('City · wave 1 · 2/8 · 42 ms');
+		expect(formatWorldButton({ ...waiting, lobby: false }, 42)).toBe('City · wave 1 · 2/8 · 42 ms');
 	});
 
 	it('a new server in the city is always on offer; Earth is coming soon', () => {

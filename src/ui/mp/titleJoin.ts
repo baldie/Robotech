@@ -470,6 +470,8 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 	});
 	reloadBtn.addEventListener('click', () => location.reload());
 
+	/** The row's buttons as last drawn, by what each is for. */
+	const buttons = new Map<string, HTMLButtonElement>();
 	const choose = (world: WorldInfo, btn: HTMLButtonElement) =>
 		world.lobby ? enterLobby({ world }) : openDialog(world, btn);
 
@@ -478,6 +480,9 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 		const view = worldsRowView(state, loadOwnSeat(globalThis.sessionStorage));
 		row.hidden = view.hidden;
 		heading.textContent = view.heading;
+		// Read again every few seconds: whoever is on a button by keyboard stays on it.
+		const focused = [...buttons].find(([, btn]) => btn === document.activeElement)?.[0];
+		buttons.clear();
 		list.replaceChildren();
 		const buttonsById = new Map<string, HTMLButtonElement>();
 		for (const b of view.buttons) {
@@ -489,6 +494,7 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			btn.addEventListener('click', () => choose(b.world, btn));
 			list.append(btn);
 			buttonsById.set(b.world.id, btn);
+			buttons.set(b.world.id, btn);
 		}
 		for (const { label, create } of view.offers ?? []) {
 			const btn = document.createElement('button');
@@ -498,7 +504,9 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 			btn.disabled = create === null;
 			if (create) btn.addEventListener('click', () => enterLobby({ create }));
 			list.append(btn);
+			buttons.set(`new ${label}`, btn);
 		}
+		if (focused !== undefined) (buttons.get(focused) ?? [...buttons.values()][0])?.focus();
 		// Auto-open `?world=<id>` once the list answers (#2214).
 		if (pendingInitialWorld && state.kind === 'ready' && !dialog.open) {
 			const targetId = pendingInitialWorld;

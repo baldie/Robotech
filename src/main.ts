@@ -752,7 +752,7 @@ import {
 import { lookAt } from './core/timings/look';
 import { createTimingsSwitch } from './core/timings/switch';
 import { pickGhostPark, pickGhostStall, pickMpGhosts } from './core/net/mpGhosts';
-import { pickChatDemo, pickMpChat } from './core/net/mpChat';
+import { pickChatDemo, pickLobbyDemo, pickMpChat } from './core/net/mpChat';
 import { pickMpCoop, pickMpWorld } from './core/net/mpWorld';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
@@ -1164,6 +1164,11 @@ let mpRoster: import('./ui/mp/roster').RosterPanel | null = null;
 const rosterSection = () => document.querySelector<HTMLElement>('#mp-roster');
 /** The chat's hands back to the game: the scene takes the keys again. */
 const chatRefocus = () => canvas.focus({ preventScroll: true });
+const lobbyDemo = pickLobbyDemo(search);
+if (lobbyDemo)
+	void import('./ui/mp/lobbyDemo').then(({ openLobbyDemo }) =>
+		openLobbyDemo(lobbyDemo, () => isPhone() || input.device === 'touch')
+	);
 if (pickMpGhosts(search) > 0)
 	void Promise.all([
 		import('./render/mp/tabs'),
@@ -1635,14 +1640,15 @@ if (overlay) {
 								drawn: () =>
 									firstFrames(game.scene, undefined, joined.client.shared ? WORLD_FRAMES : 0),
 								reload: (why) => {
-									leaveNote(sessionStore(), why);
 									// The connection dropped in the lobby (#4494): straight back to the place kept in it.
 									if (joined.client.lobby && joined.client.world && !joined.link.open)
 										leaveWayBack(sessionStore(), { world: joined.client.world, said: '' });
+									leaveNote(sessionStore(), why);
 									location.reload();
 								}
 							}).catch((error: unknown) => {
 								console.error('Could not enter multiplayer city', error);
+								void lobbyPage?.then((page) => page.close()).catch(() => {});
 								others?.rest();
 								arrivals.stop();
 								// In the city already, there is no title to go back to.

@@ -229,6 +229,7 @@ export function openLobby(options: LobbyOptions): LobbyPage {
 
 	dialog.addEventListener('cancel', (event) => event.preventDefault());
 	// Before the chat's field takes its keys: the arrows and Esc are the page's own wherever they are pressed.
+	// eslint-disable-next-line robotech/input-through-presses -- the lobby's own keys, before any game
 	dialog.addEventListener(
 		'keydown',
 		(event) => {

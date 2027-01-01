@@ -247,6 +247,10 @@
 		gap: var(--ui-space-3);
 	}
 
+	.mp-lobby-line {
+		flex-basis: 100%;
+	}
+
 	.mp-lobby-loading {
 		margin-left: 0;
 	}
