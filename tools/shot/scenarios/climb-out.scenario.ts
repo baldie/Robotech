@@ -34,6 +34,19 @@ const battloid = (about: string, frame: number): Scenario => ({
 	frameMs: 100,
 	camera: 'craft,20,~205,-4,-3'
 });
+/** The Fighter's, landed and stopped on its wheels first, a tenth of a second a frame. */
+const fighter = (about: string, frame: number): Scenario => ({
+	about: `${about} (#4341)`,
+	query: `${SHOT_CITY}&at=landing&death=off`,
+	steps: [
+		{ frame: 1, down: ['ArrowDown'] },
+		{ frame: 60, press: ['KeyF'] },
+		{ frame: 67, press: ['KeyF'] }
+	].filter((s) => s.frame < frame),
+	frame,
+	frameMs: 100,
+	camera: 'craft,17,~145,-8,-1'
+});
 /** From ahead and to its left, where they come down. */
 const SIDE = 'craft,17,~215,-4,-3';
 /** The Veritech parked 17 m to the right of it, another player's (debug). */
@@ -56,5 +69,7 @@ export default {
 		...pose('Out of the low-power Guardian, whose canopy stays shut', OUT + 4, SIDE),
 		device: 'phone-landscape'
 	},
-	'climb-in-battloid': battloid('Back up into the Battloid', 36)
+	'climb-in-battloid': battloid('Back up into the Battloid', 36),
+	'climb-out-fighter': fighter('Out of the landed Fighter', 62),
+	'climb-in-fighter': fighter('Back up into the landed Fighter', 70)
 } satisfies Record<string, Scenario>;
