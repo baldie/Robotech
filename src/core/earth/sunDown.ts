@@ -1,6 +1,7 @@
 /**
- * The sun goes down as you fight (#4264): which light each wave on Earth is
- * fought in, and how far the change to the next has come in the lull between.
+ * The sun goes down as you fight (#4264, standard since #4344; David, #4318):
+ * which light each wave on Earth is fought in, and how far the change to the next
+ * has come in the lull between.
  *
  * David, 2026-12-31: "for endless wave go 1 -> 2 ->3 -> 2 -> 1 and keep looping so
  * they're not stuck in the dark".
@@ -10,15 +11,14 @@
  * and between two of them in a lull: the looks themselves are the view's
  * (render/city/townLight `TOWN_LIGHTS`). No rule reads any of it.
  *
- * Engine-free. Taste call (pacing, colour-lighting): the numbers are guesses, not
- * yet seen by David.
+ * Engine-free. Taste call (pacing, colour-lighting): kept by David (#4318, #4344).
  */
 import { clamp } from '../math';
 import type { Waves } from '../waves/waves';
 
-/** `?sundown=on`, Options > Experimental > The sun goes down. `view`. */
+/** `?sundown=off` (`view`, by the link only, #4344): holds the afternoon all run. */
 export function pickSunDown(search: string): boolean {
-	return new URLSearchParams(search).get('sundown')?.trim().toLowerCase() === 'on';
+	return new URLSearchParams(search).get('sundown')?.trim().toLowerCase() !== 'off';
 }
 
 export const SUN_DOWN = {

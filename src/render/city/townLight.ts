@@ -23,7 +23,7 @@ const HEIGHT = 17;
 const h = (HEIGHT * Math.PI) / 180;
 const a = (TURN * Math.PI) / 180;
 
-/** Unit vector toward the sun. It never moves, but with The sun goes down on (#4264, `TOWN_LIGHTS`). */
+/** Unit vector toward the sun in wave 1's afternoon; the sun goes down across waves (#4264, standard since #4344, `TOWN_LIGHTS`). */
 export const TOWN_SUN = [
 	Math.cos(h) * Math.cos(a),
 	Math.sin(h),

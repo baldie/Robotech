@@ -274,6 +274,15 @@ describe('switches David has decided (#302)', () => {
 		expect(experimentSearch('', stored)).toBe('');
 		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('armblade');
 	});
+	it('drops the sun goes down switch David kept on 2026-12-31 (#4318, #4344), harmlessly', () => {
+		for (const pick of ['on', 'off']) {
+			const stored = loadExperiments(memory(JSON.stringify({ sundown: pick })));
+			expect(stored).toEqual({});
+			// No word reaches the link: the sun goes down on Earth for everyone now.
+			expect(experimentSearch('', stored)).toBe('');
+		}
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('sundown');
+	});
 });
 
 describe('the experiment registry (#255)', () => {
@@ -372,6 +381,7 @@ describe('the experiment registry (#255)', () => {
 			'speedlines',
 			'sting',
 			'stray',
+			'sundown',
 			'wingtiptrails'
 		]) {
 			expect(params).not.toContain(decided);
