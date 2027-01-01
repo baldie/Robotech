@@ -230,11 +230,11 @@
     "judged": "2026-12-30T20:23Z keep, target missed (H33-earth-sweep-cost/1: 19.8 and 18.2 min against 17; from 22.7); 2026-12-31T01:22Z keep (H33-earth-sweep-cost/2: slowest of 12 jobs 16.1 min)"
   },
   "BUILDER_CHANGED_TESTS": {
-    "value": "off: builders run the full quick tests again (PR #4194 reverted PR #4136)",
-    "source": "tools/ci/fast.mjs, builder briefs (#4041)",
-    "changed": "2026-12-31T07:44Z",
-    "cooldownUntil": "2026-12-31T19:45Z",
-    "judge": "2026-12-31T06:06Z and ~15 merges (H34-builder-changed-tests/1)",
+    "value": "on: builders run changed tests plus every test that reads the disk (PR #4355, merged 157dfa9f)",
+    "source": "tools/ci/fast.mjs, builder briefs (#4310; attempt 1 #4041)",
+    "changed": "2027-01-01T02:23Z",
+    "cooldownUntil": "2027-01-01T14:23Z",
+    "judge": "2027-01-01T08:23Z and ~15 merges (H34-builder-changed-tests/2)",
     "judged": "2026-12-31T06:30Z revert (H34-builder-changed-tests/1: first-ci quick test failures 4 of 28 against 4 of 96, no time saved); PR #4194 merged 07:44:52Z"
   },
   "BUILDER_SELF_CHECK": {
