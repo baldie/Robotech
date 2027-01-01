@@ -142,6 +142,23 @@ describe('the title’s way into a lobby (#4494)', () => {
 		expect(intro.said).toContain('All servers are busy. Join one, or try again soon.');
 	});
 
+	it('the focus stays on its button as the list is read again and changes', async () => {
+		await mount();
+		for (const label of ['New server · City', 'City · wave 3']) {
+			intro.button(label)!.focus();
+			vi.stubGlobal('fetch', async () => ({
+				ok: true,
+				json: async () => ({
+					worlds: [{ ...PLAYING, playing: label.length % 7 }, WAITING],
+					offers: OFFERS
+				})
+			}));
+			await vi.advanceTimersByTimeAsync(3100);
+			expect(intro.contains(doc.activeElement), label).toBe(true);
+			expect(doc.activeElement!.said).toContain(label);
+		}
+	});
+
 	it('pressed twice, it asks once', async () => {
 		await mount();
 		const before = FakeSocket.made.length;
