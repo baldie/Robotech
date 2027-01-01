@@ -736,7 +736,7 @@ function flown(run: Run, input: RunInput, rules: RunRules): RunStep {
 		...(Object.keys(landing).length ? { landing } : {}),
 		...(Object.keys(told).length ? { alphaFlight: { at: at2, ...told } } : {})
 	};
-	return (outMs ?? 0) >= T.backMs && inAlpha(next) ? missing(step, rules) : step;
+	return rules.death && (outMs ?? 0) >= T.backMs && inAlpha(next) ? missing(step, rules) : step;
 }
 
 /** Too far out for too long: missing in action, by the one damage path, and the jet with them. */
