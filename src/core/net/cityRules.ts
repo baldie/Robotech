@@ -14,6 +14,9 @@
  */
 import { BOOST_WAKE, pickBoostWake } from '../city/boostWake';
 import { groundTop } from '../city/ground';
+import { pickAlphaHives } from '../earth/alphaHives';
+import { atHive } from '../earth/hive';
+import { guardWorld, HIVE_CODE, type HiveRules } from '../earth/hiveStep';
 import { ALPHA_HANGAR, atHangar } from '../earth/alphaHangar';
 import { ALPHA_HANGAR_CODE } from '../earth/alphaHangarStep';
 import { GAS_PUMPS, pickGasPumps } from '../earth/gasPumps';
@@ -389,6 +392,7 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 	};
 	const invid = invidRules(search, draw);
 	const insides = pickBiome(search) === 'earth' ? townInsides(sim, search) : null;
+	const scouts = insides && scoutRules(sim, search, insides);
 	// The opening on Earth (#2913): none with no Cyclone to start, or nobody to hear it.
 	const opening =
 		pickMesaStart(search) === 'opening' && pickDrive(search) && invid.invid
@@ -402,8 +406,9 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				...ON_EARTH,
 				brokenPanes: sim.brokenPanes.map((p) => p.id),
 				windows: housePanes(sim),
-				scouts: scoutRules(sim, search, insides),
+				scouts,
 				...invid,
+				hive: hiveRules(sim, search, scouts),
 				storm: pickStorm(search) ? STORM_CODE : null,
 				garages: garageRules(sim, search),
 				// Repair kits at each roadside stop (#3435): there all run, in a wave too.
@@ -453,7 +458,8 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 							atGarage(sim.layout.garages, x, z) ||
 							atTruck(sim.layout.trucks, x, z) ||
 							atHangar(sim.layout.hangar, x, z) ||
-							atFlowers(sim.layout.flowers, x, z, 1)
+							atFlowers(sim.layout.flowers, x, z, 1) ||
+							atHive(sim.layout.hive, x, z)
 					),
 					seed: draw
 				},
@@ -605,6 +611,13 @@ function scoutRules(
 	// The Regis (#3916) speaks through one of them at a time.
 	const regis = REGIS_CODE;
 	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers, regis };
+}
+
+/** The Invid hive (#4365, Experimental `?alphahives=on`), where the town has one and there are Invid to guard it. */
+function hiveRules(sim: CitySim, search: string, scouts: RunRules['scouts']): HiveRules | null {
+	const { hive } = sim.layout;
+	if (!hive || !scouts || !pickAlphaHives(search)) return null;
+	return { code: HIVE_CODE, at: hive, world: guardWorld(scouts.world, hive) };
 }
 
 /** The insides of the Earth town's houses: as an Invid peeks in at them (#3237), and as somebody walks about in them (#3424, #3438). */
