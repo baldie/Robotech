@@ -732,7 +732,9 @@ describe('every kind always shown, held on the edge at any distance (#998)', () 
 	});
 
 	it('names the spare, the disc, the stereo and the targeting beacon, and nothing else', () => {
-		expect([...ALWAYS_SHOWN_KINDS].sort()).toEqual(['beacon', 'cassette', 'spare', 'stereo']);
+		// ...but the Alpha Fighter's hangar on Earth, once found (#4362).
+		const kinds = ['alpha', 'beacon', 'cassette', 'spare', 'stereo'];
+		expect([...ALWAYS_SHOWN_KINDS].sort()).toEqual(kinds);
 	});
 
 	it('holds each on the edge in its direction, solid and steady, however far off', () => {
