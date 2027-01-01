@@ -7,6 +7,7 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { Scene } from '@babylonjs/core/scene';
 import { swell, type Disc } from '../../core/earth/invidDiscs';
 import type { RegisLine } from '../../core/earth/regis';
+import { BODY_FALL, overBy } from '../../core/earth/bodyFall';
 import { buried, scoutUp, TROOPER_SCALE, type Scout } from '../../core/earth/scout';
 import { TROOPER } from '../../core/earth/trooper';
 import { STEP_MS } from '../../core/loop';
@@ -86,7 +87,7 @@ function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null, mind?:
 	followRegard(m.minds, s, ms, line?.who === s.id ? undefined : mind, HEAVY);
 	followSays(m.says, line, s.id, ms);
 	if (!scoutUp(s)) {
-		if (!s.drop) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
+		m.fallen = Math.min(EASE.gone, overBy(m.fallen, s, 'shockTrooper', !!s.drop, ms));
 		m.air += (0 - m.air) * (1 - Math.exp(-ms / EASE.air));
 		return;
 	}
@@ -273,7 +274,13 @@ export function createShockTrooperView(
 				// Killed stood on the ground, on its way down out of the sky or from flight, it falls as the model does.
 				const falls = !up && sunk < 1;
 				poses.hold(root, d.reach, () =>
-					strike(model, falls ? poseAt('down', Math.min(1, fallen / 1700)) : liveAt(living), legs)
+					strike(
+						model,
+						falls
+							? poseAt('down', Math.min(1, fallen / BODY_FALL.shockTrooper.hitMs))
+							: liveAt(living),
+						legs
+					)
 				);
 				if (up && living.lit > 0) {
 					poses.settle(root);

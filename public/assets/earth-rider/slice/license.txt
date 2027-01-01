@@ -12,9 +12,6 @@ Robocross: City Adrift, one half mirrored, slimmed down, recoloured, taken apart
 helmet and knees, given a skeleton and refitted to it by
 tools/assets/blender/earth_pilot.py and tools/pilot/suit.ts in this repository.
 
-With "Bigger boots" on (#4277) the figure in the game also wears the two boots of another work,
-"Rand" by DREAMTOYS (assets/source/rand-cyclone), under CC-BY-NC-SA-4.0: they are not in this file.
-
 If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
 This work is based on "Scott Bernard" by EricBlend, from Cults (https://cults3d.com), licensed under CC-BY (version not checked)
 

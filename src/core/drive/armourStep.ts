@@ -682,7 +682,7 @@ function struckBy(run: Run, bursts: readonly Burst[], t: ArmourTuning, rules: Ru
 		for (const s of (run.scouts ?? []).filter(scoutOut)) {
 			const damage = t.missileDamage * (s.id === foe ? 1 : share(at, s));
 			const victim = { kind: 'scout' as const, id: s.id };
-			if (damage > 0) run = applyHit(run, { victim, damage, shooter }, rules).run;
+			if (damage > 0) run = applyHit(run, { victim, damage, shooter, source: at }, rules).run;
 		}
 	return run;
 }

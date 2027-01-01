@@ -21,7 +21,7 @@ export type Job = (typeof JOBS)[number];
 
 export interface HandJob {
 	readonly how: Job;
-	/** Ms into it: a pour's into this canister, a salvage's all that is done of it. */
+	/** Ms into it: a pour's into this canister, a salvage's into this hold of it. */
 	readonly ms: number;
 	/** What the hands go to, in the world (m): the filler, the part, the foot of what is set down. Absent: nothing. */
 	readonly at?: Vec3;

@@ -2119,6 +2119,15 @@ body[data-telemetry='boot'] #lock {
 	letter-spacing: var(--ui-track);
 	text-transform: uppercase;
 }
+/* How it is done (#4330, a ui guess), under what there is to do. */
+#mission-line span {
+	display: block;
+	color: var(--ui-paper);
+	font-size: var(--ui-step-0);
+}
+#mission-line span[hidden] {
+	display: none;
+}
 body[data-mission-flash] :is(#mission-line, #target) {
 	animation: mission-flash var(--ui-blink) steps(1, end) 2;
 }

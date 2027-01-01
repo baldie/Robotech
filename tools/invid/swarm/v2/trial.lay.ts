@@ -110,6 +110,8 @@ export interface Fixture {
 	/** Absent: nobody is there but the Invid. */
 	readonly player?: SwarmCase['player'];
 	readonly hands: readonly Beat[];
+	/** The player begins out of all their senses: nobody has got away from anybody till one of them is roused. */
+	readonly hides?: true;
 	/** Its one cue is the player's own engine (./trial.controls). */
 	readonly engine?: true;
 }

@@ -22,6 +22,7 @@ ended, and a digest. `--mute on` takes away all they see of each other.
 | `curiosity.ts` | What a Scout could do about it, the six weights, and seeing it through |
 | `attend.ts` | Both in a run: what comes first, the other castes, the trace |
 | `expression.ts` | What its bearing should say, for the poses and sounds to come |
+| `company.ts` | What a Scout makes of another that has plainly noticed something (#4297) |
 | `cues.ts` | When that changes, for the ear ([`colony.sounds.md`](colony.sounds.md), #4064) |
 
 ## One tick
@@ -72,8 +73,30 @@ a Shock Trooper that is not up, are busy.
 - One **without** the mark is treated the same if the older path has the Invid alerted by then.
   So an armour missile's launch that rouses a Royal is one event to it, marked or not (#4157).
 - Heard that way and then seen there, with the same beginning, is one thing.
-- What one Invid does is no event. Another can only see it move (`neighbors.ts`), and only
-  weighs that in a choice of its own (`company`).
+- What one Invid does is no event: it is never put in the ledger. Another Scout can see it move
+  (`neighbors.ts`), and weighs that in a choice of its own (`company`); and it can see that it has
+  noticed something, as below.
+
+## One that sees another at it (#4297)
+
+`company.ts` gives a Scout one more thing to have on its mind, of a family of its own, `shown`. It sees the others
+as it always has: the nearest four within 30 m, before its eyes, nothing between. Of each it
+gets what `expressionOf` says, which is what the body on the screen is posed from.
+
+| It has | It never has |
+|---|---|
+| That the other is up and looking, for 12 ticks at least | What the thing is, or that it is real |
+| Which way its eye points: the thing is taken to be 8 m along that | Where it is or how far off |
+| How sure it is, times 0.69 | Anything of one alerted, ordered, flying or clawing: nothing of the player |
+
+- **It dies out.** Each time it is fainter, never strong enough to startle, and under anybody's notice within eight.
+- **One that looks right at it is no news**, so two never set each other off.
+- **Its own senses come first.** Where it senses the thing itself it goes by that, and a place it has seen to itself is
+  not news because another looks there.
+- What it does about it is weighed by the same six weights. `mind: 'A'` (`social-muted`) takes it away.
+
+This goes past `colony-v2.md`, which let a neighbor's pose stand for no event and had only its movement seen. It is no event still,
+but the pose is now something to see: #4067 measured that by movement alone nobody ever takes notice.
 
 ## A Scout's choice
 

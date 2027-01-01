@@ -183,3 +183,9 @@ export const MOMENTS = Object.keys(CUES) as readonly RegisMoment[];
 export const cueOf = (moment: RegisMoment): RegisCue => CUES[moment];
 /** Every recording there is, once. */
 export const REGIS_WORDS: readonly RegisWords[] = MOMENTS.flatMap((m) => cueOf(m).lines);
+
+/**
+ * What she says in the opening of every run (#4330, ./opening), whether or not she is in the
+ * rest of it: "They are hiding. Keep searching." A guess at which line (taste:audio).
+ */
+export const SEARCH_ORDER = { moment: 'lost', line: 1, ...CUES.lost.lines[1]! } as const;

@@ -16,7 +16,7 @@ const SKIP = [
 	{ frame: 10, up: ['KeyF'] }
 ];
 
-/** The cell comes to them from the far side of it (#3436), is brought straight to the Cyclone, and a hold pours it in. */
+/** The canisters they start with (#4330) brought straight to the Cyclone, and a hold that pours both in. */
 const FETCH = [
 	...SKIP,
 	{ frame: 14, down: ['KeyW'] },
@@ -37,8 +37,9 @@ const RIDES = 128;
 const fetched = { query: `${EARTH}&at=opening&shotpilot=-914.73:0:-834.02:189.9` };
 
 export default {
-	'earth-opening-land': opening('One comes down past the crates (#2913), its shadow first', 14),
-	'earth-opening-eye': opening('Its eye goes over the crates (#2913), and stops', 48),
+	'earth-opening-land': opening('One comes down past the fence (#2913), its shadow first', 14),
+	'earth-opening-eye': opening('Its eye goes along the fence (#2913), right to left', 32),
+	'earth-opening-order': opening('Its light out, the Regis has them search (#4330)', 50),
 	'earth-opening-yard': opening('The player has the yard (#2913), hidden, the patrol outside', 14, {
 		steps: SKIP,
 		hud: true
@@ -52,19 +53,12 @@ export default {
 		steps: SKIP,
 		camera: '-727:0.6:-668.5,5,60,-14'
 	}),
-	'earth-opening-cell': opening('The one cell (#2913), in a nook of the crates', 14, {
-		steps: SKIP,
-		camera: '-722.9:0.3:-645,6,125,-14'
+	// Up to the press going down: a capture ends before its last step would.
+	'earth-opening-fill': opening('The canisters poured in (#4330), the gauge rising', 68, {
+		...fetched,
+		steps: FETCH.slice(0, -1),
+		hud: true
 	}),
-	'earth-opening-fill': opening(
-		'The cell carried back and poured in (#2913), one press from starting',
-		77,
-		{
-			...fetched,
-			steps: FETCH,
-			hud: true
-		}
-	),
 	'earth-opening-engine': opening('The engine catches (#2913), close', 95, {
 		...fetched,
 		steps: START

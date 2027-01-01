@@ -12,7 +12,7 @@ import {
 } from './scorecard.plan';
 import { stagingFaults } from './scorecard.staging';
 import { LAYERS, openTown, startsFor, type Fixture, type Open, type Site } from './trial.lay';
-import { quarry } from './trial.quarry';
+import { passing, quarry } from './trial.quarry';
 
 export interface Ground {
 	readonly open: Open;
@@ -28,7 +28,7 @@ export function groundOf(seed: number): Ground {
 	const site: Ground['site'] = ({ kind, split, rng }) => {
 		const key = `${split} ${kind} ${rng}`;
 		if (!known.has(key)) {
-			const lay = LAYERS[kind] ?? quarry;
+			const lay = kind === 'passing' ? passing : (LAYERS[kind] ?? quarry);
 			known.set(key, lay(open, split, seeded(rng), kind));
 		}
 		return known.get(key)!;

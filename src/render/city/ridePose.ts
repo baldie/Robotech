@@ -24,8 +24,6 @@ import {
 } from '../../core/math';
 import type { Quat, Vec3 } from '../../core/math';
 import { back, carry, turnAbout, unit, within, type JointAt, type RiderBody } from './cycloneRider';
-import { BOOT_RIDE, bootRide } from './bootRide';
-import { heldAt, type Boots } from './bigBoots';
 import { overSaddle } from './saddleDrop';
 
 export const RIDE = {
@@ -130,9 +128,7 @@ export interface RiderLegs {
 	/** Each leg's joints and the hips in their parents, and the rest for the hold on the bars. */
 	at(
 		pose: RidePose,
-		road: Road,
-		/** The armour's boots on them (#4277, ./bigBoots), each held at its foot's joint. Absent: their own. */
-		boots?: Boots | null
+		road: Road
 	): { readonly body: RiderBody; readonly joints: ReadonlyMap<string, JointAt> };
 }
 
@@ -154,8 +150,6 @@ function through(points: readonly Vec3[], k: number): Vec3 {
 		add(scale(c, (-3 * t3 + 4 * t2 + t) / 2), scale(d, (t3 - t2) / 2))
 	);
 }
-/** How far the rider's own soles are under their ankles (m, measured). */
-export const RIDER_SOLE = 0.154;
 const LEG = ['upper_leg', 'lower_leg', 'foot'] as const;
 /** The joints the pose moves that the hold on the bars does not. */
 export const RIDE_JOINTS: readonly string[] = [
@@ -182,7 +176,7 @@ export function riderLegs(
 	const hipsAt = rest.get('hips')!;
 	const stoodHips = stood.get('hips')!;
 	return {
-		at(pose, road, boots) {
+		at(pose, road) {
 			const { tuck, sit, hang, foot, rise, fold } = pose;
 			const [off, down] = [Math.abs(hang), Math.abs(foot)];
 			// Hung off, they are as low as they go: none of the tuck on top.
@@ -256,8 +250,7 @@ export function riderLegs(
 				const thigh = within(hips, rest.get(`upper_leg_${side}`)!);
 				const a = sub(knee0.at, hip0.at);
 				const b = sub(ankle0.at, knee0.at);
-				const la = length(a);
-				let lb = length(b);
+				const [la, lb] = [length(a), length(b)];
 
 				// ---- the ankle: on its peg, or its sole flat on the road ----
 				const { heel } = RIDE.hang;
@@ -297,8 +290,8 @@ export function riderLegs(
 				}
 				/** Which way the knee points, over how it was made to. */
 				let ahead = 0;
-				const planted = out === near;
 				if (beside > 0) {
+					const planted = out === near;
 					const [x, z] = planted
 						? [place.out + mount.boot.out, place.ahead + mount.boot.ahead - stroke]
 						: [place.out + mount.swung.out, place.ahead + mount.swung.ahead];
@@ -315,63 +308,41 @@ export function riderLegs(
 				}
 
 				// ---- the knee: on the ring it can swing round, out till it meets the road ----
-				let pole = ahead ? add(unit(a), scale(Z, 1.5 * ahead)) : a;
-				/** The knee with the foot held at `at`, and how much of the way there the leg goes. */
-				const bent = (at: Vec3) => {
-					const to = sub(at, thigh.at);
-					const far = clamp(length(to), Math.abs(la - lb) + 1e-3, (la + lb) * 0.998);
-					const u = unit(to);
-					const e1 = unit(sub(pole, scale(u, dot(pole, u))));
-					let e2 = cross(u, e1);
-					if (e2.x * out < 0) e2 = scale(e2, -1);
-					const along = (la * la - lb * lb + far * far) / (2 * far);
-					const ring = Math.sqrt(Math.max(0, la * la - along * along));
-					const mid = add(thigh.at, scale(u, along));
-					const kneeAt = (by: number) =>
-						add(mid, add(scale(e1, ring * Math.cos(by)), scale(e2, ring * Math.sin(by))));
-					const [n1, n2] = [dot(road.up, e1), dot(road.up, e2)];
-					const swing = ring * Math.hypot(n1, n2);
-					// Where, going out and down, the puck comes to the road; or the lowest it goes.
-					const meets =
-						Math.atan2(n2, n1) +
-						Math.acos(clamp((RIDE.puck - heightOf(mid)) / Math.max(swing, 1e-6), -1, 1));
-					const touch = Math.atan2(Math.sin(meets), Math.cos(meets));
-					let by = (boots ? BOOT_RIDE.hung : RIDE.hang).swing * smoothstep(0, 1, h);
-					if (heightOf(kneeAt(by)) < RIDE.puck) by = touch;
-					return { knee: kneeAt(by), end: add(thigh.at, scale(u, far)) };
-				};
-				/** How much of the shin is over where the foot is held. */
-				let share = 1;
-				if (boots) {
-					share = heldAt(lb, RIDER_SOLE);
-					lb *= share;
-					// The outside leg, its boot out on its peg: up over the tank.
-					pole = add(pole, scale({ x: out * 0.6, y: 1.2, z: 0.3 }, mine(-hang)));
-					const held = bootRide(
-						{
-							...{ side, boot: boots[side], pose, road, hung: h, down: f, planted, through },
-							beside: { near, ...place },
-							gone: beside > 0 ? (planted ? smoothstep(0, 0.25, beside) : comes) : 0,
-							wide: falls ? falls.ankle({ x: 0, y: 0, z: 0 }, 1).x : 0
-						},
-						bent
-					);
-					[ankle, tread] = [held.at, held.turn];
-				}
-				const { knee, end } = bent(ankle);
-				const shin = sub(end, knee);
+				const to = sub(ankle, thigh.at);
+				const far = clamp(length(to), Math.abs(la - lb) + 1e-3, (la + lb) * 0.998);
+				const u = unit(to);
+				const pole = ahead ? add(unit(a), scale(Z, 1.5 * ahead)) : a;
+				const e1 = unit(sub(pole, scale(u, dot(pole, u))));
+				let e2 = cross(u, e1);
+				if (e2.x * out < 0) e2 = scale(e2, -1);
+				const along = (la * la - lb * lb + far * far) / (2 * far);
+				const ring = Math.sqrt(Math.max(0, la * la - along * along));
+				const mid = add(thigh.at, scale(u, along));
+				const kneeAt = (by: number) =>
+					add(mid, add(scale(e1, ring * Math.cos(by)), scale(e2, ring * Math.sin(by))));
+				const [n1, n2] = [dot(road.up, e1), dot(road.up, e2)];
+				const swing = ring * Math.hypot(n1, n2);
+				// Where, going out and down, the puck comes to the road; or the lowest it goes.
+				const meets =
+					Math.atan2(n2, n1) +
+					Math.acos(clamp((RIDE.puck - heightOf(mid)) / Math.max(swing, 1e-6), -1, 1));
+				const touch = Math.atan2(Math.sin(meets), Math.cos(meets));
+				let by = RIDE.hang.swing * smoothstep(0, 1, h);
+				if (heightOf(kneeAt(by)) < RIDE.puck) by = touch;
+				const knee = kneeAt(by);
+				const shin = sub(add(thigh.at, scale(u, far)), knee);
 				const bone = sub(knee, thigh.at);
 				const was = unit(cross(a, b));
 				const now = unit(cross(bone, shin));
 				const upper = multiply(carry(unit(a), was, unit(bone), now), hip0.turn);
 				const lower = multiply(carry(unit(b), was, unit(shin), now), knee0.turn);
-				const inside = (parent: Quat, turn: Quat, name: string, share = 1): JointAt => ({
-					at: scale(rest.get(name)!.at, share),
+				const inside = (parent: Quat, turn: Quat, name: string): JointAt => ({
+					at: rest.get(name)!.at,
 					turn: multiply(back(parent), turn)
 				});
 				joints.set(`upper_leg_${side}`, inside(hips.turn, upper, `upper_leg_${side}`));
 				joints.set(`lower_leg_${side}`, inside(upper, lower, `lower_leg_${side}`));
-				joints.set(`foot_${side}`, inside(lower, tread, `foot_${side}`, share));
+				joints.set(`foot_${side}`, inside(lower, tread, `foot_${side}`));
 			}
 			const drawn = (side: number): Vec3 => {
 				const h = clamp(hang * side, 0, 1);

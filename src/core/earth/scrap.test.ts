@@ -189,12 +189,71 @@ describe('taking it (#3438)', () => {
 		expect(Math.abs((out * 1000) / 60 - HOLDS.salvage)).toBeLessThan(60);
 	});
 
-	it('keeps what is done when let go', () => {
-		const half = last(play(at(CAR), 1600, held(1500)));
-		expect(live(half)[0]!.heldMs ?? 0).toBeGreaterThan(1300);
-		expect(have(half)).toBe(0);
-		const rest = play(half, 1600, held(Infinity));
-		expect(rest.some((s) => s.scrap?.out)).toBe(true);
+	/** When the pieces come out (ms), from the Use pressed at the first step; null: never. */
+	const outAfter = (run: Run, ms = 4000, r = rules): number | null => {
+		const n = play(run, ms, held(Infinity), r).findIndex((s) => s.scrap?.out);
+		return n < 0 ? null : n * STEP_MS;
+	};
+	/** Half done, the Use still down. */
+	const half = () => last(play(at(CAR), 1500, held(Infinity)));
+	const whole = (ms: number | null) => {
+		expect(ms).not.toBeNull();
+		expect(Math.abs(ms! - HOLDS.salvage)).toBeLessThan(60);
+	};
+	/** Nothing of it is done, on the record or the ring, and nothing was got. */
+	const undone = (run: Run) => {
+		expect(run.scrap!.spots).toEqual([{ place: CAR }]);
+		expect(run.scrap!.at).toBeUndefined();
+		expect(activeHold(run, rules)?.heldMs ?? 0).toBe(0);
+		expect(have(run)).toBe(0);
+	};
+
+	it('starts again from nothing once let go (#4332)', () => {
+		expect(activeHold(half(), rules)!.heldMs).toBeGreaterThan(1300);
+		const [let_] = play(half(), 10);
+		undone(let_!.run);
+		whole(outAfter(let_!.run));
+	});
+
+	it('starts again from nothing once out of reach, whether the Use was let go or not (#4332)', () => {
+		const run = half();
+		const p = partNow(run, rules, CAR)!;
+		const away = (r: Run) => placePilot(r, rules, before(p, SCRAP.reach + 1), p.yaw + Math.PI);
+		const back = (r: Run) => placePilot(r, rules, before(p), p.yaw + Math.PI);
+		const [gone] = play(away(run), 10, HOLD);
+		undone(gone!.run);
+		// Back with the Use never let go, that hold is over: it wants a press of its own.
+		const still = last(play(back(gone!.run), 4000, HOLD));
+		undone(still);
+		whole(outAfter(last(play(still, 50))));
+		// Let go first, then away and back.
+		whole(outAfter(back(last(play(away(last(play(run, 50))), 500)))));
+	});
+
+	it('stays at the one it began, whatever else they look round at (#4332)', () => {
+		const run = at(CAR);
+		const p = partNow(run, rules, CAR)!;
+		const { x, z } = run.foot!.position;
+		// Another at their back, nearer than the first.
+		const other = {
+			part: { ...p, kind: 'rubble' as const, x: 2 * x - p.x, z: 2 * z - p.z }
+		};
+		other.part.x = x + (other.part.x - x) * 0.7;
+		other.part.z = z + (other.part.z - z) * 0.7;
+		const kit = rules.scrap!;
+		const r: RunRules = { ...rules, scrap: { ...kit, places: [...kit.places, other] } };
+		const place = kit.places.length;
+		const two = { ...run, scrap: { ...run.scrap!, spots: [{ place: CAR }, { place }] } };
+		const facing = placePilot(two, r, run.foot!.position, p.yaw);
+		expect(salvageNow(two, r)).toBe(CAR);
+		expect(salvageNow(facing, r)).toBe(place);
+		const turning = hands({
+			exitHeld: () => true,
+			foot: () => ({ ...onFoot.STAND_STILL, turn: 0.04 })
+		});
+		const steps = play(two, HOLDS.salvage + 100, held(Infinity, turning), r);
+		whole(steps.findIndex((s) => s.scrap?.out) * STEP_MS);
+		expect(live(last(steps)).map((s) => s.place)).toEqual([place]);
 	});
 
 	it('leaves the look free and the feet still', () => {

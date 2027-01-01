@@ -1,6 +1,6 @@
 {
-	"version": 3,
-	"protocol": "84ddf1784b72751d",
+	"version": 4,
+	"protocol": "e05a0a50c954bb39",
 	"towns": [
 		{
 			"town": "v2-validation-01",
@@ -321,6 +321,46 @@
 			"town": "v2-reserve-24",
 			"seed": "a40a41a8a3a0cde6",
 			"layout": null
+		},
+		{
+			"town": "v2-reserve-25",
+			"seed": "63f4315146fe8630",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-26",
+			"seed": "438d241696bc0f36",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-27",
+			"seed": "36db55881362e8d2",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-28",
+			"seed": "455fa6b3c25b40f8",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-29",
+			"seed": "55d9c264f1d7fc30",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-30",
+			"seed": "0627fe59de688998",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-31",
+			"seed": "d7c335b79f86c772",
+			"layout": null
+		},
+		{
+			"town": "v2-reserve-32",
+			"seed": "bebc4ce811b0a20b",
+			"layout": null
 		}
 	],
 	"scripts": {
@@ -333,6 +373,7 @@
 		"encounter-block": null,
 		"getaway-through": null,
 		"bait-engine": null,
+		"passing-pane": null,
 		"notice-flock": null,
 		"relay-square": null,
 		"alarm-birds": null,
@@ -342,6 +383,7 @@
 		"encounter-stairs": null,
 		"getaway-silent": null,
 		"bait-glass": null,
+		"passing-flock": null,
 		"notice-smoke": null,
 		"relay-rise": null,
 		"alarm-lights": null,
@@ -350,7 +392,8 @@
 		"reach-row": null,
 		"encounter-stop": null,
 		"getaway-dust": null,
-		"bait-two": null
+		"bait-two": null,
+		"passing-strike": null
 	},
 	"pins": {
 		"game": null,

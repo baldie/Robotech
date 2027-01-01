@@ -16,7 +16,8 @@ towns and turns them into these events; #4067 locks it.
 | `scorecard.reduce.ts` | One encounter's events to facts, with the faults and what caused what |
 | `scorecard.axes.ts` | Facts to the five scores |
 | `scorecard.judge.ts` | One arm's card, two arms' verdict, `claims`, `parity`, `headroomFaults` |
-| `scorecard.manifest.ts`, `.json` | The 64 towns kept back, and what has to be pinned before one opens |
+| `scorecard.manifest.ts`, `.json` | The 72 towns kept back, and what has to be pinned before one opens |
+| `scorecard.locked.json` | The lock, `cb5e6d91a08f3a04`: what a search and its final run go by (#4297) |
 | `scorecard.checks.ts` | Made-up colonies, sound and broken |
 
 ```
@@ -62,7 +63,8 @@ any run of the cell, controls included. One second of it for each Scout takes al
 Quiet runs count it from start to end, so a Scout that looks up now and then cannot be right by
 luck.
 
-`encounter`, `getaway` and `bait` have a player in them. They feed the guardrails and **are
+`encounter`, `getaway`, `bait` and `passing` have a player in them. In `passing` something goes off before
+two Scouts while the player is still out of everybody's sight (#4297), so curiosity has its say first. They feed the guardrails and **are
 never scored**.
 
 ## What caused what
@@ -136,15 +138,15 @@ are simulation only and never judged. `claims` puts no word to emergence and cha
 | development | v1's 24, which #4053 measured | 8 to a verdict | anybody |
 | validation | 16 | 8 | a manifest that is `picked` |
 | final | 24 | 12 | the same |
-| reserve | 24 | 12 | the same, and saying how the final towns were spoiled |
+| reserve | 32 | 12 | the same, and saying how the final towns were spoiled |
 
-The 64 kept back are drawn from one number, passing over every seed v1 drew for any split. v1's
+The 72 kept back are drawn from one number, passing over every seed v1 drew for any split. v1's
 seeds are known here by their hashes, so none of its shut towns was opened to do it. Each split
-has a script of its own of every kind, none of them v1's. **No protected town has been laid out or
-played.**
+has a script of its own of every kind, none of them v1's. **No protected town
+has been played.** Their ground has been read, by the pilots.
 
-1. `reserved` (now): seeds as hashes, everything else empty.
-2. `locked` (#4067, before any search): each town's layout, each script, the game, tools, both
+1. `reserved` (`scorecard.manifest.json`): seeds as hashes, everything else empty.
+2. `locked` (now, `scorecard.locked.json`, #4297, before any search): each town's layout, each script, the game, tools, both
    hand-made tables and Node pinned by hash; sites whose ground will not do listed with the reason; every
    case staged. No layout may turn up twice, or be one already looked at. The towns played are
    the first that will do in the order drawn: `playedBy` works it out, and nobody picks.
@@ -157,15 +159,15 @@ Directed and the best that has really been played, and every axis at least 0.2 a
 
 From #4143's measured pace at four workers (3 and 10 Invid read off between its sizes):
 
-- One arm in one town is 54 runs, about 1.6 minutes. Five whole arms in the 12 final towns are about
+- (Protocol 2, before `passing`; [`pilot.md`](pilot.md) has it measured.) One arm in one town is 54 runs, about 1.6 minutes. Five whole arms in the 12 final towns are about
   1.6 h, and three in the 8 validation towns 0.6 h: both inside two hours.
 - One vector in one town of the search is 18 runs (`fitCases`, five Invid). The least search of
   section 9, with one control arm, is about 1.6 h, of the 1.7 h left after 15% is kept back. **That is tight.**
   Slower v2 senses would not fit, and `fitCases` would have to shrink before the lock.
 - **The bands are narrow for so few towns.** For ±0.05 to hold, the town-to-town spread (standard deviation) of
   a difference has to be under 0.079 in 12 towns, 0.060 in 8. Shares of nine encounters
-  a town may well spread more. #4067 found no spread at all, for no colony choice is ever made in them
-  ([`pilot.md`](pilot.md)): they need other cases before they can guard anything.
+  a town may well spread more. #4067 found no spread at all, for no colony choice was ever made in them.
+  `passing` is there for that ([`pilot.md`](pilot.md)).
 
 ## Assumed
 
@@ -181,6 +183,10 @@ From #4143's measured pace at four workers (3 and 10 Invid read off between its 
 Bump `VERSION`, pin the new hash in `scorecard.test.ts`, write the manifest again with `--reserve`, and add a
 line here with the reason and whether any result had been seen.
 
+- **4** (2026-12-31, #4297): `passing`, a fourth kind with a player, since no weight had a say in the other three; and 32
+  reserve towns drawn, not 24, since the reserve's `relay` wants a raised yard and found one in 11. The other
+  splits' towns are the ones they were. No bar moved. Development runs had been scored; no protected town had been played,
+  but the ground of the first 64 had been read by #4067's pilot.
 - **3** (2026-12-31, #4067): the alarms of `falseAlarm` are 6 s apart, not 12. A Scout is fresh again
   after 10 s of quiet, so at 12 nobody could get used to them and a third of that score was out of
   reach. One still at the patch as the next goes off there is no longer taken for quicker than it could

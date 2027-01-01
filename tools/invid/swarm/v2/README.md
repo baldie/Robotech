@@ -95,4 +95,4 @@ kept back. It fits, at 12 generations an hour, with room for up to 18 encounters
 town. The pace is today's Scouts: measure again once the v2 senses are in, and plan from that.
 A size nobody has measured is refused, not guessed.
 
-Measured so with the v2 senses (#4067, [`pilot.md`](pilot.md)): a generation of 324 runs takes 354 s, and the least search 0.98 h.
+Measured so with the v2 senses ([`pilot.md`](pilot.md), #4297): a generation of 342 runs takes 391 s, and the least search 1.09 h.
