@@ -59,8 +59,9 @@ describe('a card over a cutscene (#4500)', () => {
 		['the opening on Earth', opening('land')],
 		['the launch from the deck', deck]
 	] as const)
-		for (const cut of [false, true])
-			it(`${name}${cut ? ', reduced motion' : ''}: plays from the first step that shows it`, () => {
+		it(`${name}: plays from the first step that shows it`, () => {
+			// Reduced motion cuts, where the rest fade.
+			for (const cut of [false, true]) {
 				let now = covered(run, cut);
 				expect(now.clock, 'it played on unseen').toBe(run.clock);
 				// The one step between the black and the first picture may be the card's own.
@@ -76,18 +77,16 @@ describe('a card over a cutscene (#4500)', () => {
 				}
 				expect(now.card?.phase, 'the fade never ended').toBe('open');
 				expect(cover(now)).toBe(0);
-			});
+			}
+		});
 
 	it('the arrival in the city is one too', () => {
 		const run = applyAct(arriving, rules, { kind: 'card', entry: 'arrival', cut: false });
 		expect(cardHolds(run.card!)).toBe(true);
 		expect(cardHolds({ ...run.card!, phase: 'fade' })).toBe(false);
-	});
-
-	it('where the player has control at once, the fade still holds the run', () => {
-		for (const run of [plain, opening('yard')]) {
-			const now = covered(run);
-			const step = stepRun(now, input, rules);
+		// Not where the player has control at once: there the fade still holds the run.
+		for (const mine of [plain, opening('yard')]) {
+			const step = stepRun(covered(mine), input, rules);
 			expect(step.held).toBe('card');
 			expect(cardHolds(step.run.card!)).toBe(true);
 		}
