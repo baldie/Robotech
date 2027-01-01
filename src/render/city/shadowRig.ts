@@ -489,6 +489,11 @@ export function createShadowRig(
 	// Every foe's and pilot's shadow is cast in this one material (#3019).
 	bindOwnBones(skinCaster);
 	casterMaterials.push(skinCaster);
+	// The pilot on foot is painted and has four bones a vertex, which no foe is: made behind the
+	// card, not as the rider first leaves the Cyclone (#4469).
+	const walker = cascades.length
+		? warmShader(scene, skinCaster, { kinds: ['position', 'color'], bones: 1, influencers: 4 })
+		: null;
 	const fineMaterial = (mesh: AbstractMesh) => (mesh.skeleton ? skinCaster : hullMaterial);
 	const fineMap = (name: string, size: number, passed: () => void): RenderTargetTexture => {
 		const map = depthMap(name, size);
@@ -829,6 +834,8 @@ export function createShadowRig(
 			craftStandIn = null;
 			for (const m of meshes) m.dispose();
 			painted?.dispose();
+			walker?.skeleton?.dispose();
+			walker?.dispose();
 			for (const m of casterMaterials) m.dispose();
 			contact.dispose();
 			releaseWorld();

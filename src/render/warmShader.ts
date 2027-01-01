@@ -37,12 +37,18 @@ const DEPTH = 100_000;
 export interface WarmOptions {
 	/** The buffers the real meshes carry: the program is compiled for them. */
 	readonly kinds: readonly (keyof typeof FLOATS)[];
-	/** The real meshes are skinned, one bone a vertex, on a skeleton of this many bones. */
+	/** The real meshes are skinned, on a skeleton of this many bones. */
 	readonly bones?: number;
+	/** How many bones move a vertex (1, unless it says): Babylon compiles the skin for as many. */
+	readonly influencers?: number;
 }
 
 /** Stands `material` in the scene so that whatever readies the scene compiles it. */
-export function warmShader(scene: Scene, material: Material, { kinds, bones }: WarmOptions): Mesh {
+export function warmShader(
+	scene: Scene,
+	material: Material,
+	{ kinds, bones, influencers = 1 }: WarmOptions
+): Mesh {
 	const name = `${material.name}, warm`;
 	const mesh = new Mesh(name, scene);
 	for (const kind of kinds) {
@@ -54,7 +60,7 @@ export function warmShader(scene: Scene, material: Material, { kinds, bones }: W
 		const skeleton = new Skeleton(name, name, scene);
 		for (let i = 0; i < bones; i++) new Bone(`${name} ${i}`, skeleton, null, Matrix.Identity());
 		mesh.skeleton = skeleton;
-		mesh.numBoneInfluencers = 1;
+		mesh.numBoneInfluencers = influencers;
 	}
 	mesh.setIndices([0, 1, 2]);
 	mesh.position.y = -DEPTH;
