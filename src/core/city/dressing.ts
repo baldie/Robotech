@@ -121,8 +121,10 @@ export interface Placement {
 	 */
 	readonly topScale?: number;
 	/**
-	 * The building it hangs on, by its index in the layout (#3407: a ruin's
-	 * vines): drawn sinking with it as it falls, and gone once it is rubble.
+	 * The building it hangs on or stands in, by its index in the layout (a ruin's
+	 * vines, #3407, and all that was left in one, #4410; the office's rooftop AC,
+	 * #3444): drawn sinking with it as it falls, and gone once it is rubble. Its
+	 * box, if it has one, goes as the building starts down (core/world/city).
 	 */
 	readonly hungOn?: number;
 	/**
