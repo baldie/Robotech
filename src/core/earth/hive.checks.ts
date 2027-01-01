@@ -6,9 +6,10 @@ import { buildCityRules } from '../net/cityRules';
 import { startRun } from '../net/start';
 import { STAND_STILL } from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
-import { code, hands } from '../players/hands.checks';
+import { code, driving, hands } from '../players/hands.checks';
 import { stepRun, type Run } from '../run';
 import { groundTop } from '../city/ground';
+import { riding } from './armourSkid.checks';
 import { atHive, fromHive, HIVE, UNBROKEN, type Hive } from './hive';
 import { landTop, outwards, RINGS } from './land';
 import type { Patch } from './flowers';
@@ -131,6 +132,21 @@ export function checkWalks(seed: number): void {
 	const off = fromHive(hive, through.run.foot!.position);
 	expect(off).toBeLessThan(HIVE.rim.inner);
 	expect(off).toBeGreaterThan(HIVE.dome.half - 1);
+
+	// The Cyclone goes up and over it too, and comes to the dome in one piece.
+	const r = hiveRulesOf(seed);
+	const a = hive.gaps[0]! + (2 * 2 * Math.PI) / HIVE.lengths;
+	const from = HIVE.reach + 12;
+	const on = { x: hive.x + Math.sin(a) * from, z: hive.z + Math.cos(a) * from };
+	let run = riding(r, on.x, on.z, a + Math.PI, 12);
+	let high = 0;
+	for (let t = 0; t < 4 * 60; t++) {
+		run = stepRun(run, driving, r).run;
+		high = Math.max(high, (run.drive ?? run.foot!.position).y);
+	}
+	expect(high, `seed ${seed}: the bike over the rim`).toBeGreaterThan(HIVE.rim.tall * 0.7);
+	expect(fromHive(hive, run.drive ?? run.foot!.position)).toBeLessThan(HIVE.rim.inner + 2);
+	expect(run.death.mia).toBeNull();
 }
 
 /**

@@ -914,6 +914,36 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
 - **Invented for this game:** the ring of light over the one she is in, the gestures,
   when she speaks, and her lines, which are David's own (#3917).
 
+### The hive (#4365)
+
+> **No page here was opened.** The builder's cloud session could not reach robotech.com,
+> the fandom wiki or the fan pages on 2027-01-01. These lines are what a web search
+> reported those pages say, so check the wording before leaning on it. No picture was seen.
+
+- **What it is.** An Invid base that controls a region, called a hive after their chain
+  of command under their queen; a network of them can hold a planet (official, by the search),
+  <https://robotech.com/roboverse/term/hive>.
+- **Reflex Point is the great one:** a complex of hives big enough to be seen from space,
+  and its hives **glow blue at night**. Smaller hives take many different forms (official,
+  by the search), <https://robotech.com/roboverse/term/reflex-point>. In "The Big Apple"
+  one sits on top of a New York skyscraper (official, by the search),
+  <https://robotech.com/roboverse/episode/the-big-apple>.
+- **Shape: from spheres to domes,** guarded by mecha and energy shields. It works like a
+  living thing, its air moving as lungs do, and a Brain runs it (fan, by the search),
+  <https://robotech.fandom.com/wiki/Hive>.
+- **What it is made of:** an organic ceramic that lets it grow, and that can be made to
+  let light through so that Flowers of Life grow inside (fan role-playing figures, by the search),
+  <https://thenewrobotech.neocities.org/hive>.
+- **The flowers:** the Invid tend them ("The Flower of Life", below). That they grow thick
+  round a hive is David's (call, 2026-12-31), as is the crater.
+- `not verified`: how big one on Earth is, the colour of its shell, its openings, and what
+  is on the ground round it. The search found nothing on any of them.
+
+**In the game** (`src/core/earth/hive.ts`, Experimental, `?alphahives=on`): a dome 84 m
+across and 54 m tall in a crater 158 m across. **Invented:** those sizes, the violet
+plates, nine roots, two mouths closed by a skin, a rim broken in three places, its guards, its
+alarm, and waves leaving by its crown. The blue light in its seams is Reflex Point's.
+
 ### How armed Invid fire
 
 A pink ball of light grows at each gun barrel, then glowing discs pulse out of the
