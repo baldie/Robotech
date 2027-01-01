@@ -834,6 +834,7 @@ export function createShadowRig(
 			craftStandIn = null;
 			for (const m of meshes) m.dispose();
 			painted?.dispose();
+			walker?.skeleton?.dispose();
 			walker?.dispose();
 			for (const m of casterMaterials) m.dispose();
 			contact.dispose();
