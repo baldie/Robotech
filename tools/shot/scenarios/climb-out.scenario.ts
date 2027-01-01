@@ -56,6 +56,7 @@ export default {
 	'climb-out': pose('Out of the Guardian', OUT + 5, SIDE),
 	'climb-out-chase': pose('...as the player sees it', OUT + 7),
 	'climb-out-land': pose('...landing beside it, as the player sees it', OUT + 11),
+	'climb-out-crouch': pose('...the knees bent as it lands (#4490)', OUT + 12, 'pilot,4,~235,-5'),
 	'climb-out-battloid': battloid('Out of the Battloid', 28),
 	'climb-in': pose('Back up into the Guardian', IN + 9, SIDE),
 	'climb-in-chase': pose('...as the player sees it', IN + 5),

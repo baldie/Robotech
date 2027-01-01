@@ -209,6 +209,11 @@ export interface PilotBodyInput {
 	 */
 	readonly reacts?: Reacting;
 	/**
+	 * 0 .. 1 into the crouch a landing out of the Veritech is taken in (#4490,
+	 * `ABSORB_POSE`): on its feet only, and under all that wins over a reaction. Absent: none.
+	 */
+	readonly absorb?: number;
+	/**
 	 * What the hands are at (#4083, ./handJobs, `HAND_POSE`), over the legs and the
 	 * crouch as they are. All that wins over the reactions wins over it, and so do
 	 * the radar button, a claw and a gun held out. Absent: nothing.
@@ -720,6 +725,59 @@ export const REACTION_POSE = {
 	},
 	claw: { sway: 0.5, whip: 0.3, drop: 0.55, fling: 0.6, elbow: 0.55, catch: 0.85 }
 } as const;
+
+/**
+ * The knees giving under a landing (#4490), a silhouettes guess, not yet seen by
+ * David: the hips `down` and `behind` (m) over feet that stay where they are, the
+ * body bent `lean` over them, the arms out and back for balance.
+ */
+export const ABSORB_POSE = {
+	down: 0.34,
+	behind: 0.13,
+	lean: 0.62,
+	nod: -0.2,
+	drop: 1.05,
+	swing: -0.45,
+	elbow: 0.75
+} as const;
+
+/** `a` with its knees bent `k` of the way, each ankle where it was under hips gone down and back. */
+function absorbing(a: Angles, k: number, upper: number): Angles {
+	const A = ABSORB_POSE;
+	const leg = (swing: number, knee: number, ankle: number, splay: number, yaw: number) => {
+		const shin = swing - knee;
+		const long = THIGH * Math.cos(swing) + SHIN * Math.cos(shin);
+		const ahead = THIGH * Math.sin(swing) + SHIN * Math.sin(shin);
+		const back = A.behind * k;
+		const to = reach(
+			long * Math.sin(splay) - back * Math.sin(yaw),
+			long * Math.cos(splay) - A.down * k,
+			ahead + back * Math.cos(yaw)
+		);
+		// A sole tipped by the stride stays as tipped.
+		return { ...to, ankle: to.ankle + ankle - shin };
+	};
+	const L = leg(a.thighL, a.kneeL, a.ankleL, a.splayL, a.yawL);
+	const R = leg(a.thighR, a.kneeR, a.ankleR, a.splayR, a.yawR);
+	const by = k * upper;
+	return {
+		...a,
+		thighL: L.thigh,
+		thighR: R.thigh,
+		kneeL: L.knee,
+		kneeR: R.knee,
+		ankleL: L.ankle,
+		ankleR: R.ankle,
+		splayL: L.splay,
+		splayR: R.splay,
+		lean: a.lean + A.lean * by,
+		nod: a.nod + A.nod * by,
+		drop: a.drop + (A.drop - a.drop) * by,
+		swingL: a.swingL + (A.swing - a.swingL) * by,
+		swingR: a.swingR + (A.swing - a.swingR) * by,
+		elbow: a.elbow + (A.elbow - a.elbow) * by
+	};
+}
 
 /** The legs and the body of a big drop's crouch (#4082). */
 function landedAngles(): Angles {
@@ -2401,7 +2459,10 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	const lain = lies > 0 ? mixAngles(slid, sprawlAngles(side), lies) : slid;
 	// In a ball off the Cyclone (#4093), over all of that but the guard.
 	const balled = ball > 0 ? mixAngles(lain, BALL, ball) : lain;
-	const moved = reacts ? reactingAngles(balled, reacts, w.stand) : balled;
+	// Out of the Veritech (#4490): the knees give, from whatever the feet are doing.
+	const absorb = clamp(input.absorb ?? 0, 0, 1) * rest * w.stand;
+	const given = absorb > 0 ? absorbing(balled, absorb, 1 - brace) : balled;
+	const moved = reacts ? reactingAngles(given, reacts, w.stand) : given;
 	const shot = stance && brace > 0 ? squaredOff(moved, stance.side, stance.pitch, brace) : moved;
 	// The hands at a job (#4083), under all that wins over a reaction, and under a claw and the radar button.
 	const atWork =
@@ -2476,5 +2537,12 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	// The guard (#1102) stands on its feet wherever the blow caught it, so nothing eases on.
 	// A ball (#4093) is over where its soles would be, in the air too: it leaves the saddle at the saddle's height.
 	const hang = air * (1 - guard) * (1 - ball);
-	return { joints, lift: { x: 0, y: -lowest * (1 - hang) + angles.gap, z: worked.forward } };
+	return {
+		joints,
+		lift: {
+			x: 0,
+			y: -lowest * (1 - hang) + angles.gap,
+			z: worked.forward - ABSORB_POSE.behind * absorb
+		}
+	};
 }

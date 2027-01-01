@@ -18,6 +18,7 @@ import pilotJumpOgg from '../../assets/audio/sfx/pilot_jump.ogg?url';
 import pilotJumpAac from '../../assets/audio/sfx/pilot_jump.m4a?url';
 import {
 	jumpSound,
+	STEP_CLIPS,
 	STEPS_IDLE,
 	stepSound,
 	type StepClip,
@@ -25,6 +26,7 @@ import {
 	type StepState,
 	type StepSurface
 } from '../core/audio/steps';
+import { CLIMB } from '../render/climb';
 import type { EngineAudio } from './engineAudio';
 
 /** Each clip's built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
@@ -54,6 +56,20 @@ export interface StepAudio {
 	step(surface: StepSurface, landed?: number, from?: { gain: number; pan: number }): void;
 	/** The pilot pushed off the ground (#757, David's pilot_jump). */
 	jump(): void;
+	/**
+	 * What core says the pilot did this step (`RunStep.foot`), at `clock` (the sim's, ms):
+	 * `jump` as they push off, and once as they take off into the Veritech (#4490),
+	 * the knees' bend after the press (render/climb).
+	 */
+	hops(foot: FootNews | undefined, clock: number): void;
+}
+
+/** As much of the step's word on the pilot as `hops` reads. */
+export interface FootNews {
+	readonly exited: boolean;
+	readonly boarded: boolean;
+	readonly jumped?: true;
+	readonly landed?: number;
 }
 
 export function createStepAudio(
@@ -61,6 +77,10 @@ export function createStepAudio(
 	{ random = Math.random }: { random?: () => number } = {}
 ): StepAudio {
 	let state: StepState = STEPS_IDLE;
+	/** The sim clock (ms) last heard, when they got in and are yet to take off, and when they jumped and are yet to land. */
+	let at = 0;
+	let pushed: number | null = null;
+	let aloft: number | null = null;
 	const buffers = new Map<StepClip, AudioBuffer>();
 	let made: AudioContext | null = null;
 
@@ -114,6 +134,13 @@ export function createStepAudio(
 		source.start(t, play.offset, play.duration);
 	}
 
+	function jump() {
+		const bus = engine.bus();
+		if (!bus) return;
+		load(bus.ctx);
+		voice(bus, jumpSound(random));
+	}
+
 	return {
 		warm() {
 			const bus = engine.bus();
@@ -127,11 +154,28 @@ export function createStepAudio(
 			state = next.state;
 			voice(bus, next.play, from);
 		},
-		jump() {
-			const bus = engine.bus();
-			if (!bus) return;
-			load(bus.ctx);
-			voice(bus, jumpSound(random));
+		jump,
+		hops(foot, clock) {
+			// A clock gone back is another run's: none of the last one's is left.
+			if (clock < at) pushed = aloft = null;
+			at = clock;
+			if (foot?.landed || foot?.exited) aloft = null;
+			// Out again before they left the ground: no hop.
+			if (foot?.exited) pushed = null;
+			if (foot?.jumped) {
+				aloft = clock;
+				jump();
+			}
+			if (foot?.boarded) {
+				// In from the middle of a jump, its sound is this takeoff's.
+				const heard = aloft !== null && clock - aloft < STEP_CLIPS.pilot_jump.seconds * 1000;
+				pushed = heard ? null : clock;
+				aloft = null;
+			}
+			if (pushed !== null && clock - pushed >= CLIMB.pushMs) {
+				pushed = null;
+				jump();
+			}
 		}
 	};
 }
