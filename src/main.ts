@@ -224,6 +224,7 @@ import {
 } from './core/audio/foes';
 import {
 	INVID_STEPS_IDLE,
+	classifyInvidSteps,
 	hearInvidSteps,
 	unvoicedScoutSteps,
 	type InvidStepHeard
@@ -360,6 +361,7 @@ import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
 import { wireEarthCellAudio } from './ui/earthCellAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
 import { wireInvidMomentAudio } from './ui/invidMomentAudio.wire';
+import { wireInvidStepAudio } from './ui/invidStepAudio.wire';
 import { wirePilotDownAudio } from './ui/pilotDownAudio.wire';
 import { wireRegisAudio } from './ui/regisAudio.wire';
 import { wireRiderLaserAudio } from './ui/riderLaserAudio.wire';
@@ -3167,6 +3169,7 @@ const riderLaser = wireRiderLaserAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
 const invidVoiceWire = wireInvidAudio(earthSoundDeps);
 const invidMoments = wireInvidMomentAudio(earthSoundDeps);
+const invidStepWire = wireInvidStepAudio(earthSoundDeps);
 const earthCells = wireEarthCellAudio(earthSoundDeps);
 const pilotDown = wirePilotDownAudio(earthSoundDeps);
 const regisVoice = wireRegisAudio(earthSoundDeps);
@@ -3177,6 +3180,7 @@ const earthSounds = wireSounds(earthSoundDeps, [
 	rustle,
 	invidVoiceWire,
 	invidMoments,
+	invidStepWire,
 	earthCells,
 	pilotDown,
 	regisVoice
@@ -5736,15 +5740,25 @@ engine.runRenderLoop(() => {
 				invidStepHeard.push({ kind: 'scout', at });
 			for (const at of (!voiced && step.scouts.lifts) || [])
 				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
-			// A Soldier's feet (#3746) and its arm going up with its call (#3424); its laser plays David's sounds (#3747).
-			for (const at of unvoicedScoutSteps(step.scouts.walks ?? [], null, step.scouts.touched))
-				invidStepHeard.push({ kind: 'soldier', at });
+			// A Soldier's feet (#3746, #4382: invid_step walking, Zentraedi on flight landing) and its arm going up with its call (#3424); its laser plays David's sounds (#3747).
+			for (const h of classifyInvidSteps(
+				'soldier',
+				step.scouts.walks ?? [],
+				step.scouts.touched,
+				step.tremors
+			))
+				invidStepHeard.push(h);
 			for (const at of step.scouts.calls ?? []) foeHeard.push({ kind: 'actuator', at, loud: 2 });
 			for (const beam of step.scouts.beams ?? []) soldierView?.fire(beam);
 			// A Shock Trooper (#3425, #3732), heard from the side it is on: never a shake of the view.
-			// Its feet on foot, and landing from a flight (#3746).
-			for (const at of unvoicedScoutSteps(step.scouts.stomps ?? [], null, step.scouts.touched))
-				invidStepHeard.push({ kind: 'shockTrooper', at });
+			// Its feet on foot (#4382: invid_step), and landing from a flight (retains existing landing audio).
+			for (const h of classifyInvidSteps(
+				'shockTrooper',
+				step.scouts.stomps ?? [],
+				step.scouts.touched,
+				step.tremors
+			))
+				invidStepHeard.push(h);
 			for (const at of step.scouts.takeoffs ?? [])
 				foeHeard.push({ kind: 'jump', at, loud: TROOPER_LOUD.lift });
 			// Its digging and bursting out are David's own once loaded (#3956), in place of these.
@@ -7242,8 +7256,9 @@ engine.runRenderLoop(() => {
 		document.body.dataset['foeSound'] =
 			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
 	}
-	// Earth's walking Invid footsteps (#3746): Zentraedi step clips scaled by size,
-	// paced on the sim clock so packs of sixteen stay clear, through the outside bus.
+	// Earth's walking Invid footsteps (#3746, #4382): Scouts and flight landings play
+	// Zentraedi step clips; non-Scout walkers (Soldier, Shock Trooper, Enforcer) play
+	// David's invid_step, scaled by size, paced on the sim clock, through the outside bus.
 	if (invidStepHeard.length) {
 		if (audioEnded || paused) {
 			if (audioEnded) invidSteps = INVID_STEPS_IDLE;
@@ -7266,9 +7281,10 @@ engine.runRenderLoop(() => {
 						Math.hypot(h.at.x - hearer.eye.x, h.at.y - hearer.eye.y, h.at.z - hearer.eye.z)
 					)
 				);
-			foeEvents.played += heard.plays.length;
+			foeEvents.played += heard.plays.length + heard.ownPlays.length;
 			invidStepHeard.length = 0;
 			if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+			if (heard.ownPlays.length) invidStepWire.play(heard.ownPlays);
 			document.body.dataset['foeSound'] =
 				`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
 		}
