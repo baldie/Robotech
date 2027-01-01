@@ -1,7 +1,8 @@
 /**
  * The New Veritech's gun in its hand (#4386), on the rigs the game loads, the desktop's and the
  * phone's: the right fist round the grip, and no hand, arm or body through the gun, as a Guardian
- * and as a Battloid standing, at ease, walking, kneeling and with both hands on it.
+ * and as a Battloid standing, at ease, walking, kneeling and with both hands on it; and on its way
+ * between the Fighter's wing and the Guardian's fist, which is the same way back.
  */
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -16,7 +17,7 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0';
 import type { Gait } from '../core/guardian/guardian';
-import { createTransformView, type TransformView } from './transform';
+import { BATTLOID_MARKS, createTransformView, type TransformView } from './transform';
 
 const STILL: Gait = { left: 0, right: 0, bob: 0 };
 const DEG = Math.PI / 180;
@@ -53,21 +54,26 @@ function depth(p: Three, { at, faces }: Solid): number {
 describe.each(['battloid', 'battloid-lite'])('the gun in the hand (#4386), %s', (v) => {
 	const dir = `public/assets/new-veritech/${v}/`;
 	const engine = new NullEngine();
-	const parts = { gun: [], hand: [], fore: [], left: [], body: [] } as Record<string, Part[]>;
+	const parts = { gun: [], hand: [], fore: [], left: [], body: [], rest: [] } as Record<
+		string,
+		Part[]
+	>;
 	const names: Record<string, RegExp> = {
 		gun: /^New:A:gun/,
 		hand: /^New:[FB]:handR\./,
 		fore: /^New:[FB]:foreR\./,
 		left: /^New:[FB]:(handL|foreL)\./,
-		body: /^New:[FB]:(torso|head|cap[RL])\./
+		body: /^New:[FB]:(torso|head|cap[RL])\./,
+		// All else of the hull: the upper arms, the legs, the wings, the Fighter's body.
+		rest: /^New:[FB]:/
 	};
 	let rig: AssetContainer;
 	let view: TransformView;
 
 	/** What is drawn of `what` now, in the world. */
-	const solid = (what: string): Solid => {
+	const solid = (what: string, of = parts[what]!): Solid => {
 		const out: Solid = { at: [], faces: [] };
-		for (const { node, at, faces } of parts[what]!) {
+		for (const { node, at, faces } of of) {
 			if (!node.isEnabled()) continue;
 			const from = out.at.length;
 			const m = node.getWorldMatrix();
@@ -196,5 +202,29 @@ describe.each(['battloid', 'battloid-lite'])('the gun in the hand (#4386), %s', 
 		// And it is held: a fist left open beside it goes through nothing either.
 		expect(gap(gun, rig.hand), 'fist on the grip').toBeLessThan(0.05);
 		if (name.startsWith('aiming')) expect(gap(gun, rig.left), 'hand under it').toBeLessThan(0.1);
+	});
+
+	// Clip seconds: under the wing, off it as the arm comes round, and in the fist.
+	it.each([
+		['under the wing', 0, 3.3, 0.3],
+		['into the hand', 3.35, 3.85, 0.05],
+		['carried round', 3.9, 4.85, 0.05]
+	] as const)('goes through nothing between Fighter and Guardian: %s', (stage, from, to, step) => {
+		const count = Math.round((to - from) / step);
+		for (let i = 0; i <= count; i++) {
+			const t = from + i * step;
+			pose(() => view.pose(t / BATTLOID_MARKS.guardian, STILL));
+			const gun = solid('gun');
+			for (const k of ['hand', 'fore', 'left', 'body', 'rest']) {
+				// The fist is modelled closed, and drawn out as it changes over just then; the gun hangs
+				// against the wing.
+				const least = k === 'hand' ? 0.13 : k === 'rest' ? 0.12 : 0.06;
+				// Piece by piece: each is a closed solid, and most are nowhere near.
+				const deep = Math.max(...parts[k]!.map((p) => overlap(gun, solid(k, [p]))));
+				expect(deep, `${k} at ${t.toFixed(2)} s`).toBeLessThan(least);
+			}
+			if (stage === 'carried round')
+				expect(gap(gun, solid('hand')), `in the fist at ${t.toFixed(2)} s`).toBeLessThan(0.06);
+		}
 	});
 });
