@@ -154,7 +154,7 @@
 			"license.txt",
 			"pilot.glb"
 		],
-		"bytes": 253975,
+		"bytes": 253778,
 		"sourceTriangles": 27988,
 		"triangles": 27988,
 		"primitives": 1,
@@ -183,7 +183,7 @@
 			"license.txt",
 			"rider.glb"
 		],
-		"bytes": 265118,
+		"bytes": 264921,
 		"sourceTriangles": 27988,
 		"triangles": 27988,
 		"primitives": 1,
@@ -873,7 +873,7 @@
 			"license.txt",
 			"rand.glb"
 		],
-		"bytes": 1030571,
+		"bytes": 1030292,
 		"sourceTriangles": 32062,
 		"triangles": 32602,
 		"primitives": 2,

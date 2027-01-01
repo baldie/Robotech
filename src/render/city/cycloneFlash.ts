@@ -98,19 +98,16 @@ export function flashOf(material: Material): CycloneFlashPlugin {
 
 /** What locks on with no part (#4276): the exhaust pipes, there all through the change. */
 export const APART = 'apart';
-/** ...and what goes with its rider (#4277): the boots, there all through it too, but not on a bike with nobody on it. */
-export const WORN = 'worn';
-const APART_ORDER = -2;
-const WORN_ORDER = -1;
+const APART_ORDER = -1;
 
-/** Where each part's faces start in a mesh's indices, and, last, where they end. Before the first are those `APART`, then from `worn` those `WORN`. */
-export type LockRuns = readonly number[] & { readonly worn: number };
+/** Where each part's faces start in a mesh's indices, and, last, where they end. Before the first are those `APART`. */
+export type LockRuns = readonly number[];
 const sorted = new WeakMap<Geometry, LockRuns>();
 
 /** Puts `mesh`'s faces in the order their parts lock on: `lockOf` a joint's name. Once for all that share its geometry. */
 export function inLockOrder(
 	mesh: Mesh,
-	lockOf: (joint: string) => Lock | typeof APART | typeof WORN | null
+	lockOf: (joint: string) => Lock | typeof APART | null
 ): LockRuns {
 	const geometry = mesh.geometry!;
 	const known = sorted.get(geometry);
@@ -119,14 +116,7 @@ export function inLockOrder(
 	const orders: number[] = [];
 	for (const b of mesh.skeleton!.bones) {
 		const lock = lockOf(b.getTransformNode()?.name ?? b.name);
-		orders[b.getIndex()] =
-			lock === APART
-				? APART_ORDER
-				: lock === WORN
-					? WORN_ORDER
-					: lock
-						? LOCK_ORDER.indexOf(lock)
-						: 0;
+		orders[b.getIndex()] = lock === APART ? APART_ORDER : lock ? LOCK_ORDER.indexOf(lock) : 0;
 	}
 	const joints = mesh.getVerticesData('matricesIndices')!;
 	const weights = mesh.getVerticesData('matricesWeights')!;
@@ -136,7 +126,6 @@ export function inLockOrder(
 		return orders[joints[v * 4 + most]!] ?? 0;
 	});
 	const apart: number[] = [];
-	const worn: number[] = [];
 	const faces: number[][] = LOCK_ORDER.map(() => []);
 	const indices = mesh.getIndices()!;
 	for (let i = 0; i < indices.length; i += 3) {
@@ -144,25 +133,24 @@ export function inLockOrder(
 		const [p, q, r] = [corners[a]!, corners[b]!, corners[c]!];
 		// Two of three say; else the first to go.
 		const lock = p === q || p === r ? p : q === r ? q : Math.min(p, q, r);
-		(lock === APART_ORDER ? apart : lock === WORN_ORDER ? worn : faces[lock]!).push(a, b, c);
+		(lock === APART_ORDER ? apart : faces[lock]!).push(a, b, c);
 	}
-	const starts = [apart.length + worn.length];
-	for (const f of faces) starts.push(starts[starts.length - 1]! + f.length);
-	const runs: LockRuns = Object.assign(starts, { worn: apart.length });
-	mesh.setIndices([apart, worn, ...faces].flat(), mesh.getTotalVertices());
+	const runs = [apart.length];
+	for (const f of faces) runs.push(runs[runs.length - 1]! + f.length);
+	mesh.setIndices([apart, ...faces].flat(), mesh.getTotalVertices());
 	mesh.setVerticesData(KIND, corners, false, 1);
 	sorted.set(geometry, runs);
 	return runs;
 }
 
-/** Draws `mesh`'s parts `from` up to `to` of `LOCK_ORDER`, and nothing for none; from `APART`, what is that as well, and up to `WORN`, only that. */
+/** Draws `mesh`'s parts `from` up to `to` of `LOCK_ORDER`, and nothing for none; from `APART`, what is that as well. */
 export function showParts(
 	mesh: AbstractMesh,
 	runs: LockRuns,
 	from: number | typeof APART,
-	to: number | typeof WORN
+	to: number
 ): void {
-	const [start, end] = [from === APART ? 0 : runs[from]!, to === WORN ? runs.worn : runs[to]!];
+	const [start, end] = [from === APART ? 0 : runs[from]!, runs[to]!];
 	const sub = mesh.subMeshes[0]!;
 	sub.indexStart = start;
 	sub.indexCount = end - start;
