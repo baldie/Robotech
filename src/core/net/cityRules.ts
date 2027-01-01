@@ -40,6 +40,7 @@ import { colonised } from '../earth/colonyOption';
 import { swarmed } from '../earth/swarmOption';
 import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
+import { CRUSH_CODE, pickCrush } from '../earth/enforcerCrush';
 import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
 import { REGIS_CODE } from '../earth/regis';
@@ -610,6 +611,8 @@ function scoutRules(
 				soldiers: SOLDIER_CODE,
 				troopers: TROOPER_CODE,
 				enforcers: ENFORCER_CODE,
+				// A killed one crushes what it falls on (#4461, Experimental `?enforcercrush=on`): off, nothing.
+				...(pickCrush(search) ? { crush: CRUSH_CODE } : {}),
 				royals: ROYAL_CODE
 			}
 		: {};
