@@ -187,8 +187,12 @@ function burnt(
 		source: line.from,
 		invid: 'enforcer' as const
 	};
-	const enforcer = { ...by.enforcer!, burntMs: ENFORCER.everyMs };
-	const scouts = run.scouts?.map((s) => (s.id === by.id ? { ...s, enforcer } : s));
+	// From its record as it is now, not `by`'s: that one still has the line nothing stopped (#4308).
+	const scouts = run.scouts?.map((s) =>
+		s.id === by.id && s.enforcer
+			? { ...s, enforcer: { ...s.enforcer, burntMs: ENFORCER.everyMs } }
+			: s
+	);
 	return applyHit(scouts ? { ...run, scouts } : run, hit, rules).run;
 }
 
