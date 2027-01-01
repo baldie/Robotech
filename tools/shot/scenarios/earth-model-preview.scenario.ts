@@ -100,7 +100,7 @@ const royals = Object.fromEntries(
 			show(
 				'royal',
 				`The three Royal Command Battloids side by side, ${light}: ${view} (#4359)`,
-				`&at=chase&sundown=on&wave=${wave}&previewat=stand,0&previewon=189,-8&previewwith=royalblack,0,8;royalgreen,0,16`,
+				`&at=chase&wave=${wave}&previewat=stand,0&previewon=189,-8&previewwith=royalblack,0,8;royalgreen,0,16`,
 				{ camera: `-341:4.6:0,${eye}`, frame: 60 }
 			)
 		])
