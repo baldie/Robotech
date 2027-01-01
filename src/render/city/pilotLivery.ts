@@ -13,6 +13,9 @@ import {
 	type Livery
 } from '../../core/livery/livery';
 
+/** What turns the recolouring on in the pilot's shader. */
+export const LIVERY_DEFINE = '#define LIVERY';
+
 const f = (v: number) => v.toFixed(4);
 
 /** Declarations and the `livery()` function the prop fragment calls under `LIVERY`. */
@@ -65,7 +68,7 @@ export function pilotLivery(
 	return shift === 0
 		? { defines: [], uniforms: [], shift: 0, region: at }
 		: {
-				defines: ['#define LIVERY'],
+				defines: [LIVERY_DEFINE],
 				uniforms: ['liveryShift', 'liveryRegion'],
 				shift: shift / 360,
 				region: at

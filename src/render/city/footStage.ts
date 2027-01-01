@@ -605,7 +605,10 @@ export function createFootStage(
 		hurt(by) {
 			harm = by;
 		},
-		wear() {},
+		wear(next) {
+			livery = next;
+			pilotView?.wear(next);
+		},
 		blaster(held) {
 			// A shot leaves a gun already up.
 			if (held && armed && held.fired > armed.fired) {

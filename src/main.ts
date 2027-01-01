@@ -764,7 +764,7 @@ import {
 	titleReturnUrl
 } from './core/continue/continue';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
-import { seatColour, seatLivery, type Livery } from './core/livery/livery';
+import { seatColour, seatLivery, syncOwnLivery, type Livery } from './core/livery/livery';
 
 removeCdnDependencies();
 
@@ -7966,6 +7966,8 @@ engine.runRenderLoop(() => {
 		if (mpTabs?.client) {
 			const colour = seatColour(mpTabs.client);
 			if (colour) syncOwnCraftColour(colour);
+			// And the pilot's helmet (#4430).
+			ownLivery = syncOwnLivery(mpTabs.client, ownLivery, footStage);
 		}
 		const gearSurface = mpTabs && rules.gear ? gearGround(run.mission, rules.gear) : null;
 		mpTabs?.draw(

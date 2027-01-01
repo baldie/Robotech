@@ -157,9 +157,13 @@ export function syncOwnLivery(
 	worn: Livery,
 	stage: { wear(livery: Livery): void } | null
 ): Livery {
-	void seat;
-	void stage;
-	return worn;
+	const colour = seatColour(seat);
+	if (!colour) return worn;
+	const next = liveryOf(colour);
+	// By value: a generated colour is a new object each time it is read.
+	if (liveryShift(next) === liveryShift(worn)) return worn;
+	stage?.wear(next);
+	return next;
 }
 
 /** `rgb` in the livery's colour: its hue turned as red's would be, lightness and saturation kept. */
