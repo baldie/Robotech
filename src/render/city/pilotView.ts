@@ -24,7 +24,6 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import type { FloatArray } from '@babylonjs/core/types';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import '../gltf';
@@ -71,8 +70,6 @@ import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import { coverMaterial, coverOptions } from './cover';
 import { pilotLivery } from './pilotLivery';
 import { EARTH_HELMET_ATTR, earthHelmetParts } from './earthHelmet';
-import { bootedLegs, WALK_HELD } from './bootWalk';
-import { loadFootBoots, SUIT_AT, type FootBoots } from './footBoots';
 import { CLEAN, SMUDGE_UNIFORM, smudgesAt, wearSmudges } from './riderSmudges';
 import { CVR3_SHELL, HELMET_STRIPE, type AtlasRegion, type Livery } from '../../core/livery/livery';
 
@@ -157,8 +154,6 @@ export interface PilotViewOptions {
 	 * red, today's, by default.
 	 */
 	readonly livery?: Livery;
-	/** The Earth pilot in the Cyclone armour's boots (#4277, ./bigBoots `pickBigBoots`), once those are in. */
-	readonly bigBoots?: boolean;
 }
 
 /** A fist in the scene: its middle (m), and the way its thumb's side points (a unit vector). */
@@ -190,7 +185,7 @@ export interface PilotView {
 	/** Settles once the model is in; `show` before then draws nothing. */
 	readonly ready: Promise<void>;
 	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
-	readonly materials: ReadonlyMap<PilotSlot | 'blaster' | 'boots', ShaderMaterial>;
+	readonly materials: ReadonlyMap<PilotSlot | 'blaster', ShaderMaterial>;
 	dispose(): void;
 }
 
@@ -222,9 +217,6 @@ varying float vEarthHelmet;
 #ifdef SMUDGES
 varying vec3 vSuit;
 #endif
-#ifdef ARMOUR_BOOTS
-attribute vec3 ${SUIT_AT};
-#endif
 void main() {
 	mat4 finalWorld = world;
 #include<bonesVertex>
@@ -237,9 +229,7 @@ void main() {
 #ifdef EARTH_HELMET
 	vEarthHelmet = ${EARTH_HELMET_ATTR};
 #endif
-#ifdef ARMOUR_BOOTS
-	vSuit = ${SUIT_AT};
-#elif defined(SMUDGES)
+#ifdef SMUDGES
 	vSuit = position;
 #endif
 	// The camera close in (#1090): the screen door dissolves the pilot, 1 whole .. 0 gone.
@@ -312,9 +302,7 @@ function pilotMaterial(
 	map: BaseTexture,
 	livery: Livery,
 	helmet: AtlasRegion,
-	earthHelmet = false,
-	/** The armour's boots (#4277), their picture as it is read. */
-	boots: Pick<FootBoots, 'linear'> | null = null
+	earthHelmet = false
 ): ShaderMaterial {
 	// On foot in the tunnel, under its roof (#1085, cover.ts).
 	const cover = coverOptions(scene);
@@ -335,8 +323,7 @@ function pilotMaterial(
 				'color',
 				'uv',
 				'bary',
-				...(earthHelmet ? [EARTH_HELMET_ATTR] : []),
-				...(boots ? [SUIT_AT] : [])
+				...(earthHelmet ? [EARTH_HELMET_ATTR] : [])
 			],
 			uniforms: [
 				'world',
@@ -353,15 +340,13 @@ function pilotMaterial(
 				...(full ? SHADOW_UNIFORMS : []),
 				...cover.uniforms,
 				...paint.uniforms,
-				...(earthHelmet || boots ? [SMUDGE_UNIFORM] : [])
+				...(earthHelmet ? [SMUDGE_UNIFORM] : [])
 			],
 			samplers: full ? ['map', ...SHADOW_SAMPLERS] : ['map'],
 			defines: [
 				...cover.defines,
 				...paint.defines,
-				...(earthHelmet ? ['#define EARTH_HELMET', '#define SMUDGES'] : []),
-				...(boots ? ['#define ARMOUR_BOOTS', '#define SMUDGES'] : []),
-				...(boots?.linear ? ['#define BOOTS_LINEAR'] : [])
+				...(earthHelmet ? ['#define EARTH_HELMET', '#define SMUDGES'] : [])
 			]
 		}
 	);
@@ -370,7 +355,7 @@ function pilotMaterial(
 		// Not the pilots' own fine map: the body in it is this one.
 		m.setVector4('shadowInfo2', new Vector4(1, 1, 0, 0));
 	}
-	if (earthHelmet || boots) wearSmudges(m, CLEAN);
+	if (earthHelmet) wearSmudges(m, CLEAN);
 	m.setFloat('openAir', 1);
 	m.setVector3('roomTone', Vector3.One());
 	m.setArray4('lampAt', new Array<number>(PILOT_LAMPS * 4).fill(0));
@@ -474,7 +459,7 @@ export function createPilotView(
 	scene: Scene,
 	look: CityLook,
 	model: PilotModel = 'trellis',
-	{ shadow = true, remote = false, livery = 'red', bigBoots = false }: PilotViewOptions = {}
+	{ shadow = true, remote = false, livery = 'red' }: PilotViewOptions = {}
 ): PilotView {
 	const root = new TransformNode('Pilot', scene);
 	root.rotationQuaternion = Quaternion.Identity();
@@ -482,7 +467,7 @@ export function createPilotView(
 	const helmet = model === 'cvr3' ? CVR3_SHELL : HELMET_STRIPE;
 	const GRIP = model === 'cvr3' ? CVR3_FIST : FIST;
 	const GUN = model === 'cvr3' ? CVR3_GUN : FIST;
-	const materials = new Map<PilotSlot | 'blaster' | 'boots', ShaderMaterial>();
+	const materials = new Map<PilotSlot | 'blaster', ShaderMaterial>();
 	const meshes: Mesh[] = [];
 	let container: AssetContainer | null = null;
 	let white: RawTexture | null = null;
@@ -511,11 +496,8 @@ export function createPilotView(
 	/** How hurt they are (#4072): the suit, once it is in, wears it. */
 	let harm = 0;
 	const smudge = () => {
-		if (model !== 'cvr3') return;
-		for (const slot of ['body', 'boots'] as const) {
-			const suit = materials.get(slot);
-			if (suit) wearSmudges(suit, smudgesAt(harm));
-		}
+		const suit = model === 'cvr3' && materials.get('body');
+		if (suit) wearSmudges(suit, smudgesAt(harm));
 	};
 	const gripAt = new Vector3();
 	const gripLocal = new Vector3(GRIP.x, GRIP.y, GRIP.z);
@@ -564,65 +546,6 @@ export function createPilotView(
 		mesh.material = material;
 		meshes.push(mesh);
 		return mesh;
-	}
-
-	/** The armour's boots, once they are in and on. */
-	let worn: FootBoots | null = null;
-	/** Puts them on, in place of the pilot's own: those faces stay in the file, undrawn. */
-	function putOn(from: FootBoots) {
-		const body = meshes.find((m) => m.name === 'Pilot body');
-		const feet = (['L', 'R'] as const).map((side) => ({
-			side,
-			node: joints[`foot_${side}`],
-			bone: rigged?.skeleton?.bones.find((b) => b.name === `foot_${side}`)
-		}));
-		if (!body || feet.some((f) => !f.node || !f.bone)) return;
-		const mine = new Set(feet.map((f) => f.bone!.getIndex()));
-		const [by, much] = ['matricesIndices', 'matricesWeights'].map((kind) =>
-			body.getVerticesData(kind)!
-		) as [FloatArray, FloatArray];
-		const ofFoot = (v: number) => {
-			let most = 0;
-			for (let k = 1; k < 4; k++) if (much[v * 4 + k]! > much[v * 4 + most]!) most = k;
-			return mine.has(by[v * 4 + most]!);
-		};
-		const index = body.getIndices()!;
-		const left: number[] = [];
-		for (let i = 0; i < index.length; i += 3) {
-			const [a, b, c] = [index[i]!, index[i + 1]!, index[i + 2]!];
-			if (+ofFoot(a) + +ofFoot(b) + +ofFoot(c) < 2) left.push(a, b, c);
-		}
-		body.setIndices(left, body.getTotalVertices());
-		const material = pilotMaterial(
-			...([scene, 'Pilot boots', look, [1, 1, 1], from.map, 'red', helmet, false, from] as const)
-		);
-		materials.set('boots', material);
-		const suitAt: number[] = [];
-		const prims = feet.map(({ side, node, bone }): PilotPrimitive => {
-			const { positions, normals, uvs, indices, suitAt: at } = from.parts[side];
-			suitAt.push(...at);
-			// Held higher up the shin than the ankle.
-			node!.position.scaleInPlace(WALK_HELD);
-			const { x, y, z } = Matrix.Invert(bone!.getAbsoluteInverseBindMatrix()).getTranslation();
-			const count = positions.length / 3;
-			return {
-				...{ material: 'boots', color: [1, 1, 1], drawn: true, normals, uvs, indices },
-				positions: positions.map((v, i) => v + [x, y, z][i % 3]!),
-				joints: Array.from({ length: count * 4 }, (_, i) => (i % 4 ? 0 : bone!.getIndex())),
-				weights: Array.from({ length: count * 4 }, (_, i) => (i % 4 ? 0 : 1))
-			};
-		});
-		skinned('Pilot boots', pilotParts(prims)[0]!, material).setVerticesData(
-			SUIT_AT,
-			suitAt,
-			false,
-			3
-		);
-		worn = from;
-		// Another shape than the one last cast.
-		lastPose = null;
-		smudge();
-		apply(wanted);
 	}
 
 	/** `side`'s hand in the skin: its joint there, not its place in the loader's list (the two differ), and its frame in the bind pose. */
@@ -720,20 +643,8 @@ export function createPilotView(
 	if (preloaded && preloaded.model !== model)
 		void preloaded.load.then((c) => c.dispose()).catch(() => undefined);
 	const load = preloaded?.model === model ? preloaded.load : loadPilot(scene, model);
-	const booting =
-		bigBoots && model === 'cvr3'
-			? loadFootBoots(scene).catch((error: unknown) => {
-					console.error('The big boots could not load: the pilot keeps their own', error);
-					return null;
-				})
-			: null;
 	const ready = load
-		.then(async (loaded) => {
-			if (disposed) return loaded.dispose();
-			build(loaded);
-			const boots = await booting;
-			if (boots && !disposed) putOn(boots);
-		})
+		.then((loaded) => (disposed ? loaded.dispose() : build(loaded)))
 		.catch((error: unknown) => console.error('The pilot could not load', error));
 
 	// The eye uniform follows the camera, for the ink's fade and the haze.
@@ -859,11 +770,10 @@ export function createPilotView(
 			...(pose.wheel ? { wheel: pose.wheel } : {}),
 			...(pose.astride !== undefined ? { astride: pose.astride } : {})
 		});
-		const turns = worn ? { ...body.joints, ...bootedLegs(body, worn.boots) } : body.joints;
 		for (const name of PILOT_JOINTS) {
 			const node = joints[name];
 			if (!node) continue;
-			const q = turns[name];
+			const q = body.joints[name];
 			if (q) node.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
 			else node.rotationQuaternion!.set(0, 0, 0, 1);
 		}
@@ -921,7 +831,6 @@ export function createPilotView(
 			for (const m of meshes) m.dispose();
 			for (const m of materials.values()) m.dispose();
 			white?.dispose();
-			void booting?.then((boots) => boots?.release());
 			container?.dispose();
 			container = null;
 			joints = {};

@@ -159,8 +159,6 @@ export interface FootStageOptions {
 	readonly breath?: boolean;
 	/** The pilot casts a shadow (#935): `?pilotshadow=off` is false, none. */
 	readonly pilotShadow?: boolean;
-	/** The Earth pilot in the armour's boots (#4277, ./bigBoots `pickBigBoots`). */
-	readonly bigBoots?: boolean;
 	readonly lowPower?: boolean;
 	/**
 	 * Triangles kept back from the lobbies' cap for what else draws only near
@@ -332,7 +330,6 @@ export function createFootStage(
 		handJobs = true,
 		breath: breathing = true,
 		pilotShadow = true,
-		bigBoots = false,
 		lowPower = false,
 		reserve = 0,
 		wrecks = false,
@@ -348,7 +345,6 @@ export function createFootStage(
 	// The scene's own look: `?cityink=off` (debug, #2769) leaves every figure its line, as the foes keep theirs.
 	let pilotView: PilotView | null = createPilotView(scene, cityLookOf(scene), pilotModel, {
 		shadow: pilotShadow,
-		bigBoots,
 		livery
 	});
 	/** 0 on the ground .. 1 in the air, eased so a jump's take-off and landing never pop. */
@@ -670,7 +666,6 @@ export function createFootStage(
 			out = true;
 			pilotView ??= createPilotView(scene, cityLookOf(scene), pilotModel, {
 				shadow: pilotShadow,
-				bigBoots,
 				livery
 			});
 			pilotView.hurt(harm);
