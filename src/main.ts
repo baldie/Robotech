@@ -56,6 +56,7 @@ import {
 	wonOver,
 	type Run,
 	type RunInput,
+	lostOver,
 	type RunOver,
 	type RunRules
 } from './core/run';
@@ -579,7 +580,7 @@ import {
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
-import { createNameEntry } from './ui/hud/nameEntry';
+import { createNameEntry, scoreLine } from './ui/hud/nameEntry';
 import { createEarthEnding } from './ui/hud/earthEnding';
 import {
 	createScoreOffer,
@@ -757,7 +758,7 @@ import {
 import { lookAt } from './core/timings/look';
 import { createTimingsSwitch } from './core/timings/switch';
 import { pickGhostPark, pickGhostStall, pickMpGhosts } from './core/net/mpGhosts';
-import { pickChatDemo, pickMpChat } from './core/net/mpChat';
+import { pickChatDemo, pickLobbyDemo, pickMpChat } from './core/net/mpChat';
 import { pickMpCoop, pickMpWorld } from './core/net/mpWorld';
 import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
@@ -1169,6 +1170,11 @@ let mpRoster: import('./ui/mp/roster').RosterPanel | null = null;
 const rosterSection = () => document.querySelector<HTMLElement>('#mp-roster');
 /** The chat's hands back to the game: the scene takes the keys again. */
 const chatRefocus = () => canvas.focus({ preventScroll: true });
+const lobbyDemo = pickLobbyDemo(search);
+if (lobbyDemo)
+	void import('./ui/mp/lobbyDemo').then(({ openLobbyDemo }) =>
+		openLobbyDemo(lobbyDemo, () => isPhone() || input.device === 'touch')
+	);
 if (pickMpGhosts(search) > 0)
 	void Promise.all([
 		import('./render/mp/tabs'),
@@ -1388,215 +1394,293 @@ if (overlay) {
 		: mpServerUrl(import.meta.env.PROD);
 	if (introRoot) {
 		void import('./ui/mp/titleJoin')
-			.then(({ mountTitleJoin, leaveWorld, abandonJoin, enterBehind, leaveNote, takeNote }) => {
-				const title: Parameters<typeof mountTitleJoin>[0] = {
-					serverUrl,
-					introRoot,
-					shared: pickMpWorld(search),
-					waves: pickMpCoop(search),
-					onPlaySinglePlayer: () => {
-						overlay.launch();
-					},
-					onJoining: (on) => (on ? joinCover.raise() : joinCover.lower()),
-					onJoin: (joined) => {
-						overlay.dismiss();
-						soundtrack.play();
-						canvas.focus({ preventScroll: true });
-						input.calibrate();
-						const seed = joined.seed ?? 0;
-						const joinedSearch = (shared: typeof import('./ui/mp/sharedWorld') | null) =>
-							shared
-								? shared.worldCitySearch(search, seed, joined.client.waves)
-								: joinSearch(search, joined.seed);
-						// The other players' Veritech (#3010): asked for with the city's code, drawn once behind the cover.
-						let others: import('./render/mp/remoteCraftModel').RemoteCraftModel | null = null;
-						const arrivals = countArrivals();
-						/** The city's marks and window glints (#3221), part of the wait. */
-						let viewsIn: Promise<unknown>[] = [];
-						// Where the waves come in (#3030): the doors, the raids' holes, and the way in by them.
-						let wayIn: ArrivalCity | null = null;
-						void enterBehind(joined, joinCover, {
-							load: () =>
-								Promise.all([
-									import('./render/city/biome'),
-									guardianLoad.start(),
-									import('./render/mp/tabs'),
-									joined.client.shared ? import('./ui/mp/sharedWorld') : null,
-									import('./render/mp/remoteCraftModel').then(
-										({ loadRemoteCraft }) =>
-											(others = loadRemoteCraft(game.scene, game.shade, game.standIn))
-									),
-									joined.client.waves ? import('./render/arrival') : null,
-									joined.client.shared ? import('./render/city/joinViews') : null,
-									joined.client.shared ? askStrikeView() : null
-								]),
-							// A shared world's city is the world's own (#2434): one for every link and device.
-							build: ([cityMod, guardian, , sharedMod, , arrivalMod, viewsMod]) => {
-								sharedMod?.stayHere(joined.client);
-								const options = sharedMod ? { ...cityOptions, lowPower: false } : cityOptions;
-								if (arrivalMod) {
-									wayIn = arrivalMod.loadArrivalCity(game.scene, joinedSearch(sharedMod), options);
-									wayIn.show(true);
-									game.mission.warmFoes();
+			.then(
+				({
+					mountTitleJoin,
+					leaveWorld,
+					abandonJoin,
+					enterBehind,
+					leaveNote,
+					takeNote,
+					leaveWayBack,
+					takeWayBack
+				}) => {
+					let wayBack: ReturnType<typeof takeWayBack> = null;
+					/** Out of the lobby (#4494): the title, and not by a link that leads back in. */
+					const leaveLobby = () => {
+						clearForTitle(sessionStore());
+						const url = new URL(location.href);
+						url.searchParams.delete('world');
+						history.replaceState(null, '', url);
+						location.reload();
+					};
+					const title: Parameters<typeof mountTitleJoin>[0] = {
+						serverUrl,
+						introRoot,
+						shared: pickMpWorld(search),
+						waves: pickMpCoop(search),
+						onPlaySinglePlayer: () => {
+							overlay.launch();
+						},
+						onJoining: (on) => (on ? joinCover.raise() : joinCover.lower()),
+						onJoin: (joined) => {
+							overlay.dismiss();
+							soundtrack.play();
+							canvas.focus({ preventScroll: true });
+							input.calibrate();
+							const seed = joined.seed ?? 0;
+							const joinedSearch = (shared: typeof import('./ui/mp/sharedWorld') | null) =>
+								shared
+									? shared.worldCitySearch(search, seed, joined.client.waves)
+									: joinSearch(search, joined.seed);
+							// The other players' Veritech (#3010): asked for with the city's code, drawn once behind the cover.
+							let others: import('./render/mp/remoteCraftModel').RemoteCraftModel | null = null;
+							const arrivals = countArrivals();
+							/** The city's marks and window glints (#3221), part of the wait. */
+							let viewsIn: Promise<unknown>[] = [];
+							/**
+							 * The lobby (#4494), over the level as it loads, if that world's game is not on yet.
+							 * Its page is up, and drawn, before the city is built: that holds the page up.
+							 */
+							const lobbyPage = !joined.client.lobby
+								? null
+								: import('./ui/mp/lobby').then(async ({ openLobby }) => {
+										const page = openLobby({
+											client: joined.client,
+											where: `${joined.world?.biome ?? 'City'} · wave 1`,
+											...(wayBack?.said ? { said: wayBack.said } : {}),
+											store: browserStore(),
+											chat: pickMpChat(search),
+											touch: () => isPhone() || input.device === 'touch',
+											pads: gamepads,
+											leave: () => {
+												joined.client.close();
+												leaveLobby();
+											}
+										});
+										wayBack = null;
+										addEventListener('pagehide', () => joined.client.close());
+										await new Promise((drawn) =>
+											requestAnimationFrame(() => requestAnimationFrame(drawn))
+										);
+										return page;
+									});
+							// Where the waves come in (#3030): the doors, the raids' holes, and the way in by them.
+							let wayIn: ArrivalCity | null = null;
+							void enterBehind(joined, joinCover, {
+								load: () =>
+									Promise.all([
+										import('./render/city/biome'),
+										guardianLoad.start(),
+										import('./render/mp/tabs'),
+										joined.client.shared ? import('./ui/mp/sharedWorld') : null,
+										import('./render/mp/remoteCraftModel').then(
+											({ loadRemoteCraft }) =>
+												(others = loadRemoteCraft(game.scene, game.shade, game.standIn))
+										),
+										joined.client.waves ? import('./render/arrival') : null,
+										joined.client.shared ? import('./render/city/joinViews') : null,
+										joined.client.shared ? askStrikeView() : null,
+										lobbyPage
+									]),
+								// A shared world's city is the world's own (#2434): one for every link and device.
+								build: ([cityMod, guardian, , sharedMod, , arrivalMod, viewsMod]) => {
+									sharedMod?.stayHere(joined.client);
+									const options = sharedMod ? { ...cityOptions, lowPower: false } : cityOptions;
+									if (arrivalMod) {
+										wayIn = arrivalMod.loadArrivalCity(
+											game.scene,
+											joinedSearch(sharedMod),
+											options
+										);
+										wayIn.show(true);
+										game.mission.warmFoes();
+									}
+									const built =
+										wayIn?.city ??
+										cityMod.loadCityBiome(game.scene, joinedSearch(sharedMod), options);
+									// The picture as it will be, before it is drawn once (#3010): the own
+									// Veritech that transforms, in this seat's accent colour (#3649), and no space.
+									// The rules move over in `enter`.
+									if (guardian && !guardianCode) guardian.swap();
+									syncOwnCraftColour(seatColour(joined.client));
+									game.showSpace(false);
+									// The views the world's run will ask for, under the wait below, not after it (#3221).
+									if (viewsMod) {
+										viewsMod.askCityViews(built, run.craft.position);
+										strikeView ??= createStrikeViewNow();
+										viewsIn = [marks.ask(built), windowGlint.ask()];
+									}
+									return built;
+								},
+								// Before the world is entered: nobody flies in it unseen.
+								ready: async () => {
+									await awaitBiome(true, {
+										loads: [others?.warmed, ...viewsIn],
+										progress: arrivals.count
+									});
+									others?.rest();
+									arrivals.stop();
+								},
+								// Loaded: the lobby waits here for Start, and a game that is on already lets this page in.
+								begun: async () => {
+									const page = await lobbyPage;
+									await page?.ready();
+									page?.close();
+									// Everybody down: the scores have been read, and the room has the same players in
+									// its lobby again. This page starts over and goes back there, its seat kept.
+									joined.client.onLobby((lobby) => {
+										if (!lobby) return;
+										const over = sharedOver;
+										leaveWayBack(sessionStore(), {
+											world: joined.client.world ?? '',
+											said: over ? `Wave ${over.wave} · ${scoreLine(over)}` : ''
+										});
+										joined.client.keepSeat();
+										location.reload();
+									});
+								},
+								enter: async ([, guardian, tabsMod, sharedMod, craft], builtCity) => {
+									const world = await sharedMod?.openSharedWorld(
+										joined.client,
+										seed,
+										builtCity,
+										guardian?.code ?? guardianCode,
+										{
+											screen: () => ({ ...playNow(), fov: lens().fov, aspect: lens().aspect }),
+											entered: () => {
+												camera = null;
+												holdAt = null;
+											}
+										}
+									);
+									// The frame reads its city from `city` (#2238): without it no foot stage is made,
+									// and out of the Veritech no pilot is drawn and the camera stays on the machine.
+									city = builtCity;
+									watchProtoculture(builtCity.foot?.protoculture ?? null);
+									joinedCity = builtCity;
+									if (wayIn) arrivalCity = wayIn;
+									if (guardian && !guardianCode) {
+										guardianCode = guardian.code;
+										guardianTuning = pickGuardian(joinedSearch(sharedMod), 'city');
+										seat = guardianCode.view.pickSeat(joinedSearch(sharedMod));
+									}
+									rules = world?.rules ?? cityRules(builtCity, false);
+									if (world) {
+										netClient.close();
+										netClient = world.client;
+										sharedWorld = true;
+										playersHere = () =>
+											Math.max(1, joined.client.roster.filter((r) => !r.held).length);
+										hullHits = worldHits(seed);
+										if (rules.waves)
+											downed = sharedMod?.createDowned(joined.client, rules.places) ?? null;
+										sharedMod?.worldMenu(joined.client);
+										// The server gone: back to the title. The seat's token gets the craft back for a while.
+										joined.link.onClose(() => location.reload());
+									}
+									// The pilot's helmet (#2343) and Veritech accents (#3649) in this seat's colour, as the others see them (#1737).
+									ownLivery = seatLivery(joined.client);
+									syncOwnCraftColour(seatColour(joined.client));
+									footStage?.dispose();
+									footStage = null;
+									offerGuardian(!!rules.guardian);
+									if (rules.guardian) engineSound.film.wantFootsteps();
+									camera = null;
+									holdAt = null;
+									accumulator = createAccumulator();
+									run = begin({ from: 'deck', speed: 0, stages: [] });
+									const chatOn = pickMpChat(search);
+									mpTabs = tabsMod.startMpTabs(
+										game.scene,
+										document.body,
+										game.shade,
+										joined.client,
+										null,
+										0,
+										game.standIn,
+										true,
+										chatOn ? joined.client : null,
+										(id) => builtCity.drive?.drawn(id) ?? null,
+										false,
+										craft,
+										false,
+										pickTakeAim(search),
+										pickWeight(search),
+										pickBattloidMoves(search)
+									);
+									// Chat (#2239): Enter or the button, in this world only.
+									if (chatOn)
+										void Promise.all([import('./ui/mp/chat'), import('./ui/mp/roster')])
+											.then(([{ mountChat }, { mountRoster }]) => {
+												mpChat = mountChat({
+													root: document.body,
+													client: joined.client,
+													refocus: chatRefocus,
+													onOpen: () => input.releaseLook(),
+													touch: () => isPhone() || input.device === 'touch'
+												});
+												// The roster and Mute (#2241), in the pause menu.
+												const section = rosterSection();
+												if (section) mpRoster = mountRoster(section, joined.client);
+											})
+											.catch((error: unknown) => console.warn('Chat could not start', error));
+									const leaveBtn = document.querySelector<HTMLButtonElement>('#leave-world');
+									if (leaveBtn) {
+										leaveBtn.hidden = false;
+										leaveBtn.addEventListener(
+											'click',
+											() =>
+												leaveWorld(mpTabs?.client ?? null, () => {
+													try {
+														sessionStorage.removeItem('robotech.skipIntro');
+													} catch {
+														// Ignore storage errors.
+													}
+													location.reload();
+												}),
+											{ once: true }
+										);
+									}
+								},
+								drawn: () =>
+									firstFrames(game.scene, undefined, joined.client.shared ? WORLD_FRAMES : 0),
+								reload: (why) => {
+									// The connection dropped in the lobby (#4494): straight back to the place kept in it.
+									if (joined.client.lobby && joined.client.world && !joined.link.open)
+										leaveWayBack(sessionStore(), { world: joined.client.world, said: '' });
+									leaveNote(sessionStore(), why);
+									location.reload();
 								}
-								const built =
-									wayIn?.city ??
-									cityMod.loadCityBiome(game.scene, joinedSearch(sharedMod), options);
-								// The picture as it will be, before it is drawn once (#3010): the own
-								// Veritech that transforms, in this seat's accent colour (#3649), and no space.
-								// The rules move over in `enter`.
-								if (guardian && !guardianCode) guardian.swap();
-								syncOwnCraftColour(seatColour(joined.client));
-								game.showSpace(false);
-								// The views the world's run will ask for, under the wait below, not after it (#3221).
-								if (viewsMod) {
-									viewsMod.askCityViews(built, run.craft.position);
-									strikeView ??= createStrikeViewNow();
-									viewsIn = [marks.ask(built), windowGlint.ask()];
-								}
-								return built;
-							},
-							// Before the world is entered: nobody flies in it unseen.
-							ready: async () => {
-								await awaitBiome(true, {
-									loads: [others?.warmed, ...viewsIn],
-									progress: arrivals.count
-								});
+							}).catch((error: unknown) => {
+								console.error('Could not enter multiplayer city', error);
+								void lobbyPage?.then((page) => page.close()).catch(() => {});
 								others?.rest();
 								arrivals.stop();
-							},
-							enter: async ([, guardian, tabsMod, sharedMod, craft], builtCity) => {
-								const world = await sharedMod?.openSharedWorld(
-									joined.client,
-									seed,
-									builtCity,
-									guardian?.code ?? guardianCode,
-									{
-										screen: () => ({ ...playNow(), fov: lens().fov, aspect: lens().aspect }),
-										entered: () => {
-											camera = null;
-											holdAt = null;
-										}
-									}
-								);
-								// The frame reads its city from `city` (#2238): without it no foot stage is made,
-								// and out of the Veritech no pilot is drawn and the camera stays on the machine.
-								city = builtCity;
-								watchProtoculture(builtCity.foot?.protoculture ?? null);
-								joinedCity = builtCity;
-								if (wayIn) arrivalCity = wayIn;
-								if (guardian && !guardianCode) {
-									guardianCode = guardian.code;
-									guardianTuning = pickGuardian(joinedSearch(sharedMod), 'city');
-									seat = guardianCode.view.pickSeat(joinedSearch(sharedMod));
-								}
-								rules = world?.rules ?? cityRules(builtCity, false);
-								if (world) {
-									netClient.close();
-									netClient = world.client;
-									sharedWorld = true;
-									playersHere = () =>
-										Math.max(1, joined.client.roster.filter((r) => !r.held).length);
-									hullHits = worldHits(seed);
-									if (rules.waves)
-										downed = sharedMod?.createDowned(joined.client, rules.places) ?? null;
-									sharedMod?.worldMenu(joined.client);
-									// The server gone: back to the title. The seat's token gets the craft back for a while.
-									joined.link.onClose(() => location.reload());
-								}
-								// The pilot's helmet (#2343) and Veritech accents (#3649) in this seat's colour, as the others see them (#1737).
-								ownLivery = seatLivery(joined.client);
-								syncOwnCraftColour(seatColour(joined.client));
-								footStage?.dispose();
-								footStage = null;
-								offerGuardian(!!rules.guardian);
-								if (rules.guardian) engineSound.film.wantFootsteps();
-								camera = null;
-								holdAt = null;
-								accumulator = createAccumulator();
-								run = begin({ from: 'deck', speed: 0, stages: [] });
-								const chatOn = pickMpChat(search);
-								mpTabs = tabsMod.startMpTabs(
-									game.scene,
-									document.body,
-									game.shade,
-									joined.client,
-									null,
-									0,
-									game.standIn,
-									true,
-									chatOn ? joined.client : null,
-									(id) => builtCity.drive?.drawn(id) ?? null,
-									false,
-									craft,
-									false,
-									pickTakeAim(search),
-									pickWeight(search),
-									pickBattloidMoves(search)
-								);
-								// Chat (#2239): Enter or the button, in this world only.
-								if (chatOn)
-									void Promise.all([import('./ui/mp/chat'), import('./ui/mp/roster')])
-										.then(([{ mountChat }, { mountRoster }]) => {
-											mpChat = mountChat({
-												root: document.body,
-												client: joined.client,
-												refocus: chatRefocus,
-												onOpen: () => input.releaseLook(),
-												touch: () => isPhone() || input.device === 'touch'
-											});
-											// The roster and Mute (#2241), in the pause menu.
-											const section = rosterSection();
-											if (section) mpRoster = mountRoster(section, joined.client);
-										})
-										.catch((error: unknown) => console.warn('Chat could not start', error));
-								const leaveBtn = document.querySelector<HTMLButtonElement>('#leave-world');
-								if (leaveBtn) {
-									leaveBtn.hidden = false;
-									leaveBtn.addEventListener(
-										'click',
-										() =>
-											leaveWorld(mpTabs?.client ?? null, () => {
-												try {
-													sessionStorage.removeItem('robotech.skipIntro');
-												} catch {
-													// Ignore storage errors.
-												}
-												location.reload();
-											}),
-										{ once: true }
+								// In the city already, there is no title to go back to.
+								if (!joinedCity) syncOwnCraftColour(null);
+								if (joinedCity) joined.client.close();
+								else
+									abandonJoin(
+										joined,
+										overlay.restore.bind(overlay),
+										() => mountTitleJoin({ ...title, initialWorld: null }),
+										error
 									);
-								}
-							},
-							drawn: () =>
-								firstFrames(game.scene, undefined, joined.client.shared ? WORLD_FRAMES : 0),
-							reload: (why) => {
-								leaveNote(sessionStore(), why);
-								location.reload();
-							}
-						}).catch((error: unknown) => {
-							console.error('Could not enter multiplayer city', error);
-							others?.rest();
-							arrivals.stop();
-							// In the city already, there is no title to go back to.
-							if (!joinedCity) syncOwnCraftColour(null);
-							if (joinedCity) joined.client.close();
-							else
-								abandonJoin(
-									joined,
-									overlay.restore.bind(overlay),
-									() => mountTitleJoin({ ...title, initialWorld: null }),
-									error
-								);
-							joinCover.lower();
-						});
-					}
-				};
-				// The last join's end (#3344): said on the title, no join window over it.
-				const turned = takeNote(sessionStore());
-				mountTitleJoin(turned ? { ...title, initialWorld: null } : title);
-				if (turned) overlay.say(turned);
-			})
+								joinCover.lower();
+							});
+						}
+					};
+					// The last join's end (#3344): said on the title, no join window over it.
+					const turned = takeNote(sessionStore());
+					// ...or the game it was in is over, and its players are in the lobby again (#4494).
+					const back = takeWayBack(sessionStore());
+					wayBack = back;
+					if (back) mountTitleJoin({ ...title, initialWorld: back.world });
+					else mountTitleJoin(turned ? { ...title, initialWorld: null } : title);
+					if (turned) overlay.say(turned);
+				}
+			)
 			.catch((error: unknown) => console.warn('Multiplayer title row could not load', error));
 	}
 }
@@ -2065,6 +2149,8 @@ runInput.launch = () => overlay?.consume() ?? false;
 let netClient = createNetClient(createLoopback(createLocalServer({ minds: aiEditorOn })));
 /** The page plays in a shared world (#2434): its run is the server's. */
 let sharedWorld = false;
+/** How the shared world's game ended (#4494): its score is everybody's in it, on no board. */
+let sharedOver: RunOver | null = null;
 /** ...and its hits on the ship's hull are the world's (#3034): the same for everybody in it. */
 let hullHits: ReturnType<typeof worldHits> | null = null;
 /** In one with waves, whom the player watches while they are down, until the wave is over (#3032); else null. */
@@ -5529,6 +5615,7 @@ engine.runRenderLoop(() => {
 			if (onEarth && rules.invid && !sharedWorld) earthOverPending = step.over;
 			// A shared world's score is nobody's own: its board comes with phase 6 (#3030).
 			else if (step.over.score > 0 && !sharedWorld) scoreOffer.ask(step.over);
+			if (sharedWorld) sharedOver = step.over;
 		}
 		const prev = run;
 		lookBefore = run.look ?? 0;
@@ -8562,7 +8649,14 @@ engine.runRenderLoop(() => {
 		earthEnding.startOver(earthOverPending);
 		earthOverPending = null;
 	}
-	miaScreen.update(down, input.device, retryDue(), downed?.wait(run) ?? null);
+	const waiting = downed?.wait(run) ?? null;
+	if (sharedWorld) sharedOver ??= lostOver(run);
+	miaScreen.update(
+		down,
+		input.device,
+		retryDue(),
+		waiting && sharedOver ? { ...waiting, score: scoreLine(sharedOver) } : waiting
+	);
 	// Restart pass (#1597): David's devices only, never in a shared world; a locked
 	// device shows it only while the ending prompt says to tap it.
 	const restart = restartShown({

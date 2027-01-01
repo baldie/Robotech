@@ -343,7 +343,16 @@ const isSnapshot = (x: unknown) =>
 
 const UP: Record<RoomUp['kind'], (x: unknown) => boolean> = {
 	// The page's own city seed (#1753), colour pick (#2213), target world (#2214) and reconnect token (#2216) are optional.
-	hello: shaped({ kind: () => true, v: num, name }, { seed: int, colour, world: worldId, token }),
+	// A new world is asked for by where it is to be (#4494).
+	hello: shaped(
+		{ kind: () => true, v: num, name },
+		{ seed: int, colour, world: worldId, token, create: (x) => x === 'city' }
+	),
+	// The lobby's (#4494): who this is, and what this page or its player has done.
+	me: shaped({ kind: () => true }, { name, colour }),
+	loaded: shaped({ kind: () => true }),
+	here: shaped({ kind: () => true }),
+	start: shaped({ kind: () => true }),
 	ping: shaped({ kind: () => true, t: num }),
 	input: shaped(
 		{
@@ -385,6 +394,9 @@ const isAlarm = shaped({
 	at: shaped({ x: num, y: num, z: num })
 });
 const isAlarms = (x: unknown) => Array.isArray(x) && x.length <= 64 && x.every(isAlarm);
+/** A world's lobby (#4494). */
+const isSeats = (x: unknown) => Array.isArray(x) && x.length <= 64 && x.every(tick);
+const isLobby = shaped({ host: nullOr(tick), loaded: isSeats, start: isSeats }, { waits: isSeats });
 const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 	welcome: shaped(
 		{
@@ -399,12 +411,15 @@ const DOWN: Record<RoomDown['kind'], (x: unknown) => boolean> = {
 			arriveDelayMs: (x) => num(x) && x >= 0,
 			token,
 			shared: (x) => x === true,
-			waves: (x) => x === true
+			waves: (x) => x === true,
+			lobby: isLobby,
+			world: worldId
 		}
 	),
+	lobby: shaped({ kind: () => true, lobby: nullOr(isLobby) }),
 	refused: shaped({
 		kind: () => true,
-		why: (x) => x === 'full' || x === 'version' || x === 'gone' || x === 'busy'
+		why: (x) => ['full', 'version', 'gone', 'busy', 'cap'].includes(x as string)
 	}),
 	pong: shaped({ kind: () => true, t: num }),
 	idleWarning: shaped({ kind: () => true, secondsLeft: (x) => num(x) && x >= 0 }),

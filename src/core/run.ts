@@ -2317,20 +2317,25 @@ export function quitRun(run: Run): Run {
 export function wonOver(run: Run): RunOver | null {
 	const w = run.waves;
 	if (!w || w.phase !== 'won' || runLost(run)) return null;
+	return overOf(w, 'won', (w.wonAt ?? run.clock) + (w.beforeMs ?? 0));
+}
+
+/**
+ * The score of a shared world that is lost, or null while it is not (#4494): what its players made
+ * together, for a page that came in too late to hear it end (`overNow` says so once).
+ */
+export function lostOver(run: Run): RunOver | null {
+	const w = run.waves;
+	return w?.over === 'mia' ? overOf(w, 'mia', run.clock + (w.beforeMs ?? 0)) : null;
+}
+
+/** What a run that ended so, in `ms`, was worth. */
+function overOf<W extends RunOver['why']>(w: Waves, why: W, ms: number): RunOver & { why: W } {
 	const kills = w.kills ?? 0;
 	const scouts = w.scouts ?? 0;
 	const worth = w.worth ?? 0;
-	const ms = (w.wonAt ?? run.clock) + (w.beforeMs ?? 0);
-	return {
-		why: 'won',
-		kills,
-		scouts,
-		worth,
-		score: scoreOf({ kills, scouts, worth, ms }),
-		ms,
-		wave: w.index + 1,
-		endless: !!w.endless
-	};
+	const score = scoreOf({ kills, scouts, worth, ms });
+	return { why, kills, scouts, worth, score, ms, wave: w.index + 1, endless: !!w.endless };
 }
 
 /** How the run ends this step (#1590), if it does: a death, or End run. */
@@ -2339,20 +2344,7 @@ function overNow(run: Run): (RunOver & { readonly why: 'mia' | 'quit' }) | null 
 	// In a shared world (#2429) only the last one's death ends it, and one step says so.
 	const dead = runLost(run);
 	if (!w || w.over || worldDone(run) || (!dead && !w.quit)) return null;
-	const kills = w.kills ?? 0;
-	const scouts = w.scouts ?? 0;
-	const worth = w.worth ?? 0;
-	const ms = run.clock + (w.beforeMs ?? 0);
-	return {
-		why: dead ? 'mia' : 'quit',
-		kills,
-		scouts,
-		worth,
-		score: scoreOf({ kills, scouts, worth, ms }),
-		ms,
-		wave: w.index + 1,
-		endless: !!w.endless
-	};
+	return overOf(w, dead ? 'mia' : 'quit', run.clock + (w.beforeMs ?? 0));
 }
 
 /**

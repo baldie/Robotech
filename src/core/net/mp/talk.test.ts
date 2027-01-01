@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHarness } from './harness';
 import { MP_VERSION, type RoomUp } from './messages';
-import { PHRASES, phraseText } from './phrases';
+import { LOBBY_PHRASES, PHRASES, phrasesOf, phraseText } from './phrases';
 import { createRoom, type Outgoing } from './room';
 import {
 	TYPING_BURST,
@@ -53,8 +53,27 @@ describe('quick phrases (#2240, spec section 7.3)', () => {
 	it('an id is its words; anything else is no phrase', () => {
 		expect(phraseText(0)).toBe('Follow me');
 		expect(phraseText(5)).toBe('Thanks');
-		for (const bad of [-1, 6, 1.5, NaN, '1', null, undefined, Infinity])
+		for (const bad of [-1, 12, 1.5, NaN, '1', null, undefined, Infinity])
 			expect(phraseText(bad)).toBeNull();
+	});
+});
+
+describe('the lobby’s own phrases (#4494)', () => {
+	it('are six others, David’s three first, with ids after the game’s, which keep theirs', () => {
+		expect(LOBBY_PHRASES).toEqual([
+			"I'm ready",
+			"Let's go!",
+			'Hang on',
+			'Hi everyone',
+			'One more coming',
+			'Be right back'
+		]);
+		expect(phrasesOf('game')).toEqual([0, 1, 2, 3, 4, 5]);
+		expect(phrasesOf('lobby')).toEqual([6, 7, 8, 9, 10, 11]);
+		expect(phrasesOf('game').map(phraseText)).toEqual([...PHRASES]);
+		expect(phrasesOf('lobby').map(phraseText)).toEqual([...LOBBY_PHRASES]);
+		expect(isRoomUp({ kind: 'phrase', id: 11 })).toBe(true);
+		expect(isRoomUp({ kind: 'phrase', id: 12 })).toBe(false);
 	});
 });
 
@@ -131,7 +150,7 @@ describe('the door for phrases and typing (#2240, spec section 4.4)', () => {
 		expect(isRoomUp(phrase(0))).toBe(true);
 		expect(isRoomUp(phrase(5))).toBe(true);
 		for (let id = 0; id < PHRASES.length; id++) expect(isRoomUp(phrase(id))).toBe(true);
-		expect(isRoomUp(phrase(PHRASES.length))).toBe(false);
+		expect(isRoomUp(phrase(PHRASES.length + LOBBY_PHRASES.length))).toBe(false);
 		expect(isRoomUp(phrase(-1))).toBe(false);
 		expect(isRoomUp(phrase(0.5))).toBe(false);
 		expect(isRoomUp({ kind: 'phrase', id: '0' })).toBe(false);
@@ -160,7 +179,7 @@ describe('phrases in the room (#2240)', () => {
 
 	it('an unknown id is refused, and costs nothing', () => {
 		const room = threeSeats();
-		expect(room.receive(1, { kind: 'phrase', id: 6 } as RoomUp)).toEqual([]);
+		expect(room.receive(1, { kind: 'phrase', id: 12 } as RoomUp)).toEqual([]);
 		expect(room.receive(1, { kind: 'phrase', id: -1 } as RoomUp)).toEqual([]);
 		expect(of('chat', room.receive(1, phrase(0)))).toHaveLength(3);
 		expect(of('chat', room.receive(1, phrase(1)))).toHaveLength(3);
