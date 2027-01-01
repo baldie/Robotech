@@ -4,9 +4,12 @@
  * the MIA screen says meanwhile. Part of the shared world's chunk.
  */
 import type { BoomCast, ChaseView } from '../../core/camera/chase';
+import { inSpacyHangar } from '../../core/city/spacyHangar';
 import type { MpClient, RemotePlayer } from '../../core/net/mp/client';
+import { belowInHangar } from '../../core/net/mp/hangarView';
 import { createWatch, upIn } from '../../core/net/mp/watch';
 import type { View } from '../../core/net/view';
+import type { PlaceWorld } from '../../core/place/place';
 import type { MiaWait } from '../hud/mia';
 
 export interface Downed {
@@ -31,13 +34,19 @@ export interface Downed {
 	wait(run: View): MiaWait;
 }
 
-export function createDowned(mp: Pick<MpClient, 'remotes' | 'roster'>): Downed {
+const aboveHangar = (places: PlaceWorld | null | undefined, r: RemotePlayer): boolean =>
+	!belowInHangar(places, r.pose) && !places?.hangars.some((h) => inSpacyHangar(h, r.pose));
+
+export function createDowned(
+	mp: Pick<MpClient, 'remotes' | 'roster'>,
+	places: PlaceWorld | null = null
+): Downed {
 	const watch = createWatch();
 	return {
 		frame: (run, ms, nowMs, dtMs, cast) =>
 			watch.frame({
 				ms,
-				others: ms === null ? [] : mp.remotes(nowMs),
+				others: ms === null ? [] : mp.remotes(nowMs).filter((r) => aboveHangar(places, r)),
 				up: upIn(run.players, mp.roster),
 				dtMs,
 				cast
