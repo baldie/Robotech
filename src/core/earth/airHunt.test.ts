@@ -61,6 +61,13 @@ describe('with a jet up (#4364)', () => {
 		expect(Math.max(...high.map((s) => s.speed))).toBeGreaterThan(SCOUT.speed.chase * 4);
 	}, 20_000);
 
+	it('a Shock Trooper about to dig in stays up, and goes up', () => {
+		const digs = trooper(1, { x: 60, z: -420 });
+		const start = over(HIGH, [{ ...digs, trooper: { ...digs.trooper!, phase: 'dig' } }]);
+		const run = go(start, 6, circling(200, 160), mended, (r) => isUp(one(r, 1)));
+		expect(isUp(one(run, 1))).toBe(true);
+	}, 20_000);
+
 	it('Soldiers and Enforcers stay on the ground', () => {
 		const start = over(HIGH, [
 			{ ...soldier(1, { x: 0, z: -350 }), flyMs: 1 },
@@ -70,6 +77,22 @@ describe('with a jet up (#4364)', () => {
 			for (const s of ups(step.run)) expect(s.flight, `${s.kind}`).toBeUndefined();
 			return mended(step);
 		});
+	}, 20_000);
+
+	it('a Soldier points at it, and the others go by that', () => {
+		const start = over({ x: 0, y: 120, z: -150 }, [
+			soldier(1, { x: 0, z: -360 }),
+			...[6, 13].map((id) => scout(id, { x: id * 2, z: -380 }))
+		]);
+		let calls = 0;
+		let sent = 0;
+		go(start, 6, circling(180, 120), (step) => {
+			calls += step.scouts?.calls?.length ?? 0;
+			if (ups(step.run).some((s) => s.told?.phase === 'go' && s.told.at.y > 60)) sent++;
+			return mended(step);
+		});
+		expect(calls).toBeGreaterThan(0);
+		expect(sent).toBeGreaterThan(0);
 	}, 20_000);
 
 	it('a jet on its wheels sends nobody up, its engine running or not', () => {

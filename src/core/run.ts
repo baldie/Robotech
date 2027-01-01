@@ -3013,10 +3013,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const felled = (s: RunStep) => rules.scouts?.crush?.crushes(s, rules) ?? s;
 	const crushed = (s: RunStep) =>
 		rules.scouts?.crush?.crushReach(s, theirFire(run)?.fell ?? [], rules) ?? s;
-	// In the opening (#2913) they walk its rounds.
-	// ...and, with a jet up (#4364), on whoever the Invid struck in another's step.
+	// What the Invid did to this player in another's step, with a jet up (#4364).
 	const struck = (s: RunStep) =>
 		rules.alphaHangar?.air?.reached(s, theirFire(run)?.blows ?? [], rules) ?? s;
+	// In the opening (#2913) they walk its rounds.
 	const stalked = !moveWorld
 		? struck(
 				crushed(rules.pumps?.code.pumpsReach(flown, theirFire(run)?.pumps ?? [], rules) ?? flown)
@@ -7112,7 +7112,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 					}
 				}
 			: {};
-	const lased = soldiers?.firing(next, went, quarry, rules);
+	const lased = soldiers?.firing(next, went, quarry, rules, hunt?.others);
 	if (lased) next = lased.run;
 	const beams = lased?.beams ?? [];
 	const flown = troopers?.flying(next, went, quarry, rules, hunt?.others);
@@ -7131,7 +7131,12 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	);
 	const heaved = enforcers?.heaving(next, went, quarry, rules, hunt?.others);
 	if (heaved) next = heaved.run;
-	blows.push(...(flown?.blows ?? []), ...(swarm?.blows ?? []), ...(heaved?.blows ?? []));
+	blows.push(
+		...(lased?.blows ?? []),
+		...(flown?.blows ?? []),
+		...(swarm?.blows ?? []),
+		...(heaved?.blows ?? [])
+	);
 	const heavy = heaved?.heavy;
 	const over = bodiesFall(next, went);
 	next = over.run;

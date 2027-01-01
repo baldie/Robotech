@@ -24,7 +24,8 @@
  * - **What it can do.** Walk anywhere on the ground, round what stands there
  *   (./openGround), swipe with a claw at what is in reach, and fly, slowly and
  *   not for long, where that gets it there sooner (#3301, ./scoutFly). At somebody it
- *   sees and has no way to reach it fires small discs (#3895, ./scoutDiscs).
+ *   sees and has no way to reach it fires small discs (#3895, ./scoutDiscs). After a
+ *   jet in the air it flies as fast as in the show (#4364, ./airHunt).
  *
  * Hurt, it bleeds (#3236, standard since #3598, ./bleed), and badly hurt it limps, slower.
  *

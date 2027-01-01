@@ -62,7 +62,7 @@ import {
 } from './scout';
 import { roomAt, skyOf, skyOpen, type Landing, type Sky, type Taken } from './scoutFly';
 import { SKYFALL } from './skyfall';
-import { barrelsAt } from './trooper';
+import { barrelsAt, TROOPER } from './trooper';
 import { letGo } from './trooperGrab';
 import { trooperSky } from './trooperGround';
 
@@ -601,6 +601,10 @@ export function stepAir(
 		if (!engine) return usual(unwinged(was));
 		const ms = wing ? wing.ms + dtMs : 0;
 		const waits: Wing = { phase: 'waits', ms, v: ZERO, feelsMs: 0, restMs: 0 };
+		// Digging in, its eye still out, it thinks better of it: under there it would feel nothing of this.
+		const { trooper } = was;
+		if (trooper?.phase === 'dig' && trooper.sunk < TROOPER.eye)
+			return usual({ ...was, wing: waits, trooper: { ...trooper, phase: 'climb', ms: 0 } });
 		if (ms < waitOf(was) || !ready(was, w, fallen)) return usual({ ...was, wing: waits });
 		// In the air already, on its own slow way somewhere, it goes on from there.
 		if (was.flight?.phase === 'air') {
