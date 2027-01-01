@@ -2681,7 +2681,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
 	const felled = rules.ruins ? rules.ruins.step(run, shot, rules) : shot;
 	// ...on a Cyclone left against one, too (#2902).
-	const fallen = rules.garages?.code.cycloneCrushed(felled, rules) ?? felled;
+	const crushed = rules.garages?.code.cycloneCrushed(felled, rules) ?? felled;
+	// ...and on its rider, who takes it with them (#4467).
+	const fallen = rules.garages?.code.cycloneWithRider(run, crushed, rules) ?? crushed;
 	// ...and last the glass, from all of it (#363).
 	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 	// What all of that sets off next (#2901).
