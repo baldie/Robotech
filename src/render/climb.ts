@@ -8,8 +8,8 @@
  * wherever they have got to since, and lands it in #4082's crouch. Climbing in
  * is the same clock run back, from where they stood to the seat, once core has
  * them in it already. Your own pilot (city/footStage) and the others'
- * (mp/remoteCraft) share it. Every number is a guess (Taste.md), not yet seen
- * by David.
+ * (mp/remoteCraft) share it. Every number was a guess; David kept it
+ * as it is, for everyone (#4341, Taste.md).
  */
 import { rotateVector, smoothstep, sub, type Quat, type Vec3 } from '../core/math';
 import type { PilotPose } from './city/pilotView';
@@ -233,8 +233,3 @@ export const standing = ({ x, y, z, facing, stride, crouch, floor }: PilotPose):
 	...(crouch === undefined ? {} : { crouch }),
 	...(floor === undefined ? {} : { floor })
 });
-
-/** `?climbout=on` (#4084, ./climb.experiment): the climb out and in is drawn, yours and the others'. */
-export function pickClimb(search: string): boolean {
-	return new URLSearchParams(search).get('climbout')?.trim().toLowerCase() === 'on';
-}

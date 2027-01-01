@@ -2,7 +2,6 @@
 // "Yes, and reverse for climb in", at under half a second each way.
 import { describe, expect, it } from 'vitest';
 import { box, type Box } from '../core/collision/proxy';
-import { EXPERIMENTS } from '../core/experiments';
 import type { FlightState } from '../core/flight/model';
 import { createMode, defaultGuardianTuning, type ModeState } from '../core/guardian/mode';
 import { STEP_MS } from '../core/loop';
@@ -15,7 +14,6 @@ import {
 	CLIMB_MS,
 	climbed,
 	createClimber,
-	pickClimb,
 	SEAT,
 	standing,
 	type Climbed,
@@ -241,15 +239,5 @@ describe('the climb over the pose they would have had (#4084)', () => {
 	it('climbs in with nothing in the hands and no stride', () => {
 		const seen = standing({ ...pose, blaster: 'R', aim: 1, carry: 1 });
 		expect(seen).toEqual({ x: 1, y: 0, z: 2, facing: 0, stride: 3, gait: 0, floor: 0 });
-	});
-});
-
-describe('Options > Experimental > Climb in and out (#4084)', () => {
-	it('is off until it is picked', () => {
-		const entry = EXPERIMENTS.find((e) => e.issue === 4084);
-		expect(entry).toMatchObject({ label: 'Climb in and out', kind: 'switch', tag: 'view' });
-		expect(entry!.options[0]!.value).toBeNull();
-		expect(pickClimb('')).toBe(false);
-		expect(pickClimb(`?${entry!.param}=${entry!.options[1]!.value}`)).toBe(true);
 	});
 });

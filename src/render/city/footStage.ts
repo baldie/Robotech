@@ -251,7 +251,7 @@ export interface FootStage {
 	/**
 	 * The Veritech they get out of and into (#4084, ../climb), as this frame draws
 	 * it, and whether they did either since the last: the next frame draws the
-	 * climb. Null (off, or none to climb): they stand on the ground at once.
+	 * climb. Null (none to climb): they stand on the ground at once.
 	 */
 	climb(machine: Climbed | null, way: Way | null): void;
 	/** Whether this frame drew them climbing in: the seat is empty until they are. */
