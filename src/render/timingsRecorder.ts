@@ -74,6 +74,8 @@ const crowd = (look: PlayLook) => Object.values(look.near).reduce((a, b) => a + 
 
 export interface SessionRecorder {
 	idle: boolean;
+	/** Something hides the world (ui/worldCover): this frame is a wait, which `loads` times, not play. */
+	covered: boolean;
 	/** One frame. True when it closed a stretch. */
 	frame(intervalMs: number, loopMs: number, renderMs: number, gpuMs: number): boolean;
 	step(clockMs: number, step: object): void;
@@ -219,6 +221,7 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 
 	const recorder: SessionRecorder = {
 		idle: false,
+		covered: false,
 		get full() {
 			return stretches.length >= TIMINGS.stretches;
 		},
