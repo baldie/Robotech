@@ -2,40 +2,51 @@
 // wires up. Whom she takes and what it does is core/earth/regis's tests.
 import { describe, expect, it } from 'vitest';
 import { RINGS } from '../earth/land';
-import { play, regisRules, stageOf, start, STILL, talks, world } from '../earth/regis.checks';
-import { pickRegis, REGIS_CODE } from '../earth/regis';
+import {
+	herless,
+	play,
+	regisRules,
+	stageOf,
+	start,
+	STILL,
+	talks,
+	world
+} from '../earth/regis.checks';
+import { REGIS_CODE } from '../earth/regis';
 import { pickShotRegis } from '../earth/regisPose';
 import { scoutAt } from '../earth/scout';
 import { TROOPER, trooperAt } from '../earth/trooper';
-import { EXPERIMENTS } from '../experiments';
 import { heardBy } from '../players/events';
+import { code } from '../players/hands.checks';
 import { createWorld, joinWorld, seatOf, stepWorld } from '../players/world';
 import { applyHit, stepRun, type Run } from '../run';
+import { buildCityRules } from './cityRules';
 import { coopRules } from './mp/hostedWorld';
+import { cityRulesData } from './rules';
 import { isRunStart } from './start';
 
+/** A link with no word of her (#4340), and the same town without her. */
 const ON = regisRules();
+const OFF = herless(ON);
 const soldiers = { kind: 'swarm', scene: 'soldier', count: 5 };
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x)) as unknown;
 
 describe('the Regis in a run (#3916)', () => {
-	it('is only with her Experimental toggle on: off, a run is as it always was', () => {
-		expect(['?regis=on', '', '?regis=off'].map(pickRegis)).toEqual([true, false, false]);
-		expect(EXPERIMENTS.find((e) => e.param === 'regis')?.issue).toBe(3916);
-		expect(ON.scouts!.regis).toBe(REGIS_CODE);
-		const off = regisRules('');
-		expect(off.scouts).not.toHaveProperty('regis');
-		const got = play(off, start(off, [soldiers]), 300);
-		expect(got.said).toEqual([]);
-		expect(got.run).not.toHaveProperty('regis');
+	it('is in every run on Earth, whatever the link says of her, and she speaks (#4340)', () => {
+		for (const words of ['', '&regis=off', '&regis=on'])
+			expect(regisRules(words).scouts!.regis, words).toBe(REGIS_CODE);
+		const { said } = play(ON, talks(start(ON, [soldiers])), 600);
+		expect(said.map((s) => s.kind)).toContain('starts');
+		// Nowhere else are there any Invid for her, so none of her voice is fetched there.
+		const city = cityRulesData('?biome=city', { seed: 5, lowPower: false, arrival: false });
+		expect(buildCityRules(city, code).scouts).toBeFalsy();
 	});
 
 	it('changes nothing for the Invid till she speaks', () => {
-		const off = regisRules('');
-		let [a, b] = [talks(start(ON, [soldiers])), start(off, [soldiers])];
+		let [a, b] = [talks(start(ON, [soldiers])), start(OFF, [soldiers])];
 		let spoke = false;
 		for (let t = 0; t < 600 && !spoke; t++) {
-			[a, b] = [stepRun(a, STILL, ON).run, stepRun(b, STILL, off).run];
+			[a, b] = [stepRun(a, STILL, ON).run, stepRun(b, STILL, OFF).run];
 			spoke = !!a.regis?.speaks;
 			expect(a.scouts, `tick ${t}`).toEqual(b.scouts);
 		}

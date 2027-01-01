@@ -720,7 +720,7 @@ export interface RunRules {
 		readonly enforcers?: typeof ENFORCER_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
-		/** The Regis, who speaks through one of them at a time (#3916, earth/regis; Experimental `?regis=on`). Absent: she never does. */
+		/** The Regis, who speaks through one of them at a time (#3916, earth/regis). Absent: she never does. */
 		readonly regis?: typeof REGIS_CODE;
 		/** The swarm mind (#3507, earth/swarm), Directed by default on Earth (#3734), or set by `?swarm=` / tools. Absent: the pre-swarm Scouts (`?swarm=current`). */
 		readonly swarm?: Swarm;
