@@ -6823,7 +6823,7 @@ function regisTold(
 		torn: flowers?.torn
 	});
 	// Her first line of all is shown (#4164), the player safe meanwhile.
-	const next = { ...run, regis };
+	const next = { ...run, regis, scouts: kit.regis.obeyed(run.scouts, said) };
 	const plays = playsCutScenes(rules);
 	const seen = kit.regis.shown(next, was.regis, said, kit.world, plays);
 	return { ...step, run: seen, ...(said.length ? { regis: said } : {}) };
