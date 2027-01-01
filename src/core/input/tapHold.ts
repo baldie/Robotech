@@ -144,6 +144,8 @@ export function timedInput(
 				transform = { ...transform, hold: false };
 				return hold;
 			},
+			// As read above: the device is asked once a step.
+			...(input.exitDown ? { exitDown: () => exit.down } : {}),
 			exitHeld: () => exit.down && (atOnce || exit.fired),
 			exitTap: () => {
 				const { tap } = exit;
