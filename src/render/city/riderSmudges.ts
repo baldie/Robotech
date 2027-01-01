@@ -16,8 +16,6 @@ import { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import { ShaderLanguage } from '@babylonjs/core/Materials/shaderLanguage';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import type { Scene } from '@babylonjs/core/scene';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import { Vector2 } from '@babylonjs/core/Maths/math.vector';
 import { smoothstep } from '../../core/math';
@@ -25,9 +23,6 @@ import { smoothstep } from '../../core/math';
 const NAME = 'RiderSmudges';
 /** The uniform both shaders read: how much brown, how much red. */
 export const SMUDGE_UNIFORM = 'riderSmudges';
-
-/** On a mesh that is only partly the rider's (#4277: the armour, whose boots are): 1 for each corner that takes smudges. Absent: all do. */
-export const SMUDGED_ATTR = 'riderSmudged';
 
 /** How much of each kind of mark shows: 0 none .. 1 all there is. */
 export interface Smudges {
@@ -119,7 +114,6 @@ export function smudgesOn(material: Material | null): Smudges | null {
 
 class RiderSmudgesDefines extends MaterialDefines {
 	RIDERSMUDGES = false;
-	SMUDGEDPART = false;
 }
 
 /** The marks on a `PBRMaterial`: after the helmet's paint (290), before the cel bands (310). */
@@ -127,7 +121,7 @@ class RiderSmudgesPlugin extends MaterialPluginBase {
 	private readonly on: Material;
 
 	constructor(material: Material) {
-		super(material, NAME, 295, { RIDERSMUDGES: false, SMUDGEDPART: false });
+		super(material, NAME, 295, { RIDERSMUDGES: false });
 		this.on = material;
 		this._enable(true);
 	}
@@ -136,13 +130,8 @@ class RiderSmudgesPlugin extends MaterialPluginBase {
 		return language === ShaderLanguage.GLSL;
 	}
 
-	override prepareDefines(defines: RiderSmudgesDefines, _: Scene, mesh: AbstractMesh): void {
+	override prepareDefines(defines: RiderSmudgesDefines): void {
 		defines.RIDERSMUDGES = true;
-		defines.SMUDGEDPART = mesh.isVerticesDataPresent(SMUDGED_ATTR);
-	}
-
-	override getAttributes(attributes: string[], _: Scene, mesh: AbstractMesh): void {
-		if (mesh.isVerticesDataPresent(SMUDGED_ATTR)) attributes.push(SMUDGED_ATTR);
 	}
 
 	override getClassName(): string {
@@ -164,21 +153,8 @@ class RiderSmudgesPlugin extends MaterialPluginBase {
 	override getCustomCode(shaderType: string): { [point: string]: string } | null {
 		if (shaderType === 'vertex')
 			return {
-				CUSTOM_VERTEX_DEFINITIONS: `#ifdef RIDERSMUDGES
-varying vec3 vSuit;
-#endif
-#ifdef SMUDGEDPART
-attribute float ${SMUDGED_ATTR};
-varying float vSmudged;
-#endif
-`,
-				CUSTOM_VERTEX_MAIN_END: `#ifdef RIDERSMUDGES
-	vSuit = position;
-#endif
-#ifdef SMUDGEDPART
-	vSmudged = ${SMUDGED_ATTR};
-#endif
-`
+				CUSTOM_VERTEX_DEFINITIONS: '#ifdef RIDERSMUDGES\nvarying vec3 vSuit;\n#endif\n',
+				CUSTOM_VERTEX_MAIN_END: '#ifdef RIDERSMUDGES\n\tvSuit = position;\n#endif\n'
 			};
 		return {
 			CUSTOM_FRAGMENT_DEFINITIONS: /* glsl */ `
@@ -186,20 +162,12 @@ varying float vSmudged;
 varying vec3 vSuit;
 ${SMUDGE_GLSL}
 #endif
-#ifdef SMUDGEDPART
-varying float vSmudged;
-#endif
 `,
 			CUSTOM_FRAGMENT_BEFORE_LIGHTS: /* glsl */ `
 #ifdef RIDERSMUDGES
 	if (${SMUDGE_UNIFORM}.x > 0.0) {
-#ifdef SMUDGEDPART
-		if (vSmudged > 0.5)
-#endif
-		{
 		vec3 suitPaint = pow(max(surfaceAlbedo, vec3(0.0)), vec3(1.0 / 2.2));
 		surfaceAlbedo = pow(smudged(suitPaint, vSuit, ${SMUDGE_UNIFORM}), vec3(2.2));
-		}
 	}
 #endif
 `

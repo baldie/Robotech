@@ -34,8 +34,7 @@ import { dressEarthHelmet } from './earthHelmet';
 import { flashOf } from './cycloneFlash';
 import { smudgeable, smudgesAt, wearSmudges } from './riderSmudges';
 import { back, riderHold, type JointAt } from './cycloneRider';
-import type { Boots } from './bigBoots';
-import { LEVEL_ROAD, RIDE_JOINTS, riderLegs, SEATED, type RidePose, type Road } from './ridePose';
+import { RIDE_JOINTS, riderLegs, type RidePose, type Road } from './ridePose';
 import { cycloneStance, type StanceJoint, type StancePose } from './cycloneStance';
 
 /** The clip both files carry, and how long it runs (s). */
@@ -117,8 +116,6 @@ export interface CycloneModel {
 	steer(k: number): void;
 	/** How its rider moves on it (#4085), over `road`, and how far it is down on its wheels; null sat as made. */
 	ride(pose: RidePose | null, road: Road): void;
-	/** Has them ride in the armour's boots (#4277, ./bigBoots), each held at its foot's joint; what draws those sees to the rest. */
-	wear(boots: Boots): void;
 	/** How far (m) the bike has rolled ahead. */
 	roll(metres: number): void;
 	dispose(): void;
@@ -279,7 +276,6 @@ export function createCycloneModel(
 	const limbs = new Map(rider.nodes.map((n) => [n.name, n]));
 	const held = new Quaternion();
 	let riding: { readonly pose: RidePose; readonly road: Road } | null = null;
-	let boots: Boots | null = null;
 	/** Whether their hips and legs are off where they were made. */
 	let moved = false;
 	/** Their hips and legs back where they were made: the clip moves only some of them. */
@@ -315,7 +311,7 @@ export function createCycloneModel(
 	const grip = () => {
 		const share = barsIn(changed);
 		if (!hold || !share) return;
-		const on = riding && legs ? legs.at(riding.pose, riding.road, boots) : null;
+		const on = riding && legs ? legs.at(riding.pose, riding.road) : null;
 		if (on) {
 			moved = true;
 			for (const [name, { at, turn }] of on.joints) {
@@ -439,15 +435,9 @@ export function createCycloneModel(
 		},
 		ride(pose, road) {
 			if (!pose && !riding) return;
-			// In big boots there is no pose they were made in: sat still is one of these too.
-			riding = pose ? { pose, road } : boots && { pose: SEATED, road: LEVEL_ROAD };
+			riding = pose && { pose, road };
 			squash(pose?.squash ?? 0);
-			if (!riding) settle();
-			grip();
-		},
-		wear(worn) {
-			boots = worn;
-			riding ??= { pose: SEATED, road: LEVEL_ROAD };
+			if (!pose) settle();
 			grip();
 		},
 		roll: (metres) => wheels.forEach((spin) => spin((metres / WHEEL_RADIUS) % (Math.PI * 2))),

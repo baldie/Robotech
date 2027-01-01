@@ -16,9 +16,7 @@ import { createArmourPanels } from './armourPanels';
 import { swingAt } from './armBladeSwing';
 import { RIDER_JOINTS, type RiderJoint } from './armouredRiderModel';
 import { createRiderRig, RAND } from './armouredRiderMoves';
-import { BOOT_JOINTS, bootsOf, type Side } from './bigBoots';
-import { bootCorners, closeTops, smudgeBoots } from './footBoots';
-import { APART, flashOf, inLockOrder, showParts, WORN } from './cycloneFlash';
+import { APART, flashOf, inLockOrder, showParts } from './cycloneFlash';
 import { CycloneBurnPlugin } from './cycloneBurn';
 import { nodeAt, repaint, type CycloneModel } from './cycloneModel';
 import { PIPE_JOINTS, PIPE_TAIL, pipeOnBike, SLIM_PIPES, type PipeSide } from './cyclonePipes';
@@ -37,7 +35,6 @@ import {
 	type SizedAt
 } from './cycloneSwap';
 import { createRandModel } from './randModel';
-import { smudgeable, smudgesAt, wearSmudges } from './riderSmudges';
 
 // `view`: `?armour=old` brings back the form the Cyclone had before #3428, and its change.
 export const pickNewArmour = (search: string): boolean =>
@@ -75,26 +72,18 @@ const put = (nodes: ReadonlyMap<string, TransformNode>, all: ReadonlyMap<string,
 	}
 };
 
-/** The armour's boots in its mesh: `shell`, its joints in the file at `inFile`. */
-function bootsOn(shell: Mesh, inFile: ReadonlyMap<string, JointAt>) {
-	return bootsOf(bootCorners(shell), { L: inFile.get('foot_L')!, R: inFile.get('foot_R')! });
-}
-
 export function createCycloneSwapModel(
 	scene: Scene,
 	bare: CycloneModel,
 	file: AssetContainer,
 	/** Whether the bike wears the armour's exhaust pipes (#4276, ./cyclonePipes `pickNewPipes`), or its own. */
-	newPipes = true,
-	/** Whether its rider wears the armour's boots on the bike too (#4277, ./bigBoots `pickBigBoots`), or their own. */
-	bigBoots = false
+	newPipes = true
 ): CycloneSwapModel {
 	const { bike, rider } = bare.nodes;
 	const burns: CycloneBurnPlugin[] = [];
 	const armour = createRandModel(scene, file, {
 		own(paint) {
 			const mine = repaint(paint);
-			if (bigBoots) smudgeable(mine);
 			burns.push(new CycloneBurnPlugin(mine));
 			return mine;
 		}
@@ -113,7 +102,7 @@ export function createCycloneSwapModel(
 	bare.steer(0);
 	bare.roll(0);
 	bare.change(0);
-	let made = { bike: jointsOf(bike), rider: jointsOf(rider) };
+	const made = { bike: jointsOf(bike), rider: jointsOf(rider) };
 	bare.change(1);
 	const ends = { bike: jointsOf(bike), rider: jointsOf(rider) };
 	bare.change(0);
@@ -127,25 +116,7 @@ export function createCycloneSwapModel(
 			from(tail, pipeOnBike(name.slice(-1) as PipeSide, inFile.get(name)!))
 		])
 	);
-	const [bikeMesh, riderMesh] = [bare.bike[0] as Mesh, bare.rider[0] as Mesh];
-	const [shell, light] = ['shell', 'flash'].map((n) =>
-		armour.meshes.find((m) => m.name.endsWith(n))
-	) as [Mesh, Mesh];
-	if (bigBoots) {
-		closeTops(shell);
-		smudgeBoots(shell);
-	}
-	const worn = bigBoots ? bootsOn(shell, inFile) : null;
-	if (worn) {
-		bare.wear(worn);
-		made = { ...made, rider: jointsOf(rider) };
-	}
-	const boots = new Map<string, JointAt>(
-		worn ? BOOT_JOINTS.map((name) => [name, worn[name.slice(-1) as Side].joint]) : []
-	);
-	const swap = createSwap({
-		...{ bikeEnd: ends.bike, riderEnd: ends.rider, armour: joints, pipes, boots }
-	});
+	const swap = createSwap({ bikeEnd: ends.bike, riderEnd: ends.rider, armour: joints, pipes });
 	const rig = createRiderRig(armour, RAND, {
 		gun: 'L',
 		launchers: false,
@@ -155,17 +126,16 @@ export function createCycloneSwapModel(
 	const behind = -swap.seat(made.rider, rig.stance.at(RISEN)).z;
 
 	// ---- the faces in the order they go ----
+	const [bikeMesh, riderMesh] = [bare.bike[0] as Mesh, bare.rider[0] as Mesh];
+	const [shell, light] = ['shell', 'flash'].map((n) =>
+		armour.meshes.find((m) => m.name.endsWith(n))
+	) as [Mesh, Mesh];
 	const runs = {
 		// Its own slim pipes, never drawn...
 		bike: inLockOrder(bikeMesh, (j) => (newPipes && j === SLIM_PIPES ? APART : swap.lock(j))),
-		// ...nor the rider's own boots under the armour's...
-		rider: inLockOrder(riderMesh, (j) =>
-			worn && /^(foot|toe)_/.test(j) ? APART : lockOf(j, 'rider')
-		),
-		// ...and the armour's of both, always.
-		armour: inLockOrder(shell, (j) =>
-			pipes.has(j) ? APART : boots.has(j) ? WORN : lockOf(j, 'armour')
-		)
+		rider: inLockOrder(riderMesh, (j) => lockOf(j, 'rider')),
+		// ...and the armour's, always.
+		armour: inLockOrder(shell, (j) => (pipes.has(j) ? APART : lockOf(j, 'armour')))
 	};
 	const flashes = [bikeMesh, riderMesh, shell].map((m) => flashOf(m.material!));
 	const ALL = LOCK_ORDER.length;
@@ -190,7 +160,6 @@ export function createCycloneSwapModel(
 	let rolled = 0;
 	let changed = 0;
 	let stood = false;
-	let seated = true;
 
 	/** The armour's joints in one another as it does `pose`. */
 	const stanceOf = (pose: StancePose): Map<string, JointAt> => {
@@ -218,8 +187,7 @@ export function createCycloneSwapModel(
 	};
 	const show = (k: number) => {
 		const on = lockedAt(k);
-		// With nobody on the bike, nobody's boots.
-		showParts(shell, runs.armour, APART, k > 0 || seated ? on : WORN);
+		showParts(shell, runs.armour, APART, on);
 		showParts(riderMesh, runs.rider, on, ALL);
 		showParts(bikeMesh, runs.bike, on, ALL);
 		if (on < ALL) armour.glow('flash', 0);
@@ -242,16 +210,8 @@ export function createCycloneSwapModel(
 		if (rides) bare.ride(...rides);
 		bare.roll(rolled);
 	};
-	/** The boots on the rider's feet, and the pipes on the bike's tail, as those are now. */
+	/** The pipes on the bike's tail, as that is now. */
 	const mount = () => {
-		if (boots.size) {
-			const feet = placed(jointsOf(rider));
-			const legs = placed(jointsOf(suit));
-			for (const [name, at] of boots) {
-				const shin = legs.get(joints.find((j) => j.name === name)!.parent!)!;
-				put(suit, new Map([[name, { ...from(shin, within(feet.get(name)!, at)), size: 1 }]]));
-			}
-		}
 		if (!pipes.size) return;
 		const on = placed(jointsOf(bike)).get(PIPE_TAIL)!;
 		const pack = placed(jointsOf(suit)).get('pack')!;
@@ -293,17 +253,6 @@ export function createCycloneSwapModel(
 		mount() {
 			if (changed === 0) mount();
 		},
-		smudge(harm, armoured) {
-			bare.smudge(harm, armoured);
-			// The boots with the rest of the suit.
-			if (worn) wearSmudges(shell.material!, smudgesAt(harm, armoured));
-		},
-		seat(on) {
-			bare.seat(on);
-			if (seated === on) return;
-			seated = on;
-			show(changed);
-		},
 		joint: (name) => suit.get(name) ?? bare.joint(name),
 		change: (k) => change(Math.min(1, Math.max(0, k))),
 		stand(to, k = 1) {
@@ -341,9 +290,7 @@ export function createCycloneSwapModel(
 		ride(pose, road) {
 			rides = pose && [pose, road];
 			// Part changed, it is posed as the change is.
-			if (changed !== 0) return;
-			bare.ride(pose, road);
-			mount();
+			if (changed === 0) bare.ride(pose, road);
 		},
 		roll(metres) {
 			rolled = metres;
