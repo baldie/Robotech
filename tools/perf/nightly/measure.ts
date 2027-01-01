@@ -24,6 +24,8 @@ const SAMPLE_MS = 3000;
 /** One frame of a fight: a 60 Hz step each, as in play. */
 const FRAME_MS = 17;
 const WAIT_MS = 60_000;
+/** Real time between frames under the loading card: the graphics card's compiler works in it, not in the fake clock's. */
+const COMPILE_MS = 20;
 
 // Strings run in the page: tools have no DOM types.
 const REAL_CLOCK = `window.__realNow = performance.now.bind(performance);`;
@@ -83,6 +85,26 @@ async function still(page: Page, url: string): Promise<PageLoad> {
 	};
 }
 
+/**
+ * Plays the loading card out, as a player gets it (#4269): what it compiles behind the black was
+ * else compiled in the timed fight. The run's clock starts as it opens, so every load starts alike.
+ */
+export async function openCard(
+	page: Pick<Page, 'evaluate' | 'waitForTimeout'> & {
+		readonly clock: Pick<Page['clock'], 'fastForward'>;
+	},
+	waitMs = WAIT_MS
+): Promise<void> {
+	const until = Date.now() + waitMs;
+	while ((await page.evaluate('document.body.dataset.card')) !== 'open') {
+		if (Date.now() > until) throw new Error('the loading card never opened');
+		await page.clock.fastForward(FRAME_MS);
+		await page.waitForTimeout(COMPILE_MS);
+	}
+	const ready = await page.evaluate('document.body.dataset.biomeReady');
+	if (ready !== 'ready') throw new Error(`the loading card gave up waiting: ${String(ready)}`);
+}
+
 async function fight(page: Page, url: string, scene: Scene): Promise<PageLoad> {
 	await page.addInitScript(REAL_CLOCK);
 	await page.clock.install({ time: 0 });
@@ -93,9 +115,10 @@ async function fight(page: Page, url: string, scene: Scene): Promise<PageLoad> {
 	if (/biome=(city|earth)/.test(scene.query) && !(await waitForFlag(page, CITY_PROPS_SETTLED)))
 		throw new Error('the props never loaded');
 	await page.waitForFunction('globalThis.__robotechPerf');
+	await openCard(page);
 	await page.locator('#scene').focus();
 	await page.mouse.move(VIEW.width / 2, VIEW.height / 2);
-	await page.evaluate('globalThis.__robotechPerf.play.watch(true)');
+	await page.evaluate('window.__work = []; globalThis.__robotechPerf.play.watch(true)');
 	const frames: number[] = [];
 	const marks: { name: string; from: number; to: number }[] = [];
 	const lines: string[] = [];
@@ -136,8 +159,9 @@ export async function loadScene(browser: Browser, base: string, scene: Scene): P
 		page.setDefaultTimeout(WAIT_MS);
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		const perf = scene.parts ? 'on' : 'hold';
-		const url = `${base}?${noCard(`${scene.query}&perf=${perf}`)}`;
+		// A fight plays the loading card first; a still view waits on the real clock instead.
+		const words = scene.parts ? 'perf=on&biomecard=on' : 'perf=hold';
+		const url = `${base}?${noCard(`${scene.query}&${words}`)}`;
 		const load = await (scene.parts ? fight(page, url, scene) : still(page, url));
 		if (errors.length) throw new Error(`the game threw: ${errors[0]}`);
 		return load;

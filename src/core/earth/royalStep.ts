@@ -64,7 +64,7 @@ export const stepOne = (
 	stepRoyal(s, faced(quarry, step.run), world, STEP_MS, {
 		pulses,
 		shots: shotsOf(step),
-		salvo: !!step.armour?.salvo,
+		salvo: !!step.armour?.away,
 		inbound: inboundOf(step.run),
 		others,
 		parked: [...(step.run.cars ?? []), ...(step.run.drive ? [step.run.drive] : [])],

@@ -38,3 +38,22 @@ describe('`?shotbunch=N`, for a capture (#3417)', () => {
 		for (const s of on.scouts!) expect(s.alert.state).not.toBe('unaware');
 	});
 });
+
+it('`?shotbunch=claw:<deg>` has a Scout claw the rider on foot, from that far round (#4082)', () => {
+	const stage = pickShotBunch('?shotbunch=claw:-90');
+	expect(stage).toEqual({ kind: 'bunch', count: 1, claw: true, afoot: -90 });
+	expect(['claw:x', 'claw:200', 'claw:1.5'].map((w) => pickShotBunch(`?shotbunch=${w}`))).toEqual([
+		null,
+		null,
+		null
+	]);
+	expect(isRunStart(from(stage!))).toBe(true);
+	expect(isRunStart(from({ ...stage!, afoot: 200 }))).toBe(false);
+	const run = startRun(rules, from(stage!));
+	expect(run.drive ?? null).toBeNull();
+	const { x, z } = run.foot!.position;
+	const s = run.scouts![0]!.position;
+	const { facing } = run.foot!;
+	// To their left.
+	expect((s.x - x) * Math.cos(facing) - (s.z - z) * Math.sin(facing)).toBeLessThan(-2);
+});

@@ -11,13 +11,20 @@ import { buildCityRules } from '../net/cityRules';
 import { code, hands } from '../players/hands.checks';
 import { pilotInvincible, stepRun, type Run, type RunRules } from '../run';
 import { LAYER } from '../world/layers';
-import { away, begin, rules, sim, world } from './flowers.checks';
+import { away as awayIn, begin as beginIn } from './flowers.checks';
 import { INDOORS } from './indoors';
 import { grown, openGround } from './openGround';
 import { isRuinId, RUIN_CHECKS, RUIN_IDS, type RuinId } from './ruinPlans';
 import { checkRuins, ruinPoint } from './ruins.checks';
 import { SCOUT, scoutAt } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
+
+/** The gas stations as the wrecks they were (#3405), which `?gaspumps=off` brings back (#4345); a whole one is gasStation.test.ts's. */
+const WRECKS = '&gaspumps=off';
+const { sim, world } = townOf(5, WRECKS);
+const rules = buildCityRules(dataOf(5, WRECKS), code, { sim });
+const begin = (r = rules): Run => beginIn(r);
+const away = (run: Run): Run => awayIn(run, rules);
 
 const { layout } = sim;
 
@@ -241,8 +248,8 @@ describe('standing ruins in the Earth town (#3405)', () => {
 	] as const)(
 		'one Invid Scout steps to where its claw can get at a pilot in %s (%d, %d) (#3995, from %d m, seed %i)',
 		(kind, lx, lz, off, seed) => {
-			const { sim } = townOf(seed);
-			const town = buildCityRules(dataOf(seed), code, { sim });
+			const { sim } = townOf(seed, WRECKS);
+			const town = buildCityRules(dataOf(seed, WRECKS), code, { sim });
 			const b = sim.layout.buildings.find((x) => x.prefab?.id === kind)!;
 			const pilotAt = ruinPoint(b, lx, 0, lz);
 			const from = ruinPoint(b, lx, 0, lz + off);

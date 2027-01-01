@@ -27,6 +27,7 @@ import {
 	crying,
 	grown,
 	PATCH,
+	podsIn,
 	ripeFlowers,
 	shelterOf,
 	type FlowerTuning,
@@ -60,6 +61,7 @@ function patchNow(run: Run, rules: RunRules): number | null {
 	if (Math.abs(y) > level) return null;
 	const k = kit.at.findIndex(
 		(p, i) =>
+			p.kind !== 'hive' &&
 			Math.hypot(p.x - x, p.z - z) <= near &&
 			grown(run.flowers, i, run.clock, kit.tuning) >= 1 &&
 			facesPlace(run, rules, p, PATCH.ring[1])
@@ -298,11 +300,12 @@ function brushes(step: RunStep, rules: RunRules): RunStep {
 
 /** What the plants hide from the Invid this step (#3586, #3733): undefined with `?flowershelter=off`, or every one bare. */
 const shelterNow = (run: Run, { flowers: kit }: RunRules): Shelter | undefined =>
-	kit?.shelter && shelterOf(kit.at, run.flowers, run.clock, kit.tuning);
+	kit?.shelter && shelterOf(kit.at, run.flowers, run.clock, kit.tuning, !run.hive?.alarm);
 
 /** What `RunRules.flowers` brings with it, for `stepRun` and the page. */
 export const FLOWER_CODE = {
 	ripeFlowers,
+	podsIn,
 	pullOffer,
 	pullHold,
 	holdPull,

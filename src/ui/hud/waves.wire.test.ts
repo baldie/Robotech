@@ -13,7 +13,10 @@ import {
 	type Run,
 	type RunRules
 } from '../../core/run';
+import { biomeName } from '../../core/biomeCard/card';
+import { pickBiome } from '../../core/city/pick';
 import { citySim } from '../../core/city/simCity';
+import { canMark, nextBiome } from '../../core/continue/continue';
 import { TIERS } from '../../core/combat/damage';
 import { createArmour } from '../../core/drive/armour';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
@@ -69,9 +72,10 @@ function openedInSpace(next: string | null = null) {
 	const refocus = vi.fn();
 	const again = vi.fn();
 	const onward = vi.fn();
+	const strip = vi.fn();
 	const waves = wireWaves({
 		hud: hud as unknown as HTMLElement,
-		waveHud: { update() {} } as Parameters<typeof wireWaves>[0]['waveHud'],
+		waveHud: { update: strip } as Parameters<typeof wireWaves>[0]['waveHud'],
 		run: () => run,
 		rules: () => rules,
 		device: () => 'mouse',
@@ -84,6 +88,8 @@ function openedInSpace(next: string | null = null) {
 		input: { pressBuy, pressReady, storeCursor: () => 0, setStock() {} }
 	});
 	return {
+		/** What the strip of wave pips was last told. */
+		strip: () => strip.mock.lastCall?.[0],
 		spaceEconomy: rules.economy ?? null,
 		pressBuy,
 		pressReady,
@@ -105,6 +111,12 @@ function openedInSpace(next: string | null = null) {
 			return root.hidden || box.hidden
 				? null
 				: box.all((e) => e.className === 'clock')[0]!.textContent;
+		},
+		/** The closed-shop hint's words, when on screen (#4165). */
+		shut() {
+			const root = hud.all((e) => e.id === 'economy')[0];
+			const hint = root?.all((e) => e.className === 'shut')[0];
+			return root && !root.hidden && hint && !hint.hidden ? hint.textContent : null;
 		},
 		/** The store's list, when it is on screen. */
 		store() {
@@ -198,6 +210,22 @@ describe('the lull between waves on Earth (#2906)', () => {
 		expect(fight.scouts).toHaveLength(invidCount(2));
 		page.show(fight, third);
 		expect(page.clock()).toBeNull();
+	});
+
+	it('has a pip for each wave there is to beat: eight on Earth, three with the word for them, three in the city (#4358)', () => {
+		const page = openedInSpace();
+		const pips = (search: string) => {
+			const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+			const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
+			const rules = buildCityRules(data, code, { sim });
+			page.show(startRun(rules, { from: 'deck', speed: 0, stages: [] }), rules);
+			return page.strip().count as number;
+		};
+		const earth = '?biome=earth&cityseed=5&at=chase';
+		expect([pips(earth), pips(`${earth}&earthwaves=3`)]).toEqual([8, 3]);
+		const city = stood('chase', '', () => []);
+		page.show({ ...city.run, waves: { ...city.run.waves!, phase: 'fighting' } }, city.rules);
+		expect(page.strip().count).toBe(3);
 	});
 
 	it('hides the next-wave countdown on the HUD through a prolonged chase until the opening Scout is defeated (#3597)', () => {
@@ -334,11 +362,92 @@ describe('the lull between waves on Earth (#2906)', () => {
 	});
 });
 
+describe('the closed-shop hint near Lunk’s truck (#4165)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('says to come back between waves near a truck in a fight, on foot, on the bike and in armor, and swaps for the shop when the wave ends', () => {
+		const rulesOf = (words: string) => {
+			const search = `?biome=earth&cityseed=5&at=yard${words}`;
+			const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+			const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
+			return buildCityRules(data, code, { sim });
+		};
+		const fight = rulesOf('&wave=3');
+		const lull = rulesOf('&wave=lull');
+		const truck = fight.trucks!.at[0]!;
+		const tail = truckTail(truck, 1.5);
+		const side = truckTail(truck, 0.4, -1.8);
+		const far = truckTail(truck, 14);
+		const base = startRun(fight, { from: 'deck', speed: 0, stages: [] });
+		const bike = base.cars![0]!;
+		const mounted = stepRun(
+			placePilot(
+				{ ...base, tank: { level: 10, max: 10 } },
+				fight,
+				{ x: bike.x, y: 0, z: bike.z - 0.9 },
+				0
+			),
+			use,
+			fight
+		).run;
+		expect(mounted.drive?.cls).toBe('cyclone');
+		const at = (p: { x: number; z: number }, armour = false): Run => ({
+			...mounted,
+			tank: { level: 10, max: 10 },
+			drive: {
+				...mounted.drive!,
+				x: p.x,
+				y: 0,
+				z: p.z,
+				heading: truck.yaw + Math.PI,
+				vx: 0,
+				vz: 0,
+				...(armour ? { armour: { ...createArmour(), k: 1, up: true } } : {})
+			},
+			foot: { ...mounted.foot!, position: { x: p.x, y: 0, z: p.z } }
+		});
+		const onFoot = (p: { x: number; z: number }): Run =>
+			placePilot(
+				{ ...base, tank: { level: 10, max: 10 } },
+				fight,
+				{ x: p.x, y: 0, z: p.z },
+				truck.yaw + Math.PI
+			);
+		const cases: readonly (readonly [string, (p: { x: number; z: number }) => Run, typeof tail])[] =
+			[
+				['on foot', onFoot, tail],
+				['on the bike', (p) => at(p), tail],
+				['in Cyclone armor', (p) => at(p, true), side]
+			];
+		for (const [label, make, near] of cases) {
+			const page = openedInSpace();
+			expect(base.waves?.phase, label).toBe('fighting');
+			page.show(make(near), fight);
+			expect(page.shut(), `${label}: hint near`).toBe('Come back between waves.');
+			expect(page.store(), label).toBeNull();
+			page.show(make(far), fight);
+			expect(page.shut(), `${label}: hint clears away`).toBeNull();
+			// The wave ends while the pilot stays: the usual shop, no hint.
+			const quiet = make(near);
+			const opens = Math.ceil((TRUCK.gateMs / 1000) * 60) + 2;
+			let now: Run = { ...quiet, waves: { ...quiet.waves!, phase: 'quiet' } };
+			for (let t = 0; t < opens; t++) now = stepRun(now, hands(), lull).run;
+			page.show(now, lull);
+			expect(page.shut(), `${label}: hint gone in the lull`).toBeNull();
+			expect(page.store(), `${label}: shop open`).not.toBeNull();
+		}
+	});
+});
+
 describe('Continue to next level (#2907)', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('is on the Victory screen with a next biome, and goes on, never again', () => {
-		const page = openedInSpace('Earth');
+	it('is on a default single-player win, and goes on, never again (#3413)', () => {
+		// As main.ts asks it, for a plain link: no switch anywhere (main.test.ts holds the call).
+		const kept = { getItem: () => null, setItem() {}, removeItem() {} };
+		const next = nextBiome({ canLeave: canMark(kept), from: pickBiome(''), shared: false });
+		expect(next).toBe('earth');
+		const page = openedInSpace(biomeName(next!).name);
 		const { rules, run } = stood('chase', '&wave=won', () => []);
 		const won = { ...run, waves: { ...run.waves!, phase: 'won' as const, phaseMs: 60_000 } };
 		page.show(won, rules);

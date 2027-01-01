@@ -551,8 +551,9 @@ export const TREE_KITS: readonly KitId[] = ['trees', 'grove'];
 
 /** The accent trees (#1045), each with its `.mid` and `.far`. */
 const JS_TREE_ITEM = new RegExp(`^jsprops/(${JS_TREES.join('|')})(\\.mid|\\.far)?$`);
-/** The Earth town's trees (#3407, core/earth/naturePlans): oaks, birches, dead trees and Joshua trees. */
-const NATURE_TREE_ITEM = /^nature\/(oak-[abc]|birch-[ab]|dead-tree|dead-desert-tree|joshua-tree)$/;
+/** The Earth town's trees (#3407, core/earth/naturePlans): oaks, birches, dead trees and Joshua trees, with their `.mid` and `.far` (#4294). */
+const NATURE_TREE_ITEM =
+	/^nature\/(oak-[abc]|birch-[ab]|dead-tree|dead-desert-tree|joshua-tree)(\.mid|\.far)?$/;
 
 /** Whether an item is a tree, of any kit: it breaks, falls, burns and sounds as one. */
 export function isTreeItem(item: string): boolean {
@@ -1111,12 +1112,24 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'ruins/water-tower.far': [6.7, 17.3, 6.7],
 	// The Earth town's plants and rocks (#3407, core/earth/naturePlans).
 	'nature/oak-a': [5.447, 6.38, 5.426],
+	'nature/oak-a.mid': [5.447, 6.38, 5.426],
+	'nature/oak-a.far': [5.447, 6.38, 5.426],
 	'nature/oak-b': [4.984, 5.294, 3.675],
+	'nature/oak-b.mid': [4.984, 5.294, 3.675],
+	'nature/oak-b.far': [4.984, 5.294, 3.675],
 	'nature/oak-c': [6.598, 8.167, 7.256],
+	'nature/oak-c.mid': [6.598, 8.167, 7.256],
+	'nature/oak-c.far': [6.598, 8.167, 7.256],
 	'nature/birch-a': [3.141, 8.165, 3.043],
+	'nature/birch-a.mid': [3.141, 8.165, 3.043],
+	'nature/birch-a.far': [3.141, 8.165, 3.043],
 	'nature/birch-b': [2.586, 7.065, 2.441],
+	'nature/birch-b.mid': [2.586, 7.065, 2.441],
+	'nature/birch-b.far': [2.586, 7.065, 2.441],
 	'nature/dead-tree': [6.025, 7.522, 5.168],
+	'nature/dead-tree.far': [6.025, 7.522, 5.168],
 	'nature/dead-desert-tree': [3.931, 5.278, 3.339],
+	'nature/dead-desert-tree.far': [3.931, 5.278, 3.339],
 	'nature/joshua-tree': [3.356, 4.065, 3.292],
 	'nature/boulder': [5.072, 3.144, 4.862],
 	'nature/rock-c': [4.361, 1.401, 3.593],
@@ -1689,13 +1702,25 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'ruins/water-tower': 1384,
 	'ruins/water-tower.far': 473,
 	// The Earth town's plants and rocks (#3407, core/earth/naturePlans).
-	'nature/oak-a': 264,
-	'nature/oak-b': 218,
-	'nature/oak-c': 310,
-	'nature/birch-a': 204,
-	'nature/birch-b': 204,
-	'nature/dead-tree': 602,
-	'nature/dead-desert-tree': 602,
+	'nature/oak-a': 2494,
+	'nature/oak-a.mid': 1132,
+	'nature/oak-a.far': 264,
+	'nature/oak-b': 2143,
+	'nature/oak-b.mid': 968,
+	'nature/oak-b.far': 218,
+	'nature/oak-c': 3000,
+	'nature/oak-c.mid': 1332,
+	'nature/oak-c.far': 310,
+	'nature/birch-a': 3185,
+	'nature/birch-a.mid': 1321,
+	'nature/birch-a.far': 204,
+	'nature/birch-b': 3130,
+	'nature/birch-b.mid': 1322,
+	'nature/birch-b.far': 204,
+	'nature/dead-tree': 1512,
+	'nature/dead-tree.far': 602,
+	'nature/dead-desert-tree': 1512,
+	'nature/dead-desert-tree.far': 602,
 	'nature/joshua-tree': 722,
 	'nature/boulder': 120,
 	'nature/rock-c': 140,

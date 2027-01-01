@@ -18,8 +18,8 @@
  * per-socket message rate cap, and a heartbeat that drops a dead socket. A bad
  * message is dropped and counted; a socket that keeps sending them is closed.
  *
- * The room protocol is core's (core/net/mp/messages `MP_VERSION`, 26 since
- * #4077), bundled in: a page refuses a relay on another version, so a bump
+ * The room protocol is core's (core/net/mp/messages `MP_VERSION`, 27 since
+ * #4080), bundled in: a page refuses a relay on another version, so a bump
  * there has to redeploy this server (the relay deploy fires on `src/server`).
  */
 import { randomUUID } from 'node:crypto';
@@ -82,6 +82,8 @@ export interface MpServerOptions {
 	readonly earthScores?: ScoreStore;
 	/** ...and Fastest runs, a list of its own at `/scores/speed` (#3750). */
 	readonly speedScores?: ScoreStore;
+	/** ...and those of eight waves, at `/scores/speed8` (#4358). */
+	readonly speed8Scores?: ScoreStore;
 	/** Where David's sessions are kept (#3864, src/server/timings); absent, in memory. */
 	readonly timings?: TimingsFiles;
 	/** Maximum number of concurrent rooms before answering `busy` (#2214). */
@@ -284,6 +286,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				playing: roster.length,
 				seats: w.seats,
 				taken: roster.map((r) => r.colour),
+				held: w.room.dropped,
 				createdAt: w.createdAt
 			};
 		});
@@ -296,15 +299,17 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 				playing: 0,
 				seats,
 				taken: [],
+				held: [],
 				createdAt: Date.now()
 			});
-		const sorted = sortWorlds(raw).map(({ id, biome, wave, playing, seats: s, taken }) => ({
+		const sorted = sortWorlds(raw).map(({ id, biome, wave, playing, seats: s, taken, held }) => ({
 			id,
 			biome,
 			wave,
 			playing,
 			seats: s,
-			taken
+			taken,
+			...(held.length > 0 ? { held } : {})
 		}));
 		const playing = sorted.reduce((sum, w) => sum + w.playing, 0);
 		return { worlds: sorted, playing };
@@ -319,9 +324,13 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		list: 'speed',
 		...(options.speedScores && { store: options.speedScores })
 	});
+	const speed8Scores = createScoreBoard({
+		list: 'speed8',
+		...(options.speed8Scores && { store: options.speed8Scores })
+	});
 	// Each board keeps its own post gate so a finished run can submit once to Earth and Fastest runs together (#3750).
 	const boards = new Map(
-		[scores, earthScores, speedScores].map((board) => [
+		[scores, earthScores, speedScores, speed8Scores].map((board) => [
 			`/scores${listPath(board.list)}`,
 			{ board, gate: createPostGate() }
 		])
@@ -366,7 +375,7 @@ export async function startMpServer(options: MpServerOptions): Promise<MpServer>
 		);
 	}
 
-	/** `/scores` (#1589), Earth's (#2906), or Fastest runs (#3750). */
+	/** `/scores` (#1589), Earth's (#2906), or either Fastest runs (#3750, #4358). */
 	function scoresRoute(
 		req: IncomingMessage,
 		res: ServerResponse,

@@ -1,7 +1,7 @@
 /**
  * `?shotroyal=<m>` (#3432, capture and test only; `sim`): the pilot on foot in the Earth
  * town's main street, the pink Royal Command Battloid hanging that far up it, and five
- * Scouts under it that have seen nobody. `?shotroyal=<m>:roused`: they have just fired; `:green`: the green one.
+ * Scouts under it that have seen nobody. `?shotroyal=<m>:roused`: they have just fired; `:green` or `:black`: that one.
  * Standard on Earth (`#3745`); `?bigger=off` turns it off.
  */
 import { placePilot } from '../onfoot/placePilot';
@@ -13,7 +13,7 @@ export interface RoyalStage {
 	readonly kind: 'royal';
 	readonly off: number;
 	readonly roused: boolean;
-	/** Which of the two; absent, the pink one. */
+	/** Which of them; absent, the pink one. */
 	readonly hue?: RoyalHue;
 }
 
@@ -38,9 +38,8 @@ export const isRoyalStage = (x: Readonly<Record<string, unknown>>): boolean =>
 export function pickShotRoyal(search: string): RoyalStage | null {
 	const [far, word, ...rest] = (new URLSearchParams(search).get('shotroyal') ?? '').split(':');
 	const off = Number(far || NaN);
-	if (!isOff(off) || rest.length || (word !== undefined && word !== 'roused' && word !== 'green'))
-		return null;
-	const hue = word === 'green' ? ({ hue: word } as const) : {};
+	const hue = word === 'green' || word === 'black' ? ({ hue: word } as const) : null;
+	if (!isOff(off) || rest.length || (word !== undefined && word !== 'roused' && !hue)) return null;
 	return { kind: 'royal', off, roused: word === 'roused', ...hue };
 }
 

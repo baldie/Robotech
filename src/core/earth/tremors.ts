@@ -39,6 +39,8 @@ export type Tremor =
 			readonly at: Vec3;
 			readonly speed: number;
 	  }
+	/** An Enforcer's body, killed, hits the ground (#4167). */
+	| { readonly kind: 'crash'; readonly who: 'enforcer'; readonly at: Vec3 }
 	/** A beam is on the ground here, this tick. */
 	| { readonly kind: 'beam'; readonly who: 'enforcer'; readonly at: Vec3 };
 
@@ -47,6 +49,8 @@ export const TREMOR = {
 	step: { heavy: 1.4, near: 10, range: 320 },
 	/** ...and its landing is this many times that. */
 	land: 1.5,
+	/** ...and all of it falling over, killed (#4167). */
+	crash: 2.2,
 	/** Any other's hard landing: one thump, for whoever is close by. */
 	thump: { heavy: 1.3, near: 6, range: 45 },
 	/** A landing is hard from this fast (m/s down): a drop of about a metre. */
@@ -73,6 +77,7 @@ export function tremorShake(ear: Vec3, t: Tremor): number {
 		const { hit, range: hitRange } = TREMOR.beam;
 		return hitShake(ear, t.at, false, { ...defaultFootShake, hit, hitRange });
 	}
+	if (t.kind === 'crash') return from(TREMOR.step) * TREMOR.crash;
 	if (t.who === 'enforcer') return from(TREMOR.step) * (t.kind === 'land' ? TREMOR.land : 1);
 	if (t.kind === 'step' || t.speed < TREMOR.hard || onSand(t.at)) return 0;
 	return from(TREMOR.thump) * (1 + STOMP.landBoost * Math.min(1, t.speed / STOMP.landSpeed));
@@ -80,7 +85,8 @@ export function tremorShake(ear: Vec3, t: Tremor): number {
 
 /**
  * The strongest of `tremors` as the player feels it: all of it on foot, all of
- * it fainter in the Cyclone's armour, and on the Cyclone only a beam (#1498, #1735).
+ * it fainter in the Cyclone's armour, and on the Cyclone only a beam (#1498, #1735)
+ * and an Enforcer crashing down, one of the town's big moments (#1628, #4167).
  */
 export function tremorFelt(
 	run: Pick<Run, 'drive'>,
@@ -90,6 +96,8 @@ export function tremorFelt(
 	if (!tremors) return 0;
 	const armoured = inArmour(run.drive);
 	const riding = !!run.drive && !armoured;
-	const felt = tremors.filter((t) => !riding || t.kind === 'beam').map((t) => tremorShake(ear, t));
+	const felt = tremors
+		.filter((t) => !riding || t.kind === 'beam' || t.kind === 'crash')
+		.map((t) => tremorShake(ear, t));
 	return Math.max(0, ...felt) * (armoured ? TREMOR.armour : 1);
 }

@@ -267,6 +267,46 @@ describe('the deep wire check refuses every bad shape (#1556, spec section 4.4)'
 		expect(MP_VERSION).toBeGreaterThan(24);
 	});
 
+	it('takes a pilot braking and looking round, and never a craft doing either (#4080)', () => {
+		const foot = { ...pose, body: 'pilot' };
+		expect(isRoomUp(input([good], { ...foot, stance: 'brake', look: -0.7 }))).toBe(true);
+		for (const look of [0, 4, NaN, '1', null])
+			expect(isRoomUp(input([good], { ...foot, look })), String(look)).toBe(false);
+		expect(isRoomUp(input([good], { ...pose, stance: 'brake' }))).toBe(false);
+		expect(isRoomUp(input([good], { ...pose, look: 0.7 }))).toBe(false);
+		expect(MP_VERSION).toBeGreaterThan(26);
+	});
+
+	it('takes a pilot reacting, and never a craft so nor a reaction there is not (#4082)', () => {
+		const foot = { ...pose, body: 'pilot' };
+		for (const reacts of ['claw', 'glass', 'land', 'flinch']) {
+			expect(isRoomUp(input([good], { ...foot, reacts, shove: 3.14 }))).toBe(true);
+			expect(isRoomUp(input([good], { ...pose, reacts }))).toBe(false);
+		}
+		for (const bad of [{ reacts: 'sneeze' }, { shove: 4 }, { shove: NaN }, { shove: '1' }])
+			expect(isRoomUp(input([good], { ...foot, ...bad })), JSON.stringify(bad)).toBe(false);
+		expect(MP_VERSION).toBeGreaterThan(28);
+	});
+
+	it('takes a pilot with their hands at a job, and never a craft so nor a job there is not (#4083)', () => {
+		const foot = { ...pose, body: 'pilot' };
+		for (const job of ['wind', 'throw', 'pour', 'scrap', 'mine', 'beacon']) {
+			expect(isRoomUp(input([good], { ...foot, job }))).toBe(true);
+			expect(isRoomUp(input([good], { ...pose, job }))).toBe(false);
+		}
+		for (const job of ['juggle', 1, null])
+			expect(isRoomUp(input([good], { ...foot, job })), String(job)).toBe(false);
+		expect(MP_VERSION).toBeGreaterThan(29);
+	});
+
+	it('takes a pilot thrown off a Cyclone and rolling, and never a craft so (#4093)', () => {
+		for (const stance of ['thrown', 'roll']) {
+			expect(isRoomUp(input([good], { ...pose, body: 'pilot', stance }))).toBe(true);
+			expect(isRoomUp(input([good], { ...pose, stance }))).toBe(false);
+		}
+		expect(MP_VERSION).toBeGreaterThan(27);
+	});
+
 	it('refuses a room message of the wrong shape, and takes the right ones', () => {
 		expect(isRoomDown({ kind: 'snap', data: [1, 'x'] })).toBe(false);
 		expect(isRoomDown({ kind: 'welcome', v: MP_VERSION, you: 'one', tick: 0, roster: [] })).toBe(

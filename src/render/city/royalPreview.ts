@@ -1,5 +1,5 @@
 // The Royal Command Battloid for "Model preview" and the check sheet, in each of its
-// paints (#3427, #3429, ./modelPreviews).
+// paints (#3427, #3429, #4359, ./modelPreviews).
 import type { PreviewLoad } from './modelPreviews';
 import { createRoyalModel, loadRoyal, type RoyalPaint } from './royalModel';
 import { ACTS, createRoyalRig, poseAt, strike, type RoyalAct } from './royalMoves';
@@ -41,7 +41,7 @@ export default (paint: RoyalPaint): PreviewLoad =>
 			// It walks 7 m toward you, flies 10, and falls its own length.
 			ahead: 28,
 			make() {
-				const model = createRoyalModel(scene, file);
+				const model = createRoyalModel(scene, file, paint);
 				const rig = createRoyalRig(model);
 				return {
 					root: model.root,

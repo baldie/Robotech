@@ -1,8 +1,9 @@
 /**
  * The opening on Earth (#2913; the design is #2734, beats 1 to 5): hidden
  * behind crates in the yard beyond the mesa while the Invid patrol past its
- * fence, the player finds an empty Cyclone, finds it Protoculture, and starts
- * it. Then every one of them turns, at the same moment. Nobody says why.
+ * board fence, the player fills an empty Cyclone from the two canisters they
+ * carry (#4330), and starts it. Then every one of them turns, at the same
+ * moment. Nobody says why.
  *
  * David: "The player can have a lot of time." So the yard is safe for as long
  * as they like: the patrol walks set rounds (`posesAt`) and finds nobody, and
@@ -12,8 +13,9 @@
  * from, all of it a function of the opening's own record; ./openingStep plays
  * it. Of its parts, all but the yard hold the player:
  *
- * - `land`: a shadow passes over, one lands just past the crates, its eye goes
- *   over them, stops, and moves on (Scout's addition).
+ * - `land`: a shadow passes over, one lands just past the fence, its eye sweeps
+ *   along it from its right to its left, and the Regis, through it, has them go
+ *   on looking (#4330).
  * - `yard`: the player's, till the engine catches.
  * - `start`: close on the engine, running.
  * - `turn`: the Invid, walking, and then not. A cut, so they are where the
@@ -26,7 +28,7 @@
 import type { Placement } from '../city/dressing';
 import type { Carried } from '../continue/continue';
 import { clamp, type Vec3 } from '../math';
-import { YARD_MOUTH, type Spot } from './passage';
+import { YARD, YARD_MOUTH, type Spot } from './passage';
 import { FLY, type Flight } from './scoutFly';
 
 export type OpeningPhase = 'land' | 'yard' | 'start' | 'turn' | 'ride';
@@ -54,7 +56,7 @@ export interface Pose extends Spot {
 	/** m/s along it, and metres gone, for its feet. */
 	readonly speed: number;
 	readonly walked: number;
-	/** Reared up, staring: at the crates, or at the engine. */
+	/** Reared up, staring at the engine. */
 	readonly sees: boolean;
 	/** On its ball of thrust (#3301). */
 	readonly flight?: Flight;
@@ -62,7 +64,7 @@ export interface Pose extends Spot {
 
 export const OPENING = {
 	/** How long each part that holds the player lasts, ms. */
-	landMs: 6400,
+	landMs: 6800,
 	startMs: 2000,
 	turnMs: 2800,
 	/** A press this soon into the landing was meant for what came before it, ms: it skips nothing. */
@@ -71,7 +73,9 @@ export const OPENING = {
 	beatMs: 500,
 	aboutMs: 420,
 	/** How many there are. */
-	patrol: 5
+	patrol: 5,
+	/** Canisters on the player's belt as it starts (#4330). */
+	cans: 2
 } as const;
 
 /** A spot in the yard or round it: so far west of its mouth, so far north. */
@@ -97,8 +101,6 @@ export const openingBike = (): Vec3 & { heading: number } => ({
 	y: 0,
 	heading: EAST
 });
-/** The one cell, in a nook of the crates across the yard from it. */
-export const openingCell = (): Vec3 => ({ ...yardAt(22.9, 15), y: 0 });
 
 /** The crates the player hides behind, two high with a gap to look through: how far west, north and up. */
 const HIDE: readonly (readonly [number, number, number])[] = [
@@ -188,18 +190,23 @@ const LANDS = round(NEAR, 1);
 export const DOWN_SUN = { x: -2.014, z: 2.578 } as const;
 /** Down at so many ms, from so high (m), its shadow from here; its legs come under it from so high (m, #3301). */
 const LANDING = { downMs: 2100, up: 22, shade: yardAt(24, 17), feet: 4 } as const;
-/** Which way it faces from then on: over the crates, a little past, back onto them, and off along its round. Ms and radians. */
+/** Which way it faces from then on: from its right to its left, past the crates; there while she speaks; and off along its round. Ms and radians. */
 const LOOKS: readonly (readonly [number, number])[] = [
 	[2500, 2.95],
 	[3900, 1.1],
-	[4150, 1.1],
-	[4400, toward(LANDS, openingStart())],
-	[5300, toward(LANDS, openingStart())],
-	[6100, SOUTH]
+	[5900, 1.1],
+	[6700, SOUTH]
 ];
-/** While its eye is lit on the crates, and while it stares, ms. */
-const LIT = [2600, 5500] as const;
-const STARES = [4350, 5300] as const;
+/** While its eye is lit, ms: for the sweep, and no longer. */
+const LIT = [2600, 4050] as const;
+/** How far its light goes (m), from so high to so high, and how wide it is there, to its edge. */
+const LIGHT = { from: 1.3, far: 11, eye: 1.7, low: 0.6, wide: 0.95 } as const;
+
+/** The sweep over, when the Regis has them go on looking (#4330, ./regisLines `SEARCH_ORDER`), ms. */
+const ORDER_MS = 4150;
+/** Whether she gives it between two moments of the landing. */
+export const ordersSearch = (from: number, to: number): boolean =>
+	from < ORDER_MS && to >= ORDER_MS;
 
 function looksAt(ms: number): number {
 	const next = LOOKS.findIndex(([at]) => at > ms);
@@ -234,7 +241,7 @@ function landing(ms: number): Pose {
 		heading: looksAt(ms),
 		speed: 0,
 		walked: 0,
-		sees: ms >= STARES[0] && ms < STARES[1],
+		sees: false,
 		...(flight ? { flight } : {})
 	};
 }
@@ -298,9 +305,9 @@ export function openingView(
 	const ms = o.ms + past;
 	const at = (west: number, north: number, y: number): Vec3 => ({ ...yardAt(west, north), y });
 	if (o.phase === 'land') {
-		// Over the player's shoulder: up at the shadow's maker, then down with it.
+		// Over the player's shoulder, high enough to see over the boards: up at the shadow's maker, then down with it.
 		const k = ease(clamp(ms / LANDING.downMs, 0, 1));
-		return { eye: at(42.3, 15.2, 1.95), target: at(57, 19 - 1.8 * k, 5 - 3.4 * k), near: null };
+		return { eye: at(39.5, 14.6, 4.6), target: at(57, 19 - 1.8 * k, 5 - 3.4 * k), near: null };
 	}
 	if (o.phase === 'start') {
 		const bike = openingBike();
@@ -312,13 +319,16 @@ export function openingView(
 			near: 0.1
 		};
 	}
-	// From behind the fence, low, creeping in once they have turned.
+	// Over the top of the fence, creeping in once they have turned.
 	const on = 0.8 * ease(clamp((ms - OPENING.beatMs) / (OPENING.turnMs - OPENING.beatMs), 0, 1));
-	return { eye: at(47.5 + on, -4.5, 1.5), target: at(70, -3, 1.7), near: null };
+	return { eye: at(49.5 + on, -4.5, 3.2), target: at(70, -3, 1.5), near: null };
 }
 
-/** The light of the lander's eye: from where, to where. Null while it is not looking for anyone. */
-export function gazeAt(o: Opening | undefined, past: number): { from: Vec3; to: Vec3 } | null {
+/** The light of the lander's eye: from where, to where, and whether that is the ground or the fence's boards (#4330). Null while it is not looking for anyone. */
+export function gazeAt(
+	o: Opening | undefined,
+	past: number
+): { from: Vec3; to: Vec3; ground: boolean } | null {
 	if (o?.phase !== 'land') return null;
 	const ms = o.ms + past;
 	if (ms < LIT[0] || ms >= LIT[1]) return null;
@@ -328,5 +338,14 @@ export function gazeAt(o: Opening | undefined, past: number): { from: Vec3; to: 
 		y,
 		z: p.z + Math.cos(p.heading) * d
 	});
-	return { from: along(1.3, 1.7), to: along(11, 0.6) };
+	const { from, far, eye, low, wide } = LIGHT;
+	// The boards stop it, all its width.
+	const [sin, cos] = [Math.sin(p.heading), Math.cos(p.heading)];
+	const fence = YARD_MOUTH.x - YARD.deep - p.x - wide * Math.abs(cos);
+	const to = sin > 0 ? Math.min(far, fence / sin) : far;
+	return {
+		from: along(from, eye),
+		to: along(to, eye + ((low - eye) * (to - from)) / (far - from)),
+		ground: to === far
+	};
 }

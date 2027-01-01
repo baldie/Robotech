@@ -144,7 +144,7 @@ export function buildSpaceRules(data: SpaceRulesData, code: GuardianCode | null)
 		...(pickAimHelp(search) ? { gun: withAimHelp(GUN) } : {}),
 		// Riding the intruder's wake in the chase (#267, kept by David 2026-12-09).
 		slipstream: SLIPSTREAM,
-		// Mission text (#3829), off until David has played it.
+		// Mission text (#3829), on every run (#4103); `?missiontext=off` has none.
 		nudge: pickMissionText(search),
 		guardian:
 			guardianTuning && code

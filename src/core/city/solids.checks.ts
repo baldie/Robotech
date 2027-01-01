@@ -182,7 +182,7 @@ const DRAWN: { readonly [K in PropKind]: ((p: Prop) => P3[]) | 'kit' | 'roof exi
 	beacon: (p) => (p.color === 1 ? boxPoints(p.x, p.z, 0, 0.15, 0.15, p.y, p.y + BEACON_POST) : [])
 };
 
-/** What a kit item looks like, as points: its baked box, but a shelter's open front. */
+/** What a kit item looks like, as points: its baked box, but for what stands open (a shelter, a bandstand, a rotunda). */
 function kitPoints(p: Placement): P3[] {
 	const [w, h, d] = itemSize(p.item).map((v) => v * p.scale) as [number, number, number];
 	if (p.item === 'street/shelter') {
@@ -195,6 +195,41 @@ function kitPoints(p: Placement): P3[] {
 			...boxPoints(p.x, p.z, p.yaw, w / 2, d / 2, p.y + h - 0.1, p.y + h - 0.05)
 		];
 	}
+	// The open ones (#4222), measured from their baked models: openShelters.test.ts walks them.
+	const c = Math.cos(p.yaw),
+		s = Math.sin(p.yaw);
+	/** A piece about (x, z) of its own frame, points on its middle lines: thinner than the pilot. */
+	const piece = (x: number, z: number, hx: number, hz: number, y0: number, y1: number) =>
+		boxPoints(p.x + x * c + z * s, p.z - x * s + z * c, p.yaw, hx, hz, p.y + y0, p.y + y1, 0.02);
+	const ring = (r: number, k: number) => {
+		const a = (k * Math.PI) / 4;
+		return [Math.sin(a) * r, Math.cos(a) * r] as const;
+	};
+	const eight = [0, 1, 2, 3, 4, 5, 6, 7];
+	if (p.item === 'megaprops/shelter')
+		// Its back at +z, its two ends, its bench and its roof.
+		return [
+			...piece(-0.29, 0.65, 1.3, 0.02, 0.15, 2.38),
+			...piece(-1.64, 0.03, 0.02, 0.58, 0.35, 2.38),
+			...piece(1.06, 0.03, 0.02, 0.58, 0.35, 2.38),
+			...piece(-0.29, 0.31, 1, 0.16, 0.45, 0.5),
+			...piece(-0.29, 0, 1.45, 0.8, 2.42, 2.52)
+		];
+	if (p.item === 'rcprops/bandstand')
+		// Its floor, its eight posts and its roof's eaves.
+		return [
+			...cylinderPoints(p.x, p.z, 4.95, p.y, p.y + 0.9),
+			...eight.flatMap((k) => piece(...ring(5, k), 0.08, 0.08, 0.9, 4.2)),
+			...cylinderPoints(p.x, p.z, 5.3, p.y + 4.2, p.y + 4.4)
+		];
+	if (p.item === 'rcprops/rotunda')
+		// Its two steps, its eight columns and the ring they hold up.
+		return [
+			...cylinderPoints(p.x, p.z, 5.1, p.y, p.y + 0.25),
+			...cylinderPoints(p.x, p.z, 4.6, p.y + 0.25, p.y + 0.5),
+			...eight.flatMap((k) => piece(...ring(4.2, k), 0.12, 0.12, 0.5, 4.6)),
+			...cylinderPoints(p.x, p.z, 4.6, p.y + 4.6, p.y + 5.2)
+		];
 	return boxPoints(p.x, p.z, p.yaw, w / 2, d / 2, p.y, p.y + h);
 }
 

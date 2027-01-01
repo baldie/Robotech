@@ -1,6 +1,6 @@
 /**
  * The in-game credits roll (#3411): shown when the player finishes Earth after
- * wave 3. Reads `/credits.txt` (the exact file emitted from `CREDITS.md`) so
+ * wave 8. Reads `/credits.txt` (the exact file emitted from `CREDITS.md`) so
  * every new credit appears in both and nothing is typed twice, keeping the
  * fan-project notice (#2161). Stays silent until David's track (#3471) lands.
  *

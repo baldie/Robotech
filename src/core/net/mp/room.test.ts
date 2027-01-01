@@ -17,6 +17,28 @@ const blue = SEAT_COLOURS[1]!.hex;
 const kinds = (out: readonly { to: number; message: RoomDown }[]) =>
 	out.map((o) => `${o.to}:${o.message.kind}`);
 
+describe('the seats kept for players whose connection is gone (#4429)', () => {
+	it('names one from the drop itself until its token takes it back, or its time is up', () => {
+		const room = createRoom({ seats: 2, dropCoastTicks: 5, holdTicks: 10 });
+		const first = room.receive(1, hello('Rick'))[0]!.message as { token?: string };
+		room.receive(2, hello('Lisa'));
+		room.leave(1);
+		// Before the roster calls it held: the page is back at the title sooner than that.
+		expect(room.roster[0]!.held).toBeUndefined();
+		expect(room.dropped).toEqual([1]);
+		for (let i = 0; i < 8; i++) room.tick();
+		expect(room.roster[0]!.held).toBe(true);
+		expect(room.dropped).toEqual([1]);
+		room.receive(3, { ...hello('Rick'), token: first.token! } as RoomUp);
+		expect(room.dropped).toEqual([]);
+		room.leave(3);
+		expect(room.dropped).toEqual([1]);
+		for (let i = 0; i < 20; i++) room.tick();
+		expect(room.roster.map((r) => r.id)).toEqual([2]);
+		expect(room.dropped).toEqual([]);
+	});
+});
+
 describe('seats (#1556, spec section 4.4)', () => {
 	it('welcomes the first hello as seat 1 in red, and the second as seat 2 in blue, telling both', () => {
 		const room = createRoom();

@@ -220,8 +220,8 @@ export function truckBeside(g: Garage): Truck {
 /**
  * The town's three roadside stops (#3435): each pairs a garage (with its outdoor
  * repair kit workbench on its +right side) and Lunk's truck with its blue pole
- * parked right beside it. The first stands along the main street early from the
- * start; the other two are spread as far apart across town as they can be.
+ * parked right beside it. The first stands early from the start, along the main
+ * street, or on a side street near it where the main one has no room (#4215); the other two are spread as far apart across town as they can be.
  */
 export function layStops(town: GarageTown): { garages: Garage[]; trucks: Truck[] } {
 	// Only what is near a spot can be in its way: every metre of every street is tried (#3815).
@@ -305,6 +305,8 @@ export function layStops(town: GarageTown): { garages: Garage[]; trucks: Truck[]
 		const [relaxed] = scan(town.streets.slice(0, 1), GARAGE.crush + 0.2, 2.2);
 		firstPool = early(relaxed ?? []);
 	}
+	// Still none: round the first corner, on a side street, sooner than far down the main one (#4215).
+	if (!firstPool.length) firstPool = early(spots);
 	const near = firstPool.length ? firstPool : along[0]?.length ? along[0] : spots;
 	const kept = near.length
 		? [best(near, ({ t }) => -Math.abs(apart(t, town.start) - TRUCK.first))]

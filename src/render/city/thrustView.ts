@@ -22,7 +22,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import type { Scout } from '../../core/earth/scout';
+import { TROOPER_SCALE, type Scout } from '../../core/earth/scout';
 import { thrustOf } from '../../core/earth/scoutFly';
 import { ARRIVALS, skyLook } from '../../core/earth/arrivals';
 import type { Vec3 } from '../../core/math';
@@ -42,10 +42,12 @@ export const BALL = {
 	light: { wide: 5, strength: 0.6, high: 8 }
 } as const;
 
-/** A Soldier (#3424) has none but to come down on (#3431): on its own back. */
+/** A Soldier's (#3424), to come down on (#3431) and to fly (#4163): on its own back. */
 const SOLDIER_BACK = { up: 1.35, back: 0.6 } as const;
 /** ...and a Shock Trooper (#3425) the same. */
-const TROOPER_BACK = { up: 3.4, back: 1.75 } as const;
+const TROOPER_BACK = { up: 4.6 * TROOPER_SCALE, back: 2.5 * TROOPER_SCALE } as const;
+/** An Enforcer's as it flies over the town (#4163): between its engines, and this many times a Scout's. A guess. */
+const ENFORCER_BACK = { up: 7.3, back: 3.6, big: 2.6 } as const;
 /**
  * High in the sky (#3431) it is a star: never smaller, from its middle to the end
  * of its glow, than this share of how far off it is, as it comes on and at its
@@ -180,13 +182,14 @@ export function createThrustView(scene: Scene): ThrustView {
 					y: a.y + (b.y - a.y) * alpha,
 					z: a.z + (b.z - a.z) * alpha
 				};
-				const on = s.trooper ? TROOPER_BACK : s.kind ? SOLDIER_BACK : BALL;
+				const giant = !!s.enforcer && !sky;
+				const on = giant ? ENFORCER_BACK : s.trooper ? TROOPER_BACK : s.kind ? SOLDIER_BACK : BALL;
 				at.set(
 					feet.x - Math.sin(heading) * on.back,
 					feet.y + on.up,
 					feet.z - Math.cos(heading) * on.back
 				);
-				let r = BALL.r * (1 + BALL.glow);
+				let r = BALL.r * (1 + BALL.glow) * (giant ? ENFORCER_BACK.big : 1);
 				let pink = 0;
 				if (sky) {
 					// Coming down out of the sky (#3431).

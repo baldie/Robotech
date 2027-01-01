@@ -8,6 +8,7 @@
 // Engine-free, so the counts and the bounds are testable in node. Cut into a
 // grid of tiles, each its own mesh, so a pass draws only the ones the light's
 // box can see.
+import { ownersOf } from '../../core/city/ruin';
 import type { CityLayout, Part, Rect } from '../../core/city/layout';
 import { builtOf, localeOf } from '../../core/world/locale';
 import { facesOver } from './land';
@@ -166,7 +167,14 @@ export function shadowHulls(layout: CityLayout, masts = true): HullTile[] {
 		if (m) soup.prism(mastRing(m, 0.5), m.y, m.head);
 		if (soup.i.length > start) soup.owned.push({ id, start, count: soup.i.length - start });
 	});
-	for (const b of layout.bridges) mid(b).prism(rectRing(b.x0, b.x1, b.z0, b.z1), b.y - 1.2, b.y);
+	// A footbridge is in the run of both the buildings it joins (#4221): its shadow goes with either.
+	const owners = ownersOf(layout);
+	for (const b of layout.bridges) {
+		const soup = mid(b);
+		const start = soup.i.length;
+		soup.prism(rectRing(b.x0, b.x1, b.z0, b.z1), b.y - 1.2, b.y);
+		for (const id of owners.bridge(b)) soup.owned.push({ id, start, count: soup.i.length - start });
+	}
 	const hw = layout.highway;
 	if (hw) {
 		const w = hw.width / 2;

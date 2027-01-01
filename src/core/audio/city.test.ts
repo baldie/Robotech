@@ -42,6 +42,31 @@ describe('which sound each event picks (#225)', () => {
 		expect([...used].sort()).toEqual([...CITY_CLIP_NAMES].sort());
 	});
 
+	it('an Enforcer hitting the ground is the heavy one, louder, lower and further than a slam (#4167)', () => {
+		const heard = (event: CityEvent, distance: number) =>
+			stepCity(CITY_IDLE, 0, [{ event, distance }], flat).plays[0];
+		const [crash, slam] = [heard('giantFalls', 60)!, heard('heavy', 60)!];
+		expect(crash.clip).toBe('heavy_concrete_damage');
+		expect(crash.gain).toBeGreaterThan(slam.gain * 1.4);
+		expect(crash.rate).toBeLessThan(slam.rate);
+		// The clip's quiet first moment is left out, so it is heard as it hits.
+		expect(crash.from).toBeGreaterThan(0.1);
+		expect(slam.from).toBeUndefined();
+		expect(heard('giantFalls', 600)).toBeDefined();
+	});
+
+	it('any smaller Invid is the same, quieter and quicker, and a salvo of them a few (#4333)', () => {
+		const heard = (event: CityEvent) =>
+			stepCity(CITY_IDLE, 0, [{ event, distance: 20 }], flat).plays;
+		const [[small], [giant]] = [heard('invidFalls'), heard('giantFalls')];
+		expect(small!.clip).toBe('heavy_concrete_damage');
+		expect(small!.gain).toBeLessThan(giant!.gain / 1.5);
+		expect(small!.rate).toBeGreaterThan(giant!.rate);
+		expect(small!.from).toBeGreaterThan(0.1);
+		const six = Array.from({ length: 6 }, () => ({ event: 'invidFalls' as const, distance: 20 }));
+		expect(stepCity(CITY_IDLE, 0, six, flat).plays).toHaveLength(1);
+	});
+
 	it('plays small_generic_damage for the poles, signs, bins and the rest', () => {
 		expect(run('prop', 1, 0)[0]).toMatch(/generic_damage/);
 	});
@@ -316,5 +341,15 @@ describe('a wooden house hit (#3454)', () => {
 		expect(clips).toHaveLength(60);
 		expect(new Set(clips).size).toBe(3);
 		for (let i = 1; i < clips.length; i++) expect(clips[i]).not.toBe(clips[i - 1]);
+	});
+});
+
+describe('a crate shot to pieces (#4291)', () => {
+	it('is heard twice: the splinter where the shot lands, and its breaking right after, louder', () => {
+		const hit = stepCity(CITY_IDLE, 0, [{ event: 'timber', distance: 5 }], flat);
+		const broke = stepCity(hit.state, 20, [{ event: 'crate', distance: 5 }], flat);
+		expect(hit.plays).toHaveLength(1);
+		expect(broke.plays).toHaveLength(1);
+		expect(CITY_USES.crate.lufs).toBeGreaterThan(CITY_USES.timber.lufs);
 	});
 });

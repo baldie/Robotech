@@ -29,7 +29,8 @@ import { boomboxesMarked, type CassettePhase } from '../../core/cassette/cassett
 import type { RadarKind } from '../../core/onfoot/loot';
 import { placeMarker, type Projected } from './targetMarker';
 
-export type ShopMarkKind = 'disc' | 'stereo' | 'beacon';
+/** `alpha`: the Alpha Fighter's hangar, from the jet (#4473). */
+export type ShopMarkKind = 'disc' | 'stereo' | 'beacon' | 'alpha';
 
 /**
  * Each kind the radar always shows (#998), and its mark from the cockpit:
@@ -40,10 +41,12 @@ export const FLIGHT_MARK: Readonly<Partial<Record<RadarKind, ShopMarkKind | null
 	cassette: 'disc',
 	stereo: 'stereo',
 	beacon: 'beacon',
-	spare: null
+	spare: null,
+	// Its hangar, from the Alpha Fighter itself (#4473).
+	alpha: 'alpha'
 };
 
-export const SHOP_MARK_KINDS: readonly ShopMarkKind[] = ['disc', 'stereo', 'beacon'];
+export const SHOP_MARK_KINDS: readonly ShopMarkKind[] = ['disc', 'stereo', 'beacon', 'alpha'];
 
 /** False for `?shopmark=off`, the debug kill switch. */
 export function pickShopMarks(search: string): boolean {
@@ -63,11 +66,13 @@ export function shopMarks(
 	{
 		flying,
 		ended = false,
-		beacon = null
+		beacon = null,
+		hangar = false
 	}: {
 		flying: boolean;
 		ended?: boolean;
 		beacon?: BeaconPhase | null;
+		hangar?: boolean;
 	}
 ): ShopMarkKind[] {
 	if (!flying || ended) return [];
@@ -75,6 +80,7 @@ export function shopMarks(
 	// The boombox only once a disc is in hand (#2312), as on the scope (core/cassette boomboxesMarked).
 	if (boomboxesMarked(phase)) out.push('stereo');
 	if (beacon === 'shelf' || beacon === 'dropped' || beacon === 'planted') out.push('beacon');
+	if (hangar) out.push('alpha');
 	return out;
 }
 

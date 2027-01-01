@@ -1,5 +1,18 @@
 import type { Sfx } from './engineAudio';
 import { loadMute, saveMute } from '../core/audio/mutePrefs';
+import {
+	currentVoice,
+	endVoice,
+	fadeMusic,
+	failVoice,
+	NO_MUSIC,
+	requestMusic,
+	settleMix,
+	stepMix,
+	swapMusic,
+	voiceGain,
+	type MusicMix
+} from '../core/audio/musicMix';
 
 /**
  * With `onLaunch`, music waits for the intro's launch press instead of trying
@@ -28,8 +41,7 @@ export interface Music {
 	 * the world, Minmei's cassette from the stereo (#569), and under one that is
 	 * music itself, the hallucination's (#3713). The lower of the two wins.
 	 * `world` is ignored while the Sound mute silences that song; `song` has the
-	 * Music mute, as this does. (iOS fixes an element's volume, so there it does
-	 * not dip.)
+	 * Music mute, as this does.
 	 */
 	duck(world: number, song?: number): void;
 	/**
@@ -39,24 +51,35 @@ export interface Music {
 	 */
 	silence(): void;
 	/**
-	 * Overrides the soundtrack with a local player file (object URL), or clears
-	 * back to the game's track when `url` is null (#3581, #3719). Applies at once
-	 * when the run has started; falls back to the game's track if the file fails.
+	 * A game event asks for `url` (null: the game's own track, none today), by
+	 * the rules of core/audio/musicMix (#4101): it may crossfade, fade to silence
+	 * or be dropped. True when `url` is what plays after it.
 	 */
-	setOverride(url: string | null, onBrokenOrOptions?: (() => void) | TrackOverrideOptions): void;
+	request(url: string | null, options?: TrackOptions): boolean;
+	/**
+	 * The player's own files changed (#3581, #3719), or a run began: `url` plays
+	 * at once if the run has started, unless it was the one asked for already.
+	 */
+	setOverride(url: string | null, options?: TrackOptions): void;
+	/**
+	 * Whether the player is MIA (#4287): true fades out all that plays and starts
+	 * nothing new; false, or a restart, lets the next event start music again.
+	 */
+	mia(down: boolean): void;
+	/** Once a frame, paused or not: moves the fades and the quiet interval on (#4101). */
+	frame(dtMs: number): void;
 	/** Whether the player has muted music (#3713). */
 	isMuted(): boolean;
+	/** Whether the player has muted every other sound (#4164): a voice nobody hears hushes nothing. */
+	soundMuted(): boolean;
 }
 
-/** Options for `Music.setOverride` (#3719): looping vs one-shot playback and callbacks. */
-export interface TrackOverrideOptions {
-	/** Whether the track loops (`true` by default). `false` plays once and invokes `onEnded`. */
-	readonly loop?: boolean;
-	/** Optional identity key (e.g. one-shot sequence) so re-triggering the same URL plays again. */
-	readonly key?: string | number;
-	/** Called when the local file cannot be decoded or played. */
+export interface TrackOptions {
+	/** It plays as battle music (#4101). */
+	readonly battle?: boolean;
+	/** Called when the file cannot be decoded or played. */
 	readonly onBroken?: () => void;
-	/** Called when a non-looping (`loop: false`) track finishes playing naturally. */
+	/** Called when it finishes playing naturally. Nothing follows it by itself. */
 	readonly onEnded?: () => void;
 }
 
@@ -91,10 +114,39 @@ export function clearSource(el: {
 	el.load?.();
 }
 
+/** Whether an element's volume cannot be set (iOS), so that only a gain can fade it. */
+export function volumeFixed(el: { volume: number }): boolean {
+	const was = el.volume;
+	el.volume = 0.5;
+	const fixed = el.volume !== 0.5;
+	el.volume = was;
+	return fixed;
+}
+
+/** Puts an element through a gain of its own; null while there is no running context. */
+export function throughGain(el: HTMLMediaElement, ctx: AudioContext | null): GainNode | null {
+	if (ctx?.state !== 'running') return null;
+	const gain = ctx.createGain();
+	ctx.createMediaElementSource(el).connect(gain);
+	gain.connect(ctx.destination);
+	return gain;
+}
+
 /** Most the music's volume moves per `duck` call: about 0.3 s end to end at 60 fps. */
 const DUCK_STEP = 0.05;
 
 type Store = Parameters<typeof loadMute>[0];
+
+/** One <audio> element and the voice of the mix it plays, if any. */
+interface Deck {
+	readonly el: HTMLAudioElement;
+	id: number | null;
+	/** The browser refused its play() for want of a gesture. */
+	blocked: boolean;
+	/** iOS fixes an element's volume, so there a gain does the fading. */
+	readonly fixed: boolean;
+	gain: GainNode | null;
+}
 
 export function startMusic(
 	button: HTMLButtonElement,
@@ -103,32 +155,38 @@ export function startMusic(
 		onLaunch = false,
 		sfx,
 		store,
-		track = SOUNDTRACK
-	}: { onLaunch?: boolean; sfx: Sfx; store?: Store; track?: Track | null }
+		track = SOUNDTRACK,
+		context = () => null
+	}: {
+		onLaunch?: boolean;
+		sfx: Sfx;
+		store?: Store;
+		track?: Track | null;
+		/** The page's AudioContext once it has one, for the fades on iOS. */
+		context?: () => AudioContext | null;
+	}
 ): Music {
 	const mutes = loadMute(store);
-	const music = new Audio();
-	music.muted = mutes.music;
+	const decks: Deck[] = [];
+	const first = addDeck();
 	sfx.setMuted(mutes.sound);
 	const soundLabel = () => (mutes.sound ? 'Unmute sound' : 'Mute sound');
 	const musicLabel = () => (mutes.music ? 'Unmute music' : 'Mute music');
 	soundButton.textContent = soundLabel();
 	button.textContent = musicLabel();
 	const defaultSrc = track
-		? music.canPlayType('audio/ogg; codecs="vorbis"')
+		? first.el.canPlayType('audio/ogg; codecs="vorbis"')
 			? track.ogg
 			: track.aac
-		: '';
-	// No track (#2161): the element never gets a source and never plays.
-	if (defaultSrc) music.src = defaultSrc;
-	music.loop = true;
-	let overrideUrl: string | null = null;
-	let overrideLoop = true;
-	let overrideKey: string | number | undefined = undefined;
-	let onOverrideBroken: (() => void) | null = null;
-	let onOverrideEnded: (() => void) | null = null;
+		: null;
+	let mix: MusicMix = NO_MUSIC;
+	/** What was last asked for, played or not. */
+	let wanted: string | null = defaultSrc;
+	let options: TrackOptions = {};
+	let duckLevel = 1;
 	let launched = !onLaunch;
-	const hasSource = () => Boolean(overrideUrl || defaultSrc);
+	/** The first launch, or the first after `silence()`, starts what is wanted. */
+	let started = false;
 	let unlock = new AbortController();
 	const GESTURES = ['click', 'keydown', 'pointerup', 'touchend'];
 	// The sound effects keep their own listener (#2052): muted music may
@@ -150,6 +208,8 @@ export function startMusic(
 	let resuming = false;
 	let musicBroken = false;
 	let silenced = false;
+	/** The player is MIA (#4287): what plays fades out, and nothing starts. */
+	let down = false;
 	function resetUnlock() {
 		unlock.abort();
 		unlock = new AbortController();
@@ -166,99 +226,156 @@ export function startMusic(
 		}
 	}
 
-	function pauseElement() {
-		if (typeof music.pause === 'function') music.pause();
-		else (music as { paused: boolean }).paused = true;
-	}
-
-	function fallbackFromOverride() {
-		if (overrideUrl === null) return;
-		const report = onOverrideBroken;
-		overrideUrl = null;
-		overrideLoop = true;
-		overrideKey = undefined;
-		onOverrideBroken = null;
-		onOverrideEnded = null;
-		musicBroken = false;
-		button.disabled = false;
-		button.textContent = musicLabel();
-		resetUnlock();
-		if (defaultSrc) {
-			music.src = defaultSrc;
-			music.loop = true;
-			music.currentTime = 0;
-			if (launched && !silenced) play();
-		} else {
-			pauseElement();
-			clearSource(music);
-			music.currentTime = 0;
+	function addDeck(): Deck {
+		const el = new Audio();
+		el.muted = mutes.music;
+		el.loop = false;
+		el.volume = 1;
+		const fixed = volumeFixed(el);
+		const deck: Deck = { el, id: null, blocked: false, fixed, gain: null };
+		if (typeof el.addEventListener === 'function') {
+			el.addEventListener('error', () => fail(deck));
+			el.addEventListener('ended', () => {
+				if (deck.id === null) return;
+				const wasCurrent = deck.id === mix.current;
+				mix = endVoice(mix, deck.id);
+				sync();
+				if (wasCurrent) options.onEnded?.();
+			});
 		}
-		report?.();
+		decks.push(deck);
+		return deck;
 	}
 
-	if (typeof music.addEventListener === 'function') {
-		music.addEventListener('error', () => {
-			if (overrideUrl !== null) fallbackFromOverride();
-		});
-		music.addEventListener('ended', () => {
-			if (overrideUrl !== null && !overrideLoop) {
-				const ended = onOverrideEnded;
-				onOverrideEnded = null;
-				ended?.();
-			}
-		});
+	function stopDeck(deck: Deck) {
+		deck.id = null;
+		deck.blocked = false;
+		if (typeof deck.el.pause === 'function') deck.el.pause();
+		else (deck.el as { paused: boolean }).paused = true;
+		clearSource(deck.el);
+		deck.el.currentTime = 0;
+		deck.el.volume = 0;
 	}
 
-	function play() {
-		launched = true;
-		if (silenced) {
-			silenced = false;
-			music.volume = 1;
+	/** Puts `deck` through a gain where its volume is fixed; false while it cannot. */
+	function canFade(deck: Deck): boolean {
+		if (!deck.fixed || deck.gain) return true;
+		deck.gain = throughGain(deck.el, context());
+		return deck.gain !== null;
+	}
+
+	/** Makes the elements match the mix. */
+	function sync() {
+		// Two songs at full volume are worse than a cut.
+		if (mix.voices.length > 0 && !decks.every(canFade)) mix = settleMix(mix);
+		for (const deck of decks) {
+			if (deck.id !== null && !mix.voices.some((v) => v.id === deck.id)) stopDeck(deck);
 		}
-		sfx.resume();
-		armSfx();
-		if (!hasSource()) return;
-		const attempted = overrideUrl;
-		const attemptedKey = overrideKey;
-		void music.play().then(
+		for (const voice of mix.voices) {
+			let deck = decks.find((d) => d.id === voice.id);
+			const fresh = !deck;
+			deck ??= decks.find((d) => d.id === null) ?? addDeck();
+			const volume = voiceGain(voice) * duckLevel;
+			if (deck.gain) deck.gain.gain.value = volume;
+			else if (deck.el.volume !== volume) deck.el.volume = volume;
+			if (!fresh) continue;
+			deck.id = voice.id;
+			deck.el.src = voice.url;
+			deck.el.currentTime = 0;
+			playDeck(deck);
+		}
+		refresh();
+	}
+
+	/** The button says "Play music" for as long as a track waits for a gesture. */
+	function refresh() {
+		if (musicBroken) return;
+		const blocked = decks.some((d) => d.blocked);
+		const label = blocked ? 'Play music' : musicLabel();
+		if (button.textContent !== label) button.textContent = label;
+	}
+
+	function playDeck(deck: Deck) {
+		const id = deck.id;
+		void deck.el.play().then(
 			() => {
-				if (attempted !== overrideUrl || attemptedKey !== overrideKey || silenced) return;
-				resetUnlock();
-				button.textContent = musicLabel();
+				if (deck.id !== id) return;
+				deck.blocked = false;
+				if (!decks.some((d) => d.blocked)) resetUnlock();
+				refresh();
 			},
 			(error: unknown) => {
-				if (attempted !== overrideUrl || attemptedKey !== overrideKey || silenced) return;
+				if (deck.id !== id) return;
 				if (error instanceof DOMException && error.name === 'NotAllowedError') {
-					button.textContent = 'Play music';
+					deck.blocked = true;
+					refresh();
 					resumeOnInput();
 				} else if (error instanceof DOMException && error.name === 'AbortError') {
 					// A pause cut the play short: the file is fine, and the next play starts it.
 					return;
-				} else if (overrideUrl !== null) {
-					fallbackFromOverride();
 				} else {
-					resetUnlock();
-					// The music is gone; the sound effects still play on their own button.
-					musicBroken = true;
-					button.textContent = 'Music unavailable';
-					button.disabled = true;
+					fail(deck);
 				}
 			}
 		);
 	}
+
+	/** A file that will not play: the player's own gives way to the game's track. */
+	function fail(deck: Deck) {
+		const voice = mix.voices.find((v) => v.id === deck.id);
+		if (!voice) return;
+		const wasCurrent = voice.id === mix.current;
+		mix = failVoice(mix, voice.id);
+		if (voice.url === defaultSrc) {
+			sync();
+			resetUnlock();
+			// The music is gone; the sound effects still play on their own button.
+			musicBroken = true;
+			button.textContent = 'Music unavailable';
+			button.disabled = true;
+			return;
+		}
+		if (wasCurrent) {
+			wanted = defaultSrc;
+			if (wanted !== null) mix = swapMusic(mix, { url: wanted, battle: voice.battle });
+		}
+		sync();
+		if (wasCurrent) options.onBroken?.();
+	}
+
+	/** Plays what is wanted now, whatever was playing. */
+	function start() {
+		started = true;
+		mix = swapMusic(mix, { url: wanted, battle: options.battle ?? false });
+		sync();
+	}
+
+	function play() {
+		launched = true;
+		silenced = false;
+		sfx.resume();
+		armSfx();
+		// Safari lets an element play later only if a gesture has touched it: the
+		// crossfade's second one is made and loaded in this one.
+		if (decks.length < 2) addDeck();
+		for (const deck of decks) if (deck.id === null) deck.el.load?.();
+		if (!started) start();
+		else for (const deck of decks) if (deck.blocked) playDeck(deck);
+	}
 	function resume(event: Event) {
 		if (event.target !== button) play();
 	}
-	if (!onLaunch && hasSource()) resumeOnInput();
+	if (!onLaunch && wanted !== null) resumeOnInput();
 	button.addEventListener('click', () => {
 		if (musicBroken) return;
-		if (hasSource() && music.paused) {
+		const waiting = !launched || decks.some((d) => d.blocked);
+		if (wanted !== null && !silenced && waiting) {
 			play();
 			return;
 		}
 		mutes.music = !mutes.music;
-		music.muted = mutes.music;
-		button.textContent = musicLabel();
+		for (const { el } of decks) el.muted = mutes.music;
+		refresh();
 		saveMute(store, mutes);
 	});
 	soundButton.addEventListener('click', () => {
@@ -267,65 +384,96 @@ export function startMusic(
 		soundButton.textContent = soundLabel();
 		saveMute(store, mutes);
 	});
+	// A hidden tab draws no frames, so a crossfade would hang there half done.
+	if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+		document.addEventListener('visibilitychange', () => {
+			if (!document.hidden) return;
+			mix = settleMix(mix);
+			sync();
+		});
+	}
 	if (!onLaunch) play();
 	function restart() {
-		if (musicBroken) return;
-		music.currentTime = 0;
-		if (silenced) {
-			silenced = false;
-			music.volume = 1;
-			if (launched && hasSource()) play();
+		down = false;
+		if (musicBroken || !launched) return;
+		silenced = false;
+		const current = currentVoice(mix);
+		const deck = decks.find((d) => d.id !== null && d.id === current?.id);
+		if (!deck || !current || current.url !== wanted) {
+			start();
+			return;
 		}
+		mix = { ...settleMix(mix), quietMs: 0 };
+		deck.el.currentTime = 0;
+		sync();
 	}
 	function duck(world: number, song = 1) {
 		if (silenced) return;
-		const target = Math.min(1, Math.max(0, Math.min(mutes.sound ? 1 : world, song)));
-		const now = music.volume;
-		if (now === target) return;
-		music.volume =
-			Math.abs(target - now) <= DUCK_STEP ? target : now + Math.sign(target - now) * DUCK_STEP;
+		const asked = Math.min(1, Math.max(0, Math.min(mutes.sound ? 1 : world, song)));
+		// A song fading beside it must not let it swell on its own way out (#4287).
+		const target = down ? Math.min(duckLevel, asked) : asked;
+		if (duckLevel === target) return;
+		duckLevel =
+			Math.abs(target - duckLevel) <= DUCK_STEP
+				? target
+				: duckLevel + Math.sign(target - duckLevel) * DUCK_STEP;
+		sync();
 	}
 	function silence() {
 		silenced = true;
+		started = false;
+		duckLevel = 1;
+		mix = swapMusic(mix, { url: null, battle: false });
+		sync();
 		resetUnlock();
-		pauseElement();
-		music.volume = 0;
 	}
-	function setOverride(
-		url: string | null,
-		onBrokenOrOptions?: (() => void) | TrackOverrideOptions
-	) {
-		const opts: TrackOverrideOptions =
-			typeof onBrokenOrOptions === 'function'
-				? { onBroken: onBrokenOrOptions }
-				: (onBrokenOrOptions ?? {});
-		const nextLoop = opts.loop ?? true;
-		const nextKey = opts.key;
-		if (url === overrideUrl && nextLoop === overrideLoop && nextKey === overrideKey) {
-			onOverrideBroken = opts.onBroken ?? null;
-			onOverrideEnded = opts.onEnded ?? null;
-			return;
-		}
-		overrideUrl = url;
-		overrideLoop = nextLoop;
-		overrideKey = nextKey;
-		onOverrideBroken = opts.onBroken ?? null;
-		onOverrideEnded = opts.onEnded ?? null;
-		musicBroken = false;
-		button.disabled = false;
-		button.textContent = musicLabel();
-		resetUnlock();
-		const nextSrc = overrideUrl ?? defaultSrc;
-		if (!nextSrc) {
-			pauseElement();
-			clearSource(music);
-			music.currentTime = 0;
-			return;
-		}
-		music.src = nextSrc;
-		music.loop = overrideUrl !== null ? overrideLoop : true;
-		music.currentTime = 0;
-		if (launched && !silenced) play();
+	function mia(on: boolean) {
+		if (on === down) return;
+		down = on;
+		if (!on) return;
+		mix = fadeMusic(mix);
+		sync();
 	}
-	return { play, restart, duck, silence, setOverride, isMuted: () => mutes.music };
+	const live = () => launched && !silenced;
+	function ask(url: string | null, next: TrackOptions) {
+		wanted = url ?? defaultSrc;
+		options = next;
+		if (musicBroken && wanted !== defaultSrc) {
+			musicBroken = false;
+			button.disabled = false;
+			refresh();
+		}
+	}
+	function request(url: string | null, next: TrackOptions = {}): boolean {
+		ask(url, next);
+		if (!live() || musicBroken) return true;
+		if (down) return false;
+		mix = requestMusic(mix, { url: wanted, battle: next.battle ?? false });
+		sync();
+		return wanted !== null && currentVoice(mix)?.url === wanted;
+	}
+	function setOverride(url: string | null, next: TrackOptions = {}) {
+		const same = (url ?? defaultSrc) === wanted;
+		ask(url, next);
+		if (!same && live() && !musicBroken && !down) start();
+	}
+	function frame(dtMs: number) {
+		if (!live()) return;
+		const next = stepMix(mix, dtMs);
+		if (next === mix) return;
+		mix = next;
+		sync();
+	}
+	return {
+		play,
+		restart,
+		duck,
+		silence,
+		request,
+		setOverride,
+		mia,
+		frame,
+		isMuted: () => mutes.music,
+		soundMuted: () => mutes.sound
+	};
 }

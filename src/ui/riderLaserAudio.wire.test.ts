@@ -68,6 +68,7 @@ describe('wireRiderLaserAudio (#3708, #3469)', () => {
 		const w = wire({ onEarth: true });
 		w.frame!(framed(BLASTER));
 		await vi.waitFor(() => expect(audio.warm).toHaveBeenCalledWith());
+		expect(audio.warm).toHaveBeenCalledWith('one_blast');
 
 		// Buying upgrades at Lunk's truck immediately warms the matching upgrade clips.
 		audio.warm.mockClear();
@@ -115,10 +116,10 @@ describe('wireRiderLaserAudio (#3708, #3469)', () => {
 		w.stop();
 		expect(audio.stop).toHaveBeenCalledTimes(2);
 
-		// After reset, a new run starts back at level 0 and only warms base rider_laser.
+		// After reset, a new run starts back at level 0 and only warms rider_laser and one_blast.
 		audio.warm.mockClear();
 		w.frame!(framed(BLASTER));
-		expect(audio.warm.mock.calls).toEqual([[]]);
+		expect(audio.warm.mock.calls).toEqual([[], ['one_blast']]);
 	});
 
 	it('loads nothing and never fires off Earth (Macross City and space stay as before)', () => {

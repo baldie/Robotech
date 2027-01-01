@@ -3,6 +3,7 @@
 import { BLEED } from '../../../core/earth/bleed';
 import { SCOUT, type Scout } from '../../../core/earth/scout';
 import { FLY } from '../../../core/earth/scoutFly';
+import { CURIOUS_CLIPS } from './scoutCurious';
 import { aware, before, left, part, type PoseCaste, type PoseClip } from '../poseTape';
 
 const { rounds, search, chase } = SCOUT.speed;
@@ -126,6 +127,7 @@ export const SCOUT_CASTE: PoseCaste = {
 			speed: (ms) => (ms < LEAD ? rounds : 0),
 			put: (s, ms) => (ms < LEAD ? s : left(s, 0))
 		},
-		lands
+		lands,
+		...CURIOUS_CLIPS
 	]
 };

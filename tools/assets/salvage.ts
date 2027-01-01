@@ -222,7 +222,9 @@ async function getIO(): Promise<NodeIO> {
 async function readGlb(
 	relPath: string,
 	overrides: Readonly<Record<string, string>> = {},
-	nodeFilter?: (name: string) => boolean
+	nodeFilter?: (name: string) => boolean,
+	/** Only what this joint of its skin holds. */
+	joint?: number
 ): Promise<Tri[]> {
 	const io = await getIO();
 	const doc = await io.readBinary(new Uint8Array(await readFile(join(ROOT, relPath))));
@@ -236,6 +238,7 @@ async function readGlb(
 			const pos = prim.getAttribute('POSITION');
 			if (!pos) continue;
 			const idx = prim.getIndices();
+			const held = prim.getAttribute('JOINTS_0');
 			const n = idx ? idx.getCount() : pos.getCount();
 			const at = (k: number): V3 => {
 				const v: V3 = [0, 0, 0];
@@ -250,6 +253,11 @@ async function readGlb(
 			const factor = prim.getMaterial()?.getBaseColorFactor() ?? [0.7, 0.7, 0.7, 1];
 			const c = overrides[mat] ?? liftHex(factor);
 			for (let k = 0; k + 2 < n; k += 3) {
+				if (
+					joint !== undefined &&
+					held?.getElement(idx ? idx.getScalar(k) : k, [0, 0, 0, 0])[0] !== joint
+				)
+					continue;
 				const tri: Tri = { p: [at(k), at(k + 1), at(k + 2)], mat, c };
 				if (area(tri) > 1e-8) out.push(tri);
 			}
@@ -408,21 +416,26 @@ async function buildEngineBlock(): Promise<Tri[]> {
 // 2. Wrecked grey Alpha Fighter poking out of a dirt/rock mound + core
 // =========================================================================
 
+/** How much lower it has stood since its landing gear was shortened (#4336, `DROP` in blender/fighter_gear.py), m: the wreck is cut as it stood before. */
+const ALPHA_DROP = 0.82;
+
 async function buildAlphaWreck(): Promise<Tri[]> {
 	// Read the game's own Alpha Fighter (MIT, Nico_3D): body + engine nozzles only, no heads.
 	const body = await readGlb(
 		'public/assets/alpha-fighter/picked/alpha.glb',
 		{ AlphaFighterRed: PAL.alphaLight },
-		(n) => n === 'AlphaFighter body'
+		(n) => n === 'AlphaFighter body',
+		// Its hull, without the landing gear, which is on joints of its own.
+		0
 	);
 	const engines = await readGlb(
 		'public/assets/alpha-fighter/picked/alpha.glb',
 		{ AlphaFighterEngines: PAL.alphaSoot },
 		(n) => n === 'AlphaFighter engines'
 	);
-	// Drop landing legs (y < 1.48) and front nose/cockpit (z > -0.35), leaving the back half:
+	// Drop the front nose/cockpit (z > -0.35), leaving the back half:
 	// swept wing roots, fuselage aft, twin tail fins and twin engine nacelles.
-	let aft = [...body, ...engines].filter((t) => {
+	let aft = shift([...body, ...engines], 0, ALPHA_DROP, 0).filter((t) => {
 		const [, cy, cz] = centerOf(t);
 		return cy >= 1.46 && cz <= -0.35;
 	});

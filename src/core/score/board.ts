@@ -8,20 +8,29 @@ import { ARRIVAL } from '../arrival/arrival';
 import { DOORS } from '../arrival/doors';
 import { TIERS } from '../combat/damage';
 import {
+	blackCount,
 	EARTH_WAVES,
 	enforcerCount,
 	greenCount,
 	invidCount,
 	pinkCount,
 	soldierCount,
+	THREE_WAVES,
 	trooperCount
 } from '../earth/waveCounts';
 import { RAID } from '../waves/raid';
 import { WAVES, waveFoes, type Waves } from '../waves/waves';
 import { nameRefusal, type NameRefusal } from './vulgar';
 
-/** The boards there are: Macross City's, Earth's (#2906), and Fastest runs (#3750). */
-export type BoardList = 'city' | 'earth' | 'speed';
+/**
+ * The boards there are: Macross City's, Earth's (#2906), and Fastest runs (#3750), one for
+ * each length of run: `speed8` of eight waves on Earth, `speed` of the three it had before
+ * (#4358), whose times are kept and still taken from a page loaded before the change.
+ */
+export type BoardList = 'city' | 'earth' | 'speed' | 'speed8';
+
+/** The boards of times: runs of three waves on Earth, and of eight (#4358). */
+export type SpeedList = 'speed' | 'speed8';
 
 /** How many the relay keeps, how many the menu shows, a build label's most characters. */
 export const BOARD = { keep: 100, show: 10, buildMost: 40 } as const;
@@ -141,7 +150,7 @@ const COUNTED: Waves = {
  * Every kill is one of them.
  */
 export function killsMost(wave: number, list: BoardList = 'city'): number {
-	if (list === 'earth' || list === 'speed') return carriedMost() + scoutsMost(wave);
+	if (list !== 'city') return carriedMost() + scoutsMost(wave);
 	const n = Math.max(0, Math.floor(wave));
 	let most = 0;
 	for (let i = 0; i < n; i++) most += waveFoes(WAVES, i, COUNTED).length;
@@ -158,11 +167,17 @@ function scoutsMost(wave: number): number {
 	return most;
 }
 
-/** The most Soldiers (#3424), Shock Troopers (#3425), Enforcers (#3426) and Royal Command Battloids (#3432) among them: each is counted as any foe is. */
-function biggerMost(wave: number): number {
+/** The most Soldiers (#3424), Shock Troopers (#3425), Enforcers (#3426) and Royal Command Battloids (#3432, #4359, #4360) among them: each is counted as any foe is. */
+function biggerMost(wave: number, last: number = EARTH_WAVES): number {
 	let most = 0;
 	for (let i = 0; i < Math.floor(wave); i++)
-		most += soldierCount(i) + trooperCount(i) + enforcerCount(i) + pinkCount(i) + greenCount(i);
+		most +=
+			soldierCount(i, last) +
+			trooperCount(i) +
+			enforcerCount(i) +
+			pinkCount(i) +
+			greenCount(i) +
+			blackCount(i);
 	return most;
 }
 
@@ -175,16 +190,36 @@ export function scoutsIn(post: ScorePost, list: BoardList = 'city'): number {
 	return list === 'city' ? 0 : Math.min(post.kills, scoutsMost(post.wave));
 }
 
+/** Earth's waves in a run each board of times takes (#4358). */
+const SPEED_WAVES: Readonly<Record<SpeedList, number>> = {
+	speed: THREE_WAVES,
+	speed8: EARTH_WAVES
+};
+
+/** Whether `list` is of times, the fastest first, and not of scores. */
+export const isSpeed = (list: BoardList): list is SpeedList => list in SPEED_WAVES;
+
+/** A finished run as a board of times takes it: the city's every foe and Earth's, the Scouts among them, and the wave it is won on. */
+export function fullRun(list: SpeedList): {
+	readonly kills: number;
+	readonly scouts: number;
+	readonly wave: number;
+} {
+	const wave = SPEED_WAVES[list];
+	const invid = scoutsMost(wave);
+	return { kills: carriedMost() + invid, scouts: invid - biggerMost(wave, wave), wave };
+}
+
 /** Whether a run that got as far as `post` says could have brought down what it says. */
 function killsHold(post: ScorePost, list: BoardList): boolean {
 	const scouts = scoutsIn(post, list);
 	const others = post.kills - scouts;
 	if (others < 0) return false;
 	if (list === 'city') return !scouts && others <= killsMost(post.wave);
-	if (list === 'speed')
-		return (
-			post.kills === carriedMost() + scoutsMost(EARTH_WAVES) && scouts === scoutsMost(EARTH_WAVES)
-		);
+	if (isSpeed(list)) {
+		const full = fullRun(list);
+		return post.kills === full.kills && scouts === full.scouts;
+	}
 	return (
 		post.kills <= killsMost(post.wave, list) &&
 		scouts <= scoutsMost(post.wave) &&
@@ -199,24 +234,23 @@ function killsHold(post: ScorePost, list: BoardList): boolean {
  * city victory hold, plus minimum kill pace across all required foes.
  * Lulls (quietMs) can be skipped with Ready and Earth's opening is off the clock.
  */
-export function speedLeastMs(): number {
+export function speedLeastMs(list: SpeedList = 'speed8'): number {
 	const cityTransitions = Math.max(0, WAVES.lineup.length - 1);
 	const arrivalMs = Math.floor((ARRIVAL.length / ARRIVAL.speed[1]) * 1000);
 	const breachDelayMs = Math.min(RAID.blastMs, DOORS.openMs);
 	const fixedWaitsMs =
 		arrivalMs + cityTransitions * (WAVES.rumbleMs + breachDelayMs) + WAVES.victoryMs;
-	const kills = carriedMost() + scoutsMost(EARTH_WAVES);
-	return fixedWaitsMs + kills * CHECKS.msPerKill;
+	return fixedWaitsMs + fullRun(list).kills * CHECKS.msPerKill;
 }
 
 /** Why the relay won't keep a post, or null: the name first, then a run the game cannot make. */
 export function postRefusal(post: ScorePost, list: BoardList = 'city'): PostRefusal | null {
 	const name = nameRefusal(tidyName(post.name));
 	if (name) return name;
-	if (list === 'speed') {
-		if (post.wave !== EARTH_WAVES) return 'wave';
+	if (isSpeed(list)) {
+		if (post.wave !== SPEED_WAVES[list]) return 'wave';
 		if (!killsHold(post, list)) return 'kills';
-		if (!(post.ms > 0) || post.ms < speedLeastMs()) return 'pace';
+		if (!(post.ms > 0) || post.ms < speedLeastMs(list)) return 'pace';
 		if (post.worth < post.kills * TIERS.grunt) return 'worth';
 		return null;
 	}
@@ -237,7 +271,7 @@ function beforeSpeed(a: BoardEntry, b: BoardEntry): number {
 	return a.ms - b.ms || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 }
 
-const beforeFor = (list: BoardList) => (list === 'speed' ? beforeSpeed : beforeScore);
+const beforeFor = (list: BoardList) => (isSpeed(list) ? beforeSpeed : beforeScore);
 
 /** The board with `entry` on it, the top 100 kept, and the entry's rank (1 the top), null if it fell off. */
 export function rankOnBoard(
@@ -257,7 +291,7 @@ export function boardView(entries: readonly BoardEntry[], list: BoardList = 'cit
 	const last = sorted.length >= BOARD.keep ? sorted[BOARD.keep - 1]! : null;
 	return {
 		top: sorted.slice(0, BOARD.show),
-		floor: last ? (list === 'speed' ? Math.round(last.ms) : last.score) : null
+		floor: last ? (isSpeed(list) ? Math.round(last.ms) : last.score) : null
 	};
 }
 
@@ -269,7 +303,7 @@ export function makesBoard(
 ): boolean {
 	if (!(value > 0) || !Number.isFinite(value)) return false;
 	if (!view || view.floor === null) return true;
-	return list === 'speed' ? Math.round(value) < view.floor : value > view.floor;
+	return isSpeed(list) ? Math.round(value) < view.floor : value > view.floor;
 }
 
 /** Where `ms` would rank in `view.top` on Fastest runs (1..10), or null if outside top 10 (#3750). */
@@ -279,54 +313,6 @@ export function projectedRank(ms: number, view: BoardView | null): number | null
 	let ahead = 0;
 	for (const e of view.top) if (Math.round(e.ms) <= rounded) ahead++;
 	return ahead < BOARD.show ? ahead + 1 : null;
-}
-
-/**
- * URL words allowed on a speedrun-eligible start (#3750): player control prefs,
- * Options > Graphics switches, the Earth continuation view toggle, and view-only
- * board/HUD words. Any start, wave, seed, debug, or `sim` switch disqualifies the run.
- */
-const SPEEDRUN_ALLOWED_PARAMS = new Set([
-	'pitch',
-	'wheel',
-	'touch',
-	'shadows',
-	'cityshadows',
-	'bloom',
-	'cityfilm',
-	'shafts',
-	'toearth',
-	'scores',
-	'fps',
-	'meterbg',
-	'glyphs'
-]);
-
-/** True when `search` has no start, wave, debug, or `sim` switch (#3750). */
-export function cleanSpeedrunLink(search: string): boolean {
-	for (const [param] of new URLSearchParams(search)) {
-		if (!SPEEDRUN_ALLOWED_PARAMS.has(param.trim().toLowerCase())) return false;
-	}
-	return true;
-}
-
-/** True when a run over is eligible for the Fastest runs board (#3750). */
-export function isSpeedrunEligible(input: {
-	readonly fromNormalStart: boolean;
-	readonly search: string;
-	readonly multiplayer: boolean;
-	readonly why: 'won' | 'mia' | 'quit';
-	readonly endless: boolean;
-	readonly wave: number;
-}): boolean {
-	return (
-		input.fromNormalStart &&
-		!input.multiplayer &&
-		input.why === 'won' &&
-		!input.endless &&
-		input.wave === EARTH_WAVES &&
-		cleanSpeedrunLink(input.search)
-	);
 }
 
 /** The board's address on the multiplayer server (core/net/host): its origin over HTTP(S), at /scores. */

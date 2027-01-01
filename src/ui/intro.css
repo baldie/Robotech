@@ -125,6 +125,38 @@
 	letter-spacing: 0.14em;
 	color: var(--ui-amber);
 }
+/* The tip while it loads (#4202): under the prompt, and no room of its own (the
+   margin takes back its flex gap), so nothing moves as it comes or goes. */
+.intro-tip {
+	width: min(34rem, 100%);
+	height: 0;
+	margin: calc(-1 * var(--ui-space-2)) 0 0;
+	text-wrap: balance;
+	pointer-events: none;
+}
+.intro-tip > span {
+	display: block;
+	padding-top: var(--ui-space-4);
+}
+.intro-tip[hidden] {
+	display: none;
+}
+/* A short screen has no room between the prompt and the notice: the tip takes
+   the place of "Loading…", straight under the bar, which says it anyway. */
+@media (max-height: 600px) {
+	.intro-tip {
+		position: relative;
+		/* Up over the prompt: its one line and the margin above it. */
+		top: calc(-1.5 * var(--ui-step-1) - var(--ui-space-3));
+		width: min(46rem, 100%);
+	}
+	.intro-tip > span {
+		padding-top: 0;
+	}
+	#intro.tipped .intro-prompt {
+		opacity: 0;
+	}
+}
 /* Waiting for the launch press: the cockpit's block caret, not a pulse. */
 #intro.ready .intro-prompt:not(:empty)::after {
 	content: '';
@@ -150,7 +182,7 @@ body[data-intro='launch'] #instruments,
 
 /* The world is covered (#3304, src/ui/worldCover.ts): only what covers it shows. Said
    the other way round from a list of buttons, so a new one waits without being told. */
-body[data-covered] main > :not(#scene, #loading, #biome-card, #cut, #door-flash, h1, dialog),
+body[data-covered] main > :not(#scene, #loading, #biome-card, #tip, #cut, #door-flash, h1, dialog),
 body[data-covered] > :not(main, #intro, dialog, #boot-fail, #cover-stuck) {
 	visibility: hidden !important;
 }

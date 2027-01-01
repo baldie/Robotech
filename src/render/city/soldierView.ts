@@ -23,6 +23,7 @@ import type { SoldierBeam } from '../../core/run';
 import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
 import { createLatePoses, reachOf } from './latePose';
+import { followRegard, mindsNothing, regardOf, type Minding } from './regard';
 import { saidBy } from './regisGesture';
 import { createSoldierModel, loadSoldier, type SoldierModel } from './soldierModel';
 import {
@@ -57,33 +58,48 @@ export interface Motion {
 	aim: number;
 	/** Ms since it fell; 0 while it is up. */
 	fallen: number;
+	/** What its eye is on, and what it was told (#4060). */
+	readonly minds: Minding;
 }
 
+/** How much of its walk it is at: none of it off the ground (#4163), however fast it goes. */
+const paceOf = (s: Scout) => (s.flight ? 0 : s.speed / SOLDIER.walk);
 export const settledOn = (s: Scout): Motion => ({
-	walk: s.speed / SOLDIER.walk,
+	walk: paceOf(s),
 	health: s.health.left,
 	up: 0,
 	down: 0,
 	aim: 0,
-	fallen: scoutUp(s) ? 0 : SOLDIER_FALL.goneMs
+	fallen: scoutUp(s) ? 0 : SOLDIER_FALL.goneMs,
+	minds: mindsNothing()
 });
 
 const toward = (v: number, to: number, by: number) =>
 	v < to ? Math.min(to, v + by) : Math.max(to, v - by);
 
-/** `m` `ms` on, after `s`, the Regis speaking `line`. */
-export function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null): void {
+/** `m` `ms` on, after `s`, the Regis speaking `line`, the colony at tick `mind`. */
+export function follow(
+	m: Motion,
+	s: Scout,
+	ms: number,
+	line?: RegisLine | null,
+	mind?: number
+): void {
+	// While the Regis speaks through it, it is hers.
+	followRegard(m.minds, s, ms, line?.who === s.id ? undefined : mind);
 	if (!scoutUp(s)) {
 		m.fallen = Math.min(SOLDIER_FALL.goneMs, m.fallen + Math.max(1, ms));
 		return;
 	}
 	const { point, laser } = s.soldier ?? {};
-	m.walk += (s.speed / SOLDIER.walk - m.walk) * (1 - Math.exp(-ms / EASE.walk));
+	m.walk += (paceOf(s) - m.walk) * (1 - Math.exp(-ms / EASE.walk));
 	m.health += (s.health.left - m.health) * (1 - Math.exp(-ms / EASE.hit));
 	const says = saidBy(line, s.id);
+	// Its arm stays on the place a while after its order is given.
+	const points = m.minds.following?.does === 'points';
 	const beat = says ? says.ms % SAYS.everyMs : 0;
 	const raised = says ? beat < SAYS.upMs : point?.phase === 'raise';
-	const dropped = says ? beat >= SAYS.upMs : point?.phase === 'drop';
+	const dropped = says ? beat >= SAYS.upMs : point?.phase === 'drop' || points;
 	m.up = toward(m.up, raised ? 1 : 0, ms / (raised ? ARM.up : ARM.down));
 	m.down = toward(m.down, dropped ? 1 : 0, ms / (dropped ? ARM.down : ARM.back));
 	const aims = laser?.phase === 'aim' || (laser?.phase === 'rest' && laser.ms < ARM.kick);
@@ -99,7 +115,7 @@ export function livingOf(m: Motion, s: Scout, alpha: number): Living | null {
 	const smooth = (k: number) => k * k * (3 - 2 * k);
 	const down = Math.min(1, m.fallen / SOLDIER_FALL.dropMs);
 	return {
-		steps: (s.walked - back) / SOLDIER.stride,
+		steps: (s.walked - (s.flight ? 0 : back)) / SOLDIER.stride,
 		walk: Math.min(1, m.walk),
 		up: smooth(m.up),
 		down: smooth(m.down),
@@ -111,13 +127,21 @@ export function livingOf(m: Motion, s: Scout, alpha: number): Living | null {
 			s.knocked ? Math.min(1, s.knocked.ms / 700) : 0
 		),
 		fallen: down ** 2.4,
-		duck: smooth(s.soldier?.duck ?? 0)
+		duck: smooth(s.soldier?.duck ?? 0),
+		// A shot, a blow and a doorway come first.
+		regard: regardOf(m.minds, Math.max(m.aim, s.knocked ? 1 : 0, s.soldier?.duck ?? 0))
 	};
 }
 
 export interface SoldierView {
-	/** The Soldiers among `invid` as they are `alpha` of the way through the step. `clock`: the effects' own (ms), which stands still when the game does; `line`: what the Regis says through one of them (#3916). */
-	frame(invid: readonly Scout[], alpha: number, clock: number, line?: RegisLine | null): void;
+	/** The Soldiers among `invid` as they are `alpha` of the way through the step. `clock`: the effects' own (ms), which stands still when the game does; `line`: what the Regis says through one of them (#3916); `mind`: the colony's tick, where they show what they notice and are told (#4060). */
+	frame(
+		invid: readonly Scout[],
+		alpha: number,
+		clock: number,
+		line?: RegisLine | null,
+		mind?: number
+	): void;
 	/** A laser fired. */
 	fire(beam: SoldierBeam): void;
 	/** Settles once there is something to draw them with. */
@@ -279,7 +303,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 			beam.mesh.setEnabled(true);
 			beam.left = LOOK.beam.ms;
 		},
-		frame(invid, alpha, clock, line) {
+		frame(invid, alpha, clock, line, mind) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
 			for (const b of beams) {
@@ -304,7 +328,7 @@ export function createSoldierView(scene: Scene, file = loadSoldier(scene)): Sold
 				const up = scoutUp(s);
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
-				follow(d.motion, s, ms, line);
+				follow(d.motion, s, ms, line, mind);
 				const { model, rig } = d;
 				const { root } = model;
 				const { position: a, heading: h } = s.before;

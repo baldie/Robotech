@@ -14,7 +14,7 @@ import type { Ruins } from '../core/city/ruin';
 import type { MovedCar } from '../core/drive';
 import type { Vec3 } from '../core/math';
 import type { Run, RunRules, RunStep } from '../core/run';
-import { victorious, WAVES } from '../core/waves/waves';
+import { waveSoundEnded } from '../core/audio/playerEngine';
 import type { EngineAudio } from './engineAudio';
 
 export interface SoundWireDeps {
@@ -91,12 +91,7 @@ export function runSoundEnded(
 	run: Pick<Run, 'waves'> & Partial<Pick<Run, 'mission'>>,
 	rules?: Pick<RunRules, 'waves'> | null
 ): boolean {
-	return (
-		run.mission?.phase === 'ended' ||
-		run.waves?.over === 'quit' ||
-		!!run.waves?.quit ||
-		victorious(run.waves ?? null, rules?.waves ?? WAVES)
-	);
+	return run.mission?.phase === 'ended' || waveSoundEnded(run, rules);
 }
 
 /** Whether continuous world/vehicle sound in a frame should be silent (#3791). */

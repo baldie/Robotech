@@ -31,7 +31,8 @@ import {
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import { CITY_LOOK } from './looks';
 import { RAID } from '../../core/waves/raid';
-import { INSET, shadowHulls } from './shadowHull';
+import { INSET, shadowHulls, type HullTile } from './shadowHull';
+import { ownersOf } from '../../core/city/ruin';
 
 const layout = cityLayout(5);
 
@@ -80,6 +81,21 @@ describe('contact field (#334)', () => {
 	const feet = buildingFeet(layout);
 	const grid = contactGrid(CITY);
 	const field = contactField(feet, [], grid);
+
+	it('a footbridge’s shadow goes with either of its buildings (#4221)', () => {
+		const owners = ownersOf(layout);
+		for (const b of layout.bridges) {
+			const [with_, without] = [layout.bridges, layout.bridges.filter((o) => o !== b)].map(
+				(bridges) => shadowHulls({ ...layout, bridges })
+			) as [HullTile[], HullTile[]];
+			const run = (tiles: HullTile[], id: number) =>
+				tiles.flatMap((t) => t.buildings).reduce((n, r) => n + (r.id === id ? r.count : 0), 0);
+			const ends = owners.bridge(b);
+			expect(ends).toHaveLength(2);
+			// A box's twelve triangles, in both buildings' runs.
+			for (const id of ends) expect(run(with_, id) - run(without, id)).toBe(36);
+		}
+	});
 
 	it('is 0 at a building foot and clear far from every one', () => {
 		const at = (x: number, z: number) => {

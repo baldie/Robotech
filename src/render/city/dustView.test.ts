@@ -3,10 +3,12 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { createArmour, type Drive } from '../../core/drive';
+import { createArmour, type Drive, type MovedCar } from '../../core/drive';
 import type { Scout } from '../../core/earth/scout';
 import { RINGS } from '../../core/earth/land';
 import { townLayout } from '../../core/earth/town';
+import { looseBikes } from '../../core/smoke/dustRaised';
+import { SPRITE_STRIDE } from '../../core/smoke/system';
 import { createDustView } from './dustView';
 import { CITY_LOOK } from './looks';
 
@@ -79,7 +81,17 @@ it('raises it at the boots of an armour skidding on the sand, tails or none (#33
 	const view = ridden({}, [], false);
 	expect(view.meshes[0]!.isVisible).toBe(false);
 	const street = TOWN.streets.find((s) => s.axis === 'x')!;
+	const dirtSide = TOWN.streets.find((s) => s.paved === null)!;
 	expect(view.paved({ x: (street.from + street.to) / 2, y: 0, z: street.at })).toBe(true);
+	expect(view.paved({ x: street.from + 1, y: 0, z: street.at })).toBe(false);
+	expect(view.paved({ x: street.to - 1, y: 0, z: street.at })).toBe(false);
+	expect(
+		view.paved(
+			dirtSide.axis === 'x'
+				? { x: (dirtSide.from + dirtSide.to) / 2, y: 0, z: dirtSide.at }
+				: { x: dirtSide.at, y: 0, z: (dirtSide.from + dirtSide.to) / 2 }
+		)
+	).toBe(false);
 	expect(view.paved(EYE)).toBe(false);
 });
 
@@ -114,4 +126,55 @@ it('kicks up a small puff of dust at the feet on a jump landing, even on a paved
 	// Fades out cleanly.
 	view.frame(null, null, [], 1, 2500, eye);
 	expect(view.meshes[0]!.isVisible).toBe(false);
+});
+
+it('is raised by a Cyclone that rolls on with nobody on it, where it is handed one (#4065)', () => {
+	const cls = () => 'cyclone' as const;
+	const drawn = (over: Partial<MovedCar>, clsOf: (id: number) => 'cyclone' | 'car' = cls) => {
+		const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: true });
+		for (let ms = 0; ms <= 2000; ms += 20) {
+			const at = { x: SAND_X, y: 0, z: (40 * ms) / 1000, heading: 0 };
+			const car = { id: 3, ...at, health: 3, dead: false, vx: 0, vz: 40, ...over } as MovedCar;
+			view.frame(null, null, [], 1, ms, EYE, { loose: looseBikes([car], clsOf) });
+		}
+		return view.meshes[0]!.isVisible;
+	};
+	expect(drawn({ loose: 'running' })).toBe(true);
+	expect(drawn({ loose: 'off' })).toBe(true);
+	expect(drawn({})).toBe(false);
+	expect(drawn({ loose: 'running', dead: true })).toBe(false);
+	expect(drawn({ loose: 'running', vy: -1 })).toBe(false);
+	expect(drawn({ loose: 'running' }, () => 'car')).toBe(false);
+});
+
+it('is thrown up thick behind the Cyclone on the staged ride, the Invid after it and all (#4337)', () => {
+	/** How much of it is to be seen from ahead, the Invid behind, the eye on it or off along the sand: every puff's own opacity, summed. */
+	const seen = (ride: boolean, looking = true) => {
+		const camera = scene.activeCamera as FreeCamera;
+		camera.rotation.y = looking ? Math.PI : Math.PI / 2;
+		const view = createDustView(scene, TOWN, CITY_LOOK, { lowPower: false });
+		const drive = { cls: 'cyclone', dead: false, vx: 0, vz: 18 } as Drive;
+		const invid = (z: number) => {
+			const position = { x: SAND_X, y: 0, z };
+			const before = { position, heading: 0 };
+			return { id: 1, position, before, speed: 0, health: { left: 3 } } as unknown as Scout;
+		};
+		for (let ms = 0; ms <= 1500; ms += 20) {
+			const z = (18 * ms) / 1000;
+			const rider = { position: { x: SAND_X, y: 0, z }, facing: 0 };
+			const eye = { x: SAND_X + 2, y: 2, z: z + 8 };
+			camera.position.set(eye.x, eye.y, eye.z);
+			camera.getViewMatrix(true);
+			view.frame(drive, rider, [invid(z - 14)], 1, ms, eye, { ride });
+		}
+		const mesh = view.meshes[0]!;
+		const puff = mesh._thinInstanceDataStorage.matrixData!;
+		return Array.from(
+			{ length: mesh.thinInstanceCount },
+			(_, i) => puff[i * SPRITE_STRIDE + 4]!
+		).reduce((a, b) => a + b, 0);
+	};
+	expect(seen(true)).toBeGreaterThan(2.5 * seen(false));
+	// Nothing to keep in sight: all of it.
+	expect(seen(true, false)).toBeGreaterThan(1.5 * seen(true));
 });

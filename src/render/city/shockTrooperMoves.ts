@@ -82,12 +82,12 @@ const EASY: ArmPose = { arm: [0, 0, 0], fore: [0, 0, 0], claws: 0 };
 /** Wide and ready: arms bowed out, claws spread. */
 const WIDE: ArmPose = { arm: [-0.12, 0, 0.1], fore: [-0.35, 0, 0.3], claws: -0.22 };
 /** The arm that strikes: right up ahead of its gun where you can see it, then down in front. */
-const RAISED: ArmPose = { arm: [-1.1, 0, -0.1], fore: [-0.6, 0.3, 0], claws: -0.3 };
-const STRUCK: ArmPose = { arm: [-0.6, -0.1, 0.08], fore: [0.35, 0, 0], claws: 0.2 };
+const RAISED: ArmPose = { arm: [-0.75, 0, 0.18], fore: [-0.05, 0.15, 0], claws: -0.3 };
+const STRUCK: ArmPose = { arm: [-0.7, -0.1, 0.16], fore: [0.2, 0, 0], claws: 0.2 };
 /** The other the while, held back. */
-const GUARD: ArmPose = { arm: [0.12, 0, 0.05], fore: [-0.25, 0, 0.1], claws: 0.12 };
+const GUARD: ArmPose = { arm: [-0.08, 0, 0.18], fore: [-0.2, 0, 0.05], claws: 0.12 };
 /** Let go: hanging. */
-const LIMP: ArmPose = { arm: [-0.05, 0, 0.1], fore: [0.12, 0, 0.3], claws: 0 };
+const LIMP: ArmPose = { arm: [-0.2, 0, 0.24], fore: [0.12, 0, 0.1], claws: 0 };
 /** The guns brought down level, radians from how they stand up over its shoulders. */
 const LEVEL = 0.31;
 
@@ -105,31 +105,31 @@ const POSE: TrooperPose = {
 };
 
 /** How far it walks out and runs back, m. */
-export const FAR = 5;
+export const FAR = 6.5;
 const GAITS = {
 	walk: {
 		go: (k: number) => ({ ahead: FAR * pace(k, 0.3), turned: 0 }),
 		steps: 11,
 		air: 0.8,
-		high: 0.34
+		high: 0.44
 	},
 	turn: {
 		go: (k: number) => ({ ahead: FAR, turned: Math.PI * pace(k, 0.12) }),
 		steps: 8,
 		air: 0.8,
-		high: 0.3
+		high: 0.4
 	},
 	run: {
 		go: (k: number) => ({ ahead: FAR * (1 - pace(k, 0.3)), turned: Math.PI }),
 		steps: 9,
 		air: 0.92,
-		high: 0.36
+		high: 0.46
 	},
 	back: {
 		go: (k: number) => ({ ahead: 0, turned: Math.PI * (1 + pace(k, 0.12)) }),
 		steps: 8,
 		air: 0.8,
-		high: 0.3
+		high: 0.4
 	}
 } satisfies Partial<Record<TrooperAct, Gait>>;
 
@@ -147,11 +147,11 @@ function going(act: keyof typeof GAITS, k: number): TrooperPose {
 		const swing = side * sway * mix(0.2, 0.34, fast) * strides;
 		return armMix(
 			{
-				arm: [swing * 0.6 - 0.12 * under, 0, 0.14 * under],
+				arm: [swing * 0.6 - 0.2 * under, 0, 0.26 * under],
 				fore: [swing * 0.5 - 0.3 * under, 0, 0.14 * under],
 				claws: 0.06 * under
 			},
-			{ arm: [swing * 0.45 - 0.25, 0, 0.13], fore: [swing * 0.4 - 0.5, 0, 0.25], claws: -0.2 },
+			{ arm: [swing * 0.45 - 0.3, 0, 0.24], fore: [swing * 0.4 - 0.2, 0, 0.15], claws: -0.2 },
 			fast * under
 		);
 	};
@@ -161,9 +161,9 @@ function going(act: keyof typeof GAITS, k: number): TrooperPose {
 		turned,
 		body: {
 			// Down as its weight lands, over the foot that has it.
-			up: -mix(0.1, 0.14, fast) * under + mix(0.035, 0.07, fast) * bob,
-			side: 0.13 * sway * (1 - 0.4 * fast),
-			ahead: 0.1 * fast * under,
+			up: -mix(0.05, 0.07, fast) * under + mix(0.03, 0.05, fast) * bob,
+			side: 0.17 * sway * (1 - 0.4 * fast),
+			ahead: 0.13 * fast * under,
 			pitch: mix(0.05, 0.12, fast) * under - 0.025 * bob,
 			yaw: -0.07 * sway * strides,
 			roll: 0.05 * sway
@@ -188,22 +188,22 @@ interface Lying {
  * `shockTrooper.test.ts` holds it to that.
  */
 const LIES: { readonly body: BodyMove } & Readonly<Record<Side, Lying>> = {
-	body: { ahead: 0.2, pitch: 0.16, roll: 0.1 },
+	body: { ahead: 0.27, pitch: 0.35, roll: 0.04 },
 	L: {
-		thigh: [0.53, 1.23, 1.4],
-		shin: -0.45,
-		arm: { arm: [-0.01, -0.23, 0.39], fore: [-0.52, 0.45, -0.36], claws: 0 }
+		thigh: [1.06, 0.93, 1.36],
+		shin: -0.17,
+		arm: { arm: [-0.22, 0.11, 0.85], fore: [0, -0.55, -0.57], claws: 0 }
 	},
 	R: {
-		thigh: [0.37, 1.36, 1.48],
-		shin: -0.43,
-		arm: { arm: [-0.32, -0.01, 0.35], fore: [-0.55, -0.03, -0.09], claws: 0 }
+		thigh: [1.08, 1.03, 1.09],
+		shin: 0.07,
+		arm: { arm: [-0.07, -0.3, 0.49], fore: [-0.25, 0.58, 0], claws: 0 }
 	}
 };
 /** How high its body is as it falls, evenly from first to last (m from how it stands): its lowest part is always on the ground. */
 const DROP = [
-	-0.2, -0.148, -0.128, -0.143, -0.193, -0.277, -0.395, -0.545, -0.726, -0.934, -1.168, -1.422,
-	-1.691, -1.973, -2.264, -2.56, -2.829
+	-0.15, -0.014, 0.072, 0.107, 0.088, 0.016, -0.108, -0.284, -0.509, -0.78, -1.094, -1.448, -1.834,
+	-2.213, -2.611, -3.025, -3.378
 ];
 
 /** `act`, `k` (0 to 1) of the way through; every one starts as the last one ends. */
@@ -234,7 +234,7 @@ export function poseAt(act: TrooperAct, k: number): TrooperPose {
 			const arm = armMix(EASY, WIDE, up);
 			return {
 				...POSE,
-				body: { up: 0.02 * up - 0.05 * start, ahead: -0.12 * up, pitch: -0.17 * up - 0.03 * start },
+				body: { up: -0.05 * start, ahead: -0.16 * up, pitch: -0.17 * up - 0.03 * start },
 				arms: { L: arm, R: arm },
 				guns: 0.17 * up,
 				look: 0,
@@ -253,9 +253,9 @@ export function poseAt(act: TrooperAct, k: number): TrooperPose {
 			return {
 				...POSE,
 				body: {
-					up: 0.02 * up - 0.12 * down - 0.05 * jolt,
-					side: -0.08 * up + 0.06 * down,
-					ahead: -0.14 * up + 0.2 * down,
+					up: -0.1 * down - 0.05 * jolt,
+					side: -0.11 * up + 0.08 * down,
+					ahead: -0.19 * up + 0.27 * down,
 					pitch: -0.12 * up + 0.24 * down + 0.03 * jolt,
 					yaw: 0.2 * up - 0.24 * down,
 					roll: 0.05 * up
@@ -274,12 +274,12 @@ export function poseAt(act: TrooperAct, k: number): TrooperPose {
 			const shots = [0.52, 0.68].map((at) => (k < at ? 0 : Math.exp(-(k - at) * 22)));
 			const kick = shots[0]! + shots[1]!;
 			const charge = 0.55 * step(k, 0.2, 0.5) * (1 - step(k, 0.7, 0.8));
-			const arm = armMix(EASY, { arm: [0.05, 0, -0.08], fore: [-0.15, 0, 0.2], claws: 0.12 }, aim);
+			const arm = armMix(EASY, { arm: [-0.14, 0, 0.12], fore: [-0.12, 0, 0.06], claws: 0.12 }, aim);
 			return {
 				...POSE,
 				body: {
-					up: -0.14 * aim - 0.05 * kick,
-					ahead: 0.05 * aim - 0.16 * kick,
+					up: -0.1 * aim - 0.05 * kick,
+					ahead: 0.07 * aim - 0.21 * kick,
 					pitch: -0.13 * kick
 				},
 				arms: { L: arm, R: arm },
@@ -293,15 +293,15 @@ export function poseAt(act: TrooperAct, k: number): TrooperPose {
 			return {
 				...POSE,
 				body: {
-					up: -0.08 * struck,
-					ahead: -0.26 * struck,
+					up: -0.07 * struck,
+					ahead: -0.35 * struck,
 					pitch: -0.22 * struck,
 					yaw: 0.16 * struck,
 					roll: 0.09 * struck
 				},
 				arms: {
 					L: armMix(EASY, { arm: [-0.3, 0, 0.45], fore: [-0.5, 0, 0.1], claws: -0.3 }, struck),
-					R: armMix(EASY, { arm: [-0.1, 0, 0.3], fore: [-0.3, 0, 0], claws: -0.3 }, struck)
+					R: armMix(EASY, { arm: [-0.25, 0, 0.36], fore: [-0.3, 0, 0], claws: -0.3 }, struck)
 				},
 				guns: -0.12 * struck,
 				look: -0.3 * struck,
@@ -313,7 +313,7 @@ export function poseAt(act: TrooperAct, k: number): TrooperPose {
 		case 'down': {
 			const hurt = hurtAt(ACTS.hurt, 1);
 			const fall = clamp(k) ** 2.2;
-			return fallen(hurt, fall, 0.05 * Math.sin(Math.PI * step(k, 0.92, 1)));
+			return fallen(hurt, fall, 0.07 * Math.sin(Math.PI * step(k, 0.92, 1)));
 		}
 		case 'wreck':
 			return fallen(hurtAt(ACTS.hurt, 1), 1, 0);
@@ -332,15 +332,15 @@ function hurtAt(s: number, far: number): TrooperPose {
 	return {
 		...POSE,
 		body: {
-			up: (-0.2 + 0.03 * heave) * far,
-			side: 0.1 * far,
-			ahead: 0.03 * far,
+			up: (-0.15 + 0.03 * heave) * far,
+			side: 0.13 * far,
+			ahead: 0.04 * far,
 			pitch: (0.14 - 0.03 * heave) * far,
 			roll: -0.13 * far
 		},
 		arms: {
 			L: armMix(EASY, LIMP, far),
-			R: armMix(EASY, { arm: [0.05, 0, 0.12], fore: [-0.2, 0, 0], claws: 0.1 }, far)
+			R: armMix(EASY, { arm: [-0.16, 0, 0.24], fore: [-0.2, 0, 0], claws: 0.1 }, far)
 		},
 		guns: 0.24 * far,
 		look: 0.12 * heave,
@@ -381,7 +381,7 @@ interface Fallen extends TrooperPose {
 }
 
 /** The furthest its body comes down to keep its feet on the ground, m. */
-const DIP = 0.6;
+const DIP = 0.8;
 /** `pose`'s body, let down just as far as both legs need to reach their feet. */
 function within(legs: TrooperLegs, { body, feet }: TrooperPose): BodyMove {
 	const at = (dip: number): BodyMove => ({ ...body, up: (body.up ?? 0) - dip });

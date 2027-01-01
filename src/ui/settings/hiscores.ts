@@ -6,11 +6,13 @@
  */
 import {
 	isBoardView,
+	isSpeed,
 	listPath,
 	scoresUrl,
 	type BoardList,
 	type BoardView,
 	type PostRefusal,
+	type SpeedList,
 	type ScorePost
 } from '../../core/score/board';
 import { runText, scoreText, timeText } from '../hud/nameEntry';
@@ -41,11 +43,10 @@ export function boardRows(
 		return {
 			rank: i + 1,
 			name: e.name,
-			score: list === 'speed' ? timeText(e.ms) : scoreText(e.score),
-			detail:
-				list === 'speed'
-					? `Score ${scoreText(e.score)}`
-					: `${runText(e.kills, e.ms)} · wave ${e.wave}`,
+			score: isSpeed(list) ? timeText(e.ms) : scoreText(e.score),
+			detail: isSpeed(list)
+				? `Score ${scoreText(e.score)}`
+				: `${runText(e.kills, e.ms)} · wave ${e.wave}`,
 			mine: own
 		};
 	});
@@ -132,15 +133,20 @@ export interface MineStore {
 }
 
 const MINE_KEY = 'robotech.hiscore.mine';
-/** Where this device keeps its own best speedrun time, ms (#3750). */
-export const BEST_SPEED_KEY = 'robotech.speed.best';
+/** Where this device keeps its own best speedrun time, ms (#3750), of eight waves on Earth (#4358). */
+export const BEST_SPEED_KEY = 'robotech.speed8.best';
+/** ...and where its best of three is, from before: read, never written again. */
+const BEST_KEYS: Readonly<Record<SpeedList, string>> = {
+	speed8: BEST_SPEED_KEY,
+	speed: 'robotech.speed.best'
+};
 /** The board keeps 100, so a device never needs more of its own. */
 const MINE_MOST = 100;
 
 /** This device's own best speedrun time in ms, or null if none stored (#3750). */
-export function bestSpeedMs(store: MineStore | null): number | null {
+export function bestSpeedMs(store: MineStore | null, list: SpeedList = 'speed8'): number | null {
 	try {
-		const raw = store?.getItem(BEST_SPEED_KEY);
+		const raw = store?.getItem(BEST_KEYS[list]);
 		if (raw === null || raw === undefined) return null;
 		const n = Number(raw);
 		return Number.isInteger(n) && n > 0 ? n : null;
@@ -217,19 +223,29 @@ const STATUS = {
 	down: "The board can't be reached right now. Try again later",
 	off: 'The board is off (?scores=off)',
 	empty: 'No scores yet. End a run with a kill to be the first',
-	emptySpeed: 'No fastest runs yet. Finish City Section 2 and Earth to be the first'
+	emptySpeed: 'No fastest runs yet. Finish City Section 2 and Earth to be the first',
+	emptyThree: 'No times from when Earth was three waves long'
 } as const;
+
+/** What a board with nobody on it says. */
+const EMPTY: Readonly<Record<BoardList, string>> = {
+	city: STATUS.empty,
+	earth: STATUS.empty,
+	speed8: STATUS.emptySpeed,
+	speed: STATUS.emptyThree
+};
 
 export type HiscoresSource =
 	| string
 	| null
 	| { readonly urls: Readonly<Record<BoardList, string | null>>; readonly initial?: BoardList };
 
-const BOARDS: readonly BoardList[] = ['city', 'earth', 'speed'];
+const BOARDS: readonly BoardList[] = ['city', 'earth', 'speed8', 'speed'];
 
 /**
  * The ESC menu's High scores (#1589, #3750): a button that shows the top 10
- * across City Section 2, Earth, and Fastest runs, asked of the relay each time
+ * across City Section 2, Earth, Fastest runs, and those of the three-wave run
+ * Earth had before (#4358), asked of the relay each time
  * it opens, this device's best line marked. Fastest runs also shows this device's
  * own best time whether or not the relay can be reached. Folded whenever the menu opens.
  */
@@ -237,7 +253,7 @@ export function mountHiscores(dialog: HTMLElement, source: HiscoresSource, fetch
 	const urls: Readonly<Record<BoardList, string | null>> =
 		typeof source === 'object' && source !== null
 			? source.urls
-			: { city: source, earth: source, speed: source };
+			: { city: source, earth: source, speed: source, speed8: source };
 	const initial: BoardList =
 		typeof source === 'object' && source !== null ? (source.initial ?? 'city') : 'city';
 
@@ -252,12 +268,12 @@ export function mountHiscores(dialog: HTMLElement, source: HiscoresSource, fetch
 
 	function renderBest() {
 		if (!bestEl) return;
-		if (active !== 'speed') {
+		if (!isSpeed(active)) {
 			bestEl.hidden = true;
 			bestEl.textContent = '';
 			return;
 		}
-		const best = bestSpeedMs(pageStore());
+		const best = bestSpeedMs(pageStore(), active);
 		if (best === null) {
 			bestEl.hidden = true;
 			bestEl.textContent = '';
@@ -282,7 +298,7 @@ export function mountHiscores(dialog: HTMLElement, source: HiscoresSource, fetch
 	}
 	function show(view: BoardView, which: BoardList) {
 		const rows = boardRows(view, mineIds(pageStore()), which);
-		if (!rows.length) return say(which === 'speed' ? STATUS.emptySpeed : STATUS.empty);
+		if (!rows.length) return say(EMPTY[which]);
 		status.hidden = true;
 		list.hidden = false;
 		list.replaceChildren(

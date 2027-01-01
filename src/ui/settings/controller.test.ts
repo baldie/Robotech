@@ -143,6 +143,16 @@ describe('the settings menu controller (#128)', () => {
 		expect(log).toEqual(['open', 'focus first', 'close']);
 	});
 
+	it('ignores a cancel that bubbles up from a child (a dismissed file picker)', () => {
+		menu.show('button');
+		clock += 400;
+		const cancel = new Event('cancel', { cancelable: true });
+		Object.defineProperty(cancel, 'target', { value: new EventTarget() });
+		dialog.dispatchEvent(cancel);
+		expect(menu.open).toBe(true);
+		expect(log).toEqual(['open', 'focus first']);
+	});
+
 	it('reports every way out through onClose, even a close it did not start', () => {
 		menu.show('button');
 		dialog.close();

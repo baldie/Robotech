@@ -115,9 +115,9 @@ function seatAt(pose: FlightState, stand: number, tilt = 0, zoom?: CameraZoom) {
 /**
  * Where the pod's muzzle rides in Guardian and Battloid (#2108), metres in the
  * craft's heading frame: right of the centreline, below the pivot, ahead of it.
- * Measured headless on the `battloid` rig (its gun bone plus core/gun/casings
- * MUZZLE_REACH along the nose, as FIGHTER_MUZZLE in core/gun), so core checks
- * occlusion from where the tracer is drawn.
+ * Measured headless on the `battloid` rig, its gun bone plus 4.2 m along the nose
+ * (as FIGHTER_MUZZLE in core/gun): 1.8 m ahead of the barrels as drawn
+ * (core/gun/casings MUZZLE_REACH, #4386). Core checks occlusion from here.
  */
 export const GUARDIAN_MUZZLE = { right: 1.9, up: -0.8, ahead: 7.0 } as const;
 export const BATTLOID_MUZZLE = { right: 3.3, up: -1.3, ahead: 8.5 } as const;

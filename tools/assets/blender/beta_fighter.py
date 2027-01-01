@@ -16,6 +16,7 @@
 #  - **Its engines' light**, a mesh of its own, down in its three nozzles; one for each
 #    paint, all alike, so each paint has a mesh and the baking keeps its sheet.
 # The beam stays down: the nose wheels are on it, so it is a leg and not a ramp.
+# fighter_gear.py, run after this, shortens the wheels' struts and puts them on joints (#4336).
 # The file's frame: metres, y = 0 the ground, front +z, its left +x.
 import os
 import sys

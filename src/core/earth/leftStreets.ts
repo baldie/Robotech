@@ -13,6 +13,7 @@ import { isCar, isTreeItem, itemSize, type ItemRef } from '../city/kits';
 import type { CityLayout } from '../city/layout';
 import { isLampItem } from '../city/streetProps';
 import { atFlowers } from './flowers';
+import { atHangar } from './alphaHangar';
 import { atGarage } from './garage';
 import { atTruck } from './trucks';
 
@@ -134,6 +135,7 @@ export function leftStreets(layout: CityLayout, dressing: readonly Placement[]):
 			!(
 				atGarage(layout.garages, p.x, p.z, 1) ||
 				atTruck(layout.trucks, p.x, p.z, 1) ||
+				atHangar(layout.hangar, p.x, p.z, 1) ||
 				atFlowers(layout.flowers, p.x, p.z, 1)
 			)
 	);

@@ -266,7 +266,13 @@ describe('the shield hit sound (#190)', () => {
 		expect(b!.gain.gain.value).toBeCloseTo(shieldHitGain(0.4), 9);
 		const master = ctx().gains[0]!;
 		expect(a!.gain.connected).toContain(master);
-		expect(master.connected).toContain(ctx().destination);
+		// Past the fader that dips under the Regis (#4164).
+		const under = master.connected[0] as FakeGain;
+		expect(under.connected).toContain(ctx().destination);
+		audio.duck(0.25);
+		expect([under.gain.target, master.gain.value]).toEqual([0.25, 1]);
+		audio.duck(1);
+		expect(under.gain.target).toBe(1);
 	});
 
 	it('cuts the hit still sounding when the next starts: a scrape does not pile up', async () => {

@@ -11,6 +11,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0';
 import { CRAFTS, PLAYER_CRAFT } from '../../core/craft';
+import { MUZZLE_REACH } from '../../core/gun/casings';
 import type { Pose } from '../../core/net/mp/messages';
 import { createRemoteSeats, type RemoteCraft } from './remoteCraft';
 import { veritechCopy } from './veritechCopy';
@@ -76,7 +77,15 @@ describe("another player's gun pod (#3007)", () => {
 			// The barrels run on from the pod's bone, this frame's and not the last's.
 			const { muzzle } = pod!;
 			const reach = Vector3.Distance(new Vector3(muzzle.x, muzzle.y, muzzle.z), from);
-			expect(reach).toBeCloseTo(4.2, 2);
+			expect(reach).toBeCloseTo(MUZZLE_REACH, 2);
+			expect(pod!.size).toBeCloseTo(1, 5);
+			// The New Veritech's gun is bigger, and says so on its bone (#4479).
+			bone.scaling.setAll(1.2);
+			const big = seats.pod(3)!;
+			const far = Vector3.Distance(new Vector3(big.muzzle.x, big.muzzle.y, big.muzzle.z), from);
+			expect(far).toBeCloseTo(MUZZLE_REACH * 1.2, 2);
+			expect(big.size).toBeCloseTo(1.2, 5);
+			bone.scaling.setAll(1);
 			expect(Math.hypot(muzzle.x - x, muzzle.z - 5)).toBeLessThan(14);
 		}
 	});

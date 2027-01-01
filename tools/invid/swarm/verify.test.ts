@@ -8,6 +8,7 @@ import { citySim } from '../../../src/core/city/simCity';
 import { TIERS } from '../../../src/core/combat/damage';
 import { BUNCH_MOST } from '../../../src/core/earth/bunchPose';
 import { REFERENCE } from '../../../src/core/earth/instincts';
+import { herless } from '../../../src/core/earth/regis';
 import { scoutUp } from '../../../src/core/earth/scout';
 import {
 	createSwarmProfile,
@@ -48,7 +49,7 @@ function devCase(kind: string, total: number, leaders: 0 | 1) {
 	return { c, site: site! };
 }
 
-/** Playable game rules from a page query string (`buildCityRules` + `SWARM_TABLE`). */
+/** Playable game rules from a page query string (`buildCityRules` + `SWARM_TABLE`), but for the Regis (#4340). */
 function playableRules(search: string, seed: number, rng: number): RunRules {
 	const data = cityRulesData(search, {
 		seed,
@@ -57,7 +58,7 @@ function playableRules(search: string, seed: number, rng: number): RunRules {
 		supplySeed: rng
 	});
 	const sim = citySim(data.search, seed, { lowPower: false, graze: data.graze });
-	return buildCityRules(data, CODE, { sim });
+	return herless(buildCityRules(data, CODE, { sim }));
 }
 
 /** Attach read-only telemetry to already-built playable rules without altering decisions. */
@@ -250,7 +251,7 @@ describe('playable game vs. measured runner on development-01 (#3514)', () => {
 	});
 
 	it('restarts cleanly with identical outcomes across fresh runs on the same development seed', () => {
-		const search = `?biome=earth&at=chase&intro=0&cityseed=${devSeed}&bigger=waves&wave=4&death=off`;
+		const search = `?biome=earth&at=chase&intro=0&cityseed=${devSeed}&bigger=waves&wave=5&death=off`;
 		const runOnce = () => {
 			const rules = playableRules(search, devSeed, 1);
 			let run = startRun(rules, { from: 'deck', speed: 0, stages: [] });

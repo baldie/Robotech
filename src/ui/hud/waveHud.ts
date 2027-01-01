@@ -61,7 +61,7 @@ export function victoryChoices(nextBiome: string | null): VictoryChoice[] {
 
 /**
  * Earth's Victory screen choices (#3411): Earth is the end of the game, so
- * beating wave 3 offers Finish (credits, scores, title) or Endless waves,
+ * beating wave 8 (#4358) offers Finish (credits, scores, title) or Endless waves,
  * with no Continue to next level and no Fly again.
  */
 export function earthVictoryChoices(): VictoryChoice[] {

@@ -30,8 +30,8 @@ const LOOK = {
 const SIDES = 24;
 
 export interface GazeView {
-	/** The light this frame, or null for none. */
-	frame(gaze: { readonly from: Vec3; readonly to: Vec3 } | null): void;
+	/** The light this frame, or null for none; it lies on the ground only where that is what it meets. */
+	frame(gaze: { readonly from: Vec3; readonly to: Vec3; readonly ground: boolean } | null): void;
 	dispose(): void;
 }
 
@@ -88,7 +88,7 @@ export function createGazeView(scene: Scene): GazeView {
 	return {
 		frame(gaze) {
 			shaft.setEnabled(!!gaze);
-			pool.setEnabled(!!gaze);
+			pool.setEnabled(!!gaze?.ground);
 			if (!gaze) return;
 			const { from, to } = gaze;
 			along.set(to.x - from.x, to.y - from.y, to.z - from.z);

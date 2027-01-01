@@ -28,6 +28,7 @@ import {
 	type Vec3
 } from '../../core/math';
 import { back, carry, turnAbout, unit, within, type JointAt } from './cycloneRider';
+import { pipeBetween, PIPE_TAIL } from './cyclonePipes';
 import type { StanceJoint } from './cycloneStance';
 
 /** When each part of the armour locks on, as a share of the change (#3428, David's). */
@@ -94,6 +95,7 @@ export function lockOf(joint: string, whose: 'armour' | 'rider'): Lock {
 	if (ARM.has(limb)) return `arm_${side}`;
 	if (limb === 'upper_leg') return 'thigh';
 	if (limb === 'hips' || limb === 'pack') return limb;
+	if (limb === 'pipe') return 'pack';
 	if (limb === 'head' || limb === 'neck') return 'head';
 	// The rider's trunk is seen from behind till the pack is on.
 	return whose === 'armour' ? 'chest' : 'pack';
@@ -125,6 +127,12 @@ const HIPS = way('hips', 'hips', 0.22, v3(0, 0, 0.32));
 const FRAME: Way = { ...HIPS, by: v3(0, 0, 0.1), into: 'Part.entrepierna002', small: 0.3 };
 /** The tank and what is round it: in behind the breastplate, which goes on in front of them. */
 const TANK: Way = { ...CHEST, by: v3(0, 0.05, 0.12), into: 'Part.Pechera002', small: 0.3 };
+/** The seat and the tail, up behind the back; the exhaust pipes go with them (#4276). */
+const TAIL: Way = {
+	...way('chest', 'pack', 0.3, v3(0, 0, -0.12), 0.58),
+	small: SHOULDER_WHEEL.size,
+	shift: v3(0, 0.05, 0.16)
+};
 const WAYS: Readonly<Record<string, Way>> = {
 	COSTIZ005: way('lower_leg_R', 'shin_R', 0, v3(-0.22, 0, 0)),
 	Hose020: way('lower_leg_R', 'shin_R', 0, v3(-0.22, 0, 0)),
@@ -150,11 +158,8 @@ const WAYS: Readonly<Record<string, Way>> = {
 	Parabrisas002: TANK,
 	Line025: TANK,
 	Line026: TANK,
-	Turbina002: {
-		...way('chest', 'pack', 0.3, v3(0, 0, -0.12), 0.58),
-		small: SHOULDER_WHEEL.size,
-		shift: v3(0, 0.05, 0.16)
-	}
+	Turbina002: TAIL,
+	Pipes: TAIL
 };
 /** What goes in each hand, whole: the forks and all that is on them. */
 const FORKS = {
@@ -216,6 +221,8 @@ export interface SwapRigs {
 	readonly riderEnd: readonly StanceJoint[];
 	/** The armour's joints as its file has them. */
 	readonly armour: readonly StanceJoint[];
+	/** Those that are on the bike's tail to begin with (#4276), and where on it. */
+	readonly pipes?: ReadonlyMap<string, JointAt>;
 }
 export interface Swap {
 	/** Every joint `k` through the change: from the bike and rider as they are ridden now, to the armour in `stance` (its joints in one another). */
@@ -249,7 +256,7 @@ export function placed(joints: readonly StanceJoint[]): Map<string, JointAt> {
 
 /** What each joint of the armour's is of the rider's. */
 const riders = (joint: string): string =>
-	joint === 'pack' ? 'chest' : joint.replace('kneecap', 'lower_leg');
+	joint === 'pack' || joint.startsWith('pipe_') ? 'chest' : joint.replace('kneecap', 'lower_leg');
 /** ...and each of the rider's of the armour's. */
 const armours = (joint: string): string =>
 	joint === 'ribs'
@@ -265,7 +272,7 @@ const NEXT: Readonly<Record<string, string>> = {
 };
 const upperBody = (joint: string): boolean => /^(shoulder|upper_arm|lower_arm|hand)/.test(joint);
 
-export function createSwap({ bikeEnd, riderEnd, armour }: SwapRigs): Swap {
+export function createSwap({ bikeEnd, riderEnd, armour, pipes }: SwapRigs): Swap {
 	const under = new Map(bikeEnd.map((j) => [j.name, j.parent]));
 	const pieces = new Map(bikeEnd.map((j) => [j.name, pieceOf(j.name, under)]));
 	const partEnd = placed(bikeEnd);
@@ -506,6 +513,11 @@ export function createSwap({ bikeEnd, riderEnd, armour }: SwapRigs): Swap {
 						size: 1 + (small - 1) * u
 					});
 				}
+			}
+			// ---- the exhaust pipes, the one pair, from the tail to the back ----
+			for (const [name, on] of pipes ?? []) {
+				const tail = within(ridden.get(PIPE_TAIL)!, on);
+				suit.set(name, pipeBetween(tail, suit.get(name)!, ease(TAIL.from, TAIL.till, k)));
 			}
 			const sized = new Map([...suit].map(([n, j]) => [n, { ...j, size: 1 }]));
 			return { bike: parts, rider: seen, armour: sized };

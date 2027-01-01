@@ -7,6 +7,7 @@ import {
 	type RadarKind,
 	SPARE_LOOK,
 	STEREO_LOOK,
+	SALVAGE_LOOK,
 	LOOT_KINDS,
 	LOOT_LOOK,
 	lootOfSupply,
@@ -174,6 +175,35 @@ describe('the pickups by kind (#556)', () => {
 		const [, a, b] = lab(CYCLONE_LOOK.colour, CVD.none);
 		const d = Math.abs(Math.atan2(b, a) - Math.atan2(fb, fa));
 		expect((Math.min(d, 2 * Math.PI - d) * 180) / Math.PI).toBeGreaterThan(FOE_HUE_APART);
+	});
+
+	it('gives a salvage point (#4098) its own shape and a colour apart from every other mark and foe red with every vision', () => {
+		const shapes = [
+			...LOOT_KINDS.map((k) => LOOT_LOOK[k].shape),
+			FOE_LOOK.shape,
+			SPARE_LOOK.shape,
+			STEREO_LOOK.shape,
+			CYCLONE_LOOK.shape,
+			'garage'
+		];
+		expect(shapes).not.toContain(SALVAGE_LOOK.shape);
+		const others = [
+			...LOOT_KINDS.map((k) => [k, LOOT_LOOK[k].colour]),
+			['foe', FOE_LOOK.colour],
+			['spare', SPARE_LOOK.colour],
+			['stereo', STEREO_LOOK.colour],
+			['cyclone', CYCLONE_LOOK.colour]
+		];
+		for (const [name, m] of Object.entries(CVD))
+			for (const [k, colour] of others) {
+				const p = lab(SALVAGE_LOOK.colour, m),
+					q = lab(colour!, m);
+				expect(
+					Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]),
+					`${name}: salvage / ${k}`
+				).toBeGreaterThan(13);
+			}
+		expect(lab(SALVAGE_LOOK.colour, CVD.none)[0] - lab('#04150b', CVD.none)[0]).toBeGreaterThan(40);
 	});
 
 	it('has no fuel (#1135): no loot kind, and no supply, is fuel', () => {

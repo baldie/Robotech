@@ -10,7 +10,7 @@ import {
 	type Temper
 } from './scorecard.checks';
 import { cardOf, headroomFaults, type Card } from './scorecard.judge';
-import { AXES, casesOf, type Case } from './scorecard.plan';
+import { AXES, casesOf, NUMBERS, type Case } from './scorecard.plan';
 import { reduce, type Encounter, type Event } from './scorecard.reduce';
 import { stagingFaults, type Staging } from './scorecard.staging';
 
@@ -178,6 +178,19 @@ describe('a result better than there is to be had is a fault (#4055)', () => {
 			reduced(id, add({ type: 'arrived', t: 5100, id: 1, cue: 1 })).hard.join();
 		expect(come('reach/open/n1l0')).toContain('sooner than it could walk');
 		expect(come('reach/shut/n1l0')).toContain('no way there');
+	});
+
+	it('is not so for one still at the place where the same alarm went off before (#4067)', () => {
+		const { repeats, handoverMs } = NUMBERS;
+		const come = (cue: number, t: number) =>
+			reduced(
+				'falseAlarm/repeats/n1l0',
+				add({ type: 'arrived', t: t + 100, id: 1, cue })
+			).hard.join();
+		expect(come(1, handoverMs)).toContain('sooner than it could walk');
+		expect(come(2, handoverMs + repeats.everyMs)).toBe('');
+		// The danger is somewhere else.
+		expect(come(repeats.count + 1, 95_000)).toContain('sooner than it could walk');
 	});
 
 	it('is so for sensing what did not happen, was hidden, or was not yet or no longer there', () => {

@@ -169,7 +169,7 @@ export function scoutIn(state: BodyState, k: number): { scout: Scout; motion: Mo
 	};
 	const motion = settledOn(scout);
 	if (state === 'flinch') motion.health = health.max;
-	if (state === 'down') motion.fallen = k * FALL.dropMs;
+	if (state === 'down') motion.fallen = k * (FALL.dropMs + FALL.flatMs);
 	return { scout, motion };
 }
 

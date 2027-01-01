@@ -110,6 +110,19 @@ describe('tuneCanopy (#164)', () => {
 		expect(targetOf(glass).renderList?.map((m) => m.name)).toEqual(['hull']);
 	});
 
+	it('fighter: draws what stands for its hidden parts while the load warms up, and never after (#4325)', async () => {
+		const { hull, canopy, glass } = fighterAndBackdrop();
+		const stand = box('hidden paint, warm');
+		tuneCanopy(scene, [hull, canopy], CANOPY_LOOKS.fighter, [], () => [stand]);
+		await tick();
+		const names = () => (scene.render(), targetOf(glass).renderList?.map((m) => m.name));
+		// The loading card's warm frames draw with culling off (render/biomeReady).
+		scene.skipFrustumClipping = true;
+		expect(names()).toEqual(['hull', 'hidden paint, warm']);
+		scene.skipFrustumClipping = false;
+		expect(names()).toEqual(['hull']);
+	});
+
 	it('fighter: a mesh added later stays out of the canopy pass', async () => {
 		const { hull, canopy } = fighterAndBackdrop();
 		tuneCanopy(scene, [hull, canopy], CANOPY_LOOKS.fighter);

@@ -49,3 +49,16 @@ describe('which of the fallen were big (#3956)', () => {
 		expect(told[0]!.bigDown).toBeUndefined();
 	});
 });
+
+describe('which of the fallen were an Enforcer (#4295)', () => {
+	it('enforcer: told as one, so its blast keeps its size', () => {
+		const told = killed(KINDS['enforcer']!());
+		expect(told[0]!.enforcerDown).toEqual(told[0]!.down);
+	});
+
+	it.each(['scout', 'soldier', 'trooper', 'pink', 'green'])('%s: is not one', (kind) => {
+		const told = killed(KINDS[kind]!());
+		expect(told).toHaveLength(1);
+		expect(told[0]!.enforcerDown).toBeUndefined();
+	});
+});

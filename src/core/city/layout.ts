@@ -8,11 +8,13 @@ import type { Levels } from './levels';
 import type { Tunnel } from './tunnel';
 import type { SpacyHangar } from './spacyHangar';
 import type { PlaceDef } from '../place/kinds';
+import type { HangarPlace } from '../earth/alphaHangar';
 import type { Garage } from '../earth/garage';
 import type { AlphaWreck } from '../earth/alphaWreck';
 import type { OfficeStair } from '../earth/officeStair';
 import type { Patch } from '../earth/flowers';
 import type { Truck } from '../earth/trucks';
+import type { Hive } from '../earth/hive';
 import type { Mound } from '../earth/land';
 import type { Mesa } from '../earth/mesa';
 import type { Locale } from '../world/locale';
@@ -369,6 +371,8 @@ export interface PrefabPlace {
 	 * the same prefab its parts came from. Absent with `?bakedcollision=off`.
 	 */
 	readonly baked?: true;
+	/** A gas station that still stands whole (#4019, core/earth/gasStation), in the ruin's place and on its ground. Absent: the ruin. */
+	readonly whole?: true;
 	/**
 	 * Where its model draws its own ground floor (#1500), in the world: that
 	 * floor's top is the paving's (core/city/ground KERB), so the paving is drawn
@@ -627,6 +631,8 @@ export interface CityLayout {
 	readonly spacyHangars?: readonly SpacyHangar[];
 	/** The Earth town's garages (#2902, core/earth/garage), one of which holds a spare Cyclone. Absent elsewhere. */
 	readonly garages?: readonly Garage[];
+	/** The Earth town's hangar with the Alpha Fighter in it (#4362, core/earth/alphaHangar; Experimental `?alphahives=on`). Absent: there is none. */
+	readonly hangar?: HangarPlace;
 	/** The Earth town's trucks (#2903, core/earth/trucks), where scrap is spent (#3438). Absent elsewhere. */
 	readonly trucks?: readonly Truck[];
 	/** The Earth town's Flowers of Life (#3227, core/earth/flowers), each with a pod of Protoculture. Absent elsewhere. */
@@ -637,6 +643,8 @@ export interface CityLayout {
 	readonly barricades?: true;
 	/** The Earth town's mesa on the way into the Earth town (#2905, core/earth/mesa). Absent elsewhere. */
 	readonly mesa?: Mesa;
+	/** The Invid hive in its crater out in the ruins (#4365, core/earth/hive; Experimental `?alphahives=on`). Absent elsewhere. */
+	readonly hive?: Hive;
 	/** The corporate office's exterior metal stair to its roof (#3444, core/earth/officeStair). Absent elsewhere. */
 	readonly officeStair?: OfficeStair;
 	/** The wrecked grey Alpha Fighter out in the ruins (#3444, core/earth/alphaWreck). Absent elsewhere. */

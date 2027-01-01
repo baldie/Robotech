@@ -145,6 +145,8 @@ export const POINT: ArmPose = arm([-1.05, 0, 0.16], [-0.5, 0, -0.12], {
 	fingers: 0.1,
 	index: 0.55
 });
+/** Calling (#4060): the same arm straight up over its shoulder, its hand open. */
+export const SUMMON: ArmPose = arm([-2.5, 0, 0.3], [-0.25, 0, 0], { fingers: 0.45 });
 /** Both arms up in front with the outsides of their shields to whatever is coming. */
 export const GUARD: ArmPose = arm([-1.2, 0.5, 0.1], [-1.7, -1.65, 0.15]);
 /** In the air: a little out and back, and swept back at speed. */

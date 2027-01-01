@@ -229,7 +229,8 @@ export function createCityAudio(
 			const voice: Voice = { source, gain, cls: play.cls, ...(panner ? { panner } : {}) };
 			voices.push(voice);
 			source.onended = () => release(voice);
-			source.start();
+			if (play.from) source.start(0, play.from);
+			else source.start();
 		}
 	}
 

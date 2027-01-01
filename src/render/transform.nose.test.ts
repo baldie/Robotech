@@ -28,8 +28,13 @@ const UP_FROM_FIGHTER = [
 	...UP_FROM_GUARDIAN
 ];
 
-describe.each(['battloid', 'battloid-lite'])('the nose gear on the nose (#2884), %s', (v) => {
-	const dir = `public/assets/vermillion/${v}/`;
+describe.each([
+	'vermillion/battloid',
+	'vermillion/battloid-lite',
+	'new-veritech/battloid',
+	'new-veritech/battloid-lite'
+])('the nose gear on the nose (#2884), %s', (v) => {
+	const dir = `public/assets/${v}/`;
 	const engine = new NullEngine();
 	let rig: AssetContainer;
 	let view: TransformView;

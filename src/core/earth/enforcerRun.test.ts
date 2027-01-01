@@ -17,6 +17,7 @@ import { scoutAt, scoutUp, type Scout } from './scout';
 import { apart, at, dataOf, townOf } from './scout.checks';
 import { tremorFelt } from './tremors';
 import {
+	blackCount,
 	enforcerCount,
 	invidCount,
 	greenCount,
@@ -58,29 +59,39 @@ function firing(p: { x: number; z: number }, aim: Vec3, id = 50): Scout {
 	const enforcer: EnforcerMind = { ...FRESH, phase: 'beam', aim, line };
 	return { ...s, enforcer };
 }
+/** The pilot at the wheel of a car, stood at `p`. */
+function driving(p: Vec3): Run {
+	const kit = rules.drive!;
+	const car = kit.cars.find((c) => !kit.tuning.classes[c.cls].bike)!;
+	const run = begin(rules);
+	const boarded = kit.code.boardCar({ car, runs: true }, run.cars, kit.tuning);
+	const drive = { ...boarded, ...p, heading: 0 };
+	const foot = kit.code.seatedPilot(run.foot!, drive, kit.code.STILL, rules.foot!.tuning);
+	return { ...run, foot, footBefore: foot, drive };
+}
 const HOUSE = layout.buildings.findIndex((b) => !b.prefab && b.parts[0]!.y1 === 4);
 const plan = footprintOf(layout.buildings[HOUSE]!);
 const mid = { x: (plan.x0 + plan.x1) / 2, z: (plan.z0 + plan.z1) / 2 };
 const SAND = at(0, 420);
 
 describe('when it comes (#3426)', () => {
-	it('is one, from wave 10 by default, with Scouts alone in that one; none with ?bigger=off', () => {
+	it('is one, in wave 6 by default, with Scouts alone in that one, then in every endless wave; none with ?bigger=off (#4358)', () => {
 		const counts = Array.from({ length: 40 }, (_, k) => enforcerCount(k));
-		expect(counts.slice(0, 10)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
-		expect(Math.max(...counts)).toBe(1);
-		expect([soldierCount(9), trooperCount(9)]).toEqual([0, 0]);
-		// None in the thirteenth and sixteenth, each a Royal Command Battloid's own; all three, from the nineteenth.
-		for (const wave of [9, 10, 11, 13, 14, 16, 19]) {
+		expect(counts.slice(0, 16)).toEqual([0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 2, 2, 2, 2, 0]);
+		expect(Math.max(...counts)).toBe(2);
+		expect([soldierCount(5), trooperCount(5)]).toEqual([0, 0]);
+		// None in the seventh and eighth, the Royal Command Battloids' own; all kinds together in the eleventh.
+		for (const wave of [5, 6, 7, 8, 9, 11]) {
 			const all = begin(rulesFor(`&at=chase&wave=${wave}`)).scouts!;
 			expect(all).toHaveLength(invidCount(wave - 1));
-			expect(all.filter(isOne), `wave ${wave}`).toHaveLength(
-				wave < 10 || wave === 13 || wave === 16 ? 0 : 1
+			expect(all.filter(isOne), `wave ${wave}`).toHaveLength(enforcerCount(wave - 1));
+			expect(all.filter((s) => s.royal)).toHaveLength(
+				pinkCount(wave - 1) + greenCount(wave - 1) + blackCount(wave - 1)
 			);
-			expect(all.filter((s) => s.royal)).toHaveLength(pinkCount(wave - 1) + greenCount(wave - 1));
 			expect(all.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 			expect(all.filter((s) => s.trooper)).toHaveLength(trooperCount(wave - 1));
 		}
-		expect(begin(rulesFor('&at=chase&wave=10&bigger=off')).scouts!.some(isOne)).toBe(false);
+		expect(begin(rulesFor('&at=chase&wave=6&bigger=off')).scouts!.some(isOne)).toBe(false);
 	});
 
 	it('Meet one now puts one in the first wave with a few Scouts, off the score', () => {
@@ -90,7 +101,7 @@ describe('when it comes (#3426)', () => {
 	});
 
 	it('comes down out of the sky, shakes the ground as it lands, and walks in', () => {
-		const r = rulesFor('&at=chase&wave=10');
+		const r = rulesFor('&at=chase&wave=6');
 		const { run, steps } = play({ ...begin(r), drive: undefined } as unknown as Run, 48, r);
 		const lands = steps.flatMap((s) => s.tremors ?? []).filter((t) => t.kind === 'land');
 		expect(lands.some((t) => t.who === 'enforcer')).toBe(true);
@@ -130,14 +141,13 @@ describe('what its beam does (#3426)', () => {
 	/** Down across the house, from out in front of it, at somebody behind it. */
 	const front = { x: mid.x, z: plan.z0 - 25 };
 	const behind = at(mid.x, plan.z1 + 3);
-	it('goes through a house and puts down whoever is behind it', () => {
-		const { run, steps } = play(met(behind, [firing(front, behind)]), 1);
-		expect(run.death.mia).not.toBeNull();
-		expect(steps.at(-1)!.death?.mia).toBe(true);
-		// Beside it, nothing.
-		const aside = play(met({ ...behind, x: mid.x + 4 }, [firing(front, behind)]), 1).run;
-		expect(aside.death.mia).toBeNull();
-		expect(aside.ruins?.buildings.hurt[HOUSE]?.hp).toBeLessThan(80);
+	it('puts down whoever is in it, and not from behind a house, which takes it for them (#4293)', () => {
+		const open = play(met(at(0, 0), [firing({ x: 40, z: 0 }, at(0, 0))]), 1);
+		expect(open.run.death.mia).not.toBeNull();
+		expect(open.steps.at(-1)!.death?.mia).toBe(true);
+		const { run } = play(met(behind, [firing(front, behind)]), 1);
+		expect(run.death.mia).toBeNull();
+		expect(run.ruins?.buildings.hurt[HOUSE]?.hp).toBeLessThan(80);
 	});
 
 	it('brings the house down by the damage done: one untouched stands a whole one, one burning badly does not, and there is time to get out', () => {
@@ -183,14 +193,7 @@ describe('what its beam does (#3426)', () => {
 	});
 
 	it('takes the armour, or a car somebody drives, a hit at a time, not all of it at once', () => {
-		const kit = rules.drive!;
-		const car = kit.cars.find((c) => !kit.tuning.classes[c.cls].bike)!;
-		const run = begin(rules);
-		const boarded = kit.code.boardCar({ car, runs: true }, run.cars, kit.tuning);
-		const drive = { ...boarded, x: 0, y: 0, z: 0, heading: 0 };
-		const foot = kit.code.seatedPilot(run.foot!, drive, kit.code.STILL, rules.foot!.tuning);
-		const driven: Run = { ...run, foot, footBefore: foot, drive };
-		for (const at0 of [armoured(rules, 0, 0, 0), driven]) {
+		for (const at0 of [armoured(rules, 0, 0, 0), driving(at(0, 0))]) {
 			const whole = at0.drive!.health;
 			const { steps } = play({ ...at0, scouts: [firing({ x: 45, z: 0 }, at(0, 0))] }, 1);
 			const lost = (s: number) => whole - steps[Math.round(s * 60)]!.run.drive!.health;
@@ -199,6 +202,38 @@ describe('what its beam does (#3426)', () => {
 			expect(lost(0.9), at0.drive!.cls).toBe(2);
 		}
 	});
+});
+
+describe('the beam that is drawn, when it hits them in front of a house (#4308)', () => {
+	/** Two metres out from the front wall, the beam on its way into it. */
+	const out = at(mid.x, plan.z0 - 2);
+	const one = () => firing({ x: mid.x, z: plan.z0 - 25 }, out);
+	/** How far into the house the line the view draws goes, past the face of the wall (m). */
+	const past = (run: Run) => run.scouts!.find(isOne)!.enforcer!.line!.to.z - plan.z0;
+	const onWall = (run: Run) => expect(Math.abs(past(run))).toBeLessThan(0.3);
+
+	it('would go on into the house, if nothing stopped it', () => {
+		expect(one().enforcer!.line!.to.z - plan.z0).toBeGreaterThan(1);
+	});
+
+	it('ends on the wall as it puts down the pilot, and a second after', () => {
+		let { run } = play(met(out, [one()]), 1);
+		expect(run.death.mia).not.toBeNull();
+		onWall(run);
+		for (let t = 0; t < 60; t++) run = stepRun(run, STILL, rules).run;
+		onWall(run);
+	});
+
+	it.each(['car', 'armour'] as const)(
+		'ends on the wall at every step, each hit on the %s too',
+		(what) => {
+			const on = what === 'car' ? driving(out) : armoured(rules, out.x, out.z, 0);
+			const { steps } = play({ ...on, scouts: [one()] }, 1);
+			const health = [on, ...steps.map((s) => s.run)].map((r) => r.drive!.health);
+			expect(health.filter((h, k) => k > 0 && h < health[k - 1]!).length).toBe(2);
+			for (const s of steps) onWall(s.run);
+		}
+	);
 });
 
 describe('beating it (#3426)', () => {
@@ -222,7 +257,7 @@ describe('beating it (#3426)', () => {
 	});
 
 	it('is worth ten of a Scout to the score, and counted once', () => {
-		const r = rulesFor('&at=chase&wave=10');
+		const r = rulesFor('&at=chase&wave=6');
 		const run = begin(r);
 		const one = run.scouts!.find(isOne);
 		expect(one).toBeDefined();

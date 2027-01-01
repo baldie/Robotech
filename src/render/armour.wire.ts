@@ -31,6 +31,7 @@ export interface ArmourWireDeps {
 	readonly jump: (strength: number, shake: number) => void;
 	/** Coming down from a jump or fall: the shake (m), normalized impact strength (0..1) and core's touchdown speed (m/s, #3695). */
 	readonly land: (shake: number, strength: number, speed: number) => void;
+	/** The first missile of a salvo leaving, its panels open (#4088). */
 	readonly launch: () => void;
 	/** A missile press while the next salvo loads (#3470): David's `empty_missiles`, once. */
 	readonly empty: () => void;
@@ -55,7 +56,7 @@ export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): 
 			...(event.shot ? { shot: event.shot } : {}),
 			...(event.cue ? { cue: event.cue } : {})
 		});
-	if (event.salvo) to.launch();
+	if (event.away) to.launch();
 	if (event.empty) to.empty();
 	for (const { at, foe } of event.bursts ?? []) to.burst(at, ARMOUR_FELT.boom, foe !== undefined);
 }

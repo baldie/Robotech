@@ -146,7 +146,6 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	alarm: theirs(),
 	// The mission is the world's, so whoever's step met the intruder, everybody's brackets fly in (#2429).
 	acquired: worlds(),
-	learned: theirs(),
 	// Theirs, but where the machine stands, never the pilot out of it.
 	parked: (said, run) => [{ whose: 'player', at: said.lost ?? run.craft.position, said }],
 	waves: (said, run) => [
@@ -157,23 +156,21 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 		}
 	],
 	over: worlds(),
-	// The disc taken or put on is the player's; the song cut off or played out is the world's.
+	// The disc taken is the player's; putting it on, cutting it off or playing it out is the world's.
 	cassette: (c, run) => {
-		const cut = c.silenced || !!c.ended;
-		const { taken, played, ...end } = c;
+		const world = c.played || c.silenced || !!c.ended;
+		const { taken, ...rest } = c;
 		return [
-			...(taken || played || !cut
+			...(taken || !world
 				? [
 						{
 							whose: 'player' as const,
 							at: bodyAt(run),
-							said: { taken, played, silenced: false }
+							said: { taken, played: false, silenced: false }
 						}
 					]
 				: []),
-			...(cut
-				? [{ whose: 'world' as const, at: null, said: { taken: false, played: false, ...end } }]
-				: [])
+			...(world ? [{ whose: 'world' as const, at: null, said: { taken: false, ...rest } }] : [])
 		];
 	},
 	// One who spent a kit on a teammate's Veritech (#3033): its own player hears it whole again.
@@ -211,6 +208,9 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 		...(armed ? [{ whose: 'world' as const, at: armed[0] ?? null, said: { armed } }] : []),
 		...(blew ? [{ whose: 'world' as const, at: blew[0] ?? null, said: { blew } }] : [])
 	],
+	pumps: worlds(),
+	alphaHangar: worlds((h) => h.at),
+	alphaFlight: worlds((f) => f.at),
 	// Its zone is everybody's, but whether you stand in it is yours. The siren starts
 	// for everybody, in the step the beacon went down (#2429).
 	barrage: ({ siren, ...zone }, run) => [
@@ -239,23 +239,32 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	ruins: worlds(),
 	glass: worlds(),
 	scouts: worlds(
-		(s) => s.down?.[0] ?? s.steps?.[0] ?? s.spotted?.[0] ?? s.bled?.[0]?.at ?? s.walks?.[0]
+		(s) =>
+			s.down?.[0] ??
+			s.steps?.[0] ??
+			s.spotted?.[0] ??
+			s.bled?.[0]?.at ??
+			s.walks?.[0] ??
+			s.crashes?.[0]?.at
 	),
 	regis: worlds((r) => r[0]?.at),
 	invidActs: worlds((a) => a[0]?.at),
+	invidCues: worlds((c) => c[0]?.at),
 	invidWeapons: worlds((w) => w.find((e) => e.kind !== 'cancel')?.at),
 	noticed: theirs(),
 	storm: theirs(),
-	opening: worlds((o) => o.landed),
+	opening: worlds((o) => o.landed ?? o.mouth ?? o.footfall),
 	flowers: worlds((f) => f.torn),
 	brushed: theirs((at) => at),
 	hallucination: theirs(),
 	rocks: worlds((at) => at),
 	tremors: worlds((t) => t[0]?.at),
 	invidHits: worlds((h) => h[0]?.at),
+	invidStruck: worlds((s) => s[0]?.at),
 	// A tool's alone (#3507, #3509): no player is ever told what a Scout was thinking or the experiment's order log.
 	minds: () => [],
 	orders: () => [],
+	curious: () => [],
 	swings: worlds((s) => s[0]?.at),
 	birds: worlds((b) => b.startled[0]),
 	garageDoors: worlds((g) => g[0]?.at),

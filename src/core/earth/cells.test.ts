@@ -27,9 +27,11 @@ import { CELLS } from './cells';
 import { hiddenIn } from './cells.checks';
 import type { Spot } from './openGround';
 import { apart, dataOf, townOf } from './scout.checks';
+import { staysOn } from './thrown.checks';
 
 const { sim, ground } = townOf(5);
-const rules = buildCityRules(dataOf(5, '&scout=off'), code, { sim });
+// Ridden for minutes into whatever is there: what is asked is the tank's (#4093).
+const rules = staysOn(buildCityRules(dataOf(5, '&scout=off'), code, { sim }));
 const begin = (draw = 0): Run => startRun(rules, { from: 'deck', speed: 0, stages: [], draw });
 const STILL = hands();
 const drive = (forward: number) =>
@@ -182,14 +184,6 @@ describe('Protoculture on Earth (#2897)', () => {
 		expect(speed(after(rolling, 30, drive(-1)))).toBeLessThan(speed(coast) - 5);
 		const turned = after(rolling, 30, hands({ foot: () => ({ ...onFoot.STAND_STILL, right: 1 }) }));
 		expect(Math.abs(turned.drive!.heading)).toBeGreaterThan(0.3);
-	});
-
-	it('takes nobody on with nothing in it', () => {
-		const run = beside(begin(), 0);
-		expect(driveOffer(run, rules)).toBeNull();
-		const step = play(run, 1, use)[0]!;
-		expect(step.run.drive ?? null).toBeNull();
-		expect(step.cells?.refused).toBe('empty');
 	});
 
 	it('full, takes none: the press gets on, and what the pilot has stays on them', () => {

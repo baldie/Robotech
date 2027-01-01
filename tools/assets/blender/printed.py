@@ -721,13 +721,14 @@ def quat(m):
 	return [q.x, q.y, q.z, q.w]
 
 
-def write_glb(path, name, generator, joints, meshes, sheet_png):
+def write_glb(path, name, generator, joints, meshes, sheet_png, both_sides=False):
 	"""
 	One skinned glTF. `joints`: [(name, parent or None, its frame in the model's)], parents
 	first. `meshes`: [(name, material, positions, normals, uvs from the top, joint numbers)],
 	three corners a triangle, each corner held by one joint, or by up to four where the joint
 	numbers are a pair (four joints, their four weights). All share one sheet, or
-	`sheet_png` is {material: its sheet}, for one model in several paints.
+	`sheet_png` is {material: its sheet}, for one model in several paints. `both_sides` is
+	for a shape with plates of no thickness, seen from behind too.
 	"""
 	blob, views, accessors = bytearray(), [], []
 
@@ -796,7 +797,7 @@ def write_glb(path, name, generator, joints, meshes, sheet_png):
 	doc = {
 		'asset': {'version': '2.0', 'generator': generator},
 		'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': nodes, 'skins': [skin], 'meshes': out,
-		'materials': [{'name': m, 'pbrMetallicRoughness': {'baseColorTexture': {'index': own[m]}, 'metallicFactor': 0, 'roughnessFactor': .55}} for m in materials],
+		'materials': [{'name': m, 'pbrMetallicRoughness': {'baseColorTexture': {'index': own[m]}, 'metallicFactor': 0, 'roughnessFactor': .55}, **({'doubleSided': True} if both_sides else {})} for m in materials],
 		'textures': [{'source': i, 'sampler': 0} for i in range(len(pictures))],
 		'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}],
 		'images': pictures,

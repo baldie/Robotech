@@ -177,7 +177,11 @@ export interface Radar {
 		dtMs: number,
 		foes?: readonly FoeAt[],
 		spare?: (FoeAt & { readonly shape?: LootShape; readonly colour?: string }) | null,
-		range?: number
+		range?: number,
+		/** Salvage points still to take (#4098, Earth): each a contact of kind `salvage`, within the rim only. */
+		salvage?: readonly FoeAt[],
+		/** The hangar with the Alpha Fighter in it, once its cloth is off (#4362, Earth): held on the edge however far. */
+		alpha?: FoeAt | null
 	): RadarFrame;
 	/**
 	 * The streets and buildings under the scope (#1236, ./radarPlan), in scope
@@ -388,7 +392,7 @@ export function createRadar(
 		plan(at, yaw, range) {
 			return planner ? planner(at, yaw, range) : null;
 		},
-		foot(at, yaw, dtMs, foes = [], spare = null, scope = RADAR.range) {
+		foot(at, yaw, dtMs, foes = [], spare = null, scope = RADAR.range, salvage = [], alpha = null) {
 			// Enlarged (#1236): the scope reaches `scope`, and the edge as much further.
 			const range = Math.max(RADAR.range, scope);
 			const grown = range - RADAR.range;
@@ -435,6 +439,23 @@ export function createRadar(
 					kind: 'foe'
 				})
 			);
+			salvage.forEach((s, i) => {
+				if (Math.hypot(s.x - at.x, s.z - at.z) <= rimReach)
+					listed.push({
+						id: `salvage.${i}`,
+						building: -1,
+						x: s.x,
+						y: s.y,
+						z: s.z,
+						guess: false,
+						kind: 'salvage'
+					});
+			});
+			// The Alpha Fighter's hangar (#4362), once found.
+			if (alpha) {
+				const { x, y, z } = alpha;
+				listed.push({ id: 'alpha', building: -1, x, y, z, guess: false, kind: 'alpha' });
+			}
 			if (spare)
 				listed.push({
 					id: 'spare',

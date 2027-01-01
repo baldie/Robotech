@@ -1,7 +1,7 @@
 /**
  * Nobody there (#4053, ./colony.md): the real Earth step with no quarry in it, for tools alone.
  *
- * `stepRun` is the game's own, and nothing in `src/` knows of this. It works through
+ * `stepRun` is the game's own, and nothing in `src/` knows of this but the pose viewer, which shows it (#4065). It works through
  * what a run is already made of:
  *
  * - **No body.** `withoutPilot` takes the pilot and any drive out of the run. No door, plant,

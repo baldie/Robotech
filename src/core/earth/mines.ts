@@ -69,6 +69,8 @@ export interface Mine {
 	readonly yaw: number;
 	/** The run's clock (ms) as it was planted. */
 	readonly setAt: number;
+	/** Dropped off the Cyclone (#4017, ./mineSaddle): nobody kneels over it. */
+	readonly rode?: true;
 	/** A blast or a falling house has set it going: it goes off at this clock (ms). */
 	readonly goesAt?: number;
 }
@@ -79,6 +81,8 @@ export interface Mines {
 	readonly held: boolean;
 	/** The Use went down to plant it, and has not been let go: its hold is running (core/hold `mine`). */
 	readonly pressed?: true;
+	/** ...or in the Cyclone's saddle, to drop it behind (#4017, ./mineSaddle). */
+	readonly saddle?: true;
 	/** Every one planted and not gone off yet. */
 	readonly set: readonly Mine[];
 	/** The next one's id. */
@@ -101,10 +105,11 @@ export const mineFeels = (m: Mine, feet: Vec3, t: MineTuning = MINE): boolean =>
 export const mineDamage = (d: number, t: MineTuning = MINE): number =>
 	t.damage * Math.min(1, Math.max(0, (t.reach - d) / (t.reach - t.full)));
 
-/** The one in hand planted at `at`. */
-export function plantMine(m: Mines, at: Vec3, yaw: number, clock: number): Mines {
+/** The one in hand planted at `at`; `rode`, off the back of the Cyclone. */
+export function plantMine(m: Mines, at: Vec3, yaw: number, clock: number, rode = false): Mines {
 	if (!m.held) return m;
-	return { held: false, set: [...m.set, { id: m.next, at, yaw, setAt: clock }], next: m.next + 1 };
+	const mine: Mine = { id: m.next, at, yaw, setAt: clock, ...(rode ? { rode } : {}) };
+	return { held: false, set: [...m.set, mine], next: m.next + 1 };
 }
 
 /** `m` with those `struck` picks going off at `goesAt`, or when they already were if that is sooner. */

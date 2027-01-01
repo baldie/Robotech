@@ -18,6 +18,7 @@ import { SIDEWALK, type CityLayout, type Rect } from '../city/layout';
 import { streetDoorsOf } from '../city/interior';
 import { builtOn } from '../city/ruin';
 import { atFlowers } from './flowers';
+import { atHangar } from './alphaHangar';
 import { atGarage, moundRect, toRect } from './garage';
 import type { HomePlot } from './homeBlocks';
 import type { YardId } from './homePlans';
@@ -76,6 +77,7 @@ export function layYards(layout: CityLayout, plots: readonly HomePlot[]): Placem
 		props.every((p) => Math.hypot(p.x - x, p.z - z) >= r + YARDS.clear) &&
 		!atGarage(layout.garages, x, z, r + YARDS.kept) &&
 		!atTruck(layout.trucks, x, z, r + YARDS.kept) &&
+		!atHangar(layout.hangar, x, z, r) &&
 		!atFlowers(layout.flowers, x, z, r + YARDS.kept) &&
 		!doorwayAt(layout, x, z, r);
 	const put = (id: YardId, x: number, z: number, yaw: number, more: Partial<Placement> = {}) =>

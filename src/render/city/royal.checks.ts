@@ -35,7 +35,7 @@ export async function royal(paint: RoyalPaint = 'Sera'): Promise<Royal> {
 	const scene = new Scene(new NullEngine());
 	const url = `data:;base64,${readFileSync(FILE).toString('base64')}`;
 	const file = await loadRoyal(scene, paint, url);
-	const model = createRoyalModel(scene, file);
+	const model = createRoyalModel(scene, file, paint);
 	const rig = createRoyalRig(model);
 	const settle = () => {
 		model.root.computeWorldMatrix(true);

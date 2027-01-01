@@ -49,19 +49,19 @@ const kill = (run: Run, id: number): Run =>
 	applyHit(run, { victim: { kind: 'scout', id }, damage: TIERS.grunt }, rules).run;
 
 describe('who comes (#3424)', () => {
-	it('has one Soldier from wave 4 by default, in a Scout’s place, never more than two, and none with ?bigger=off', () => {
+	it('has one Soldier in wave 3 by default, in a Scout’s place, never more than two in any, and none with ?bigger=off (#4358)', () => {
 		const first = (wave: number, words: string) =>
 			begin(rulesFor(`&at=street&at=chase&wave=${wave}${words}`));
 		const counts = Array.from({ length: 40 }, (_, k) => soldierCount(k));
-		expect(counts.slice(0, 5)).toEqual([0, 0, 0, 1, 1]);
+		expect(counts.slice(0, 5)).toEqual([0, 0, 1, 0, 1]);
 		expect(Math.max(...counts)).toBe(2);
-		for (const wave of [3, 4, 7]) {
+		for (const wave of [2, 3, 5, 9]) {
 			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			expect(run.scouts, `wave ${wave}`).toHaveLength(invidCount(wave - 1));
 			expect(run.scouts!.filter(isSoldier)).toHaveLength(soldierCount(wave - 1));
 			expect(new Set(run.scouts!.map((s) => s.id)).size).toBe(run.scouts!.length);
 		}
-		expect(first(4, '&bigger=off').scouts!.some(isSoldier)).toBe(false);
+		expect(first(3, '&bigger=off').scouts!.some(isSoldier)).toBe(false);
 	});
 
 	it('Meet one now puts one in the first wave with Scouts to lead, and none of them counts for the score', () => {
@@ -77,7 +77,7 @@ describe('who comes (#3424)', () => {
 	});
 
 	it('is worth more than a Scout, and goes down to a few shots of the hand blaster', () => {
-		const r = rulesFor('&at=chase&wave=4');
+		const r = rulesFor('&at=chase&wave=3');
 		let run = begin(r);
 		const chief = run.scouts!.find(isSoldier);
 		expect(chief).toBeDefined();
@@ -242,5 +242,34 @@ describe('its laser in the town (#3424)', () => {
 		expect(run.broken).toContain(pane.id);
 		expect(beams[1]!.pane).not.toBe(pane.id);
 		expect(run.ruins).toEqual(base.ruins);
+	});
+});
+
+describe('two of them with nobody about (#4119)', () => {
+	it('that make for one stop do not hold each other off it', () => {
+		// The furthest stop of the streets from the pilot, who stands out of sight of it.
+		const stops = world.places.rounds
+			.map((p, k) => ({ p, k }))
+			.filter(({ p }) => p.plant === undefined && Math.hypot(p.x, p.z) < 110);
+		const { p, k } = stops.reduce((a, b) =>
+			apart(b.p, at(110, 0)) > apart(a.p, at(110, 0)) ? b : a
+		);
+		const two = [-2, 2].map((dx, i) => {
+			const s = soldierAt(world, { x: p.x + dx, z: p.z }, 0, 50 + i);
+			// On their feet all the while (#4163).
+			return { ...s, flyMs: 1e9, mind: { ...s.mind, next: k } };
+		});
+		const run = { ...placePilot(begin(rules), rules, at(110, 0), EAST), scouts: two };
+		const { steps } = play(run, 60);
+		const seen = steps.flatMap((s) => s.run.scouts!);
+		expect(seen.every((s) => s.alert.state === 'unaware')).toBe(true);
+		for (const { id } of two) {
+			const dwelt = seen.filter((s) => s.id === id && s.mind.dwellMs >= SOLDIER.dwellMs - 50);
+			expect(new Set(dwelt.map((s) => s.mind.next)).size, `Soldier ${id}`).toBeGreaterThan(0);
+		}
+		for (const { run: now } of steps) {
+			const [a, b] = now.scouts!;
+			expect(apart(a!.position, b!.position)).toBeGreaterThan(3.5);
+		}
 	});
 });

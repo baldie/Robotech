@@ -6,7 +6,7 @@ const audio = vi.hoisted(() => ({
 	step: vi.fn(),
 	frame: vi.fn(),
 	stop: vi.fn(),
-	music: 0.6,
+	duck: 0.6,
 	heard: { plays: 0, clip: null }
 }));
 vi.mock('./regisAudio', () => ({
@@ -44,7 +44,27 @@ describe('the Regis’s voice, wired (#3917)', () => {
 		wire.reset?.();
 		await settle();
 		expect(audio.made).not.toHaveBeenCalled();
-		expect(wire.music()).toBe(1);
+		expect(wire.duck()).toBe(1);
+	});
+
+	it('has the one line of the opening in every run (#4330), fetched alone, and none of her after it', async () => {
+		const wire = wireRegisAudio(deps);
+		const land = { opening: { phase: 'land' }, clock: 20, scouts: on.scouts };
+		wire.frame?.(frame(land));
+		await settle();
+		wire.frame?.(frame(land));
+		expect(audio.warm.mock.calls).toEqual([[true]]);
+		const regis = [{ kind: 'starts' }];
+		wire.step?.({ step: { regis }, ear } as unknown as SoundStepCtx);
+		expect(audio.step).toHaveBeenCalledExactlyOnceWith(regis, ear);
+		// Watched or skipped, it is said to its end in the yard; but not on into the town.
+		wire.frame?.(frame({ ...land, opening: { phase: 'yard' } }));
+		expect(audio.stop).not.toHaveBeenCalled();
+		wire.frame?.(frame({ clock: 40, scouts: on.scouts }));
+		expect(audio.stop).toHaveBeenCalled();
+		// With her in the run, all of them.
+		wire.frame?.(frame({ ...land, regis: {} }));
+		expect(audio.warm).toHaveBeenLastCalledWith(false);
 	});
 
 	it('hands on her words, where her Invid is, and a pause; and stops with the run', async () => {
@@ -55,7 +75,7 @@ describe('the Regis’s voice, wired (#3917)', () => {
 		expect(audio.warm).toHaveBeenCalled();
 		const [at, heardBy, paused] = audio.frame.mock.calls.at(-1)!;
 		expect([at(4), at(5), heardBy, paused]).toEqual([on.scouts[0]!.position, undefined, ear, true]);
-		expect(wire.music()).toBe(0.6);
+		expect(wire.duck()).toBe(0.6);
 		const regis = [{ kind: 'over' }];
 		wire.step?.({ step: { regis }, ear } as unknown as SoundStepCtx);
 		expect(audio.step).toHaveBeenCalledExactlyOnceWith(regis, ear);
@@ -63,5 +83,14 @@ describe('the Regis’s voice, wired (#3917)', () => {
 		wire.frame?.(frame(on, { ended: 5 }));
 		wire.reset?.();
 		expect(audio.stop).toHaveBeenCalledTimes(2);
+	});
+
+	it('hears her from the eye that draws (#4164): by her, for the first line', async () => {
+		const wire = wireRegisAudio(deps);
+		wire.frame?.(frame(on));
+		await settle();
+		const seenEar = { eye: { x: 9, y: 2, z: 9 } };
+		wire.frame?.(frame(on, { seenEar }));
+		expect(audio.frame.mock.calls.at(-1)![1]).toBe(seenEar);
 	});
 });

@@ -34,8 +34,12 @@ import {
 	type PilotJoint,
 	type WheelSpot
 } from '../../core/onfoot/pilotRig';
+import type { FootPoses } from '../../core/onfoot/footPoses';
+import type { Working } from '../../core/onfoot/handJobs';
+import type { Reacting } from '../../core/onfoot/reactions';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
-import type { Quat, Vec3 } from '../../core/math';
+import type { TumbleSeen } from '../../core/onfoot/tumble';
+import { length, scale, sub, type Quat, type Vec3 } from '../../core/math';
 import type { Waist } from './cellView';
 import { contactShadow, FOOT_CONTACT } from '../../core/onfoot/shadow';
 import { addRemoteCaster, pilotCaster, setPilotCaster, type PilotCaster } from '../casters';
@@ -64,7 +68,7 @@ import { lampUniform, PILOT_LAMPS, PILOT_LIGHT_UNIFORMS, pilotFragment } from '.
 import { rigOf } from './shadowRig';
 import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import { coverMaterial, coverOptions } from './cover';
-import { pilotLivery } from './pilotLivery';
+import { LIVERY_DEFINE, pilotLivery } from './pilotLivery';
 import { EARTH_HELMET_ATTR, earthHelmetParts } from './earthHelmet';
 import { CLEAN, SMUDGE_UNIFORM, smudgesAt, wearSmudges } from './riderSmudges';
 import { CVR3_SHELL, HELMET_STRIPE, type AtlasRegion, type Livery } from '../../core/livery/livery';
@@ -101,12 +105,24 @@ export interface PilotPose {
 	readonly press?: number;
 	/** 0 .. 1 into the slide off the Cyclone (#4042, pilotRig SLIDE_POSE): the hand without the gun on the ground. Absent: none. */
 	readonly slide?: number;
+	/** In the tuck and roll off the Cyclone (#4093, core/onfoot/tumble). Absent: not. */
+	readonly tumble?: TumbleSeen;
 	/** 0 .. 1 into lying where a throw left them (#4073, pilotRig SPRAWL), and on which side. Absent: not. */
 	readonly lying?: { readonly k: number; readonly side: 'back' | 'front' };
+	/** The lean the way it goes, the look round and the brake (#4080, core/onfoot/footPoses). Absent: none. */
+	readonly poses?: FootPoses;
+	/** What the body does for a claw, a window, a big drop or a blast (#4082, core/onfoot/reactions). Absent: nothing. */
+	readonly reacts?: Reacting;
+	/** 0 .. 1 into the knees' give out of the Veritech, or before the hop in (#4490, ../climb). Absent: none. */
+	readonly absorb?: number;
+	/** What the hands are at (#4083, core/onfoot/handJobs). Absent: nothing. */
+	readonly work?: readonly Working[];
 	/** The hand blaster (#2896): which hand holds it. Absent: neither, and none is drawn. */
 	readonly blaster?: 'L' | 'R';
 	/** 0 .. 1 into holding it out (pilotRig BLASTER_POSE), along `aimPitch` (radians up). Absent: at the side. */
 	readonly aim?: number;
+	/** 0 .. 1 into the shooting stance (#4081, pilotRig GUN_STANCE), the gun in the right hand, along `aimPitch`. Absent: one-handed, from the hip. */
+	readonly brace?: number;
 	readonly aimPitch?: number;
 	/**
 	 * The floor under the feet (m, core/onfoot/shadow floorUnder): the contact
@@ -142,6 +158,12 @@ export interface PilotViewOptions {
 	readonly livery?: Livery;
 }
 
+/** A fist in the scene: its middle (m), and the way its thumb's side points (a unit vector). */
+export interface Palm {
+	readonly at: Vec3;
+	readonly up: Vec3;
+}
+
 export interface PilotView {
 	show(pose: PilotPose | null): void;
 	/**
@@ -149,6 +171,8 @@ export interface PilotView {
 	 * carried kit hangs. Null with the pilot hidden or not yet loaded.
 	 */
 	grip(): Vec3 | null;
+	/** ...and the way the thumb's side of it points (#4083): what is gripped stands along that. Null as `grip` is. */
+	palm(): Palm | null;
 	/** The hips' joint in the scene (m) as last shown (#3436): the belt is there. Null as `grip` is. */
 	hips(): Waist | null;
 	/** The hand blaster's muzzle in the scene (m) as last shown (#3245). Null with none drawn. */
@@ -160,6 +184,8 @@ export interface PilotView {
 	fade(k: number): void;
 	/** How hurt the Earth rider is (#4072, core pilotHarm), 0 .. 1: the smudges on their suit. Nothing on another's model. */
 	hurt(harm: number): void;
+	/** The helmet stripe in another colour from here on (#4430), before the model is in or after. */
+	wear(livery: Livery): void;
 	/** Settles once the model is in; `show` before then draws nothing. */
 	readonly ready: Promise<void>;
 	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
@@ -272,6 +298,20 @@ function contactDisc(scene: Scene): { mesh: Mesh; material: ShaderMaterial } {
 	return { mesh, material };
 }
 
+function setPaint(m: ShaderMaterial, paint: ReturnType<typeof pilotLivery>) {
+	m.setFloat('liveryShift', paint.shift);
+	m.setVector4('liveryRegion', new Vector4(...paint.region));
+}
+
+/** A pilot material already made, in another colour (#4430): its shader changes only to or from red. */
+function repaint(m: ShaderMaterial, livery: Livery, helmet: AtlasRegion) {
+	const paint = pilotLivery(livery, helmet);
+	const on = paint.defines.length > 0;
+	if (m.options.defines.some((d) => d.startsWith(LIVERY_DEFINE)) !== on)
+		m.setDefine(LIVERY_DEFINE, on);
+	if (on) setPaint(m, paint);
+}
+
 function pilotMaterial(
 	scene: Scene,
 	name: string,
@@ -337,10 +377,7 @@ function pilotMaterial(
 	m.setFloat('openAir', 1);
 	m.setVector3('roomTone', Vector3.One());
 	m.setArray4('lampAt', new Array<number>(PILOT_LAMPS * 4).fill(0));
-	if (paint.uniforms.length) {
-		m.setFloat('liveryShift', paint.shift);
-		m.setVector4('liveryRegion', new Vector4(...paint.region));
-	}
+	if (paint.uniforms.length) setPaint(m, paint);
 	coverMaterial(scene, m, PROP_BANDS[1] / look.bands[2]);
 	m.setTexture('map', map);
 	m.setColor3('tint', new Color3(...tint));
@@ -457,7 +494,7 @@ export function createPilotView(
 			scene,
 			false
 		));
-	/** The hand blaster in each hand (#2896), made the first time one is held. */
+	/** The hand blaster in each hand (#2896): on Earth the right one with the model, the rest the first time one is held. */
 	const blasters: { L?: Mesh; R?: Mesh } = {};
 	let gun: GunFile | null = null;
 	let gunAsked = false;
@@ -479,6 +516,7 @@ export function createPilotView(
 	};
 	const gripAt = new Vector3();
 	const gripLocal = new Vector3(GRIP.x, GRIP.y, GRIP.z);
+	const thumbward = new Vector3(GRIP.x, GRIP.y, GRIP.z + 0.1);
 	const contact = shadow ? contactDisc(scene) : null;
 	/** Another player's pilot casts as a remote caster (#1645), its meshes added once built. */
 	const remoteCaster = shadow && remote ? addRemoteCaster(scene) : null;
@@ -533,37 +571,48 @@ export function createPilotView(
 		return { joint: bone.getIndex(), toHand, toBind: Matrix.Invert(toHand) };
 	}
 
+	/** Fetches the hand blaster, once; then `done`. */
+	function askGun(done: () => void) {
+		if (gunAsked) return;
+		gunAsked = true;
+		loadGallant(scene)
+			.then((file) => {
+				gun = file;
+				if (!disposed) done();
+			})
+			.catch((error: unknown) => console.error('The hand blaster could not load', error));
+	}
+
+	/** The hand blaster made for `side`'s fist, once its file and the rig are in. */
+	function makeBlaster(side: 'L' | 'R') {
+		const hand = gun && !blasters[side] ? handOf(side) : null;
+		if (!gun || !hand) return;
+		const out = side === 'R' ? -1 : 1;
+		const [part] = pilotParts(
+			blasterPrimitives(
+				gun,
+				[-out * GUN.x, GUN.y, GUN.z],
+				out,
+				hand.joint,
+				(p) => Vector3.TransformCoordinates(new Vector3(...p), hand.toBind).asArray() as Triple,
+				(d) => Vector3.TransformNormal(new Vector3(...d), hand.toBind).asArray() as Triple
+			)
+		);
+		let material = materials.get('blaster');
+		if (!material) {
+			// No livery on it: the red it would look for is the pilot's own.
+			material = pilotMaterial(scene, 'Pilot blaster', look, part!.tint, gun.map, 'red', helmet);
+			materials.set('blaster', material);
+		}
+		blasters[side] = skinned(`Pilot blaster ${side}`, part!, material);
+		blasters[side].setEnabled(false);
+	}
+
 	/** The hand blaster drawn in `side`'s fist (#2896), or in neither. */
 	function holdBlaster(side: 'L' | 'R' | undefined) {
-		if (side && !gunAsked) {
-			gunAsked = true;
-			loadGallant(scene)
-				.then((file) => {
-					gun = file;
-					if (!disposed) apply(wanted);
-				})
-				.catch((error: unknown) => console.error('The hand blaster could not load', error));
-		}
-		const hand = side && gun && !blasters[side] ? handOf(side) : null;
-		if (side && gun && hand) {
-			const out = side === 'R' ? -1 : 1;
-			const [part] = pilotParts(
-				blasterPrimitives(
-					gun,
-					[-out * GUN.x, GUN.y, GUN.z],
-					out,
-					hand.joint,
-					(p) => Vector3.TransformCoordinates(new Vector3(...p), hand.toBind).asArray() as Triple,
-					(d) => Vector3.TransformNormal(new Vector3(...d), hand.toBind).asArray() as Triple
-				)
-			);
-			let material = materials.get('blaster');
-			if (!material) {
-				// No livery on it: the red it would look for is the pilot's own.
-				material = pilotMaterial(scene, 'Pilot blaster', look, part!.tint, gun.map, 'red', helmet);
-				materials.set('blaster', material);
-			}
-			blasters[side] = skinned(`Pilot blaster ${side}`, part!, material);
+		if (side) {
+			askGun(() => apply(wanted));
+			makeBlaster(side);
 		}
 		blasters.L?.setEnabled(side === 'L');
 		blasters.R?.setEnabled(side === 'R');
@@ -611,6 +660,13 @@ export function createPilotView(
 		}
 		for (const name of PILOT_JOINTS)
 			if (!joints[name]) console.warn(`Pilot: the model has no joint ${name}`);
+		// On Earth they are armed from the start: the gun's shape and shader are made behind
+		// the card, not in the frame the rider first leaves the Cyclone (#4469).
+		if (model === 'cvr3' && !remote)
+			askGun(() => {
+				makeBlaster('R');
+				apply(wanted);
+			});
 		apply(wanted);
 	}
 
@@ -732,9 +788,17 @@ export function createPilotView(
 			...(pose.guard ? { guard: pose.guard } : {}),
 			...(pose.press ? { press: pose.press } : {}),
 			...(pose.slide ? { slide: pose.slide } : {}),
+			...(pose.tumble ? { tumble: pose.tumble } : {}),
 			...(pose.lying ? { lying: pose.lying } : {}),
+			...(pose.poses ? { poses: pose.poses } : {}),
+			...(pose.reacts ? { reacts: pose.reacts } : {}),
+			...(pose.absorb ? { absorb: pose.absorb } : {}),
+			...(pose.work ? { work: pose.work } : {}),
 			...(pose.blaster && pose.aim
 				? { aim: { k: pose.aim, pitch: pose.aimPitch ?? 0, side: pose.blaster } }
+				: {}),
+			...(pose.brace
+				? { brace: { k: pose.brace, pitch: pose.aimPitch ?? 0, side: 'R' as const } }
 				: {}),
 			...(pose.seat ? { seat: pose.seat } : {}),
 			...(pose.wheel ? { wheel: pose.wheel } : {}),
@@ -772,6 +836,12 @@ export function createPilotView(
 			apply(pose);
 		},
 		grip: () => fist,
+		palm() {
+			const over = fist && inScene(joints.hand_R, thumbward);
+			if (!fist || !over) return null;
+			const d = sub(over, fist);
+			return { at: fist, up: scale(d, 1 / Math.max(length(d), 1e-6)) };
+		},
 		hips: () => waist,
 		muzzle: () => muzzle,
 		fade(k) {
@@ -783,6 +853,10 @@ export function createPilotView(
 			if (k === harm) return;
 			harm = k;
 			smudge();
+		},
+		wear(next) {
+			livery = next;
+			for (const [slot, m] of materials) if (slot !== 'blaster') repaint(m, next, helmet);
 		},
 		dispose() {
 			disposed = true;

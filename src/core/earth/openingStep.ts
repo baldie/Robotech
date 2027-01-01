@@ -3,16 +3,16 @@
  * how a run starts in it, a step of each part, and how it ends. `stepRun` calls
  * these; the order is its own.
  *
- * It ends where the town's play begins: riding, just outside the ruins, with
- * the one that landed behind (#2734, beat 8; ./invidWaves `begun`). The ride
- * there, through the mesa (#2914), is ./ride's: the step that ends it leaves
- * the Cyclone, its rider and the Invid just as they are, so nothing shows where
- * the player's part begins. A skip is a straight cut to the same place.
+ * It ends where the town's play begins: riding, the ruins ahead, with the one
+ * that landed behind (#2734, beat 8; ./invidWaves `begun`). The ride there,
+ * through the mesa (#2914), is ./ride's: the step that ends it leaves the
+ * Cyclone, its rider and the Invid just as they are, so nothing shows where the
+ * player's part begins (#4337: a second after the eye has settled behind them).
+ * A skip is a straight cut to nearer the ruins, where the chase starts.
  */
 import type { Drive } from '../drive';
 import { createAlert } from '../guide/alert';
 import { INVID_SCOUT } from '../guide/skill';
-import { drop } from '../hand/hand';
 import { STEP_MS } from '../loop';
 import { createYardNudge, stepYard } from '../nudge/yard';
 import { heldInCut, pressesOf, type Run, type RunInput, type RunRules, type RunStep } from '../run';
@@ -20,8 +20,8 @@ import { approach, type Vec3 } from '../math';
 import { landTop } from './land';
 import {
 	OPENING,
-	openingCell,
 	openingStart,
+	ordersSearch,
 	posesAt,
 	touchesDown,
 	type Opening,
@@ -30,6 +30,10 @@ import {
 import { fromMesa, MESA_AT, tunnelAt, TUNNEL, type Spot } from './passage';
 import { invidSide, rideAt, rideOver, rideSide, type RideTick } from './ride';
 import { SCOUT, scoutAt, type Scout } from './scout';
+import { CELLS } from './cellTuning';
+import { weaponKey } from './invidWeaponEvents';
+import type { RegisSaid } from './regis';
+import { SEARCH_ORDER } from './regisLines';
 import type { Flight } from './scoutFly';
 import { cycloneSpot, townSpawn } from './town';
 
@@ -43,6 +47,10 @@ export interface OpeningRules {
 export interface OpeningStep {
 	/** The one that lands touched down, here. */
 	readonly landed?: Vec3;
+	/** A foot of the one that follows came down here on the ride (#4337): every one of them is to be heard. */
+	readonly footfall?: Vec3;
+	/** Its last disc struck the top of the tunnel's mouth here, and brings the rocks down. */
+	readonly mouth?: Vec3;
 }
 
 /** How long each part that holds the player lasts, ms: but the ride, till it is there. */
@@ -73,23 +81,30 @@ function placed(was: readonly Scout[], o: Opening, cut = false): Scout[] {
 	});
 }
 
+const strides = (s: Scout) => Math.floor(s.walked / SCOUT.stride);
+/** Whether a foot of `s` came down since `was`. Not in the air, over the fence (#2914): no dune is as high. */
+const treads = (was: Scout, s: Scout) => strides(s) > strides(was) && s.position.y < 1.5;
+
 /** Where a foot came down between two steps of theirs, and the lander's touchdown. */
 function heard(was: readonly Scout[], now: readonly Scout[], landed: Vec3 | null) {
-	const strides = (s: Scout) => Math.floor(s.walked / SCOUT.stride);
-	// Not in the air, over the fence (#2914): no dune is as high.
-	const lands = (s: Scout, k: number) => strides(s) > strides(was[k]!) && s.position.y < 1.5;
-	const steps = now.flatMap((s, k) => (lands(s, k) ? [s.position] : []));
+	const steps = now.flatMap((s, k) => (treads(was[k]!, s) ? [s.position] : []));
 	return {
 		...(steps.length ? { scouts: { steps } } : {}),
 		...(landed ? { opening: { landed } } : {})
 	};
 }
 
-/** `run` as it starts, in the opening: hidden, the Cyclone dry, and a cell for it in the yard. */
+/** The Regis's order to go on looking (#4330), through the one that landed: nothing else of hers is in the yard. */
+const searchOrder = (s: Scout): RegisSaid => {
+	const { moment, line, ms: lastsMs } = SEARCH_ORDER;
+	return { kind: 'starts', who: s.id, what: 'scout', at: s.position, moment, line, lastsMs };
+};
+
+/** `run` as it starts, in the opening: hidden, the Cyclone dry, and the canisters for it on their belt (#4330). */
 function begun(run: Run, rules: RunRules, seed: number): Run {
 	const world = rules.scouts?.world;
-	const { foot, tank, hand } = run;
-	if (!world || !foot || !tank || !hand) return run;
+	const { foot, tank, cells } = run;
+	if (!world || !foot || !tank || !cells) return run;
 	const opening: Opening = { phase: 'land', ms: 0, walkMs: 0, seed };
 	const { x, z, heading } = openingStart();
 	const pilot = {
@@ -99,6 +114,7 @@ function begun(run: Run, rules: RunRules, seed: number): Run {
 		facing: heading,
 		crouch: 1
 	};
+	const belt = OPENING.cans * CELLS.cell;
 	const scouts = posesAt(opening).map((p, k) => scoutAt(world, p, p.heading, k + 1));
 	return {
 		...run,
@@ -107,7 +123,7 @@ function begun(run: Run, rules: RunRules, seed: number): Run {
 		footBefore: pilot,
 		tank: { ...tank, level: 0 },
 		...(rules.nudge ? { nudge: createYardNudge() } : {}),
-		hand: drop(hand, { kind: 'cell' }, openingCell(), 0.7, run.clock),
+		cells: { ...cells, belt, whole: belt },
 		scouts: placed(scouts, opening, true)
 	};
 }
@@ -146,7 +162,8 @@ function cutStep(run: Run, input: RunInput, rules: RunRules): RunStep | null {
 		run: { ...still, opening: now, scouts },
 		contact: null,
 		hit: null,
-		...heard(was, scouts, landed)
+		...heard(was, scouts, landed),
+		...(o.phase === 'land' && ordersSearch(o.ms, ms) ? { regis: [searchOrder(scouts[0]!)] } : {})
 	};
 	const skipped = o.phase === 'land' && o.ms >= OPENING.deafMs && seen.any();
 	return skipped || ms >= LASTS[o.phase] ? next(step, now) : step;
@@ -175,12 +192,12 @@ function yardStep(step: RunStep, rules: RunRules): RunStep {
 const carries = ({ cells }: Run): boolean => !!cells && (cells.belt > 0 || !!cells.pod);
 const fuelled = ({ tank }: Run): boolean => !!tank && tank.level > 0;
 
-/** `step` with the yard's line that is due now (core/nudge/yard), and what of them was done in it. */
-function nudged(was: Run, step: RunStep, rules: RunRules): RunStep {
+/** `step` with the yard's line that is due now (core/nudge/yard). */
+function nudged(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.nudge || !run.nudge || !('bike' in run.nudge)) return step;
 	const id = rules.drive?.standing?.[0]?.id;
-	const bike = run.cars?.find((c) => c.id === id);
+	const bike = run.drive?.id === id ? run.drive : run.cars?.find((c) => c.id === id);
 	const nudge = stepYard(
 		run.nudge,
 		{
@@ -188,17 +205,14 @@ function nudged(was: Run, step: RunStep, rules: RunRules): RunStep {
 			carrying: carries(run),
 			fuelled: fuelled(run),
 			pouring: run.cells?.pourMs !== undefined,
-			riding: !!run.drive,
-			refused: step.cells?.refused === 'empty',
+			// On it dry (#4095), there is still the same to do.
+			riding: !!run.drive && !run.drive.dry,
+			triedDry: !!step.drive?.in?.dry,
 			bike: bike ? { x: bike.x, y: bike.y, z: bike.z } : null
 		},
-		STEP_MS,
-		rules.nudge
+		STEP_MS
 	);
-	const next = nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
-	if (was.opening?.phase !== 'yard') return next;
-	if (!fuelled(was) && fuelled(run)) return { ...next, learned: 'refuel' };
-	return !carries(was) && carries(run) ? { ...next, learned: 'fuel' } : next;
+	return nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
 }
 
 // ---- The ride (#2914) ----
@@ -278,8 +292,12 @@ function riders(
 		const at = fromMesa(invidSide(t, k), i.x, i.z);
 		const { x, y, z } = s.position;
 		const from = k ? s.position : { x: x + by.x, y, z: z + by.z };
+		const { discs, ...rest } = s;
+		void discs;
 		return {
-			...s,
+			...rest,
+			// The balls at its notches (#4337).
+			...(!k && t.gun.heldMs !== null ? { discs: { gun: t.gun, restMs: 0 } } : {}),
 			position: { ...at, y: rideGround(rules, at.x, at.z) + i.up },
 			heading: i.heading,
 			before: { position: from, heading: s.heading },
@@ -290,6 +308,25 @@ function riders(
 			mind: { ...s.mind, ms: s.mind.ms + STEP_MS }
 		};
 	});
+}
+
+/** What the discs of the one that follows did at `t` (#4337), in the world: let go, came down, and the last of them on the mouth. */
+function rideShots(t: RideTick, follows: Scout) {
+	const side = rideSide(t);
+	const there = (p: Vec3): Vec3 => ({ ...fromMesa(side, p.x, p.z), y: p.y });
+	const last = t.struck.find((d) => d.last);
+	const { id } = follows;
+	const weapon = 'scoutDiscs';
+	const shot = t.fires && {
+		...({ kind: 'fire', key: weaponKey(id, weapon), id, who: 'scout', weapon } as const),
+		...{ at: there(t.fires.at), burst: true }
+	};
+	return {
+		discs: t.discs.map((d) => ({ ...d, from: there(d.from) })),
+		landed: t.struck.map((d) => ({ at: there(d.at) })),
+		mouth: last ? there(last.at) : null,
+		shots: shot ? [shot] : []
+	};
 }
 
 /** A step of the ride: every press dropped, the Cyclone and the Invid on their way, and at the end of it the player's. */
@@ -314,6 +351,10 @@ function rideStep(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const was = run.scouts ?? [];
 	const scouts = riders(was, t, quarry, rules, by);
 	const falls = t.rocks === 0;
+	const { discs, landed, mouth, shots } = rideShots(t, scouts[0]!);
+	const footfall = treads(was[0]!, scouts[0]!) ? scouts[0]!.position : null;
+	// Its own feet are told apart from the rest's: none of them is lost among those (#4337).
+	const feet = heard(was.slice(1), scouts.slice(1), null).scouts;
 	const now: Opening = {
 		...o,
 		ms,
@@ -329,22 +370,35 @@ function rideStep(run: Run, input: RunInput, rules: RunRules): RunStep {
 			footBefore: { ...footBefore, position: { x: p.x + by.x, y: p.y, z: p.z + by.z } },
 			// The rest are on the far side of the rocks for good.
 			scouts: t.rocks === null ? scouts : scouts.slice(0, 1),
+			discs,
 			...(falls ? { mesa: { outMs: 0, shutAt: run.clock } } : {})
 		},
 		contact: null,
 		hit: null,
-		...heard(was, scouts, null),
+		...(feet || landed.length
+			? { scouts: { ...feet, ...(landed.length ? { discs: landed } : {}) } }
+			: {}),
+		...(shots.length ? { invidWeapons: shots } : {}),
+		...(footfall || mouth
+			? { opening: { ...(footfall ? { footfall } : {}), ...(mouth ? { mouth } : {}) } }
+			: {}),
 		...(through ? { storm: { ...fromMesa('town', t.bike.x, t.bike.z), yaw: 0 } } : {}),
 		...(falls ? { rocks: { ...MESA_AT.town, y: 3 } } : {})
 	};
 	return rideOver(ms) ? inTown(step, rules, true) : step;
 }
 
+/** What `chaser` knows, with its quarry `at`. */
+const after = ({ alert, mind }: Scout, at: Vec3): Pick<Scout, 'alert' | 'mind'> => ({
+	alert: { ...alert, at },
+	mind: { ...mind, ...(mind.felt ? { felt: { ...mind.felt, at } } : {}) }
+});
+
 /** `step` with the opening over: in town, whatever they were at in the yard, as a run that starts with the chase. `rode`: they rode there, and are as they are. */
 function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
-	// The mission text is the yard's: it stays there.
-	const { opening, nudge, ...rest } = step.run;
-	void nudge;
+	// The mission text is the yard's: it stays there. So do the ride's discs (#4337): staged, and harmless, none goes on in play.
+	const { opening, nudge, discs, ...rest } = step.run;
+	void [nudge, discs];
 	const kit = rules.drive;
 	const bike = kit?.cars.find((c) => c.id === kit.standing?.[0]?.id);
 	if (!opening || !kit || !bike || !rules.invid) return step;
@@ -360,6 +414,8 @@ function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
 		],
 		// No less in it than a run in town starts with.
 		...(rest.tank ? { tank: { ...rest.tank, level: Math.max(rest.tank.level, start) } } : {}),
+		// The canisters were the yard's Cyclone's: a cut to town has what a run there starts with.
+		...(rest.cells && !rode ? { cells: { ...rest.cells, belt: 0, whole: 0 } } : {}),
 		...(rules.mesa && !rode ? { mesa: rules.mesa.code.mesaShut() } : {}),
 		scouts: rules.scouts?.start ?? []
 	};
@@ -377,7 +433,8 @@ function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
 					...(chaser && i && !begun.waves?.index
 						? {
 								scouts: [
-									{ ...i, alert: chaser.alert, mind: chaser.mind },
+									// After them where they are, which is short of where a cut to the chase has them (#4337).
+									{ ...i, ...after(chaser, { x: at.x, y: at.y, z: at.z }) },
 									...begun.scouts!.slice(1)
 								]
 							}

@@ -6,9 +6,14 @@ import { NO_TEARS } from '../city/reliefRuin';
 import { RUIN, type Hurt } from '../city/ruin';
 import { RuinSim } from '../city/ruinSim';
 import { furnitureBoxes } from '../city/solids';
-import { officeOwners, officeStairBoxes } from './officeStair';
+import { officeStairBoxes } from './officeStair';
 import { openGround } from './openGround';
-import { checkAlphaOffProps, checkSalvageTown, walkUpOfficeStair } from './salvageProps.checks';
+import {
+	checkAlphaOffProps,
+	checkCratesOffStair,
+	checkSalvageTown,
+	walkUpOfficeStair
+} from './salvageProps.checks';
 import { townOf } from './scout.checks';
 import { rulesFor } from './scrap.checks';
 import { townLayout } from './town';
@@ -24,6 +29,12 @@ describe('Earth salvage props, wrecked Alpha and corporate office (#3444)', () =
 		walkUpOfficeStair
 	);
 
+	// A crate stood on the first steps or at the foot of these (#4216).
+	it.each([19, 55, 71, 108])('leaves no crate in the way up the stair (seed %i, #4216)', (seed) => {
+		walkUpOfficeStair(seed);
+		checkCratesOffStair(seed);
+	});
+
 	it.each([1, 5, 42])(
 		'takes the exterior stair and the rooftop AC down with the office, and stands them again on a new run (seed %i)',
 		(seed) => {
@@ -31,8 +42,8 @@ describe('Earth salvage props, wrecked Alpha and corporate office (#3444)', () =
 			const { layout, world } = sim;
 			const id = layout.officeStair!.building;
 			const { walk, rails, posts } = officeStairBoxes(layout.officeStair!);
-			const [ac] = [...officeOwners(layout, sim.dressing).keys()];
-			expect(ac?.item).toBe('salvage/ac-group');
+			const ac = sim.dressing.find((p) => p.item === 'salvage/ac-group');
+			expect(ac?.hungOn).toBe(id);
 			// Each fitting where the world has it: the box objects its sink moves in place.
 			const like = [...walk, ...rails, ...posts, ...furnitureBoxes([ac!])];
 			const fittings = like.map(({ center, half }) => {

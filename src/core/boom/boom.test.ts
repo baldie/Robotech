@@ -165,6 +165,9 @@ describe('the big boom (#797)', () => {
 		const invid = bounds(BOOM_SIZE.invid);
 		expect(invid.width / kill.width).toBeCloseTo(0.5, 4);
 		expect(invid.height / kill.height).toBeCloseTo(0.5, 4);
+		const small = bounds(BOOM_SIZE.invidSmall);
+		expect(small.width / invid.width).toBeCloseTo(0.6, 4);
+		expect(small.height / invid.height).toBeCloseTo(0.6, 4);
 		expect(BOOM_SIZE.kill).toBe(1);
 	});
 

@@ -66,6 +66,9 @@ export const WRECK_SCORCH_LOOK: Omit<WreckScorchLook, 'hazeRange'> = {
 	]
 };
 
+/** How far out its ragged edge is, on average, of the way to its corner's 1. */
+export const WRECK_SCORCH_EDGE = 0.8;
+
 /** Metres the quad stands off its face: under the jets' scorch (0.04) and the holes (0.05). */
 const LIFT = 0.03;
 
@@ -104,7 +107,8 @@ void main(void) {
 	gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 
-const FRAGMENT = /* glsl */ `
+/** Each mark's look, from its corner (-1 to 1), seed, birth, fade and haze: the Enforcer's beam's too (#4290, ./city/beamScorchKit). */
+export const WRECK_SCORCH_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform float time;
 uniform vec3 soot;
@@ -125,7 +129,7 @@ void main(void) {
 	float a = atan(vCorner.y, vCorner.x);
 	float s = seed * 6.2832;
 	// A ragged edge, lobed and torn, different for every mark.
-	float edge = 0.8 + 0.08 * sin(a * 3.0 + s * 3.0) + 0.05 * sin(a * 5.0 + s * 7.0)
+	float edge = ${f(WRECK_SCORCH_EDGE)} + 0.08 * sin(a * 3.0 + s * 3.0) + 0.05 * sin(a * 5.0 + s * 7.0)
 		+ 0.03 * sin(a * 11.0 + s * 13.0) + 0.015 * sin(a * 23.0 - s * 5.0);
 	if (r >= edge) discard;
 	float u = r / edge;
@@ -173,7 +177,7 @@ export function createWreckScorchView(
 	const material = new ShaderMaterial(
 		name,
 		scene,
-		{ vertexSource: vertex(look.stretch ?? 1), fragmentSource: FRAGMENT },
+		{ vertexSource: vertex(look.stretch ?? 1), fragmentSource: WRECK_SCORCH_FRAGMENT },
 		{
 			attributes: ['position', 'world0', 'world1', 'world2', 'world3'],
 			uniforms: [

@@ -1,7 +1,7 @@
 // The deep sand at the storm's edge (#3445), met as a player meets it: ridden and
 // walked into through `stepRun`, and got out of again.
 import { describe, expect, it } from 'vitest';
-import { engineHeard, humMix } from '../audio/cycloneHum';
+import { engineBlend, engineHeard } from '../audio/cycloneEngine';
 import { CYCLONE_FLAT_OUT, engineOn } from '../drive';
 import { stepRun, type Run, type RunInput } from '../run';
 import { bogAt, SOFT, sinkAt } from './softSand';
@@ -108,18 +108,21 @@ describe('the soft sand (#3445)', () => {
 
 	it('keeps the engine low however hard it is floored', () => {
 		const heard = (bog: number, speed: number) =>
-			humMix(engineHeard({ cls: 'cyclone', vx: speed, vz: 0, boost: 1 }, true, 34, bog), 1).hz;
-		const idle = humMix({ speed: 0, boost: 0 }, 1).hz;
-		expect(heard(1, 8)).toBeLessThan(idle * 1.2);
-		expect(heard(0, 34)).toBeGreaterThan(idle * 2);
-		// As ridden: the note only falls on the way in.
+			engineBlend(
+				engineHeard({ cls: 'cyclone', vx: speed, vz: 0, boost: 1, gas: 1 }, true, 34, bog)
+			);
+		// All but idling in the deepest of it, and on the road wound right up.
+		expect(heard(1, 8).cyclone_idle.share).toBeGreaterThan(0.95);
+		expect(heard(1, 8).cyclone_boost_loop.share).toBe(0);
+		expect(heard(0, 34).cyclone_boost_loop.share).toBeGreaterThan(0.9);
+		// As ridden: it only winds down on the way in.
 		const at = spotAt(2, SOFT.from + 20);
-		const notes = play(riding(rules, at.x, at.z, 2), GAS, 60 * 3)
+		const wound = play(riding(rules, at.x, at.z, 2), GAS, 60 * 3)
 			.filter((r) => outOf(r) < STORM.turn - 1)
 			.map((r) => {
 				const d = r.drive!;
-				return humMix(engineHeard(d, engineOn(d), 34, bogAt(d.x, d.z)), 1).hz;
+				return engineHeard(d, engineOn(d), 34, bogAt(d.x, d.z)).speed;
 			});
-		expect(notes.at(-1)!).toBeLessThan(notes[0]! * 0.7);
+		expect(wound.at(-1)!).toBeLessThan(wound[0]! * 0.4);
 	});
 });

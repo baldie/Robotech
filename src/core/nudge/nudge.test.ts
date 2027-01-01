@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { experimentSearch, EXPERIMENTS, loadExperiments } from '../experiments';
 import { add, length, scale, sub, type Vec3 } from '../math';
 import { NEW_SDF1_LAYOUT } from '../mission/breach';
 import { defaultMissionTuning, lookRotation } from '../mission/sequencer';
@@ -8,12 +9,11 @@ import { stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { clear } from '../world/occlusion';
 import { pickMissionText, type LineId } from './lines';
 import { NUDGE, wayToBreach } from './space';
-import { loadTold, saveTold, TOLD_KEY } from './told';
 
 // Mission text in space (#3829), on whole runs: the player is put where a case needs them, each tick.
 
 const rulesOf = (words: string): RunRules => buildSpaceRules(spaceRulesData(`?${words}`), null);
-const every = rulesOf('intro=0&missiontext=every');
+const every = rulesOf('intro=0');
 const input: RunInput = {
 	launch: () => false,
 	intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
@@ -36,7 +36,6 @@ function play(
 	where?: (run: Run, tick: number) => Vec3 | null
 ) {
 	const said: Said[] = [];
-	const learned: string[] = [];
 	for (let i = 0; i < ticks; i++) {
 		const at = where?.(run, i);
 		if (at) {
@@ -46,32 +45,33 @@ function play(
 			run = { ...run, craft: { ...run.craft, position: at, orientation } };
 		}
 		const step = stepRun(run, input, rules);
-		if (step.learned) learned.push(step.learned);
 		const was = run.nudge?.line ?? null;
 		run = step.run;
 		const line = run.nudge?.line ?? null;
 		if (was && line?.id !== was.id && said.length) said[said.length - 1]!.to = i;
 		if (line && line.id !== was?.id) said.push({ id: line.id, from: i, to: ticks });
 	}
-	return { run, said, learned };
+	return { run, said };
 }
 
-const begin = (rules: RunRules, told?: readonly LineId[]) =>
-	startRun(rules, { from: 'deck', speed: 0, stages: [], ...(told ? { told } : {}) });
+const begin = (rules: RunRules) => startRun(rules, { from: 'deck', speed: 0, stages: [] });
 /** The intruder gone in and the hole open. */
-const entry = rulesOf('intro=0&mission=entry&missiontext=every');
+const entry = rulesOf('intro=0&mission=entry');
 const front = (m: number) => add(breach.center, scale(breach.normal, m));
 /** The far side of the ship: the carrier between them and the hole. */
 const behind: Vec3 = add(breach.center, scale(breach.normal, -3000));
 
 describe('mission text (#3829)', () => {
-	it('is off unless the link or Options says who it greets', () => {
-		expect(pickMissionText('?missiontext=every')).toBe('every');
-		expect(pickMissionText('?missiontext=First')).toBe('first');
-		expect(pickMissionText('?missiontext=off')).toBeNull();
-		expect(pickMissionText('')).toBeNull();
+	it('is on with nothing chosen, whatever a device had saved, and off only by the link', () => {
+		expect(pickMissionText('')).toBe(true);
+		expect(pickMissionText('?missiontext=Off')).toBe(false);
+		expect(EXPERIMENTS.map((e) => e.param)).not.toContain('missiontext');
+		for (const saved of ['off', 'first', 'every']) {
+			const store = { getItem: () => JSON.stringify({ missiontext: saved }), setItem: () => {} };
+			expect(pickMissionText(experimentSearch('', loadExperiments(store)))).toBe(true);
+		}
 		expect(begin(every).nudge).toBeDefined();
-		expect(begin(rulesOf('intro=0')).nudge).toBeUndefined();
+		expect(begin(rulesOf('intro=0&missiontext=off')).nudge).toBeUndefined();
 	});
 
 	it('greets as the controls become yours, and is gone well before the intruder comes', () => {
@@ -82,7 +82,7 @@ describe('mission text (#3829)', () => {
 	});
 
 	it('off the catapult, waits for the bow to be cleared', () => {
-		const rules = rulesOf('missiontext=every');
+		const rules = rulesOf('');
 		const launch = { ...input, launch: () => true };
 		let run = begin(rules);
 		let before = 0;
@@ -94,22 +94,14 @@ describe('mission text (#3829)', () => {
 		expect(run.nudge?.line?.id).toBe('chase');
 	});
 
-	it('first time only greets a new device, never one that has been in the ship', () => {
-		const first = rulesOf('intro=0&missiontext=first');
-		expect(play(begin(first), first, 5 * S).said).toHaveLength(1);
-		expect(play(begin(first, ['chase']), first, 5 * S).said).toHaveLength(0);
-		expect(play(begin(every, ['chase']), every, 5 * S).said).toHaveLength(1);
-	});
-
-	it('comes back once for a player who hangs back, even one it no longer greets', () => {
-		const first = rulesOf('intro=0&missiontext=first');
-		const { said, run } = play(begin(first, ['chase']), first, 75 * S, ({ mission }) =>
+	it('comes back once for a player who hangs back, after the greeting', () => {
+		const { said, run } = play(begin(every), every, 75 * S, ({ mission }) =>
 			mission.intruder ? add(mission.intruder.position, { x: 0, y: 900, z: 0 }) : null
 		);
 		expect(run.mission.phase).toBe('chase');
-		expect(said.map((s) => s.id)).toEqual(['chase']);
+		expect(said.map((s) => s.id)).toEqual(['chase', 'chase']);
 		const contact = defaultMissionTuning.freeFlightSeconds * S;
-		expect((said[0]!.from - contact) / S).toBeCloseTo(NUDGE.chaseLostMs / 1000, 0);
+		expect((said[1]!.from - contact) / S).toBeCloseTo(NUDGE.chaseLostMs / 1000, 0);
 	});
 
 	it('leaves a player alone who is far behind and catching up, and goes when a lost one turns to it', () => {
@@ -140,11 +132,11 @@ describe('mission text (#3829)', () => {
 		expect(back.said[0]!.from / S).toBeLessThan(NUDGE.breachRestMs / 1000 + 2);
 	});
 
-	it('says nothing more to a player who flies straight through, who has then learned it', () => {
+	it('says nothing more to a player who flies straight through, and greets them again the next run', () => {
 		const start = play(begin(every), every, 5 * S);
 		expect(start.said).toHaveLength(1);
 		// On the intruder's tail, all the way in.
-		const { run, said, learned } = play(start.run, every, 180 * S, ({ mission, craft }) => {
+		const { run, said } = play(start.run, every, 180 * S, ({ mission, craft }) => {
 			if (!mission.intruder || mission.phase === 'ended') return null;
 			const goal = mission.phase === 'entry' ? front(-40) : mission.intruder.position;
 			const d = sub(goal, craft.position);
@@ -154,7 +146,7 @@ describe('mission text (#3829)', () => {
 		});
 		expect(run.mission.phase).toBe('ended');
 		expect(said).toEqual([]);
-		expect(learned).toEqual(['chase']);
+		expect(play(begin(every), every, 5 * S).said.map((s) => s.id)).toEqual(['chase']);
 	});
 
 	it('is quiet while the game flies the player in, and for one lost in action', () => {
@@ -234,21 +226,5 @@ describe('mission text (#3829)', () => {
 						bad.push(`${x},${y},${z}: touched ${touched}, ${run.mission.phase}`);
 				}
 		expect(bad).toEqual([]);
-	});
-
-	it('remembers what a device has done, and forgets quietly where it cannot', () => {
-		const kept = new Map<string, string>();
-		const store = {
-			getItem: (k: string) => kept.get(k) ?? null,
-			setItem: (k: string, v: string) => void kept.set(k, v)
-		};
-		saveTold(store, 'chase');
-		saveTold(store, 'chase');
-		expect(loadTold(store)).toEqual(['chase']);
-		kept.set(TOLD_KEY, '["chase","nonsense",3]');
-		expect(loadTold(store)).toEqual(['chase']);
-		kept.set(TOLD_KEY, '{');
-		expect(loadTold(store)).toEqual([]);
-		expect(loadTold(null)).toEqual([]);
 	});
 });

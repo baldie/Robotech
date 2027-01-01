@@ -132,6 +132,9 @@ describe('the thumb buttons show their key (#920 item 7)', () => {
 		expect(buttonKey('fire', 'gamepad')).toBe('RT');
 		expect(buttonKey('fire', 'gamepad', true)).toBe('B');
 		expect(buttonKey('missile', 'gamepad')).toBe('X');
+		// In the Cyclone's armour the missiles are RB, not X (#4245).
+		expect(buttonKey('missile', 'gamepad', false, true)).toBe('RB');
+		expect(buttonKey('missile', 'mouse', false, true)).toBe('Z');
 		expect(buttonKey('hop', 'gamepad')).toBe('X');
 	});
 

@@ -3,7 +3,8 @@
 Five minutes of the real Earth town with ordinary Scouts in it and **no player at
 all**: the scene [`../colony-v2.md`](../colony-v2.md) section 6 asks for before
 anything is tuned. It is quiet, or disturbed on a script. Everything is in this
-folder, beside the runner of #4051; nothing in `src/` knows of it, and Directed C is what plays.
+folder, beside the runner of #4051; no game reaches it, and Directed C is what plays. The Invid
+pose viewer shows the same town (`src/render/invidPoses/colonyReplay.ts`, #4065), so what it imports stays free of Node.
 
 | File | What it holds |
 |---|---|

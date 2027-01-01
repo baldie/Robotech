@@ -38,7 +38,7 @@ export interface MusicMoment {
 	 * matching, playback and the Settings UI together.
 	 */
 	readonly fileName: string;
-	/** Whether this moment loops (`true`) or plays once and returns to what fits (`false`). */
+	/** Whether this moment lasts as long as it fits (`true`) or is a one-shot (`false`). No track repeats (#4101). */
 	readonly loop: boolean;
 	/**
 	 * Continuous moment to fall back to when a looping moment has neither a

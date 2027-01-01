@@ -1,7 +1,7 @@
 /**
  * Coordinates Earth's ending flow (#3411):
- * - Beat wave 3 -> Victory -> Finish -> Credits roll (silent, #3471) -> Earth scores -> Title.
- * - Die on Earth (waves 1-3 or endless) or End run in endless -> Earth scores (no credits) -> Title.
+ * - Beat wave 8 (#4358) -> Victory -> Finish -> Credits roll (silent, #3471) -> Earth scores -> Title.
+ * - Die on Earth (before that, or in endless) or End run in endless -> Earth scores (no credits) -> Title.
  */
 import type { InputDevice } from '../../core/input/intent';
 import type { RunOver } from '../../core/run';

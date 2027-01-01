@@ -58,7 +58,9 @@ export type BreakCause =
 	 */
 	| 'ram'
 	/** The pilot's hand blaster (#2896): the crate it lands on, and nothing else on the street. */
-	| 'blaster';
+	| 'blaster'
+	/** A round of the Cyclone's gun in armour (#4291). */
+	| 'armour';
 
 /**
  * How a prop breaks. A heap (#1210): a crate, carton, pallet or the concrete
@@ -224,6 +226,7 @@ export const BREAKABLES = {
 			stomp: [3.5, 5],
 			landing: [5, 10],
 			round: [0, 0],
+			armour: [0, 0],
 			missile: [6, 8],
 			dumbfire: [22, 26],
 			ram: [0, 0],
@@ -236,6 +239,7 @@ export const BREAKABLES = {
 			stomp: [4, 6],
 			landing: [8, 14],
 			round: [0.9, 0.9],
+			armour: [0.9, 0.9],
 			missile: [10, 12],
 			dumbfire: [30, 36],
 			ram: [0.6, 1.2],
@@ -248,6 +252,7 @@ export const BREAKABLES = {
 			stomp: [3, 5],
 			landing: [6, 10],
 			round: [0, 0],
+			armour: [0, 0],
 			missile: [8, 10],
 			dumbfire: [26, 30],
 			ram: [0, 0],
@@ -261,6 +266,7 @@ export const BREAKABLES = {
 			stomp: [3.5, 5],
 			landing: [6, 12],
 			round: [0.8, 0.8],
+			armour: [0.1, 0.1],
 			missile: [8, 10],
 			dumbfire: [26, 32],
 			ram: [0.6, 1.2],
@@ -416,7 +422,7 @@ export type GoneWhy = 'blown' | 'heap' | 'cleared';
 export interface BreakState {
 	/** Props broken, or set going and about to be. */
 	readonly down: ByProp<BrokenState>;
-	/** Rounds each standing tree has taken (#480), and each barricade, on its first piece (#3270). */
+	/** Rounds each standing tree has taken (#480), and each piece of a barricade (#3270, #4291). */
 	readonly wounds: ByProp<number>;
 	/** Props that have left the street. */
 	readonly gone: ByProp<GoneWhy>;
@@ -594,7 +600,7 @@ export class Breakables {
 	/** The lowest a car stands and the highest one reaches, metres: what a round must pass between to hit one (#479). */
 	private readonly cars: { bottom: number; top: number } | null;
 
-	/** Each heap's stack (#1210): what stands on one spot, a carton on a crate, breaks as one. */
+	/** Each heap's stack (#1210): what stands on one spot, a carton on a crate, breaks as one, but under an aimed shot (`AIMED`). */
 	private readonly stacks = new Map<Placement, Placement[]>();
 
 	constructor(
@@ -606,9 +612,6 @@ export class Breakables {
 		placements.forEach((p, i) => this.ids.set(p, i));
 		for (const stack of heapStacks(placements).values())
 			if (stack.length > 1) for (const p of stack) this.stacks.set(p, stack);
-		// A barricade (#3270) goes whole.
-		for (const pieces of barricadesIn(placements).values())
-			for (const p of pieces) this.stacks.set(p, pieces);
 		this.perHit = lowPower ? BREAKABLES.perHit.lowPower : BREAKABLES.perHit.desktop;
 		this.blastPerHit = lowPower ? BREAKABLES.blastPerHit.lowPower : BREAKABLES.blastPerHit.desktop;
 		const total = { car: 0, pole: 0, tree: 0, heap: 0 };
@@ -688,8 +691,8 @@ export class Breakables {
 					const own = reachOf(kind, cause, strength);
 					if (own <= 0) continue;
 					if (cause === 'ram' && (!ramBreaks(p.item) || p.barricade)) continue;
-					// A hand blaster's shot is on the crate it was aimed at, or it is on none (#2896).
-					const distance = cause === 'blaster' ? offBox(p, at) : distanceTo(p, at);
+					// An aimed shot is on the crate it was aimed at, or it is on none (#2896, #4291).
+					const distance = AIMED.has(cause) && kind === 'heap' ? offBox(p, at) : distanceTo(p, at);
 					if (distance <= own) out.push({ placement: p, distance });
 				}
 		return out.sort(
@@ -856,8 +859,11 @@ export class Breakables {
 		return true;
 	}
 
-	/** Sets props going, in order: one new record for them all. */
-	private set(hits: readonly (readonly [Placement, BrokenState])[]): void {
+	/**
+	 * Sets props going, in order: one new record for them all. `aimed`: by a shot, which
+	 * leaves what a crate stands on whole (#4291).
+	 */
+	private set(hits: readonly (readonly [Placement, BrokenState])[], aimed = false): void {
 		const fresh = new Map<number, BrokenState>();
 		const heaps: number[] = [];
 		const add = (p: Placement, state: BrokenState) => {
@@ -866,9 +872,15 @@ export class Breakables {
 			fresh.set(id, state);
 			if (state.kind !== 'heap' || again) return;
 			heaps.push(id);
-			// What stands on it, or it on: one hit brings the stack down together.
+			// What stands on it comes down with it; what it stands on too, but under an aimed shot.
 			for (const q of this.stacks.get(p) ?? [])
-				if (!this.isBroken(q) && !fresh.has(this.idOf(q)) && !this.goneBy(q)) add(q, { ...state });
+				if (
+					!(aimed && q.y < p.y) &&
+					!this.isBroken(q) &&
+					!fresh.has(this.idOf(q)) &&
+					!this.goneBy(q)
+				)
+					add(q, { ...state });
 		};
 		for (const [p, state] of hits) add(p, state);
 		if (!fresh.size) return;
@@ -983,18 +995,22 @@ export class Breakables {
 	/**
 	 * A hit at `at`: breaks the props in reach, nearest first (at most `perHit`),
 	 * rippling outward from `now + delayMs`. Returns how many it set going.
+	 * `counts`: how many shots an aimed one is to a barricade's piece (#4291).
 	 */
-	hit(cause: BreakCause, at: Vec3, now: number, strength = 1, delayMs = 0): number {
+	hit(cause: BreakCause, at: Vec3, now: number, strength = 1, delayMs = 0, counts = 1): number {
 		const broke: [Placement, BrokenState][] = [];
 		let last = -Infinity;
 		const most = cause === 'dumbfire' ? this.blastPerHit : this.perHit;
-		const met = new Set<number>();
+		const aimed = AIMED.has(cause);
+		let struck = false;
 		for (const { placement, distance } of this.near(cause, at, strength)) {
 			if (broke.length >= most) break;
-			if (placement.barricade) {
-				if (met.has(placement.barricade.id)) continue;
-				met.add(placement.barricade.id);
-				if (ROUNDS.has(cause) && !this.givesWay(placement, placement.barricade.shots)) continue;
+			if (aimed && breakKindOf(placement.item) === 'heap') {
+				// The nearest is the one it struck: its neighbours are untouched (#4291).
+				if (struck) continue;
+				struck = true;
+				if (placement.barricade && !this.givesWay(placement, placement.barricade.shots, counts))
+					continue;
 			}
 			const jitter = this.random() * BREAKABLES.jitterMs;
 			// Never sooner than the one before it: nearest first, always.
@@ -1010,18 +1026,17 @@ export class Breakables {
 				breakKindOf(placement.item) === 'tree';
 			broke.push([placement, this.stateFor(placement, at, start, burning)]);
 		}
-		this.set(broke);
+		this.set(broke, aimed);
 		return broke.length;
 	}
 
-	/** A round on a barricade (#3270): counted on its first piece, and whether it is the one that brings it down. */
-	private givesWay(p: Placement, shots: number): boolean {
-		const first = this.stacks.get(p)![0]!;
-		const taken = this.woundsOf(first) + 1;
+	/** A shot on a piece of a barricade (#3270): counted on that piece alone (#4291), and whether it is the one that breaks it. */
+	private givesWay(p: Placement, shots: number, counts: number): boolean {
+		const taken = this.woundsOf(p) + counts;
 		if (taken >= shots) return true;
 		this.state = {
 			...this.state,
-			wounds: { ...this.state.wounds, [this.idOf(first)]: taken }
+			wounds: { ...this.state.wounds, [this.idOf(p)]: taken }
 		};
 		return false;
 	}
@@ -1157,20 +1172,8 @@ export class Breakables {
 	}
 }
 
-/** What a barricade (#3270) counts, where a blast brings it down at once. */
-const ROUNDS: ReadonlySet<BreakCause> = new Set(['blaster', 'round']);
-
-/** The barricades among `placements` (#3270), each its pieces, by its id. */
-function barricadesIn(placements: readonly Placement[]): Map<number, Placement[]> {
-	const out = new Map<number, Placement[]>();
-	for (const p of placements) {
-		if (!p.barricade) continue;
-		const pieces = out.get(p.barricade.id);
-		if (pieces) pieces.push(p);
-		else out.set(p.barricade.id, [p]);
-	}
-	return out;
-}
+/** Shots that burst nothing (#4291): each lands on one crate and harms that one alone. */
+const AIMED: ReadonlySet<BreakCause> = new Set(['blaster', 'armour']);
 
 /** `ids` in two: those that `went`, and the rest, each in order. */
 function split(ids: readonly number[], went: (id: number) => boolean): [number[], number[]] {

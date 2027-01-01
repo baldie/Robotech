@@ -9,8 +9,9 @@ import { stepRun, type Run, type RunStep } from '../run';
 import { STAND_STILL } from '../onfoot';
 import { hands } from '../players/hands.checks';
 import { armoured, CHANGE, go, play, rulesOf, STILL } from './armourJump.checks';
+import { staysOn } from './thrown.checks';
 
-const rules = rulesOf(5);
+const rules = staysOn(rulesOf(5));
 const { cars, tuning } = rules.drive!;
 /** One parked car of each kind the town has, but the Cyclones. */
 const kinds = [...new Map(cars.map((c) => [c.cls, c])).values()].filter(

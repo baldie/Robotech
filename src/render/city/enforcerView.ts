@@ -16,7 +16,7 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { chinOf, ENFORCER, lightsOf } from '../../core/earth/enforcer';
 import { BEAM, type BeamLine } from '../../core/earth/enforcerBeam';
-import { into } from '../../core/earth/enforcerBody';
+import { ENFORCER_FALL, into } from '../../core/earth/enforcerBody';
 import { swell } from '../../core/earth/invidDiscs';
 import type { RegisLine } from '../../core/earth/regis';
 import { scoutUp, type Scout } from '../../core/earth/scout';
@@ -25,6 +25,7 @@ import { WORLD_GROUP } from '../groups';
 import { noShadow } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
 import { createLatePoses, reachOf } from './latePose';
+import { followRegard, mindsNothing, regardOf, type Minding } from './regard';
 import { armsOf, followSays, saysNothing, type Says } from './regisGesture';
 import { liveAt, type EnforcerLiving } from './enforcerLive';
 import { createEnforcerModel, loadEnforcer, type EnforcerModel } from './enforcerModel';
@@ -61,7 +62,11 @@ interface Motion {
 	fallen: number;
 	/** The Regis speaking through it (#3916). */
 	readonly says: Says;
+	/** What its eye is on, and what it was told (#4060). */
+	readonly minds: Minding;
 }
+/** How much slower its eye is than a Soldier's: it is a great weight to bring round. */
+const HEAVY = 2.4;
 const settledOn = (s: Scout): Motion => ({
 	ahead: 0,
 	round: 0,
@@ -69,8 +74,9 @@ const settledOn = (s: Scout): Motion => ({
 	bows: 0,
 	health: s.health.left,
 	fired: Infinity,
-	fallen: scoutUp(s) || s.drop ? 0 : EASE.gone,
-	says: saysNothing()
+	fallen: scoutUp(s) || s.drop || s.enforcer?.fall?.hit === false ? 0 : EASE.gone,
+	says: saysNothing(),
+	minds: mindsNothing()
 });
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -78,11 +84,17 @@ const near = (v: number, to: number, by: number) =>
 	v < to ? Math.min(to, v + by) : Math.max(to, v - by);
 const smooth = (k: number) => k * k * (3 - 2 * k);
 
-/** `m` `ms` on, after `s`, the Regis speaking `line`. */
-function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null): void {
+/** `m` `ms` on, after `s`, the Regis speaking `line`, the colony at tick `mind`. */
+function follow(m: Motion, s: Scout, ms: number, line?: RegisLine | null, mind?: number): void {
+	// While the Regis speaks through it, it is hers.
+	followRegard(m.minds, s, ms, line?.who === s.id ? undefined : mind, HEAVY);
 	followSays(m.says, line, s.id, ms);
 	if (!scoutUp(s)) {
-		if (!s.drop) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
+		// Over as far as core has it, so it is down as its crash is heard (#4167); in the air it goes over sooner, and no further.
+		const { hitMs, air } = ENFORCER_FALL;
+		const by = Math.max(1, ms);
+		const to = s.drop ? Math.min(hitMs, m.fallen + by * air) : m.fallen + by;
+		m.fallen = Math.min(EASE.gone, Math.max(m.fallen, to, s.enforcer!.fall?.ms ?? 0));
 		return;
 	}
 	const { phase, ms: into, gun, tread, treadBefore } = s.enforcer!;
@@ -132,13 +144,21 @@ export function livingOf(m: Motion, s: Scout, alpha: number, point = mergeOf(s))
 		struck: Math.min(1, ((m.health - s.health.left) / ENFORCER.health) * 12),
 		look:
 			phase === 'walk' && m.ahead < 0.1 ? 0.45 * Math.sin((s.mind.dwellMs / 1750) * Math.PI) : 0,
-		says: armsOf(m.says)
+		says: armsOf(m.says),
+		// Its guns and a blow come first.
+		regard: regardOf(m.minds, s.knocked ? 1 : Math.max(m.aim, m.bows))
 	};
 }
 
 export interface EnforcerView {
-	/** The Enforcers among `invid` as they are `alpha` of the way through the step. `clock`: the effects' own (ms), which stands still when the game does; `line`: what the Regis says through one of them (#3916). */
-	frame(invid: readonly Scout[], alpha: number, clock: number, line?: RegisLine | null): void;
+	/** The Enforcers among `invid` as they are `alpha` of the way through the step. `clock`: the effects' own (ms), which stands still when the game does; `line`: what the Regis says through one of them (#3916); `mind`: the colony's tick, where they show what they notice and are told (#4060). */
+	frame(
+		invid: readonly Scout[],
+		alpha: number,
+		clock: number,
+		line?: RegisLine | null,
+		mind?: number
+	): void;
 	/** Settles once there is something to draw them with. */
 	readonly ready: Promise<void>;
 	dispose(): void;
@@ -211,8 +231,8 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 			CreateSphere('Invid Enforcer glare', { diameter: 2, segments: 10 }, scene),
 			pink
 		));
-	for (let k = 0; k < 6; k++) rod(k, k % 2 ? pink : white);
-	for (let k = 0; k < 7; k++) ball(k);
+	for (let k = 0; k < 12; k++) rod(k, k % 2 ? pink : white);
+	for (let k = 0; k < 10; k++) ball(k);
 	const [a, b] = [new Vector3(), new Vector3()];
 	const lay = (mesh: Mesh, p: Vec3, q: Vec3, thick: number) => {
 		a.set(p.x, p.y, p.z);
@@ -228,7 +248,15 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 		);
 	};
 	/** The beam of `d` along `line`, `k` (0 to 1) of its thickness; how many balls of light it took. */
-	const shines = (d: Drawn, line: BeamLine, k: number, clock: number, lit: number): number => {
+	const shines = (
+		d: Drawn,
+		line: BeamLine,
+		k: number,
+		clock: number,
+		lit: number,
+		beamIndex: number
+	): number => {
+		const base = beamIndex * 6;
 		const thick = 2 * BEAM.radius * k * (1 + 0.07 * Math.sin(clock * 0.09));
 		const [dx, dy, dz] = [
 			line.to.x - line.from.x,
@@ -238,19 +266,16 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 		const long = Math.hypot(dx, dy, dz) || 1;
 		const m = Math.min(LOOK.merge, long * 0.6) / long;
 		const merge = { x: line.from.x + dx * m, y: line.from.y + dy * m, z: line.from.z + dz * m };
-		lay(rod(0, white), merge, line.to, thick * LOOK.core);
-		lay(rod(1, pink), merge, line.to, thick * LOOK.halo);
+		lay(rod(base, white), merge, line.to, thick * LOOK.core);
+		lay(rod(base + 1, pink), merge, line.to, thick * LOOK.halo);
 		d.mouths().forEach((mouth, side) => {
-			lay(rod(2 + side * 2, white), mouth, merge, 2 * LOOK.thin * k);
-			lay(rod(3 + side * 2, pink), mouth, merge, 4 * LOOK.thin * k);
+			lay(rod(base + 2 + side * 2, white), mouth, merge, 2 * LOOK.thin * k);
+			lay(rod(base + 3 + side * 2, pink), mouth, merge, 4 * LOOK.thin * k);
 		});
-		const glares = [line.to, ...line.through.flatMap((t) => [t.in, t.out])];
-		for (const at of glares) {
-			const mesh = ball(lit++);
-			mesh.setEnabled(true);
-			mesh.position.set(at.x, at.y, at.z);
-			mesh.scaling.setAll(LOOK.glare * k * (0.85 + 0.15 * Math.sin(clock * 0.05 + lit)));
-		}
+		const mesh = ball(lit++);
+		mesh.setEnabled(true);
+		mesh.position.set(line.to.x, line.to.y, line.to.z);
+		mesh.scaling.setAll(LOOK.glare * k * (0.85 + 0.15 * Math.sin(clock * 0.05 + lit)));
 		return lit;
 	};
 	const bodyFor = (s: Scout | null, container: AssetContainer): Drawn => {
@@ -272,16 +297,18 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 		(it) => {
 			if (disposed) return it.dispose();
 			from = it;
-			// Made now, as there is only ever one, and not as it comes out of its light.
-			const first = bodyFor(null, it);
-			first.model.root.setEnabled(false);
-			spare.push(first);
+			// Made now (up to two in waves 12..15, #4360), not as each comes out of its light.
+			for (let k = 0; k < 2; k++) {
+				const body = bodyFor(null, it);
+				body.model.root.setEnabled(false);
+				spare.push(body);
+			}
 		},
 		(error: unknown) => console.error('The Invid Enforcer could not load', error)
 	);
 	return {
 		ready,
-		frame(invid, alpha, clock, said) {
+		frame(invid, alpha, clock, said, mind) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
 			if (!from) return;
@@ -300,7 +327,7 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 				const up = scoutUp(s);
 				if (up && (!d.up || s.health.left > d.motion.health + 1e-6)) d.motion = settledOn(s);
 				d.up = up;
-				follow(d.motion, s, ms, said);
+				follow(d.motion, s, ms, said, mind);
 				const { fallen } = d.motion;
 				const { model, rig, motion } = d;
 				const { root } = model;
@@ -333,7 +360,7 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 					// Its beam leaves its own two mouths, wherever it is looked at from.
 					poses.settle(root);
 					const k = phase === 'beam' ? Math.min(1, 0.25 + on / LOOK.onMs) : d.dying / LOOK.offMs;
-					lit = shines(d, d.line, k, clock, lit);
+					lit = shines(d, d.line, k, clock, lit, beams);
 					beams++;
 				}
 				// The balls its discs come out of, under its chin (#3296).
@@ -345,7 +372,7 @@ export function createEnforcerView(scene: Scene, file = loadEnforcer(scene)): En
 						mesh.scaling.setAll(LOOK.ball * swell(gun));
 					}
 			}
-			if (!beams) for (const mesh of rods) if (mesh.isEnabled(false)) mesh.setEnabled(false);
+			for (const mesh of rods.slice(beams * 6)) if (mesh.isEnabled(false)) mesh.setEnabled(false);
 			for (const mesh of balls.slice(lit)) if (mesh.isEnabled(false)) mesh.setEnabled(false);
 		},
 		dispose() {

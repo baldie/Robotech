@@ -47,7 +47,7 @@ export function pickInvidPose(search: string): PoseSpec | null {
 	return {
 		show,
 		count: Math.round(within(q.get('posecount'), 1, POSE_MOST, 1)),
-		at: within(q.get('poseat'), 0, 120_000, 0),
+		at: within(q.get('poseat'), 0, 300_000, 0),
 		held: Number.isFinite(Number(q.get('poseat')?.trim() || NaN)),
 		speed: within(q.get('posespeed'), 0.05, 2, 1),
 		view: POSE_VIEWS.find((v) => v === view) ?? 'close',

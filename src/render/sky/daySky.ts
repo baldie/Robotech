@@ -36,12 +36,26 @@ uniform vec4 storm;
 // ...and how far it has risen ahead of an eye still short of it (#3445, ./stormEdge).
 uniform vec4 stormRise;
 ${STORM_RISEN}
+const vec3 DISC = vec3(1.0, 0.97, 0.86);
+#ifdef PAINTED
+// The sun goes down (#4264): the colours change in a run.
+uniform vec3 pale;
+uniform vec3 high;
+uniform vec3 glow;
+uniform vec3 cloudLit;
+uniform vec3 cloudShade;
+#define PALE pale
+#define HIGH high
+#define GLOW glow
+#define CLOUD_LIT cloudLit
+#define CLOUD_SHADE cloudShade
+#else
 const vec3 PALE = vec3(0.80, 0.87, 0.86);
 const vec3 HIGH = vec3(0.36, 0.60, 0.82);
 const vec3 GLOW = vec3(1.0, 0.80, 0.50);
-const vec3 DISC = vec3(1.0, 0.97, 0.86);
 const vec3 CLOUD_LIT = vec3(0.95, 0.89, 0.80);
 const vec3 CLOUD_SHADE = vec3(0.78, 0.76, 0.82);
+#endif
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);
@@ -103,17 +117,42 @@ void main() {
 	gl_FragColor = vec4(c + (n - 0.5) / 255.0, 1.0);
 }`;
 
-/** `sun` is the unit vector toward it, `horizon` the haze's colour there. */
-export function createDaySky(scene: Scene, sun: V3, horizon: V3): Mesh {
+/** The sky's own colours (#4264): over the haze, overhead, round the sun, and the clouds' two tones. */
+export interface SkyPaint {
+	readonly pale: V3;
+	readonly high: V3;
+	readonly glow: V3;
+	readonly cloudLit: V3;
+	readonly cloudShade: V3;
+}
+
+const PAINTS = ['pale', 'high', 'glow', 'cloudLit', 'cloudShade'] as const;
+
+/** Paints a sky made with a `paint`. */
+export function paintSky(material: ShaderMaterial, paint: SkyPaint): void {
+	for (const name of PAINTS) material.setVector3(name, new Vector3(...paint[name]));
+}
+
+/** `sun` is the unit vector toward it, `horizon` the haze's colour there; `paint` for colours that can change, the late afternoon's own without. */
+export function createDaySky(scene: Scene, sun: V3, horizon: V3, paint?: SkyPaint): Mesh {
 	const material = new ShaderMaterial(
 		'day sky',
 		scene,
 		{ vertexSource: VERTEX, fragmentSource: FRAGMENT },
 		{
 			attributes: ['position'],
-			uniforms: ['worldViewProjection', 'sun', 'horizon', 'storm', 'stormRise']
+			uniforms: [
+				'worldViewProjection',
+				'sun',
+				'horizon',
+				'storm',
+				'stormRise',
+				...(paint ? PAINTS : [])
+			],
+			defines: paint ? ['#define PAINTED'] : []
 		}
 	);
+	if (paint) paintSky(material, paint);
 	material.setVector3('sun', new Vector3(...sun));
 	material.setVector3('horizon', new Vector3(...horizon));
 	material.setVector4('storm', new Vector4(...DUST.thick, 0));

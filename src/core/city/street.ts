@@ -24,6 +24,7 @@
  *
  * Its own module, in the city's chunk with core/net/cityRules, never the boot's.
  */
+import { CRUSH, outOf, type Fell } from '../earth/enforcerBody';
 import { buried } from '../earth/scout';
 import type { InvidKind } from '../earth/tremors';
 import {
@@ -148,6 +149,9 @@ export interface StreetOptions {
 	/** `?shotcrush=` (#1335, capture only; `sim`): a stomp on the street on the run's first step. */
 	readonly crush?: ShotCrush | null;
 }
+
+/** Shots one bolt of the saddle gun is to a barricade's piece (#4291); the hand blaster's is one. */
+const SADDLE_COUNTS = 2;
 
 /** Which run's record each world's `gone` stands at: two streets may share one world. */
 const stoodAt = new WeakMap<Set<Placement>, ByProp<GoneWhy>>();
@@ -403,8 +407,8 @@ export class StreetSim {
 	 * are the run's own records, off the street's list (`clearMoved`), and are
 	 * run over by the same rules where they stand. The cars it dented.
 	 */
-	private crush(under: (car: Placement) => boolean): Placement[] {
-		const hit = this.left.filter(({ at }) => under(at));
+	private crush(under: (car: Placement, id: number) => boolean): Placement[] {
+		const hit = this.left.filter(({ at, id }) => under(at, id));
 		if (!hit.length) return [];
 		this.left = this.left.filter((c) => !hit.includes(c));
 		for (const { id, at } of hit) this.crushed.push({ id, at: { x: at.x, y: at.y, z: at.z } });
@@ -528,6 +532,9 @@ export class StreetSim {
 		this.stand(before, was.clock);
 		// Off the street before anything hits it: a car moved this step is met where it stands now.
 		this.clearMoved(step.run);
+		// ...and a gas pump that went up (#4019).
+		const pumps = rules.pumps?.code.pumpsCleared(step, rules);
+		if (pumps?.length) this.clear(pumps);
 		this.left = this.standingLeft(step.run);
 		this.crushed = [];
 		const { crush } = this.options;
@@ -588,10 +595,14 @@ export class StreetSim {
 		const shots = from && gun?.shots.length ? this.shootTrees(from, gun.shots) : gun?.shots;
 		// The hand blaster (#2896): a crate goes, and nothing heavier.
 		const hand = step.blaster?.shot;
-		if (hand?.lands === 'world') this.hit('blaster', hand.to, 1, hand.travelMs);
-		// The Cyclone's guns, in armour (#2915): as the Veritech's, on what stands in the street.
+		// The saddle gun's bolt is for clearing the way (#3270): concrete goes at one, so a gap opens in time.
+		const counts = step.blaster?.saddle ? SADDLE_COUNTS : 1;
+		if (hand?.lands === 'world')
+			this.breaks.hit('blaster', hand.to, this.now, 1, hand.travelMs, counts);
+		// The Cyclone's guns, in armour (#2915): as the Veritech's, on what stands in the street,
+		// but its round breaks only the crate it lands on (#4291).
 		const { shot: round, bursts } = step.armour ?? {};
-		if (round?.lands === 'world') this.hit('round', round.to, 1, round.travelMs, VERITECH.round);
+		if (round?.lands === 'world') this.hit('armour', round.to, 1, round.travelMs, VERITECH.round);
 		if (round && round.lands !== 'target')
 			this.shoot(round.from, round.to, round.travelMs, VERITECH.round);
 		for (const b of bursts ?? [])
@@ -631,6 +642,24 @@ export class StreetSim {
 		}
 	}
 
+	/** What stands where a killed Enforcer came down (#4461, earth/enforcerCrush): cars, lamps and trees go down. Not a Cyclone somebody left or was thrown off, or they would have nothing to ride. */
+	private flattened(body: Fell, rules: RunRules): void {
+		const { long, legs, under: below, over: above } = CRUSH;
+		const reach = legs.half;
+		const [from, to] = [reach, long - reach].map((z) => outOf(body, { x: 0, y: 0, z })) as [
+			Vec3,
+			Vec3
+		];
+		const wide = { reach, below, above };
+		const bike = (id: number) => {
+			const car = rules.drive?.cars[id];
+			return !!car && !!rules.drive?.tuning.classes[car.cls].bike;
+		};
+		for (const p of this.breaks.crossed(from, to, wide))
+			this.breaks.knock(p, body.position, this.now);
+		this.crush((p, id) => !bike(id) && crossing(p, from, to, wide) !== null);
+	}
+
 	/** The foes' feet and fire, the Destroid's rounds, and the machine's own feet. */
 	private takeFire(step: RunStep, rules: RunRules): void {
 		for (const { cause, at, strength } of foeLandings(step)) this.hit(cause, at, strength);
@@ -643,6 +672,7 @@ export class StreetSim {
 		for (const at of step.intruderFire?.blasts ?? []) this.hit('missile', at);
 		for (const at of step.beacon?.landed ?? []) this.hit('dumbfire', at);
 		for (const at of step.mines?.blew ?? []) this.hit('missile', at);
+		for (const body of step.scouts?.heavy?.fell ?? []) this.flattened(body, rules);
 		const feet = ownFeet(step, rules);
 		if (feet) this.hit(feet.cause, feet.at, feet.strength);
 	}

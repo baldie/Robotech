@@ -51,6 +51,7 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	raise: 'Hold: raise lift',
 	// A mine in hand (#2901).
 	mine: 'Hold: plant mine',
+	dropMine: 'Hold: drop mine',
 	// The side box is `?usekey=old`'s, where nothing is thrown (#2900).
 	throw: 'Hold: throw',
 	pickThrow: 'Hold: throw',
@@ -63,6 +64,13 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// A shining part (#3438).
 	salvage: 'Hold: salvage',
 	pickSalvage: 'Hold: salvage',
+	uncover: 'Hold: pull the cloth',
+	mendAlpha: 'Hold: repair',
+	pickUncover: 'Hold: pull the cloth',
+	pickMend: 'Hold: repair',
+	mendShort: 'Needs scrap',
+	// The Alpha Fighter over its hangar (#4473).
+	landAlpha: 'Hold: land',
 	// In a Shock Trooper's claw (#4073).
 	struggle: 'Press repeatedly to break free'
 };

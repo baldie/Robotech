@@ -9,8 +9,9 @@
  * shader paints its windows from and the breaking glass breaks), below the
  * wall's top (never in through a roof), and on the storey it ends on (never
  * through a floor slab). Intact or broken makes no difference: glass does not
- * stop the eye. The inside's own partitions are not modelled: a pilot seen
- * in through a window is seen across the room behind it.
+ * stop the eye. In the Earth town an inside wall does, but at a doorway
+ * (`roomBetween`, #4293). In Macross City the inside's own partitions are not
+ * modelled: a pilot seen in through a window is seen across the room behind it.
  *
  * Across a building (#2353): a line from one side to the other goes in
  * through glass on one wall and out through glass on another, on the one
@@ -31,9 +32,10 @@
 import { homeOpening, homePanes, type HomePane } from '../earth/homeInterior';
 import { isHomeId } from '../earth/homePrefabs';
 import { facadeGlass } from './facade';
-import { LIFT, STOREY } from './interior';
+import { LIFT, STOREY, type Partition } from './interior';
 import type { CityLayout, Part, Rect } from './layout';
 import { facetsOf, wallTopAt, type Facet } from './stairFrame';
+import type { Vec3 } from '../math';
 import { hasTallLobby } from './tallLobby';
 
 /** Whether sight passes through windows: on, unless `?windowsight=off`. */
@@ -235,6 +237,33 @@ export function acrossWindows(
 	const nudge = span > 1e-9 ? SEAM / span : 0;
 	const at = (k: number) => solid(ex + (tx - ex) * k, ey + (ty - ey) * k, ez + (tz - ez) * k);
 	return !at(kIn - nudge) && !at(kOut + nudge);
+}
+
+/**
+ * Whether one of a building's inside `walls` stands between `from` and `to` (#4293): a line
+ * crosses it, at its height, and not by a doorway in it.
+ */
+export function roomBetween(walls: readonly Partition[], from: Vec3, to: Vec3): boolean {
+	const dx = to.x - from.x;
+	const dz = to.z - from.z;
+	return walls.some(({ a, b, y0, y1, thickness, gaps }) => {
+		const wx = b[0] - a[0];
+		const wz = b[1] - a[1];
+		const det = dx * wz - dz * wx;
+		if (Math.abs(det) < 1e-9) return false;
+		const px = a[0] - from.x;
+		const pz = a[1] - from.z;
+		const k = (px * wz - pz * wx) / det;
+		const s = (px * dz - pz * dx) / det;
+		const long = Math.hypot(wx, wz);
+		// Two walls meet face to middle: half a wall further at each end, there is no slit between them.
+		const joint = thickness / 2 / long;
+		if (k <= 0 || k >= 1 || s < -joint || s > 1 + joint) return false;
+		const y = from.y + (to.y - from.y) * k;
+		if (y < y0 || y > y1) return false;
+		const u = s * long;
+		return !gaps.some((g) => u >= g.from && u <= g.to && y <= g.top);
+	});
 }
 
 /** How far (m) past a crossing `acrossWindows` looks for a part abutting it. */

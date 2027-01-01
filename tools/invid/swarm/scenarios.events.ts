@@ -102,7 +102,7 @@ function clawsLanded(was: Run, step: RunStep): number[] {
 }
 
 /** The protoculture at work in `step`, worked out again: the quarry's own, and all else. */
-function pulsesIn({ run, blaster }: RunStep, rules: RunRules) {
+export function pulsesIn({ run, blaster }: RunStep, rules: RunRules) {
 	const d = run.drive;
 	const kit = rules.drive;
 	const quarry: Pulse[] = [];
@@ -111,6 +111,13 @@ function pulsesIn({ run, blaster }: RunStep, rules: RunRules) {
 		quarry.push({ at: { x: d.x, y: d.y, z: d.z }, reach, runs: true });
 	}
 	if (blaster?.ping) quarry.push(blaster.ping);
+	// A Cyclone rolling on with its engine running after the rider jumped off (#3816, #4068).
+	const empty = ((kit && run.cars?.filter(kit.code.runsLoose)) || []).map(({ x, y, z }): Pulse => ({
+		at: { x, y, z },
+		reach: FEEL.engine,
+		runs: true,
+		empty: true
+	}));
 	const loose = (run.cells?.thrown ?? [])
 		.filter((c) => calling(c, run.clock, rules.decoy?.tuning))
 		.map((c): Pulse => ({ at: c.at, reach: FEEL.engine, runs: true, loose: true }));
@@ -119,7 +126,7 @@ function pulsesIn({ run, blaster }: RunStep, rules: RunRules) {
 			? [{ at: { x: p.x, y: 0, z: p.z }, reach: FLOWERS.reach, runs: true }]
 			: []
 	);
-	return { quarry, others: [...loose, ...torn] };
+	return { quarry, others: [...empty, ...loose, ...torn] };
 }
 const feels = (s: Scout, p: Pulse) =>
 	Math.hypot(p.at.x - s.position.x, p.at.y - s.position.y - SCOUT.eye, p.at.z - s.position.z) <=

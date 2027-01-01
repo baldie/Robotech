@@ -59,7 +59,7 @@ describe('the Alpha Fighter’s model', () => {
 		expect(auditShadows(scene)).toEqual([]);
 	});
 
-	it('is canon’s length and height, stands on its wheels, and is the same on both sides', async () => {
+	it('is canon’s length, stands 3.78 m high on its wheels (#4336), and is the same on both sides', async () => {
 		const { mesh } = await alpha('Red');
 		const body = corners(mesh('body'));
 		const [x, y, z] = [0, 1, 2].map((a) => span(body, a)) as [
@@ -69,7 +69,7 @@ describe('the Alpha Fighter’s model', () => {
 		];
 		expect(z[1] - z[0]).toBeCloseTo(10.25, 1);
 		expect(y[0]).toBeCloseTo(0, 2);
-		expect(y[1]).toBeCloseTo(4.6, 1);
+		expect(y[1]).toBeCloseTo(3.78, 1);
 		expect(x[0] + x[1]).toBeCloseTo(0, 2);
 		// Three wheels' width apart on the ground: one ahead in the middle, one each side behind.
 		const down = body.filter((p) => p[1]! < 0.03);

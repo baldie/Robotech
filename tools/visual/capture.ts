@@ -263,6 +263,12 @@ export interface CaptureOptions {
 	/** False shoots the 3D canvas alone, no HUD over it (default true: the page). */
 	hud?: boolean;
 	viewport?: { width: number; height: number };
+	/**
+	 * Shoots the page while it loads (#4202): no model ever arrives, so the load
+	 * never ends, and the shot is taken once this element holds words. No frame is
+	 * ever drawn there, so the shot's `frame` and `steps` count for nothing.
+	 */
+	loading?: string;
 	/** An expression the page evaluates on the shot frame, after the screenshot (#1650, the shadow check). */
 	probe?: string;
 	/** True drops the reduced-motion preference (`npm run shot -- --motion`, #2277); reduce by default. */
@@ -311,8 +317,20 @@ export async function capture(
 		// Paused from the first script on: no frame renders until stepped.
 		await page.clock.install({ time: 0 });
 		await page.clock.pauseAt(1000);
+		if (opts.loading) await page.route(/\.glb(\?|$)/, () => {});
 		// The game's own frames, not the biome card's black, unless the shot asks for the card (#2021).
 		await page.goto(`${baseUrl}?${noCard(shot.query ?? '')}`, { waitUntil: 'load' });
+		if (opts.loading) {
+			const words = `!!document.querySelector(${JSON.stringify(opts.loading)})?.textContent.trim()`;
+			// Polled from node: the page's own timers are the fake clock's.
+			const until = Date.now() + settleMs;
+			while (!(await page.evaluate(words))) {
+				if (Date.now() > until) throw new Error(`no words in ${opts.loading} while loading`);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+			}
+			const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
+			return { png, errors, strip: [], said: {}, layout: [], unsettled };
+		}
 		const deadline = Date.now() + timeoutMs;
 		if (!(await waitForBackdrop(page, settleMs))) late('backdrop', 'catch it loading');
 		// Macross City's prop kits (#318) load after the city: wait for them too.

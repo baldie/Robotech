@@ -21,3 +21,12 @@ export function createLetterbox(body: Body) {
 		}
 	};
 }
+
+/**
+ * Whether the cut on screen leaves the player driving (#4408): the Regis's first
+ * line does, so her shot gets no bars and keeps the thumb buttons. The cuts that
+ * hold the player in core hide them, as David picked on #849.
+ */
+export function keepsControl(cutEye: unknown, keepingEye: unknown): boolean {
+	return cutEye !== null && cutEye === keepingEye;
+}

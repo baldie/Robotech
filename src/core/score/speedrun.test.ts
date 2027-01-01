@@ -3,7 +3,6 @@
 // loading, opening and Victory wait adding nothing, and verifies normal-start eligibility.
 import { describe, expect, it } from 'vitest';
 import { citySim } from '../city/simCity';
-import { TIERS } from '../combat/damage';
 import {
 	carriedOf,
 	consumeContinue,
@@ -12,6 +11,8 @@ import {
 	markContinue
 } from '../continue/continue';
 import { EARTH_WAVES } from '../earth/waveCounts';
+import { hasWreck } from '../earth/lastWreck';
+import { EXPERIMENTS, experimentSearch, toggle } from '../experiments';
 import { STEP_MS } from '../loop';
 import { cityRulesData } from '../net';
 import { applyAct } from '../net/acts';
@@ -22,7 +23,8 @@ import { code, hands } from '../players/hands.checks';
 import { applyHit, stepRun, wonOver, type Run, type RunInput, type RunRules } from '../run';
 import { scoutUp } from '../earth/scout';
 import { canGoAgain, engaged, victorious, WAVES } from '../waves/waves';
-import { cleanSpeedrunLink, isSpeedrunEligible, postRefusal, speedLeastMs } from './board';
+import { postRefusal, speedLeastMs } from './board';
+import { cleanSpeedrunLink, isSpeedrunEligible } from './speedrun';
 
 const SEED = 5;
 const STILL = hands();
@@ -59,7 +61,11 @@ function killCityFoes(run: Run, rules: RunRules): Run {
 function killEarthFoes(run: Run, rules: RunRules): Run {
 	let cur = run;
 	for (const s of (cur.scouts ?? []).filter(scoutUp)) {
-		cur = applyHit(cur, { victim: { kind: 'scout', id: s.id }, damage: TIERS.leader }, rules).run;
+		cur = applyHit(
+			cur,
+			{ victim: { kind: 'scout', id: s.id }, damage: s.health.max * 4 },
+			rules
+		).run;
 	}
 	return cur;
 }
@@ -134,7 +140,7 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 		expect(continued).toEqual(marked);
 
 		// 3. Boot Earth via continueSearch (into the opening behind the mesa).
-		const earthRules = buildRules(`${continueSearch('?toearth=on')}&cityseed=5`, false);
+		const earthRules = buildRules(`${continueSearch('')}&cityseed=5`, false);
 		let earth = startRun(earthRules, {
 			from: 'deck',
 			speed: 0,
@@ -153,15 +159,19 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 		// Move pilot out of harm's way on foot so Invid don't kill the pilot during test steps.
 		earth = placePilot(earth, earthRules, { x: 0, y: 0, z: 560 }, 0);
 
-		// Clear all 3 Earth waves (~2s of fight per wave, Ready through lulls).
+		// Clear all 8 Earth waves: a moment of fight in each, and the time an honest run
+		// takes spent in the first lull, where there is nobody to step.
 		for (let wave = 0; wave < EARTH_WAVES; wave++) {
 			if (earth.waves!.phase === 'quiet') {
+				if (wave === 1) earth = stepMs(earth, earthRules, 40_000);
 				earth = stepMs(earth, earthRules, 100, READY);
 			}
 			expect(earth.waves!.phase).toBe('fighting');
-			earth = stepMs(earth, earthRules, 2_000);
+			earth = stepMs(earth, earthRules, 250);
 			earth = killEarthFoes(earth, earthRules);
-			earth = stepMs(earth, earthRules, 100);
+			// What was shot down out of the sky falls first: the big ones from high up.
+			for (let t = 0; t < 900 && earth.waves!.phase === 'fighting'; t++)
+				earth = stepRun(earth, STILL, earthRules).run;
 		}
 		expect(earth.waves!.phase).toBe('won');
 		const earthTownMs = earth.waves!.wonAt! - earthStartClock;
@@ -175,12 +185,12 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 
 		// Total time is city + Earth town added together (within 1 tick rounding).
 		expect(earthAtOnce.ms).toBeCloseTo(cityCarried.ms + earthTownMs, 3);
-		expect(earthAtOnce.kills).toBe(20);
-		expect(earthAtOnce.scouts).toBe(13);
+		expect(earthAtOnce.kills).toBe(7 + 74);
+		expect(earthAtOnce.scouts).toBe(64);
 		expect(earthAtOnce.wave).toBe(EARTH_WAVES);
 
 		// And the relay accepts this honest run on the Fastest runs board.
-		expect(speedLeastMs()).toBeGreaterThan(0);
+		expect(speedLeastMs('speed8')).toBeGreaterThan(0);
 		expect(
 			postRefusal(
 				{
@@ -192,7 +202,7 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 					wave: earthAtOnce.wave,
 					build: '#3750'
 				},
-				'speed'
+				'speed8'
 			)
 		).toBeNull();
 	}, 25_000);
@@ -200,13 +210,13 @@ describe('full-game speedrun clock across Macross City and Earth (#3750)', () =>
 
 describe('speedrun eligibility (#3750)', () => {
 	it('allows only a normal single-player finish with clean link words, and disqualifies direct Earth, staged waves, debug/sim switches, endless, death, quit and multiplayer (#3750)', () => {
-		// Clean links: empty, Earth toggle, player graphics/control prefs, custom relay URL.
+		// Clean links: empty, Earth's old switch (#3413: it does nothing), player graphics/control prefs, custom relay URL.
 		for (const ok of [
 			'',
 			'?toearth=on',
 			'?pitch=invert&wheel=normal&touch=drag',
 			'?shadows=off&cityshadows=off&bloom=off&cityfilm=off&shafts=off',
-			'?toearth=on&scores=http://localhost:4188/scores&fps=on'
+			'?scores=http://localhost:4188/scores&fps=on'
 		]) {
 			expect(cleanSpeedrunLink(ok), ok).toBe(true);
 		}
@@ -239,7 +249,7 @@ describe('speedrun eligibility (#3750)', () => {
 
 		const base = {
 			fromNormalStart: true,
-			search: '?toearth=on',
+			search: '',
 			multiplayer: false,
 			why: 'won' as const,
 			endless: false,
@@ -248,12 +258,94 @@ describe('speedrun eligibility (#3750)', () => {
 		expect(isSpeedrunEligible(base)).toBe(true);
 		expect(isSpeedrunEligible({ ...base, fromNormalStart: false })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, search: '?biome=earth&at=chase' })).toBe(false);
-		expect(isSpeedrunEligible({ ...base, search: '?wave=3&toearth=on' })).toBe(false);
-		expect(isSpeedrunEligible({ ...base, search: '?waves=off&toearth=on' })).toBe(false);
+		expect(isSpeedrunEligible({ ...base, search: '?wave=3' })).toBe(false);
+		expect(isSpeedrunEligible({ ...base, search: '?waves=off' })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, multiplayer: true })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, why: 'mia' })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, why: 'quit' })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, endless: true })).toBe(false);
 		expect(isSpeedrunEligible({ ...base, wave: 2 })).toBe(false);
+	});
+
+	it('counts a run when wave eight is beaten, and no longer at the third (#4358)', () => {
+		const at = (wave: number) =>
+			isSpeedrunEligible({
+				fromNormalStart: true,
+				search: '',
+				multiplayer: false,
+				why: 'won',
+				endless: false,
+				wave
+			});
+		expect(Array.from({ length: 10 }, (_, k) => k + 1).filter(at)).toEqual([8]);
+	});
+
+	it('keeps a finished run that has a looks-or-sound-only Experimental switch on, and refuses one that changes the rules (#4234)', () => {
+		const finished = (search: string) =>
+			isSpeedrunEligible({
+				fromNormalStart: true,
+				search,
+				multiplayer: false,
+				why: 'won',
+				endless: false,
+				wave: EARTH_WAVES
+			});
+		// Every word of every entry in the menu, stored as a player has it.
+		const words = EXPERIMENTS.flatMap((e) =>
+			e.options.flatMap((o) =>
+				o.value === null ? [] : [{ param: e.param, value: o.value, tag: e.tag }]
+			)
+		);
+		for (const { param, value, tag } of words) {
+			const search = experimentSearch('', { [param]: value });
+			expect(cleanSpeedrunLink(search), search).toBe(tag === 'view');
+			expect(finished(search), search).toBe(tag === 'view');
+		}
+
+		// The same whatever the menu holds today.
+		const entry = { on: 'on', label: '', about: '', issue: 4234 };
+		const registry = [
+			toggle({ ...entry, param: 'looks', tag: 'view' }),
+			toggle({ ...entry, param: 'rules', tag: 'sim' })
+		];
+		expect(cleanSpeedrunLink('?looks=on', registry)).toBe(true);
+		expect(cleanSpeedrunLink('?rules=on', registry)).toBe(false);
+		expect(cleanSpeedrunLink('?looks=on&rules=on', registry)).toBe(false);
+	});
+
+	it('keeps a clean Earth run without a wreck on the Fastest runs board, and disqualifies one that starts with a wreck (#4343)', () => {
+		const earthRules = buildRules('?biome=earth&at=opening&scout=off', false);
+		const base = {
+			fromNormalStart: true,
+			search: '',
+			multiplayer: false,
+			why: 'won' as const,
+			endless: false,
+			wave: EARTH_WAVES
+		};
+		const first = startRun(earthRules, { from: 'deck', speed: 0, stages: [] });
+		expect(hasWreck(first, earthRules)).toBe(false);
+		expect(isSpeedrunEligible({ ...base, hasWreck: hasWreck(first, earthRules) })).toBe(true);
+
+		const withScrap = startRun(earthRules, {
+			from: 'deck',
+			speed: 0,
+			stages: [],
+			wreck: { x: -60, z: 0, heading: 1, scrap: 7 }
+		});
+		expect(hasWreck(withScrap, earthRules)).toBe(true);
+		expect(isSpeedrunEligible({ ...base, hasWreck: hasWreck(withScrap, earthRules) })).toBe(false);
+
+		const emptyWreck = startRun(earthRules, {
+			from: 'deck',
+			speed: 0,
+			stages: [],
+			wreck: { x: -60, z: 0, heading: 1, scrap: 0 }
+		});
+		expect(hasWreck(emptyWreck, earthRules)).toBe(true);
+		expect(isSpeedrunEligible({ ...base, hasWreck: hasWreck(emptyWreck, earthRules) })).toBe(false);
+
+		expect(isSpeedrunEligible({ ...base, hasWreck: false })).toBe(true);
+		expect(isSpeedrunEligible({ ...base, hasWreck: true })).toBe(false);
 	});
 });

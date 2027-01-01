@@ -30,6 +30,7 @@ import { applyHit, stepRun, type Run, type RunInput, type RunRules } from '../ru
 import type { MusicMomentId } from './customMusic';
 import {
 	finishMusicOneshot,
+	inBattle,
 	MUSIC_MOMENT_IDLE,
 	resolveMusicPlayback,
 	stepMusicMoment,
@@ -220,6 +221,18 @@ describe('Earth music moments through stepRun (#3719)', () => {
 		expect(state.loop).toBe('earthDanger');
 		expect(state.oneshot).toBeNull();
 		expect(state.active).toBe('earthDanger');
+	});
+
+	it('a battle that begins under wave complete ends it (#4101)', () => {
+		const cleared: MusicMomentState = {
+			...MUSIC_MOMENT_IDLE,
+			loop: 'earthCalm',
+			oneshot: 'waveComplete',
+			active: 'waveComplete'
+		};
+		const { state } = driveEarth(begin(), cleared, 1, hands({ transform: () => true }));
+		expect(state.active).toBe('earthBattle');
+		expect(inBattle(state)).toBe(true);
 	});
 
 	it('lets each co-op player hear their own moment from the same Earth world', () => {

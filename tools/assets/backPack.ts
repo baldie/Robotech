@@ -9,7 +9,7 @@
  * the machine's own colours behind the middle of the chest, smoothed so the edge between
  * them follows the plates, with both wheels whole.
  */
-import type { Document, Primitive } from '@gltf-transform/core';
+import type { Document, Node, Primitive } from '@gltf-transform/core';
 import sharp from 'sharp';
 
 export interface BackPack {
@@ -22,7 +22,7 @@ export interface BackPack {
 	/** Each wheel's middle on its left, m (the right's is the mirror), its reach, and half its width. */
 	readonly wheel: { readonly at: Rgb; readonly reach: number; readonly half: number };
 }
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 
 /** Fewer faces than this on their own go with what is round them. */
 const ISLAND = { chest: 400, pack: 150 } as const;
@@ -32,7 +32,7 @@ const share = (all: number[], p: number): number =>
 	all.sort((a, b) => a - b)[Math.min(all.length - 1, Math.floor(all.length * p))] ?? 0;
 
 /** Which paint `c` is, shaded: the least far from any of `paints` in some light. */
-function paintOf(c: Rgb, paints: readonly Rgb[]): number {
+export function paintOf(c: Rgb, paints: readonly Rgb[]): number {
 	let best = 0;
 	let least = Infinity;
 	paints.forEach((p, i) => {
@@ -59,8 +59,23 @@ export async function splitBackPack(doc: Document, pack: BackPack): Promise<numb
 	if (!skin || !from || was < 0 || !body) throw new Error(`no skin on a joint '${pack.from}'`);
 
 	const faces = await machinery(body, was, pack);
-	// The joint: it stands on the chest's own place, so its bind is the chest's.
-	const joint = doc.createNode(pack.to);
+	onJoint(doc, body, faces, from, pack.to);
+	return faces.size;
+}
+
+/** Puts `faces` of `body` on a new joint, `at` (m) from the one it hangs on, `from`: a corner they share with others is made twice. */
+export function onJoint(
+	doc: Document,
+	body: Primitive,
+	faces: ReadonlySet<number>,
+	from: Node,
+	name: string,
+	at: Rgb = [0, 0, 0]
+): void {
+	const skin = doc.getRoot().listSkins()[0]!;
+	const joints = skin.listJoints();
+	const was = joints.indexOf(from);
+	const joint = doc.createNode(name).setTranslation([...at]);
 	from.addChild(joint);
 	skin.addJoint(joint);
 	const binds = skin.getInverseBindMatrices()!;
@@ -68,6 +83,7 @@ export async function splitBackPack(doc: Document, pack: BackPack): Promise<numb
 	const next = new Float32Array(old.length + 16);
 	next.set(old);
 	next.set(old.subarray(was * 16, was * 16 + 16), old.length);
+	at.forEach((v, k) => (next[old.length + 12 + k]! -= v));
 	binds.setArray(next);
 
 	// A corner both hold is made twice.
@@ -102,7 +118,20 @@ export async function splitBackPack(doc: Document, pack: BackPack): Promise<numb
 		attribute.setArray(more);
 	}
 	body.getIndices()!.setArray(new Uint32Array(index));
-	return faces.size;
+}
+
+/** The colour of `body`'s sheet at a place on it. */
+export async function sheetOf(body: Primitive): Promise<(u: number, v: number) => Rgb> {
+	const { data, info } = await sharp(body.getMaterial()!.getBaseColorTexture()!.getImage()!)
+		.removeAlpha()
+		.raw()
+		.toBuffer({ resolveWithObject: true });
+	const wrap = (x: number) => x - Math.floor(x);
+	return (u, v) => {
+		const [px, py] = [wrap(u) * info.width, wrap(v) * info.height];
+		const o = (Math.floor(py) * info.width + Math.floor(px)) * 3;
+		return [data[o]!, data[o + 1]!, data[o + 2]!];
+	};
 }
 
 /** The faces of `body` that are the back's: `was`, the chest's joint. */
@@ -111,11 +140,7 @@ async function machinery(body: Primitive, was: number, pack: BackPack): Promise<
 	const uv = body.getAttribute('TEXCOORD_0')!.getArray()!;
 	const by = body.getAttribute('JOINTS_0')!;
 	const index = body.getIndices()!.getArray()!;
-	const image = body.getMaterial()!.getBaseColorTexture()!.getImage()!;
-	const { data, info } = await sharp(image)
-		.removeAlpha()
-		.raw()
-		.toBuffer({ resolveWithObject: true });
+	const sheet = await sheetOf(body);
 	const paints = [...pack.machine, ...pack.plates];
 
 	// Corners in one place are one, whatever their normals and paint.
@@ -138,14 +163,11 @@ async function machinery(body: Primitive, was: number, pack: BackPack): Promise<
 		if (by.getElement(v[0]!, [])[0] !== was) continue;
 		const mean = (a: ArrayLike<number>, size: number, k: number) =>
 			v.reduce((sum, i) => sum + a[i * size + k]!, 0) / 3;
-		const wrap = (x: number) => x - Math.floor(x);
-		const [px, py] = [wrap(mean(uv, 2, 0)) * info.width, wrap(mean(uv, 2, 1)) * info.height];
-		const o = (Math.floor(py) * info.width + Math.floor(px)) * 3;
 		faces.push({
 			t,
 			spots: v.map((i) => spot[i]!),
 			at: [mean(at, 3, 0), mean(at, 3, 1), mean(at, 3, 2)],
-			paint: paintOf([data[o]!, data[o + 1]!, data[o + 2]!], paints),
+			paint: paintOf(sheet(mean(uv, 2, 0), mean(uv, 2, 1)), paints),
 			pack: 0
 		});
 	}

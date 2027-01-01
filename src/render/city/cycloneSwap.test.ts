@@ -141,7 +141,8 @@ describe('the change (#3428)', () => {
 			const on = LOCK_ORDER.filter((lock) => k >= LOCKS[lock]);
 			expect(lockedAt(k)).toBe(on.length);
 			const off = LOCK_ORDER.filter((lock) => k < LOCKS[lock]);
-			const armour = drawn(shell(), (j) => lockOf(j, 'armour'));
+			// But for the exhaust pipes, there all through it (#4276, cyclonePipes.test.ts).
+			const armour = drawn(shell(), (j) => (j.startsWith('pipe_') ? null : lockOf(j, 'armour')));
 			expect([...armour].sort(), `armour at ${k}`).toEqual([...on].sort());
 			// The chest is only ever the bike's cowl on the rider's own trunk, which shows till the pack is on.
 			const rider = drawn(model.rider[0]!, (j) => lockOf(j, 'rider'));
@@ -156,8 +157,8 @@ describe('the change (#3428)', () => {
 		}
 	});
 
-	it('draws nothing of the bike or its rider once the armour stands, and nothing of it before', () => {
-		expect(shell().isEnabled(false)).toBe(false);
+	it('draws nothing of the bike or its rider once the armour stands, and nothing of it before but its pipes (#4276)', () => {
+		expect(shell().subMeshes[0]!.indexCount / 3).toBeLessThan(1500);
 		expect(model.bike[0]!.isEnabled(false)).toBe(true);
 		model.stand(STANDING);
 		expect(shell().isEnabled(false)).toBe(true);

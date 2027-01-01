@@ -17,6 +17,8 @@ import type { PilotModel } from '../core/onfoot/pilotModel';
  * is sealed (core/sealed.ts, render/sealedModel.ts) and loads beside it.
  */
 export const GAME_MODELS: readonly string[] = [CRAFTS[PLAYER_CRAFT].model];
+/** The New Veritech (#4282, ./newVeritech), what everyone flies, loaded instead of it but for `?newveritech=off` (#4342). */
+export const NEW_VERITECH_MODEL = 'new-veritech';
 /** The backdrop battle's Zentraedi flagship (#155), loaded by src/render/battle. */
 export const FLEET_MODEL = 'flagship';
 /** The battle's hero warships (#212): David's download, at the flagship's canon length. */
@@ -65,15 +67,20 @@ export const ROOK_CYCLONE_MODEL = 'rook-cyclone';
 export const RAND_CYCLONE_MODEL = 'rand-cyclone';
 /** The Alpha Fighter (#3251), parked, in three paints: render/city/alphaModel. */
 export const ALPHA_FIGHTER_MODEL = 'alpha-fighter';
+/** The same craft in all three forms (#4361). */
+export const ALPHA_VERITECH_MODEL = 'alpha-veritech';
 /** The Beta Fighter (#3252), parked, in three paints: render/city/betaModel. */
 export const BETA_FIGHTER_MODEL = 'beta-fighter';
+/** The Veritech in Rick Hunter's white and red (#4281), in captures only until #4282: render/city/vf1jModel. */
+export const VF1J_BATTLOID_MODEL = 'vf1j-battloid';
+export const VF1J_FIGHTER_MODEL = 'vf1j-fighter';
 /** The Invid Soldier (#3255), man-shaped, in "Model preview" only: render/city/soldierModel. */
 export const INVID_SOLDIER_MODEL = 'invid-soldier';
 /** The Gallant H-90 (#3245), the pilot's hand blaster, loaded by render/city/blasterModel on Earth only. */
 export const GALLANT_MODEL = 'gallant';
 /** The protoculture canister (#3244), loaded by render/city/canisterModel on Earth only. */
 export const CANISTER_MODEL = 'canister';
-/** The proximity mine (#3823), loaded by render/city/mineModel on Earth only. */
+/** The proximity mine (#4482), loaded by render/city/mineModel on Earth only. */
 export const MINE_MODEL = 'mine';
 /** Lunk's truck, the shop (#3151), loaded by render/city/truckModel on Earth only. */
 export const LUNK_TRUCK_MODEL = 'lunk-truck';
@@ -90,6 +97,14 @@ export const LOW_POWER_VARIANT = 'lite';
  */
 export function transformVariant(lite: boolean): string {
 	return lite ? `${BATTLOID_VARIANT}-lite` : BATTLOID_VARIANT;
+}
+
+/**
+ * Which file of `model` is the player's own craft: its slice where it never changes form
+ * (`?guardian=off`), but the New Veritech has none, being one file for space and the city alike.
+ */
+export function heroVariant(model: string, transforms: boolean, lite: boolean): string {
+	return transforms || model === NEW_VERITECH_MODEL ? transformVariant(lite) : GAME_VARIANT;
 }
 /** Everything a player's browser can load: the scene's models, every craft's and the fleet's. */
 export const LOADED_MODELS: readonly string[] = [

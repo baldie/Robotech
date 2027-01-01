@@ -41,9 +41,9 @@ describe('Earth rider gun shot audio (#3708, #3469)', () => {
 		expect(riderLaserGain()).toBeCloseTo(riderLaserGain(RIDER_LASER_SOUND.lufs, 'rider_laser'), 9);
 	});
 
-	it('maps hand blaster and Cyclone armour gun levels 0..3 to their own clips and keeps saddle gun on rider_laser', () => {
+	it('maps hand blaster and Cyclone armour gun levels 0..3 to their own clips and keeps saddle gun on one_blast', () => {
 		expect(BLASTER_LEVEL_CLIPS.map((_, lv) => riderLaserClipFor('blaster', lv))).toEqual([
-			'rider_laser',
+			'one_blast',
 			'earth_shot_level_1',
 			'earth_shot_level_2',
 			'earth_shot_level_3'
@@ -55,10 +55,10 @@ describe('Earth rider gun shot audio (#3708, #3469)', () => {
 			'earth_armour_shot_level_3'
 		]);
 		for (const lv of [-1, 0, 1, 2, 3, 4]) {
-			expect(riderLaserClipFor('saddle', lv)).toBe('rider_laser');
+			expect(riderLaserClipFor('saddle', lv)).toBe('one_blast');
 		}
 		// Clamps out-of-range and fractional levels safely.
-		expect(riderLaserClipFor('blaster', -2)).toBe('rider_laser');
+		expect(riderLaserClipFor('blaster', -2)).toBe('one_blast');
 		expect(riderLaserClipFor('blaster', 2.9)).toBe('earth_shot_level_2');
 		expect(riderLaserClipFor('blaster', 99)).toBe('earth_shot_level_3');
 		expect(riderLaserClipFor('armour', -1)).toBe('rider_laser');

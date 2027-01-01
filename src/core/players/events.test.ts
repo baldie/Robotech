@@ -100,6 +100,37 @@ describe('a step tells one list, each event with who and where (#2428)', () => {
 			[null, { pops: [1] }]
 		]);
 	});
+
+	it('tells putting a disc on to the whole world while keeping taking it private (#4392)', () => {
+		const played = told({ cassette: { taken: false, played: true, silenced: false } });
+		expect(only(played, 'cassette')).toEqual([
+			{
+				kind: 'cassette',
+				who: null,
+				at: null,
+				said: { taken: false, played: true, silenced: false }
+			}
+		]);
+		expect(heardBy('ada', { run, events: played }).cassette).toEqual({
+			taken: false,
+			played: true,
+			silenced: false
+		});
+		expect(heardBy('ben', { run, events: played }).cassette).toEqual({
+			taken: false,
+			played: true,
+			silenced: false
+		});
+
+		// Taking a disc stays private to the player who picked it up (pickup chime and HUD mark).
+		const taken = told({ cassette: { taken: true, played: false, silenced: false } });
+		expect(heardBy('ada', { run, events: taken }).cassette).toEqual({
+			taken: true,
+			played: false,
+			silenced: false
+		});
+		expect(heardBy('ben', { run, events: taken }).cassette).toBeUndefined();
+	});
 });
 
 describe('what the page worked out from two runs is told, with whose it is (#2428)', () => {

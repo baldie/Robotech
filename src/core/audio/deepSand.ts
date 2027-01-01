@@ -38,7 +38,7 @@ export const DEEP_SAND = {
 		fadeS: 0.5,
 		/**
 		 * Calibrated loudness at full bog (LUFS-like, ./invidSynth `loudness`):
-		 * beside the Cyclone's standing/bogged Glass hum (-20 LUFS) so it cuts
+		 * beside the Cyclone's standing/bogged engine (-20 LUFS) so it cuts
 		 * through the storm wind and tells you to turn round, phone speakers included.
 		 */
 		lufs: -19,

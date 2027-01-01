@@ -12,6 +12,8 @@
  * | `a` | the table below, each alone | reaches nobody |
  * | `b` | the same table, and the others it sees | reaches nobody |
  *
+ * `?colony=` (./colonyOption, #4065) puts more on Directed, and gives way to any of the four words here.
+ *
  * With nobody to give orders Directed (`C`) plays as Neighbors (`B`). Soldiers still
  * walk, call, point and shoot under all four: only what ordinary Scouts go by, and
  * whether they are told, is changed.
@@ -39,9 +41,14 @@ const MODES: Readonly<Record<string, SwarmMode | null>> = {
 	c: 'C'
 };
 
+const wordOf = (search: string) =>
+	new URLSearchParams(search).get('swarm')?.trim().toLowerCase() ?? '';
+/** Whether `search` names one of the four outright: that link is that setting, and nothing on top (./colonyOption). */
+export const saysSwarm = (search: string): boolean => Object.hasOwn(MODES, wordOf(search));
+
 /** The setting `search` asks for (`sim`); Directed (`'C'`) by default (#3734), null only for `?swarm=current`. */
 export function pickSwarm(search: string): SwarmMode | null {
-	const word = new URLSearchParams(search).get('swarm')?.trim().toLowerCase() ?? '';
+	const word = wordOf(search);
 	return Object.hasOwn(MODES, word) ? MODES[word]! : 'C';
 }
 

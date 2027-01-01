@@ -2,7 +2,7 @@
 // plays them: the pilot's hands through `stepRun`.
 import { describe, expect, it } from 'vitest';
 import { groundTop } from '../city/ground';
-import { hitMany } from '../combat/damage';
+import { hitMany, TIERS } from '../combat/damage';
 import { heldBy, mineNow, stepRun, useOffer, activeHold } from '../run';
 import type { Run, RunStep } from '../run';
 import { HOLDS } from '../hold/hold';
@@ -16,6 +16,7 @@ import { calm, code, hands, use } from '../players/stepWorld.checks';
 import { townLayout, townSpawn } from './town';
 import { MINE, mineSpots } from './mines';
 import { scoutAt, scoutUp, startScouts } from './scout';
+import { soldierAt } from './soldier';
 import {
 	rulesFor,
 	rules,
@@ -335,5 +336,55 @@ describe('the rest of the game without mines (#2901)', () => {
 		expect(cells(run).length).toBeGreaterThan(0);
 		const busy = planted(run, [at(-60, 0)]);
 		expect(JSON.parse(JSON.stringify(busy.mines))).toEqual(busy.mines);
+	});
+});
+
+describe('a mine that kills its own pilot (#4219)', () => {
+	const waved = rulesFor('&at=chase&wave=2');
+	/** The pilot on foot 4.5 m from an armed mine on the second wave, `scouts` the only Invid about. */
+	const beside = (scouts: NonNullable<Run['scouts']>, from = 4.5): Run => {
+		const start = startRun(waved, { from: 'deck', speed: 0, stages: [] });
+		expect(start.waves).toMatchObject({ index: 1, phase: 'fighting' });
+		const run = placePilot({ ...start, drive: null }, waved, at(from, 0), 0);
+		return { ...planted(run, [at(0, 0)]), scouts };
+	};
+	const scout = (id: number, x = -3) => scoutAt(world, at(x, 0), 0, id);
+	const shot = (id: number) => {
+		const s = scout(id, -40);
+		return { ...s, health: { ...s.health, left: 0 } };
+	};
+	/** The step that kills the pilot, and what the next says of the run. */
+	const lost = (run: Run) => {
+		const [died, ended] = play(run, 2 * STEP_MS, STAND, waved) as [RunStep, RunStep];
+		expect(blew([died])).toHaveLength(1);
+		expect(died.run.death.mia).not.toBeNull();
+		return ended;
+	};
+
+	it('counts the Invid it took with them', () => {
+		const { over, run } = lost(beside([scout(1)]));
+		expect(over).toMatchObject({ why: 'mia', kills: 1, scouts: 1, worth: TIERS.grunt, wave: 2 });
+		expect(over!.score).toBeGreaterThan(0);
+		expect(run.waves).toMatchObject({ kills: 1, scouts: 1, worth: TIERS.grunt });
+	});
+
+	it('counts one shot just before, on the step that says it is down, and each only once', () => {
+		// The first falls in the step that kills the pilot; the mine's own has not fallen yet.
+		expect(lost(beside([shot(1), scout(2)])).over).toMatchObject({
+			kills: 2,
+			scouts: 2,
+			worth: 2 * TIERS.grunt
+		});
+	});
+
+	it('counts what the same mine gives a pilot who lives, whoever it kills', () => {
+		const soldier = { ...soldierAt(world, at(-3, 0), 0, 1) };
+		const weak = { ...soldier, health: { ...soldier.health, left: 1 } };
+		const guest = { ...scout(2), guest: true as const };
+		const all = [weak, guest, scout(3)];
+		const lived = after(beside(all, 40), 2 * STEP_MS, STAND, waved).waves!;
+		expect(lived).toMatchObject({ kills: 2, scouts: 1 });
+		const { kills, scouts, worth } = lived;
+		expect(lost(beside(all)).over).toMatchObject({ kills, scouts, worth });
 	});
 });

@@ -16,9 +16,14 @@ const EYES: Readonly<Record<PoseView, { off: number; far: number; round: number;
 		street: { off: 0, far: 36, round: 0.3, down: -0.03 }
 	};
 
-/** The middle of those there are, and how far the furthest is from it on plan. */
-function middle({ invid }: PoseMoment): { at: Vec3; wide: number } | null {
+/** Round the one it keeps to (m): what is near it is in the picture too. */
+const ROUND = 3;
+
+/** The middle of those there are, and how far the furthest is from it on plan; or the one it keeps to. */
+function middle({ invid, follow }: PoseMoment): { at: Vec3; wide: number } | null {
 	if (!invid.length) return null;
+	const one = invid.find((s) => s.id === follow);
+	if (one) return { at: one.position, wide: ROUND };
 	const mean = (of: (p: Vec3) => number) =>
 		invid.reduce((sum, s) => sum + of(s.position), 0) / invid.length;
 	const at = { x: mean((p) => p.x), y: mean((p) => p.y), z: mean((p) => p.z) };

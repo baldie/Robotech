@@ -31,6 +31,9 @@ export const CYCLONE_SADDLE = {
 	bars: { up: 1.04, ahead: 0.56 }
 } as const;
 
+/** Where a canister goes in, under the lid on its tank (m, in its frame): render/city/cycloneFittings draws it. */
+export const CYCLONE_FILLER = { up: 1.11, ahead: -0.2 } as const;
+
 export const CYCLONE_HANDLING: CarHandling = {
 	bike: true,
 	top: TOP,

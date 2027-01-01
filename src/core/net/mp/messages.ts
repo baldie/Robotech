@@ -10,9 +10,12 @@
  * sends the room its input records (so the seat's queue, latch and checks run
  * for real) and its craft's pose.
  */
+import type { ShieldState } from '../../collision/shield';
 import type { CameraZoom } from '../../camera/zoom';
 import type { Form } from '../../guardian/mode';
 import type { ItemKind } from '../../hand/hand';
+import type { Job } from '../../onfoot/handJobs';
+import type { Reacts } from '../../onfoot/reactions';
 import type { Press } from '../messages';
 import type { Snapshot } from '../snapshots';
 
@@ -49,8 +52,13 @@ import type { Snapshot } from '../snapshots';
  * 24 (#4042): a pilot's `stance` may be `slide`, which a version 23 room refuses.
  * 25 (#4073): ...and `back` or `front`, lying where a throw left them, which a version 24 one refuses.
  * 26 (#4077): a pose's `arms` may say where the gun points (`aim`), which a version 25 room refuses.
+ * 27 (#4080): a pilot's `stance` may be `brake`, and a pilot may say where they
+ * `look`: a version 26 room refuses both.
+ * 28 (#4093): a pilot's `stance` may be `thrown` or `roll`, off a Cyclone, which a version 27 room refuses.
+ * 29 (#4082): a pilot may say what their body `reacts` to, and which way a claw's `shove` went: a version 28 room refuses both.
+ * 30 (#4083): a pilot may say what `job` their hands are at: a version 29 room refuses it.
  */
-export const MP_VERSION = 26;
+export const MP_VERSION = 30;
 
 /** A seat's id in its room: 1, 2, ... in join order, never reused while the room lives. */
 export type SeatId = number;
@@ -164,7 +172,8 @@ export interface Pose {
 	/**
 	 * On foot only (#2348): what the motion cannot say. `crouch`, down more than
 	 * halfway; `air`, off the ground; `slide`, sliding off a Cyclone (#4042); `back` and
-	 * `front`, lying on it where a throw left them (#4073). Absent, on its feet. The legs' walk, run
+	 * `front`, lying on it where a throw left them (#4073); `brake`, braking from a sprint
+	 * (#4080); `thrown` and `roll`, off a Cyclone and tucked, in the air and then over the ground (#4093). Absent, on its feet. The legs' walk, run
 	 * and lean come from the drawn motion on the other page
 	 * (render/mp/remoteGait), never from animation frames on the wire.
 	 */
@@ -173,6 +182,17 @@ export interface Pose {
 	readonly held?: ItemKind;
 	/** On foot only (#1158): pressing the suit radar button on the left cuff. Absent: not. */
 	readonly radar?: true;
+	/**
+	 * On foot only (#4080): how far the look is turned from the body (radians,
+	 * right positive, core/onfoot/footPoses `lookSeen`), for the head. Absent: straight ahead.
+	 */
+	readonly look?: number;
+	/** On foot only (#4082): what the body does for a claw, a window, a big drop or a blast (core/onfoot/reactions). Absent: nothing. */
+	readonly reacts?: Reacts;
+	/** With `reacts` a claw: the heading (radians) it shoved them along. */
+	readonly shove?: number;
+	/** On foot only (#4083): what the hands are at (core/onfoot/handJobs). Absent: nothing. */
+	readonly job?: Job;
 	/** In a car only (#2489): which, and how it sits. The car is where the pose is. */
 	readonly car?: CarRide;
 	/** In the seat only (#2978, #3646): thrusters boosting (Fighter wing sweep; Guardian/Battloid dash skate). Absent: not. */
@@ -181,9 +201,25 @@ export interface Pose {
 	readonly air?: true;
 	/** In the seat only (#689, #3646): Battloid kneeling on one knee (0..1). Absent: 0. */
 	readonly crouch?: number;
+	/**
+	 * In the seat only (#4079): the last blow on its shield, by the world's clock (ms),
+	 * for the body to rock from. Read off a shared world's view (./sharedPoses): the
+	 * relay's poses never carry it, and its door refuses it.
+	 */
+	readonly struck?: PoseBlow;
+	/**
+	 * A Veritech its pilot was lost out of (#4084): it stands where they left it, and nobody
+	 * has got in. As `struck`, read off a shared world's view alone.
+	 */
+	readonly lost?: true;
 	/** Not a Fighter (#3006): what a stood Battloid's arms are doing; short of that, only the rounds fired (#3007). */
 	readonly arms?: PoseArms;
 }
+
+/** The last blow on a Veritech's shield (#4079), as core/collision/shield has it. */
+export type PoseBlow = Pick<ShieldState, 'strength' | 'direction' | 'down'> & {
+	readonly atMs: number;
+};
 
 /**
  * A Battloid's arms (#3006), what the pose alone cannot say: the other page
@@ -221,8 +257,9 @@ export interface PoseArms {
 	readonly aim?: { readonly x: number; readonly y: number; readonly z: number };
 }
 
-/** A pilot on foot's stance on the wire (#2348): crouched, in the air, sliding (#4042), or lying on their back or front (#4073). */
-export type PilotStance = 'crouch' | 'air' | 'slide' | 'back' | 'front';
+/** A pilot on foot's stance on the wire (#2348): crouched, in the air, sliding (#4042), lying on their back or front (#4073), braking from a sprint (#4080), or thrown off a Cyclone, in the air and rolling (#4093). */
+export type PilotStance =
+	'crouch' | 'air' | 'slide' | 'back' | 'front' | 'brake' | 'thrown' | 'roll';
 
 /**
  * The flight stick on the wire: what the hands did, nothing derived

@@ -38,11 +38,13 @@ import { LAYER } from '../../../src/core/world/layers';
 import type { WorldBox } from '../../../src/core/world/world';
 import { CELLS } from '../../../src/core/earth/cellTuning';
 import { FEEL } from '../../../src/core/earth/feel';
+import { herless } from '../../../src/core/earth/regis';
 import { royalAt } from '../../../src/core/earth/royal';
 import { SCOUT, scoutAt, scoutUp, type Scout } from '../../../src/core/earth/scout';
 import { soldierAt } from '../../../src/core/earth/soldier';
 import { readInstincts, type InstinctTable } from '../../../src/core/earth/instincts';
 import { MINDS, withSwarm, type Mind, type SwarmProfile } from '../../../src/core/earth/swarm';
+import { ARM_NAMES, armRules, isArm } from './colony.arms';
 import {
 	caseOf,
 	faultsOf,
@@ -78,7 +80,8 @@ export function rulesFor(
 		supplySeed: c.rng
 	});
 	const sim = lay(data.search, seed, { lowPower: false, graze: data.graze });
-	const rules = buildCityRules(data, CODE, { sim });
+	// Without the Regis, who would stop one to speak through it (#4340).
+	const rules = herless(buildCityRules(data, CODE, { sim }));
 	// A twin's one difference (#3504): how long a thrown cell calls, or how far a shot is felt.
 	const { decoy, blaster } = rules;
 	if (c.cue === 'sealed' && decoy)
@@ -256,7 +259,7 @@ export function roleOf(s: Pick<Scout, 'kind' | 'id'>): Role {
 	return s.kind ?? 'scout';
 }
 
-function factOf(was: Scout, s: Scout, player: Vec3, rules: RunRules): Fact {
+export function factOf(was: Scout, s: Scout, player: Vec3, rules: RunRules): Fact {
 	const { x, y, z } = s.position;
 	const { way } = s.mind;
 	const to = way.at(-1);
@@ -280,7 +283,7 @@ function factOf(was: Scout, s: Scout, player: Vec3, rules: RunRules): Fact {
 }
 
 /** Claws that came down this step and met the player: all that did, less those that met a wall or nothing. */
-function landedIn(was: Run, step: RunStep): number {
+export function landedIn(was: Run, step: RunStep): number {
 	const came = step.run.scouts!.filter(
 		(s, k) => s.claw?.phase === 'rest' && was.scouts![k]!.claw?.phase === 'swipe'
 	).length;
@@ -297,7 +300,14 @@ export function mindedRules(
 	profile?: SwarmProfile,
 	lay?: typeof citySim
 ): RunRules {
-	const { mind, table, orders } = c;
+	const { mind, table, orders, colony } = c;
+	// The game's own setting, or that with something taken away (#4065).
+	if (colony)
+		return armRules(rulesFor(c, lay), colony, {
+			...(tells ? { tells } : {}),
+			...(orderLog ? { orderLog } : {}),
+			...(profile ? { profile } : {})
+		});
 	const plan = {
 		...{ mind, table },
 		...(orders ? { orders } : {}),
@@ -452,14 +462,15 @@ export const replayOf = (w: Wanted): string =>
 		w.death ? '--death' : '',
 		w.words ? `--words "${w.words}"` : '',
 		w.mind && w.mind !== 'shipped' ? `--mind ${w.mind}` : '',
-		w.orders ? `--orders ${w.orders}` : ''
+		w.orders ? `--orders ${w.orders}` : '',
+		w.colony ? `--colony ${w.colony}` : ''
 	]
 		.filter(Boolean)
 		.join(' ');
 
 const FLAGS = ['--death', '--twice', '--golden', '--check'];
 const VALUES =
-	'--scenario --town --rng --scouts --soldiers --seconds --words --mind --weights --orders --orders-log --directed --file --facts --minds';
+	'--scenario --town --rng --scouts --soldiers --seconds --words --mind --weights --orders --colony --orders-log --directed --file --facts --minds';
 
 async function main(args: readonly string[]) {
 	const has = (name: string) => args.includes(`--${name}`);
@@ -533,12 +544,15 @@ async function main(args: readonly string[]) {
 	const wanted = (): Wanted => {
 		const scenario = (word('scenario') ?? 'stand') as ScenarioName;
 		if (!(scenario in SCENARIOS)) throw new Error(`No scenario called ${scenario}`);
-		const mind = (word('mind') ?? 'shipped') as Mind;
+		const colony = word('colony');
+		if (colony !== undefined && !isArm(colony))
+			throw new Error(`--colony wants one of ${ARM_NAMES.join(', ')}`);
+		const mind = (word('mind') ?? (colony ? 'B' : 'shipped')) as Mind;
 		if (!MINDS.includes(mind)) throw new Error(`No mind called ${mind}`);
 		const orders = word('orders');
 		if (orders !== undefined && orders !== 'muted') throw new Error('--orders wants muted');
 		return {
-			...{ mind, ...(orders ? { orders } : {}) },
+			...{ mind, ...(orders ? { orders } : {}), ...(colony ? { colony } : {}) },
 			...(weights === undefined ? {} : { table: tableIn(weights) }),
 			...{ scenario, town: whole('town', 5), rng: whole('rng', 1), scouts: whole('scouts', 5) },
 			...(word('soldiers') ? { soldiers: whole('soldiers', 0) } : {}),

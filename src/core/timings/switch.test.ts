@@ -47,6 +47,7 @@ const where = (over: Partial<TimingsWhere> = {}): TimingsWhere => ({
 const recorder = () =>
 	({
 		idle: false,
+		covered: false,
 		frame: vi.fn(),
 		step: vi.fn(),
 		fell: vi.fn(),

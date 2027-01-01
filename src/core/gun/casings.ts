@@ -51,35 +51,49 @@ export const CASING = {
 	fadeSlots: 12,
 	/** A casing lies this long at most (ms), then fades on its own. */
 	lifeMs: 25_000,
-	/** The ejection port, metres back from the muzzle along the barrels. */
-	portBack: 4.6,
+	/**
+	 * The ejection port, metres back from the muzzle along the barrels, ahead of the hand on the
+	 * grip, and out from their middle to the gun's side (#4386, the GU-11 as baked), at a `Pod.size` of 1.
+	 */
+	portBack: 1.9,
+	portOut: 0.22,
 	/** The pod's own drift a casing keeps (m/s), at most: a transform's snap is not a throw. */
 	carryMax: 30
 } as const;
 
 /**
  * The gun bone sits at the pod's breech; the barrels run this far (metres,
- * the game's scale) on along its local axis to the muzzle. Measured by eye on
- * the battloid and guardian rigs (#220).
+ * the game's scale) on along its local axis to the muzzle, times the gun's own size (`Pod.size`). Measured off the baked
+ * gun (#4386; tools/assets/graft.test holds it there): by eye it was 4.2, and the
+ * flash and tracers hung 1.8 m ahead of the barrels. Only for what is drawn: where
+ * a round starts in the rules is FIGHTER_MUZZLE (./gun) and core/guardian/view's.
  */
-export const MUZZLE_REACH = 4.2;
+export const MUZZLE_REACH = 2.41;
 
 /** Where a gun pod's barrels end, and which way they point (a unit vector). */
 export interface Pod {
 	readonly muzzle: Vec3;
 	readonly barrel: Vec3;
+	/** How big the gun is drawn (#4479): its bone's own scale. 1 when left out. */
+	readonly size?: number;
 }
 
 /** The pod's ejection port, and across it to its right on plan, the way the brass goes. */
-export function podPort({ muzzle, barrel }: Pod): { readonly port: Vec3; readonly right: Vec3 } {
+export function podPort({ muzzle, barrel, size = 1 }: Pod): {
+	readonly port: Vec3;
+	readonly right: Vec3;
+} {
 	const flat = Math.hypot(barrel.x, barrel.z) || 1;
+	const right = { x: barrel.z / flat, y: 0, z: -barrel.x / flat };
+	const back = CASING.portBack * size;
+	const out = CASING.portOut * size;
 	return {
 		port: {
-			x: muzzle.x - barrel.x * CASING.portBack,
-			y: muzzle.y - barrel.y * CASING.portBack,
-			z: muzzle.z - barrel.z * CASING.portBack
+			x: muzzle.x - barrel.x * back + right.x * out,
+			y: muzzle.y - barrel.y * back,
+			z: muzzle.z - barrel.z * back + right.z * out
 		},
-		right: { x: barrel.z / flat, y: 0, z: -barrel.x / flat }
+		right
 	};
 }
 

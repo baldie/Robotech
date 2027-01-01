@@ -21,6 +21,7 @@ import type { Pose } from '../../core/net/mp/messages';
 import { GLASS_NODE, PILOT_NODES } from '../cockpit';
 import { WING_PART } from '../craftPose';
 import { createTransformView, type TransformView } from '../transform';
+import { stepWeight, UPRIGHT } from '../weight';
 import { WING_SWEEP } from '../wingSweep';
 import { createRemoteSeats, type RemoteCraft } from './remoteCraft';
 import { createRemoteCraftGait } from './remoteCraftGait';
@@ -81,6 +82,104 @@ function mechPose(tick: number, x: number, z: number, heading = 0, over: Partial
 }
 
 describe("another player's Battloid and Guardian walking gait (#3646)", () => {
+	it('leans and steps the way it goes, whatever way it faces, as its own page has it (#4078)', () => {
+		const { strafeSpeed, reverseSpeed } = defaultBattloidTuning;
+		for (const facing of [0, 1.1, -2.4])
+			for (const [ahead, side] of [
+				[0, strafeSpeed],
+				[0, -strafeSpeed],
+				[-reverseSpeed, 0]
+			] as const) {
+				const g = createRemoteCraftGait();
+				const vx = ahead * Math.sin(facing) + side * Math.cos(facing);
+				const vz = ahead * Math.cos(facing) - side * Math.sin(facing);
+				let out = g.step(mechPose(0, 0, 0, facing));
+				for (let t = 1; t <= 120; t++)
+					out = g.step(mechPose(t, (vx * t) / 60, (vz * t) / 60, facing));
+				let own = UPRIGHT;
+				for (let t = 1; t <= 120; t++)
+					own = stepWeight(own, {
+						ahead,
+						side,
+						walk: 1,
+						stand: 1,
+						grounded: true,
+						boost: false,
+						busy: false,
+						dtMs: 1000 / 60
+					});
+				expect(out.lean?.pitch).toBeCloseTo(own.pitch, 4);
+				expect(out.lean?.roll).toBeCloseTo(own.roll, 4);
+				expect(out.lift).toBeDefined();
+				if (side) expect(Math.abs(out.right)).toBeLessThan(0.01);
+			}
+	});
+
+	it('trails a skimming Guardian, and with ?weight=off neither leans nor turns its step (#4078)', () => {
+		const dash = (weighs: boolean) => {
+			const g = createRemoteCraftGait(weighs);
+			let out = g.step(mechPose(0, 0, 0));
+			for (let t = 1; t <= 30; t++)
+				out = g.step(
+					mechPose(t, 0, (55 * t) / 60, 0, { form: 'guardian', stand: 0, y: 6.47, boost: true })
+				);
+			return out;
+		};
+		expect(dash(true).trail).toBeGreaterThan(0.8);
+		expect(dash(true).lean!.pitch).toBeGreaterThan(0.03);
+		expect(dash(false)).toEqual({ right: 0, left: 0, bob: 0 });
+	});
+
+	it('lands on its knees, and `?battloidmoves=off` stands it straight through (#4079)', () => {
+		const drop = (answers: boolean) => {
+			const g = createRemoteCraftGait(true, answers);
+			let deep = 0;
+			for (let t = 0; t <= 60; t++) {
+				const y = Math.max(0, 14 - (47 * t) / 60);
+				const out = g.step(mechPose(t, 0, 0, 0, { y: 11.37 + y, ...(y > 0 && { air: true }) }));
+				deep = Math.max(deep, out.bend?.sink ?? 0);
+			}
+			return deep;
+		};
+		expect(drop(true)).toBeGreaterThan(1.2);
+		expect(drop(false)).toBe(0);
+	});
+
+	it('slides in from a change at speed (#4079)', () => {
+		const g = createRemoteCraftGait();
+		let z = 0;
+		let v = 55;
+		let back = 0;
+		for (let t = 0; t <= 150; t++) {
+			if (t > 60) v *= Math.exp(-1 / 60 / 0.6);
+			z += v / 60;
+			const stand = Math.min(1, Math.max(0, (t - 60) / 78));
+			const form = t > 60 ? 'battloid' : 'guardian';
+			const out = g.step(mechPose(t, 0, z, 0, { form, stand }));
+			back = Math.min(back, out.lean?.pitch ?? 0);
+		}
+		expect(back).toBeLessThan(-0.1);
+	});
+
+	it('rocks from each new blow once, away from it, and from none it had before it was seen (#4079)', () => {
+		const blow = (atMs: number) => ({
+			struck: { atMs, strength: 1, down: false, direction: { x: 1, y: 0, z: 0 } }
+		});
+		const g = createRemoteCraftGait();
+		const roll = (from: number, to: number, atMs: number) => {
+			let most = 0;
+			for (let t = from; t < to; t++) {
+				const r = g.step(mechPose(t, 0, 0, 0, blow(atMs))).lean?.roll ?? 0;
+				if (Math.abs(r) > Math.abs(most)) most = r;
+			}
+			return most;
+		};
+		expect(roll(0, 30, 100)).toBe(0);
+		expect(roll(30, 60, 900)).toBeLessThan(-0.1);
+		roll(60, 200, 900);
+		expect(roll(200, 230, 900)).toBe(0);
+	});
+
 	it('Battloid walking forward swings legs at movement pace, bobs, and settles smoothly to idle when stopped', () => {
 		const g = createRemoteCraftGait();
 		const speed = defaultBattloidTuning.walkSpeed;
@@ -143,7 +242,7 @@ describe("another player's Battloid and Guardian walking gait (#3646)", () => {
 		const planted = g.step(
 			mechPose(61, 0, speed, 0, { form: 'guardian', progress: 1, stand: 0, park: 1 })
 		);
-		expect(planted).toEqual({ right: 0, left: 0, bob: 0 });
+		expect(planted).toEqual({ right: 0, left: 0, bob: 0, planted: 1 });
 	});
 
 	it('stops walking while hopping (air), dashing (boost), or crouching, and resumes on landing', () => {

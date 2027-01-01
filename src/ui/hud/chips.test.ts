@@ -16,6 +16,7 @@ import {
 	useChips,
 	type ChipView
 } from './chips';
+import { useView } from './usePrompt';
 
 const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
 const brief = (chips: readonly ChipView[]) =>
@@ -89,6 +90,46 @@ describe('the centre’s chips: what you can press right now (#1480)', () => {
 	});
 });
 
+describe('the Alpha Fighter’s repair (#4362)', () => {
+	it('pulls the cloth and repairs by a hold, and says what is still to pay', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			const chips = (offer: 'uncover' | 'mendAlpha' | 'mendShort', price: number | null) =>
+				useChips(offer, null, device, true, 0.4, null, false, price);
+			const held = { hold: true, fill: 0.4, held: true, role: 'pressHold' };
+			expect(chips('uncover', null)).toMatchObject([{ word: 'Pull the cloth', ...held }]);
+			expect(chips('mendAlpha', 8)).toMatchObject([{ word: 'Repair · 8 scrap', ...held }]);
+			expect(chips('mendShort', 3)).toMatchObject([{ word: 'Needs 3 scrap', dim: true }]);
+			const word = (offer: 'mendAlpha' | 'mendShort', price: number) =>
+				useView(offer, device, true, 0.4, null, price);
+			expect(word('mendAlpha', 8)).toMatchObject({ label: 'Hold: Repair · 8 scrap', ring: true });
+			expect(word('mendShort', 3)).toMatchObject({ label: 'Needs 3 scrap', ring: false });
+		}
+	});
+
+	it('with something at the pilot’s feet, a tap picks it up over the hold (#4468)', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			const pick = { word: 'Pick up', hold: false, role: 'tap' };
+			const held = { hold: true, fill: 0.4, held: true, role: 'pressHold' };
+			for (const [offer, price, word] of [
+				['pickUncover', null, 'Pull the cloth'],
+				['pickMend', 8, 'Repair · 8 scrap']
+			] as const) {
+				const chips = useChips(offer, null, device, true, 0.4, null, false, price);
+				expect(chips).toMatchObject([pick, { word, ...held }]);
+				const view = useView(offer, device, true, 0.4, null, price);
+				expect(view).toMatchObject({ label: `Pick up · Hold: ${word}`, ring: true });
+			}
+		}
+	});
+
+	it('with no scrap, the bike beside it still says Get on (#4437)', () => {
+		for (const drive of ['in', 'dead'] as const) {
+			const chips = useChips('mendShort', drive, 'touch', false, 0, null, true, 8);
+			expect(chips).toMatchObject([{ word: 'Get on', role: 'press', dim: false }]);
+		}
+	});
+});
+
 describe('Transform’s chips: tap and hold on one key (#1480)', () => {
 	it('names where a tap and a hold take you, the hold under the tap', () => {
 		expect(transformChips('fighter', true, 'mouse', 0)).toMatchObject({
@@ -130,6 +171,14 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 		// Core arms the plant on the press (core/beacon/step beaconHold): the chip must send one.
 		expect(chipActions('pressHold', 'down')).toEqual(['press', 'holdOn']);
 		expect(chipActions('pressHold', 'up')).toEqual(['holdOff']);
+	});
+
+	it('a mine’s drop off the Cyclone (#4017) is the plant’s, in its own word', () => {
+		const [plant] = useChips('mine', null, 'touch', true, 0.4);
+		for (const drive of ['out', 'slow'] as const)
+			expect(useChips('dropMine', drive, 'touch', true, 0.4)).toEqual([
+				{ ...plant, word: 'Drop mine' }
+			]);
 	});
 
 	it('the throw’s chip (#2900) is the plant’s; with something at the pilot’s feet a tap’s is over it', () => {
@@ -213,7 +262,11 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 		expect(drawn(pump)).toEqual(['F Salvage (hold)']);
 		expect(drawn(byBike)).toEqual(['F Get on', 'F Salvage (hold)']);
 		expect(drawn(byBike, 'touch')).toEqual(['_ Get on', '_ Salvage (hold)']);
-		expect(drawn({ ...byBike, tank: { ...byBike.tank!, level: 0 } })).toEqual(['F Salvage (hold)']);
+		// Empty too (#4095).
+		expect(drawn({ ...byBike, tank: { ...byBike.tank!, level: 0 } })).toEqual([
+			'F Get on',
+			'F Salvage (hold)'
+		]);
 		const wreck = atScrap(scrapPlaceOf('car'));
 		expect(drawn(wreck)).toEqual(['F Get in', 'F Salvage (hold)']);
 		expect(drawn(wreck, 'touch')).toEqual(['_ Get in', '_ Salvage (hold)']);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { KINDS as V1_KINDS, seedsOf as v1SeedsOf, SPLITS } from '../protocol';
 import v1Manifest from '../protocol.manifest.json';
+import kept from './scorecard.locked.json';
 import pinned from './scorecard.manifest.json';
 import {
 	lockHash,
@@ -48,7 +49,7 @@ function locked(ineligible: Manifest['ineligible'] = []): Manifest {
 
 describe('the colony scorecard is settled beforehand (#4055)', () => {
 	it('is frozen: a change here needs a new VERSION and a reason in scorecard.md', () => {
-		expect(protocolHash()).toBe('df6dc0a106849d1e');
+		expect(protocolHash()).toBe('e05a0a50c954bb39');
 	});
 
 	it('keeps back towns that are neither v1’s nor the development ones, told by hash alone', () => {
@@ -104,7 +105,7 @@ describe('the colony scorecard is settled beforehand (#4055)', () => {
 		expect(new Set([...cases, ...past].map(cellOf)).size).toBeGreaterThan(by.size);
 		// The search's share: every kind with all its controls, at one size.
 		const fit = fitCases(['development-01']);
-		expect([fit.length, new Set(fit.map((c) => c.kind)).size]).toEqual([18, KIND_NAMES.length]);
+		expect([fit.length, new Set(fit.map((c) => c.kind)).size]).toEqual([19, KIND_NAMES.length]);
 		expect(() => casesOf('development', ['v2-final-01'])).toThrow('not a development town');
 	});
 });
@@ -150,6 +151,16 @@ describe('no protected town opens early (#4055)', () => {
 		expect(said({ scripts: copied })).toContain('one script under two names');
 		expect(said({ pins: { ...good.pins, game: null } })).toContain('game is not pinned');
 		expect(said({ stagings: {} })).toContain('cases not staged');
+	});
+
+	it('the lock that was made is whole, and opens nothing until a table is picked (#4297)', () => {
+		const manifest = kept as unknown as Manifest;
+		expect(manifestFaults(manifest, 'locked')).toEqual([]);
+		expect(lockHash(manifest)).toBe('cb5e6d91a08f3a04');
+		for (const split of SHUT)
+			expect(() => seedsOf(split, { purpose: 'play', manifest }, false)).toThrow(
+				'no table is picked'
+			);
 	});
 
 	it('takes the first towns that will do, and nobody’s pick of them', () => {

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TIERS } from '../core/combat/damage';
 import {
+	blackCount,
 	enforcerCount,
 	greenCount,
 	pinkCount,
@@ -34,6 +35,7 @@ import {
 	memoryStore,
 	POST_GAP_MS,
 	SCORE_BODY_MOST,
+	speed8File,
 	speedFile,
 	type ScoreAsk
 } from './scores';
@@ -106,7 +108,13 @@ describe("the relay's board (#1589)", () => {
 		const city = LINEUP.flat().length;
 		const bigger = Array.from(
 			{ length: 19 },
-			(_, k) => soldierCount(k) + trooperCount(k) + enforcerCount(k) + pinkCount(k) + greenCount(k)
+			(_, k) =>
+				soldierCount(k) +
+				trooperCount(k) +
+				enforcerCount(k) +
+				pinkCount(k) +
+				greenCount(k) +
+				blackCount(k)
 		).reduce((a, b) => a + b);
 		const kills = killsMost(19, 'earth');
 		const scouts = kills - city - bigger;
@@ -117,8 +125,9 @@ describe("the relay's board (#1589)", () => {
 				(_, k) =>
 					soldierCount(k) * TIERS.grunt +
 					trooperCount(k) * 2 * TIERS.grunt +
-					enforcerCount(k) * TIERS.leader +
-					(pinkCount(k) + greenCount(k)) * 5 * TIERS.grunt
+					enforcerCount(k) * 1.3 * TIERS.leader +
+					(pinkCount(k) + greenCount(k)) * 10 * TIERS.grunt +
+					blackCount(k) * 40
 			).reduce((a, b) => a + b);
 		const run = post({ kills, scouts, worth, wave: 19, ms: kills * 5_000, build: '#3745' });
 		const res = earth.post(run, new Date(NOW));
@@ -439,7 +448,7 @@ describe('/scores on the relay (#1589)', () => {
 			const tooFast = await call(
 				server.port,
 				'POST',
-				JSON.stringify(speedPost({ ms: Math.max(1000, speedLeastMs() - 1) })),
+				JSON.stringify(speedPost({ ms: Math.max(1000, speedLeastMs('speed') - 1) })),
 				'/scores/speed'
 			);
 			expect(tooFast.status).toBe(400);
@@ -592,5 +601,52 @@ describe('/scores on the relay (#1589)', () => {
 		expect(cityView.top.map((e) => e.name)).toEqual(['Rick', 'Roy']);
 		expect(earthView.top.map((e) => e.name)).toEqual(['Rand']);
 		expect(speedView.top.map((e) => e.name)).toEqual(['Ace']);
+	});
+
+	it('takes an eight-wave run on /scores/speed8, in a file of its own, and leaves every three-wave time where it was (#4358)', async () => {
+		const dir = mkdtempSync(join(tmpdir(), 'speed8scores-'));
+		try {
+			const base = join(dir, 'scores.json');
+			expect(speed8File('/data/scores.json')).toBe('/data/scores.speed8.json');
+			expect(speed8File('/data/scores')).toBe('/data/scores.speed8');
+			// The board as the relay had it before the longer run.
+			const old = createScoreBoard({ list: 'speed', store: fileStore(speedFile(base)) });
+			const three = (name: string, ms: number) =>
+				old.post(
+					post({ name, kills: 20, scouts: 13, worth: 20 * TIERS.grunt, ms, wave: 3 }),
+					new Date(NOW)
+				);
+			three('Rick', 195_300);
+			three('Lisa', 260_000);
+			const before = readFileSync(speedFile(base), 'utf8');
+			const server = await startMpServer({
+				port: 0,
+				speedScores: fileStore(speedFile(base)),
+				speed8Scores: fileStore(speed8File(base))
+			});
+			servers.push(server);
+			const names = async (path: string) =>
+				(JSON.parse((await call(server.port, 'GET', undefined, path)).body) as BoardView).top.map(
+					(e) => e.name
+				);
+			const eight = post({
+				name: 'Max',
+				kills: 81,
+				scouts: 64,
+				worth: 900,
+				ms: 1_500_000,
+				wave: 8
+			});
+			const sent = JSON.stringify(eight);
+			expect((await call(server.port, 'POST', sent, '/scores/speed8')).status).toBe(201);
+			expect((await call(server.port, 'POST', sent, '/scores/speed')).status).toBe(400);
+			expect(await names('/scores/speed8')).toEqual(['Max']);
+			expect(await names('/scores/speed')).toEqual(['Rick', 'Lisa']);
+			expect(readFileSync(speedFile(base), 'utf8')).toBe(before);
+			const again = createScoreBoard({ list: 'speed8', store: fileStore(speed8File(base)) });
+			expect(again.view().top.map((e) => [e.name, e.ms])).toEqual([['Max', 1_500_000]]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

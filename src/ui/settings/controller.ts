@@ -116,7 +116,9 @@ export function createMenuController(options: MenuControllerOptions) {
 		options.onClose();
 	});
 	// Esc while open is a close request too: answer it here, so the guard holds.
+	// A child's `cancel` bubbles here too (a dismissed file picker in "Play your own music", #4233): not ours.
 	dialog.addEventListener('cancel', (event) => {
+		if (event.target !== dialog) return;
 		event.preventDefault();
 		if (settled()) hide();
 	});

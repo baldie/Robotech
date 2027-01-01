@@ -29,6 +29,7 @@ import {
 	letGo,
 	noPresses,
 	quarryOf,
+	flinchedAt,
 	spendProtoculture,
 	stepPlayer,
 	stepRun,
@@ -110,6 +111,11 @@ export const OWNER = {
 	mesa: 'world',
 	opening: 'world',
 	mines: 'player',
+	pumps: 'world',
+	hive: 'world',
+	alphaHangar: 'world',
+	hangarHold: 'player',
+	alphaFlight: 'player',
 	cars: 'split',
 	intro: 'player',
 	roll: 'player',
@@ -769,20 +775,50 @@ export function stepWorld(
 		events.push(...stepEvents(id, { ...was, mission, others }, step, rules));
 		next = othersAfter(next, after, id, step, rules);
 	}
+	next = startledBy(next, steps, rules);
 	return { world: broughtBack(allReady(next, rules, still), rules, still), steps, events };
+}
+
+/** `world` with everybody on foot flinching at what went off close by in another's step of the tick (#4082). */
+function startledBy(
+	world: World,
+	steps: Readonly<Record<PlayerId, RunStep>>,
+	rules: RunRules
+): World {
+	const ids = Object.keys(steps);
+	if (ids.length < 2) return world;
+	let { players } = world;
+	for (const id of ids) {
+		const p = players[id];
+		if (!p?.foot || p.drive || p.mia) continue;
+		const others = ids.filter((other) => other !== id).map((other) => steps[other]!);
+		const foot = flinchedAt(p.foot, p.blaster, others, rules);
+		if (foot !== p.foot) players = { ...players, [id]: { ...p, foot } };
+	}
+	return players === world.players ? world : { ...world, players };
 }
 
 /**
  * What the step that moved the world lands on whoever it reaches: the foes'
  * fire (#3031), and the Destroid's rounds (#3033), which burst as a foe's
  * shells do on a pilot and on a Veritech (core/run `reckon`, the one place
- * either is hurt).
+ * either is hurt); the gas pumps that went up (#4345, earth/gasPumpStep); and the
+ * killed Enforcers that came down (#4461, earth/enforcerCrush).
  */
-function reaching({ intruderFire, beacon }: RunStep): FoeFire | undefined {
-	const landed = beacon?.landed;
-	if (!landed?.length) return intruderFire;
+function reaching({ intruderFire, beacon, mines, pumps, scouts }: RunStep): FoeFire | undefined {
+	const landed = beacon?.landed ?? [];
+	// A pump's blasts are the last of the step's mines'.
+	const gas = pumps?.blew ? (mines?.blew ?? []).slice(-pumps.blew.length) : [];
+	const fell = scouts?.heavy?.fell;
+	if (!landed.length && !gas.length && !fell) return intruderFire;
 	const { shots, blasts, ...rest } = intruderFire ?? { shots: [], blasts: [] };
-	return { ...rest, shots, blasts: [...blasts, ...landed] };
+	return {
+		...rest,
+		shots,
+		blasts: [...blasts, ...landed],
+		...(gas.length ? { pumps: gas } : {}),
+		...(fell ? { fell } : {})
+	};
 }
 
 /** `step` of a player who waits, their body as it `was`. */

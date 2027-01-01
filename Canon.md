@@ -151,6 +151,19 @@ that makes a scene feel real or feel like toys, and all three of these are
   top of its head lasers, about 10% over canon, at the fighter's canon 14.23 m;
   the 4.0 m Battloid figure is its depth, not a height.
 
+- **Vermilion Squadron's paint: Rick Hunter's VF-1J (#4281).** White all over
+  with red trim, black gun and head lasers, a green visor and dark intakes. The
+  official picture shows a red stripe over the head, a red triangle on the
+  shoulder, a red bar on the forearm and red lamps: that the VF-1J is the Veritech
+  Rick flew leading the squadron, and its two head lasers, are on the same page.
+  [solid] From photographs of the licensed Hi-Metal toy: red chevrons on the
+  chest, a red stripe with the UN Spacy kite on each wing, red bars on the
+  forearms, a red band under each knee, red ventral fins, dark feet and a black
+  ring round the nose. [toy, so likely] Sources:
+  <https://robotech.com/roboverse/mecha/veritech-vf-1j> (which spells it
+  "Vermillion"; we write Vermilion) and
+  <https://mechadamashii.com/toyskits/toys-vf-hi-metal-vf-1j/>. Our two models
+  have four head lasers, as a VF-1S does: the makers' shapes, left as they are.
 - **The gun pod: the GU-11 (#220).** The VF-1's standard weapon is an
   external **55 mm three-barrelled gatling gun pod, the GU-11, made by Howard,
   with 200 rounds, fired at 1,200 rounds a minute**. In Fighter mode it is
@@ -700,6 +713,8 @@ For the Earth biome (#2734, #2746), researched for #2888 on 2026-12-24.
   2026-12-27; no official page checked says it.
 - **Invented for this game:** scrap as money, and Lunk's trucks taking it. On
   screen the word is **Scrap**.
+- **Invented too:** finding your own burnt-out Cyclone from an earlier run, with
+  some of your scrap in it (#4018, Experimental).
 
 ### The Invid Scout (Iigaa)
 
@@ -727,7 +742,8 @@ is named.
   lethal in physical combat".
   **In this game it also fires small pink discs** from the two upper notches on its
   shell, at somebody it can see and cannot reach: asked for in #3895, not the show's
-  fact (`src/core/earth/scoutDiscs.ts`).
+  fact (`src/core/earth/scoutDiscs.ts`). On the staged ride (#2914) it fires them past
+  the rider (#4337).
 - **Do not mix it up with the Fighter Scout** (also "Attack Scout"), which
   shares the name Iigaa: 2.7 m with its cannons, 5 t, **two top-mounted light
   plasma cannons**, the same speeds.
@@ -764,7 +780,9 @@ says 5.4 m). 3.6 m wide and 3.6 m deep; first seen in episode 62.
 <https://robotech.com/roboverse/mecha/invid-trooper> (official). Both are deep
 violet with darker panels, a pale lilac face, grey-green claws and one round red
 eye (the official drawings on those pages). In the game: `invid-shock-trooper`
-(#3246), 4.80 m tall, 3.31 wide and 3.25 deep with its guns, 4.40 m without.
+(#4289), 6.40 m tall, 4.83 wide and 4.87 deep with its guns, 5.74 m without.
+**That is bigger than canon on purpose**: David found the 4.8 m one too small beside
+the player (2026-12-31). `TROOPER_TALL` in `src/core/earth/scout.ts` is its height.
 
 In the game's waves (#3425, `src/core/earth/trooper.ts`, Experimental) it **burrows**
 under grass and sand and comes up in ambush. That is David's idea (2026-12-27); none
@@ -798,7 +816,7 @@ navy shell, pale ice-blue face, hands and feet, one red eye. In the game:
 `invid-enforcer` (#3247), 9.70 m high, 8.83 wide and 6.41 deep.
 
 In the game's waves (#3426, `src/core/earth/enforcer.ts`, Experimental) it walks the
-streets and fires one beam from both shoulder guns through a house. From the pages above:
+streets and fires one beam from both shoulder guns, which wrecks a house. From the pages above:
 the two guns that merge, the small ones under its chin, a shell that shrugs shots off, the
 eye and the back between its engines as the weak spots, and turning worst of all. The
 length of the beam (2.2 s) leans on the Reference Guide's "up to three seconds".
@@ -808,7 +826,8 @@ length of the beam (2.2 s) leans on the Reference Guide's "up to three seconds".
 - **David's** (chat, 2026-12-27): "Their beams have a slow wind up and should shake the
   ground if you're near where a beam hits. Enforcers also shake the ground as it walks."
 - **Invented:** three lights before it fires, that it cannot turn while it does, and that
-  its beam hurts its own side. Flying, which the show's one can, it does not do here.
+  its beam hurts its own side. It flies, as the show's one can, but far slower: over the
+  houses from one street to another, then it has to rest (#4163).
 
 ### The Royal Command Battloid (Gosu): the one that thinks
 
@@ -827,7 +846,8 @@ in episode 76, "Metamorphosis". The official pictures show two, piloted by Corg 
 
 **Looks** (the official still): one green and orange, one purple and pink. The purple
 and pink one is Sera's, after the model's own name for it; the green and orange one is
-Corg's (David, 2026-12-27: it matches his colouring). The game has both (#3429). On screen it is **Royal
+Corg's (David, 2026-12-27: it matches his colouring). The game has both (#3429), and a
+third of its own, below. On screen it is **Royal
 Command Battloid**, never the Japanese name, and nobody is seen inside. In the game:
 `royal-command-battloid` (#3427), 8.75 m high, 6.62 wide (its maker's broad shoulders
 and shields) and 3.82 deep. Both fight (#3432, off by default).
@@ -845,6 +865,10 @@ and shields) and 3.82 deep. Both fight (#3432, off by default).
   does not shoot if you don't, the green one does not hesitate and finds you less easily,
   both fly, both direct the others to you, and neither takes orders from a Soldier. None
   of the pages above says which finds you better.
+- **The black and purple one is our invention** (#4359; David, on a call, 2026-12-31: "kind
+  of a generic royal armor, it's not Korg's, it's not Sarah's"). The official pictures show
+  two. It is the rank and file's: many pilots, none of them named, fighting as Corg does but
+  not as well, and under his and Sera's orders.
 - **Invented:** that the green one sends the others to look and fires at a house it thinks
   somebody is in; and of both, that the swarm is ten missiles and not 106, that its pods must open first,
   and that a cracked cell of Protoculture fools it only once.
@@ -873,7 +897,8 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
 
 - **David's** (chat, 2026-12-27): "In the show, the soldiers were the smart ones. But
   they only walked. Never ran. They should direct the other invid". The page above
-  says nothing of how it moves or whether it leads.
+  says nothing of how it moves or whether it leads. In the game it still never runs, and
+  since #4163 it also flies, which no page read here shows.
 - **Different from the show's pages:** robotech.com has the Enforcer commanding in
   the field. In this game that job is the Soldier's, by David's word. It gives no
   orders to a Royal Command Battloid, and takes them from one (David, the same day).
@@ -892,7 +917,70 @@ no shield. It fights in Earth's waves behind Options > Experimental > Bigger Inv
   is able to control any of her offspring and speak through them". `not verified`: no
   page found says it.
 - **Invented for this game:** the ring of light over the one she is in, the gestures,
-  when she speaks, and her lines, which are David's own (#3917). Off by default, Options > Experimental > The Regis takes over.
+  when she speaks, and her lines, which are David's own (#3917).
+
+### The hive (#4365)
+
+> **No page here was opened.** The builder's cloud session could not reach robotech.com,
+> the fandom wiki or the fan pages on 2027-01-01. These lines are what a web search
+> reported those pages say, so check the wording before leaning on it. No picture was seen.
+
+- **What it is.** An Invid base that controls a region, called a hive after their chain
+  of command under their queen; a network of them can hold a planet (official, by the search),
+  <https://robotech.com/roboverse/term/hive>.
+- **Reflex Point is the great one:** a complex of hives big enough to be seen from space,
+  and its hives **glow blue at night**. Smaller hives take many different forms (official,
+  by the search), <https://robotech.com/roboverse/term/reflex-point>. In "The Big Apple"
+  one sits on top of a New York skyscraper (official, by the search),
+  <https://robotech.com/roboverse/episode/the-big-apple>.
+- **Shape: from spheres to domes,** guarded by mecha and energy shields. It works like a
+  living thing, its air moving as lungs do, and a Brain runs it (fan, by the search),
+  <https://robotech.fandom.com/wiki/Hive>.
+- **What it is made of:** an organic ceramic that lets it grow, and that can be made to
+  let light through so that Flowers of Life grow inside (fan role-playing figures, by the search),
+  <https://thenewrobotech.neocities.org/hive>.
+- **The flowers:** the Invid tend them ("The Flower of Life", below). That they grow thick
+  round a hive is David's (call, 2026-12-31), as is the crater.
+- `not verified`: how big one on Earth is, the colour of its shell, its openings, and what
+  is on the ground round it. The search found nothing on any of them.
+
+**In the game** (`src/core/earth/hive.ts`, Experimental, `?alphahives=on`): a dome 84 m
+across and 54 m tall in a crater 158 m across. **Invented:** those sizes, the violet
+plates, nine roots, two open mouths, a rim broken in three places, its guards, its alarm, and
+waves leaving by its crown. Inside it (#4366) is one chamber about 80 m across, with canisters
+of protoculture on its floor; its look is the next section's. The blue light in its seams is Reflex Point's.
+
+### Inside a hive (#4367)
+
+> From nine frames of the show that David supplied (2026-12-31, his answer on #4376; episodes
+> not known). They are on his PC only: `Reference/README.md`, "hives", has a row for each.
+
+- **Walls: skin in a web.** Rounded, uneven patches with light behind them, held in a dark
+  web of ribs that thicken where they meet. Round the core they are hot pink and red low
+  down and violet to deep blue above. In the great hall they are dark hollows in a blue-green web.
+- **Sparks.** Small blue-white stars sit where the ribs meet and run a little way along
+  them. Some patches hold one bright, pearl-like drop.
+- **Trunks.** Great ribbed limbs, mauve with a pink edge of light, lean together into arches
+  and meet the floor in mist. They are ringed and grooved like a windpipe.
+- **Floor.** Dark violet, with large round pools of flat, glowing magenta and smaller dark holes.
+- **The way in: a round shaft.** Red skin paling to pink far down, in a net of purple ribs,
+  with big oval eyes in its sides: a comb of cyan cells in a heavy purple lid.
+- **The core.** A great dark globe with a pale blue, veined cap, covered in fine lines and
+  small lights (amber, white, pink, teal). One frame sets it over a heap of glowing orange
+  eggs with thin stalks; another hangs it on purple arms that spark against it. An upright
+  oval panel in its side, glowing orange and white, is its weak spot (David's name for the picture).
+- **The great hall.** Rows of blue-violet pods stand round a pale blue floor, and in its
+  middle a low dome glows from orange to blue-white inside a ring of small gold stalks. Each
+  pod is an upright oval shell with a clear front, and an Invid asleep in it.
+- **From outside:** a dome on bare red-brown earth, its skin a net of orange-lit cells round
+  one white-hot spot, with grey jointed pipes running out of it and tall dark bulbs on stalks.
+- `not verified`: how protoculture is kept. None of the nine shows a canister.
+
+**In the game** (`src/render/city/hiveChamber.ts`): the skin, web, sparks, trunks, pools, cyan eyes,
+pods and core are the show's. **Invented:** all of it in one chamber; the eyes only beside the two
+ways out, to mark them; the pods set in the foot of the wall, and empty; the trunks lying on the wall,
+because nothing may stand in the chamber; the core sunk in the crown, so that only its underside and
+its ring of eggs show. The outside does not follow the picture of one: it is #4365's.
 
 ### How armed Invid fire
 
@@ -1054,9 +1142,26 @@ in the game it is only ever the **Alpha Fighter**. From the three official pages
 - **Paint:** the main colour over white, blue-grey intakes, yellow marks at the knees
   and shoulders, a white-in-black triangle on each arm (the Battloids' pictures). The
   pages have no colour picture of the fighter.
-- **In the game** (`alpha-fighter`, #3251) it is only a parked model in "Model
-  preview": 10.25 m long, 7.72 across (the print's) and 4.6 high on landing legs. No
-  page mentions legs or wheels; the print is 3.1 m high without them.
+- **In the game** (`alpha-fighter`, #3251) it is a model in "Model preview", and the
+  jet in the hangar (#4362, below):
+  10.25 m long, 7.72 across (the print's) and 3.78 high on short landing legs (#4336;
+  4.6 before), which fold away in flight. No page mentions legs or wheels; the print is
+  3.1 m high without them.
+- **Its other two forms** (`alpha-veritech`, #4361, in "Model preview"), from the three
+  Battloid drawings and the Guardian ones. Battloid: the head between two tall shoulder
+  boxes, a finned pod on the right shoulder, round intakes on the chest, the gun pod in the
+  right hand, the nose and the wings folded down its back. Guardian: the fighter's nose
+  ahead, dipping, the head and the pod up behind the canopy between the shoulder boxes,
+  the wings drooping, the arms out ahead and the knees forward over flat feet. Ours is
+  8.75 m to the top of the Battloid's shoulders (its fins reach 9.45) and 5.72 m to the
+  Guardian's: no page says what its height is measured to. **[ours]:** how it changes; that
+  the gun pod is out of sight in the fighter; and which panels the missiles are behind,
+  shoulders, forearms and shins (the pages say only "along the body").
+- **The Alpha under a cloth (#4362) [ours]:** with Options > Experimental > Alpha and
+  hives, one stands in a hangar in the Earth town, to be found and repaired: the
+  standard green one. The hangar, its chequer and its windsock are ours, and so is a
+  Beta behind it under a cloth of its own, with its wings folded up over its back: no
+  page says the Beta's wings fold.
 - **Wrecked grey Alpha on Earth (#3444) [ours]:** one per Earth town, out in the
   ruins in a different place each run, back half only poking up out of a dirt and
   rock mound with the nose and cockpit buried and omitted (no pilot inside, per
@@ -1085,8 +1190,9 @@ The Alpha's big, heavy partner, VF/B-9, one pilot. In the game it is only ever t
   a Battloid: white body, arms and wings, blue shins, thighs and forearm panels,
   red-brown missile tips. The drawings add two bands near each wing's end and a
   triangle on each arm. The page has no colour picture of the fighter.
-- **In the game** (`beta-fighter`, #3252) it is only a parked model in "Model
-  preview": 19.5 m across, 10.33 long and 4.86 high (the print's), on its own wheels.
+- **In the game** (`beta-fighter`, #3252) it is only a model in "Model preview":
+  19.5 m across, 10.33 long and 4.61 high on its own wheels, shortened (#4336; the
+  print's 4.86 before), which fold away in flight.
 
 ### The protoculture canister
 
@@ -1251,10 +1357,13 @@ Not from the show, so never presented as canon:
 
 - **A thrown canister as a decoy.** The baited trap above is the show's;
   cracking a cell open and throwing it is ours.
-- **The proximity mine** (`mine`, #2901, #3823): canon has no such mine; the nearest is
-  Lunk's explosives (above). Ours is handmade: four red sticks taped together with a
-  keypad on the side, 30 cm long and 11 cm high, a tape loop to carry it by and a red
-  light on top once armed. David's pick of model.
+- **The proximity mine** (`mine`, #2901, #4482): canon has no such mine, one that goes off
+  when something comes near. The nearest are Lunk's explosives (above) and the time bomb
+  Annie plants on the Invid brain in *The Fortress*
+  ([Robotech wiki](https://robotech.fandom.com/wiki/The_Fortress)). Ours has the shape of a
+  fan's model of a *MOSPEADA* bomb: a canister on its side, 30 cm long, with a display box
+  along the top, whose countdown is taken off; the display lights red once armed. Its
+  colours in the show were not found (2027-01-01): worn olive-grey is ours.
 - **The blue poles** that mark a shop, carried over from the city's depots.
 - **Lunk's truck as a shop,** and three of them in one town, taking scrap as money (#3438).
 - **More than four missiles in a Cyclone salvo** (5, 6 and 8 from Lunk's truck upgrades, #3439): canon is four, two on each forearm (The Cyclone, above).

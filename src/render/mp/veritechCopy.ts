@@ -9,18 +9,18 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { GEAR_PARTS } from '../../core/gear/gear';
-import type { Gait } from '../../core/guardian/guardian';
 import { MUZZLE_REACH, type Pod } from '../../core/gun/casings';
 import type { Quat } from '../../core/math';
 import { barrelOf } from '../craftPose';
 import { createCockpitView, GLASS_NODE, PILOT_NODES } from '../cockpit';
 import { createGearView } from '../gear';
 import { createTransformView } from '../transform';
+import { leanOver, type CarriedGait } from '../weight';
 import type { ArmPose } from './remoteArms';
 import type { CraftCopy } from './remoteCraft';
 
 /** The legs at rest when no walking gait is passed. */
-const STILL: Gait = { right: 0, left: 0, bob: 0 };
+const STILL: CarriedGait = { right: 0, left: 0, bob: 0 };
 const COCKPIT_PARTS: readonly string[] = [GLASS_NODE, ...PILOT_NODES];
 const PREFIX = 'mp-';
 
@@ -31,9 +31,12 @@ function podOf(gun: TransformNode): Pod {
 	for (const n of chain.reverse()) n.computeWorldMatrix(true);
 	const { x, y, z } = barrelOf(gun, new Vector3());
 	const at = gun.getAbsolutePosition();
+	const size = gun.scaling.x;
+	const reach = MUZZLE_REACH * size;
 	return {
 		barrel: { x, y, z },
-		muzzle: { x: at.x + x * MUZZLE_REACH, y: at.y + y * MUZZLE_REACH, z: at.z + z * MUZZLE_REACH }
+		muzzle: { x: at.x + x * reach, y: at.y + y * reach, z: at.z + z * reach },
+		size
 	};
 }
 
@@ -81,13 +84,14 @@ export function veritechCopy(scene: Scene, container: AssetContainer, a: Quat): 
 				stand: number,
 				park: number,
 				arms?: ArmPose,
-				gait: Gait = STILL,
+				gait: CarriedGait = STILL,
 				crouch = 0,
 				airStrafe?: number
 			) => {
-				// Leaning in after the hand (#701) before the pose, bobbing onto footfalls after (#3646),
+				// Leaning as it moves (#4078) and in after the hand (#701) before the pose, bobbing onto footfalls after (#3646),
 				// matching render/scene.ts.
-				align.position.z = arms?.reach?.lean ?? 0;
+				leanOver(align, a, gait.lean);
+				align.position.z += arms?.reach?.lean ?? 0;
 				forms.pose(
 					progress,
 					gait,
@@ -99,7 +103,7 @@ export function veritechCopy(scene: Scene, container: AssetContainer, a: Quat): 
 					airStrafe,
 					arms?.aim
 				);
-				align.position.y = gait.bob - forms.sink();
+				align.position.y += gait.bob - forms.sink();
 			},
 			sweep: (angle: number) => forms.sweep(angle)
 		}),

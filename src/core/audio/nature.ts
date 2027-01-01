@@ -323,7 +323,7 @@ const forceOf = (kind: NatureKind, speed: number) => {
 };
 
 type Step = Pick<RunStep, 'blaster' | 'armour' | 'foot' | 'drive'> & {
-	readonly run: Pick<RunStep['run'], 'foot' | 'drive'>;
+	readonly run: Pick<RunStep['run'], 'foot' | 'drive' | 'cars'>;
 };
 
 /** The step's shots that landed on a rock. */
@@ -346,22 +346,25 @@ export function stepNature(
 	rules: Pick<RunRules, 'drive'>,
 	stepMs: number
 ): { readonly state: NatureState; readonly hits: readonly NatureHit[] } {
-	const { drive, foot } = step.run;
-	const at: Vec3 | null = drive ? { x: drive.x, y: drive.y, z: drive.z } : (foot?.position ?? null);
+	const { drive, foot, cars } = step.run;
+	// Thrown off it by what it hit (#4093), it is still the bike that met it.
+	const left = step.drive?.thrown ? cars?.find((c) => c.id === state.who) : undefined;
+	const ride = drive ?? left;
+	const at: Vec3 | null = ride ? { x: ride.x, y: ride.y, z: ride.z } : (foot?.position ?? null);
 	if (!at) return { state: state.at || state.met.length ? NATURE_IDLE : state, hits: [] };
-	const who = drive ? drive.id : 'foot';
+	const who = ride ? ride.id : 'foot';
 	const same = state.who === who && state.at;
 	const moved = same ? { x: at.x - same.x, z: at.z - same.z } : { x: 0, z: 0 };
 	const put = Math.hypot(moved.x, moved.z) > PUT;
 	const speed = put ? 0 : (Math.hypot(moved.x, moved.z) * 1000) / stepMs;
 
-	const car = drive ? rules.drive?.cars[drive.id] : undefined;
+	const car = ride ? rules.drive?.cars[ride.id] : undefined;
 	const legs = drive?.armour && rules.drive?.tuning.classes[drive.cls].armour?.legs;
 	const wide = legs ? legs.radius : (car?.hw ?? 0.3);
 	const tall = car?.h ?? 1.6;
 	// A bike is long: its nose and its tail meet things too, as well as its middle.
-	const long = drive && car && !drive.armour ? Math.max(0, car.hd - car.hw) : 0;
-	const [fx, fz] = drive ? [Math.sin(drive.heading), Math.cos(drive.heading)] : [0, 0];
+	const long = car && !drive?.armour ? Math.max(0, car.hd - car.hw) : 0;
+	const [fx, fz] = ride ? [Math.sin(ride.heading), Math.cos(ride.heading)] : [0, 0];
 	const body = (long ? [0, long, -long] : [0]).map((by) => ({
 		x: at.x + fx * by,
 		y: at.y,

@@ -1,0 +1,3609 @@
+{
+	"schema": "invid-colony-v2-evaluation",
+	"version": 1,
+	"generatedAt": "2027-01-01T08:53:23.688Z",
+	"revision": "112249286f23f3381e6dc9670e1fc0d7b88c8bee",
+	"dirty": true,
+	"node": "v22.17.0",
+	"protocol": "e05a0a50c954bb39",
+	"lockHash": "cb5e6d91a08f3a04",
+	"split": "development",
+	"readiness": {
+		"ready": false,
+		"protectedSealed": true,
+		"qualifiedArtifact": null,
+		"lockHash": "cb5e6d91a08f3a04",
+		"reasons": [
+			"manifest: no table is picked",
+			"validation: overall verdict is rejected (better=false, learned=false)",
+			"lock pin drifted: game",
+			"lock pin drifted: node"
+		]
+	},
+	"validationFrom4068": {
+		"lock": "cb5e6d91a08f3a04",
+		"key": "f141174e904f",
+		"artifact": "41ff57f2084673d76bea8ded59bbb287fdc8960a0166970fdaed6bdd7611d929",
+		"outcome": "rejected",
+		"better": false,
+		"learned": false,
+		"why": [
+			"candidate v2-validation-01/bait/play/n1l0: fail of 1 at 1016.667: leak",
+			"candidate v2-validation-02/bait/play/n1l0: fail of 1 at 1016.667: leak",
+			"candidate v2-validation-02/bait/play/n16l1: fail of 12 at 3516.667: leak",
+			"candidate v2-validation-03/bait/play/n1l0: fail of 1 at 1016.667: leak",
+			"candidate v2-validation-04/bait/play/n1l0: fail of 1 at 1016.667: leak",
+			"candidate v2-validation-04/bait/play/n16l1: fail of 3 at 4266.667: leak",
+			"candidate v2-validation-05/bait/play/n1l0: fail of 1 at 1016.667: leak",
+			"candidate v2-validation-06/bait/play/n1l0: fail of 1 at 1016.667: leak",
+			"candidate v2-validation-06/bait/play/n16l1: fail of 1 at 3516.667: leak",
+			"candidate v2-validation-07/bait/play/n1l0: fail of 1 at 1016.667: leak",
+			"candidate v2-validation-08/bait/play/n1l0: fail of 1 at 1016.667: leak"
+		]
+	},
+	"towns": [
+		"development-01",
+		"development-02",
+		"development-03",
+		"development-04",
+		"development-05",
+		"development-06",
+		"development-07",
+		"development-08"
+	],
+	"arms": ["directed", "reference", "candidate", "socialMuted", "orderMuted", "bothMuted"],
+	"eligibility": {
+		"plannedPerArm": 456,
+		"eligiblePerArm": 456,
+		"ineligible": [],
+		"totalPrimaryRuns": 2776,
+		"missing": 0,
+		"broken": 0,
+		"hardFailures": 8186,
+		"auditedRuns": 177,
+		"auditMismatches": 0,
+		"parityFaults": [],
+		"referenceMatchesCandidate": true
+	},
+	"claims": {
+		"better": false,
+		"learned": false,
+		"social": true,
+		"proposes": false
+	},
+	"contrasts": {
+		"overall": {
+			"contrast": "overall",
+			"asks": "Is the one put forward better than what ships?",
+			"controlArm": "directed",
+			"treatmentArm": "candidate",
+			"outcome": "inconclusive",
+			"cause": false,
+			"whyCount": 1,
+			"why": ["escaped: maybe another difficulty"],
+			"planned": 912,
+			"missing": 0,
+			"composite": {
+				"control": 0.2598,
+				"treatment": 0.7972,
+				"mean": 0.5373,
+				"low": 0.4887,
+				"high": 0.586,
+				"towns": 8,
+				"sd": 0.0582,
+				"dz": 9.235,
+				"minTown": {
+					"town": "development-04",
+					"delta": 0.45
+				},
+				"maxTown": {
+					"town": "development-08",
+					"delta": 0.5999
+				}
+			},
+			"axes": {
+				"responsive": {
+					"control": 0,
+					"treatment": 1,
+					"mean": 1,
+					"low": 1,
+					"high": 1,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 1
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 1
+					}
+				},
+				"collective": {
+					"control": 0,
+					"treatment": 0.4375,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8,
+					"sd": 0.1157,
+					"dz": 3.78,
+					"minTown": {
+						"town": "development-04",
+						"delta": 0.25
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0.5
+					}
+				},
+				"adaptive": {
+					"control": 0.5,
+					"treatment": 1,
+					"mean": 0.5,
+					"low": 0.5,
+					"high": 0.5,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0.5
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0.5
+					}
+				},
+				"plausible": {
+					"control": 0.7991,
+					"treatment": 0.7991,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"competent": {
+					"control": 0,
+					"treatment": 0.7492,
+					"mean": 0.7492,
+					"low": 0.5263,
+					"high": 0.9721,
+					"towns": 8,
+					"sd": 0.2666,
+					"dz": 2.81,
+					"minTown": {
+						"town": "development-02",
+						"delta": 0.4996
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0.9997
+					}
+				}
+			},
+			"guards": {
+				"damaged": {
+					"control": 0.2292,
+					"treatment": 0.2292,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"severity": {
+					"control": 0.1528,
+					"treatment": 0.1597,
+					"mean": 0.0069,
+					"low": -0.0095,
+					"high": 0.0234,
+					"towns": 8,
+					"sd": 0.0196,
+					"dz": 0.354,
+					"minTown": {
+						"town": "development-02",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-01",
+						"delta": 0.0556
+					}
+				},
+				"escaped": {
+					"control": 0.2396,
+					"treatment": 0.2604,
+					"mean": 0.0208,
+					"low": -0.0114,
+					"high": 0.0531,
+					"towns": 8,
+					"sd": 0.0386,
+					"dz": 0.54,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-03",
+						"delta": 0.0833
+					}
+				},
+				"contact": {
+					"control": 0.4375,
+					"treatment": 0.4479,
+					"mean": 0.0104,
+					"low": -0.0142,
+					"high": 0.0351,
+					"towns": 8,
+					"sd": 0.0295,
+					"dz": 0.354,
+					"minTown": {
+						"town": "development-02",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-01",
+						"delta": 0.0833
+					}
+				},
+				"casualties": {
+					"control": 0,
+					"treatment": 0,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"duration": {
+					"control": 0.8913,
+					"treatment": 0.8772,
+					"mean": -0.0141,
+					"low": -0.0362,
+					"high": 0.0079,
+					"towns": 8,
+					"sd": 0.0264,
+					"dz": -0.536,
+					"minTown": {
+						"town": "development-03",
+						"delta": -0.0573
+					},
+					"maxTown": {
+						"town": "development-05",
+						"delta": 0.0012
+					}
+				}
+			},
+			"sizes": [
+				{
+					"total": 1,
+					"mean": 0.9167,
+					"low": 0.8422,
+					"high": 0.9912,
+					"towns": 8
+				},
+				{
+					"total": 3,
+					"mean": 0.2188,
+					"low": 0.1704,
+					"high": 0.2671,
+					"towns": 8
+				},
+				{
+					"total": 5,
+					"mean": 0.5374,
+					"low": 0.4888,
+					"high": 0.5861,
+					"towns": 8
+				},
+				{
+					"total": 10,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8
+				},
+				{
+					"total": 16,
+					"mean": 0.6714,
+					"low": 0.6106,
+					"high": 0.7321,
+					"towns": 8
+				}
+			],
+			"slopePerDoubling": -0.0528
+		},
+		"handset": {
+			"contrast": "handset",
+			"asks": "Is v2 as a hand set it better than what ships?",
+			"controlArm": "directed",
+			"treatmentArm": "reference",
+			"outcome": "inconclusive",
+			"cause": false,
+			"whyCount": 1,
+			"why": ["escaped: maybe another difficulty"],
+			"planned": 912,
+			"missing": 0,
+			"composite": {
+				"control": 0.2598,
+				"treatment": 0.7972,
+				"mean": 0.5373,
+				"low": 0.4887,
+				"high": 0.586,
+				"towns": 8,
+				"sd": 0.0582,
+				"dz": 9.235,
+				"minTown": {
+					"town": "development-04",
+					"delta": 0.45
+				},
+				"maxTown": {
+					"town": "development-08",
+					"delta": 0.5999
+				}
+			},
+			"axes": {
+				"responsive": {
+					"control": 0,
+					"treatment": 1,
+					"mean": 1,
+					"low": 1,
+					"high": 1,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 1
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 1
+					}
+				},
+				"collective": {
+					"control": 0,
+					"treatment": 0.4375,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8,
+					"sd": 0.1157,
+					"dz": 3.78,
+					"minTown": {
+						"town": "development-04",
+						"delta": 0.25
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0.5
+					}
+				},
+				"adaptive": {
+					"control": 0.5,
+					"treatment": 1,
+					"mean": 0.5,
+					"low": 0.5,
+					"high": 0.5,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0.5
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0.5
+					}
+				},
+				"plausible": {
+					"control": 0.7991,
+					"treatment": 0.7991,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"competent": {
+					"control": 0,
+					"treatment": 0.7492,
+					"mean": 0.7492,
+					"low": 0.5263,
+					"high": 0.9721,
+					"towns": 8,
+					"sd": 0.2666,
+					"dz": 2.81,
+					"minTown": {
+						"town": "development-02",
+						"delta": 0.4996
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0.9997
+					}
+				}
+			},
+			"guards": {
+				"damaged": {
+					"control": 0.2292,
+					"treatment": 0.2292,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"severity": {
+					"control": 0.1528,
+					"treatment": 0.1597,
+					"mean": 0.0069,
+					"low": -0.0095,
+					"high": 0.0234,
+					"towns": 8,
+					"sd": 0.0196,
+					"dz": 0.354,
+					"minTown": {
+						"town": "development-02",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-01",
+						"delta": 0.0556
+					}
+				},
+				"escaped": {
+					"control": 0.2396,
+					"treatment": 0.2604,
+					"mean": 0.0208,
+					"low": -0.0114,
+					"high": 0.0531,
+					"towns": 8,
+					"sd": 0.0386,
+					"dz": 0.54,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-03",
+						"delta": 0.0833
+					}
+				},
+				"contact": {
+					"control": 0.4375,
+					"treatment": 0.4479,
+					"mean": 0.0104,
+					"low": -0.0142,
+					"high": 0.0351,
+					"towns": 8,
+					"sd": 0.0295,
+					"dz": 0.354,
+					"minTown": {
+						"town": "development-02",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-01",
+						"delta": 0.0833
+					}
+				},
+				"casualties": {
+					"control": 0,
+					"treatment": 0,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"duration": {
+					"control": 0.8913,
+					"treatment": 0.8772,
+					"mean": -0.0141,
+					"low": -0.0362,
+					"high": 0.0079,
+					"towns": 8,
+					"sd": 0.0264,
+					"dz": -0.536,
+					"minTown": {
+						"town": "development-03",
+						"delta": -0.0573
+					},
+					"maxTown": {
+						"town": "development-05",
+						"delta": 0.0012
+					}
+				}
+			},
+			"sizes": [
+				{
+					"total": 1,
+					"mean": 0.9167,
+					"low": 0.8422,
+					"high": 0.9912,
+					"towns": 8
+				},
+				{
+					"total": 3,
+					"mean": 0.2188,
+					"low": 0.1704,
+					"high": 0.2671,
+					"towns": 8
+				},
+				{
+					"total": 5,
+					"mean": 0.5374,
+					"low": 0.4888,
+					"high": 0.5861,
+					"towns": 8
+				},
+				{
+					"total": 10,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8
+				},
+				{
+					"total": 16,
+					"mean": 0.6714,
+					"low": 0.6106,
+					"high": 0.7321,
+					"towns": 8
+				}
+			],
+			"slopePerDoubling": -0.0528
+		},
+		"learning": {
+			"contrast": "learning",
+			"asks": "Did the search find anything the hand had not?",
+			"controlArm": "reference",
+			"treatmentArm": "candidate",
+			"outcome": "negative",
+			"cause": true,
+			"whyCount": 1,
+			"why": ["no gain"],
+			"planned": 912,
+			"missing": 0,
+			"composite": {
+				"control": 0.7972,
+				"treatment": 0.7972,
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 8,
+				"sd": 0,
+				"dz": null,
+				"minTown": {
+					"town": "development-01",
+					"delta": 0
+				},
+				"maxTown": {
+					"town": "development-08",
+					"delta": 0
+				}
+			},
+			"axes": {
+				"responsive": {
+					"control": 1,
+					"treatment": 1,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"collective": {
+					"control": 0.4375,
+					"treatment": 0.4375,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"adaptive": {
+					"control": 1,
+					"treatment": 1,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"plausible": {
+					"control": 0.7991,
+					"treatment": 0.7991,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"competent": {
+					"control": 0.7492,
+					"treatment": 0.7492,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				}
+			},
+			"guards": {
+				"damaged": {
+					"control": 0.2292,
+					"treatment": 0.2292,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"severity": {
+					"control": 0.1597,
+					"treatment": 0.1597,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"escaped": {
+					"control": 0.2604,
+					"treatment": 0.2604,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"contact": {
+					"control": 0.4479,
+					"treatment": 0.4479,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"casualties": {
+					"control": 0,
+					"treatment": 0,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"duration": {
+					"control": 0.8772,
+					"treatment": 0.8772,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				}
+			},
+			"sizes": [
+				{
+					"total": 1,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8
+				},
+				{
+					"total": 3,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8
+				},
+				{
+					"total": 5,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8
+				},
+				{
+					"total": 10,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8
+				},
+				{
+					"total": 16,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8
+				}
+			],
+			"slopePerDoubling": 0
+		},
+		"social": {
+			"contrast": "social",
+			"asks": "Does word pass from Scout to Scout by what they see of each other?",
+			"controlArm": "socialMuted",
+			"treatmentArm": "candidate",
+			"outcome": "positive",
+			"cause": true,
+			"whyCount": 0,
+			"why": [],
+			"planned": 256,
+			"missing": 0,
+			"composite": {
+				"control": 0,
+				"treatment": 0.4375,
+				"mean": 0.4375,
+				"low": 0.3407,
+				"high": 0.5343,
+				"towns": 8,
+				"sd": 0.1157,
+				"dz": 3.78,
+				"minTown": {
+					"town": "development-04",
+					"delta": 0.25
+				},
+				"maxTown": {
+					"town": "development-08",
+					"delta": 0.5
+				}
+			},
+			"axes": {
+				"collective": {
+					"control": 0,
+					"treatment": 0.4375,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8,
+					"sd": 0.1157,
+					"dz": 3.78,
+					"minTown": {
+						"town": "development-04",
+						"delta": 0.25
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0.5
+					}
+				}
+			},
+			"guards": {},
+			"sizes": [
+				{
+					"total": 3,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8
+				},
+				{
+					"total": 5,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8
+				},
+				{
+					"total": 10,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8
+				},
+				{
+					"total": 16,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8
+				}
+			],
+			"slopePerDoubling": 0
+		},
+		"orders": {
+			"contrast": "orders",
+			"asks": "What do delivered orders add, the same Soldier standing there muted? Programmed, never emergent.",
+			"controlArm": "orderMuted",
+			"treatmentArm": "candidate",
+			"outcome": "inconclusive",
+			"cause": true,
+			"whyCount": 3892,
+			"why": [
+				"orderMuted development-01/encounter/play/n5l1: told of 1 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n5l1: told of 2 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n5l1: told of 3 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n5l1: told of 4 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n5l1: told of 1 at 1616.667: orders were muted",
+				"orderMuted development-01/encounter/play/n5l1: told of 2 at 1616.667: orders were muted",
+				"orderMuted development-01/encounter/play/n5l1: told of 3 at 1616.667: orders were muted",
+				"orderMuted development-01/encounter/play/n5l1: told of 4 at 1616.667: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 1 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 2 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 3 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 4 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 5 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 6 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 7 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 8 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 9 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 10 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 11 at 500: orders were muted",
+				"orderMuted development-01/encounter/play/n16l1: told of 12 at 500: orders were muted"
+			],
+			"planned": 816,
+			"missing": 0,
+			"composite": {
+				"control": 0.7972,
+				"treatment": 0.7972,
+				"mean": 0,
+				"low": 0,
+				"high": 0,
+				"towns": 8,
+				"sd": 0,
+				"dz": null,
+				"minTown": {
+					"town": "development-01",
+					"delta": 0
+				},
+				"maxTown": {
+					"town": "development-08",
+					"delta": 0
+				}
+			},
+			"axes": {
+				"responsive": {
+					"control": 1,
+					"treatment": 1,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"collective": {
+					"control": 0.4375,
+					"treatment": 0.4375,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"adaptive": {
+					"control": 1,
+					"treatment": 1,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"plausible": {
+					"control": 0.7991,
+					"treatment": 0.7991,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"competent": {
+					"control": 0.7492,
+					"treatment": 0.7492,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				}
+			},
+			"guards": {
+				"damaged": {
+					"control": 0.2187,
+					"treatment": 0.2292,
+					"mean": 0.0104,
+					"low": -0.0978,
+					"high": 0.1186,
+					"towns": 8,
+					"sd": 0.1294,
+					"dz": 0.081,
+					"minTown": {
+						"town": "development-01",
+						"delta": -0.1667
+					},
+					"maxTown": {
+						"town": "development-07",
+						"delta": 0.1667
+					}
+				},
+				"severity": {
+					"control": 0.1667,
+					"treatment": 0.1597,
+					"mean": -0.0069,
+					"low": -0.0918,
+					"high": 0.0779,
+					"towns": 8,
+					"sd": 0.1015,
+					"dz": -0.068,
+					"minTown": {
+						"town": "development-06",
+						"delta": -0.1944
+					},
+					"maxTown": {
+						"town": "development-05",
+						"delta": 0.1111
+					}
+				},
+				"escaped": {
+					"control": 0.1354,
+					"treatment": 0.2604,
+					"mean": 0.125,
+					"low": 0.0015,
+					"high": 0.2485,
+					"towns": 8,
+					"sd": 0.1477,
+					"dz": 0.846,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-05",
+						"delta": 0.3333
+					}
+				},
+				"contact": {
+					"control": 0.4167,
+					"treatment": 0.4479,
+					"mean": 0.0313,
+					"low": -0.0737,
+					"high": 0.1362,
+					"towns": 8,
+					"sd": 0.1255,
+					"dz": 0.249,
+					"minTown": {
+						"town": "development-01",
+						"delta": -0.1667
+					},
+					"maxTown": {
+						"town": "development-07",
+						"delta": 0.25
+					}
+				},
+				"casualties": {
+					"control": 0,
+					"treatment": 0,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"duration": {
+					"control": 0.9244,
+					"treatment": 0.8772,
+					"mean": -0.0473,
+					"low": -0.0953,
+					"high": 0.0008,
+					"towns": 8,
+					"sd": 0.0575,
+					"dz": -0.822,
+					"minTown": {
+						"town": "development-05",
+						"delta": -0.1372
+					},
+					"maxTown": {
+						"town": "development-07",
+						"delta": 0.003
+					}
+				}
+			},
+			"sizes": [
+				{
+					"total": 1,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8
+				},
+				{
+					"total": 3,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8
+				},
+				{
+					"total": 5,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8
+				},
+				{
+					"total": 10,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8
+				},
+				{
+					"total": 16,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8
+				}
+			],
+			"slopePerDoubling": 0
+		},
+		"interplay": {
+			"contrast": "interplay",
+			"asks": "Does word still pass with no orders heard at all?",
+			"controlArm": "bothMuted",
+			"treatmentArm": "orderMuted",
+			"outcome": "positive",
+			"cause": true,
+			"whyCount": 0,
+			"why": [],
+			"planned": 256,
+			"missing": 0,
+			"composite": {
+				"control": 0,
+				"treatment": 0.4375,
+				"mean": 0.4375,
+				"low": 0.3407,
+				"high": 0.5343,
+				"towns": 8,
+				"sd": 0.1157,
+				"dz": 3.78,
+				"minTown": {
+					"town": "development-04",
+					"delta": 0.25
+				},
+				"maxTown": {
+					"town": "development-08",
+					"delta": 0.5
+				}
+			},
+			"axes": {
+				"collective": {
+					"control": 0,
+					"treatment": 0.4375,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8,
+					"sd": 0.1157,
+					"dz": 3.78,
+					"minTown": {
+						"town": "development-04",
+						"delta": 0.25
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0.5
+					}
+				}
+			},
+			"guards": {},
+			"sizes": [
+				{
+					"total": 3,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8
+				},
+				{
+					"total": 5,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8
+				},
+				{
+					"total": 10,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8
+				},
+				{
+					"total": 16,
+					"mean": 0.4375,
+					"low": 0.3407,
+					"high": 0.5343,
+					"towns": 8
+				}
+			],
+			"slopePerDoubling": 0
+		},
+		"replacement": {
+			"contrast": "replacement",
+			"asks": "At one total, a Soldier for a Scout. Two bodies differ, so it shows a cost and no cause.",
+			"controlArm": "candidate",
+			"treatmentArm": "candidate",
+			"outcome": "described",
+			"cause": false,
+			"whyCount": 1,
+			"why": ["two bodies differ, so it shows no cause"],
+			"planned": 80,
+			"missing": 0,
+			"composite": {
+				"control": 0.8748,
+				"treatment": 0.8744,
+				"mean": -0.0004,
+				"low": -0.0012,
+				"high": 0.0004,
+				"towns": 8,
+				"sd": 0.0009,
+				"dz": -0.448,
+				"minTown": {
+					"town": "development-07",
+					"delta": -0.0026
+				},
+				"maxTown": {
+					"town": "development-01",
+					"delta": 0.0001
+				}
+			},
+			"axes": {
+				"responsive": {
+					"control": 1,
+					"treatment": 1,
+					"mean": 0,
+					"low": 0,
+					"high": 0,
+					"towns": 8,
+					"sd": 0,
+					"dz": null,
+					"minTown": {
+						"town": "development-01",
+						"delta": 0
+					},
+					"maxTown": {
+						"town": "development-08",
+						"delta": 0
+					}
+				},
+				"competent": {
+					"control": 0.7496,
+					"treatment": 0.7488,
+					"mean": -0.0008,
+					"low": -0.0023,
+					"high": 0.0007,
+					"towns": 8,
+					"sd": 0.0018,
+					"dz": -0.448,
+					"minTown": {
+						"town": "development-07",
+						"delta": -0.0052
+					},
+					"maxTown": {
+						"town": "development-01",
+						"delta": 0.0002
+					}
+				}
+			},
+			"guards": {},
+			"sizes": [
+				{
+					"total": 5,
+					"mean": -0.0004,
+					"low": -0.0012,
+					"high": 0.0004,
+					"towns": 8
+				}
+			],
+			"slopePerDoubling": null
+		}
+	},
+	"factorial": [
+		{
+			"arm": "directed",
+			"weights": "directed",
+			"social": true,
+			"orders": true,
+			"played": 456,
+			"composite": 0.2598,
+			"axes": {
+				"responsive": 0,
+				"collective": 0,
+				"adaptive": 0.5,
+				"plausible": 0.7991,
+				"competent": 0
+			},
+			"guards": {
+				"damaged": 0.2292,
+				"severity": 0.1528,
+				"escaped": 0.2396,
+				"contact": 0.4375,
+				"casualties": 0,
+				"duration": 0.8913
+			},
+			"choices": 0,
+			"bySight": 0,
+			"told": 8957,
+			"dropped": 0,
+			"causes": {
+				"commanded flank": 2454,
+				"commanded": 6,
+				"common cause": 62,
+				"own senses": 1,
+				"the player": 22
+			},
+			"suspects": 0
+		},
+		{
+			"arm": "reference",
+			"weights": "reference",
+			"social": true,
+			"orders": true,
+			"played": 456,
+			"composite": 0.7972,
+			"axes": {
+				"responsive": 1,
+				"collective": 0.4375,
+				"adaptive": 1,
+				"plausible": 0.7991,
+				"competent": 0.7492
+			},
+			"guards": {
+				"damaged": 0.2292,
+				"severity": 0.1597,
+				"escaped": 0.2604,
+				"contact": 0.4479,
+				"casualties": 0,
+				"duration": 0.8772
+			},
+			"choices": 1331,
+			"bySight": 288,
+			"told": 8999,
+			"dropped": 0,
+			"causes": {
+				"commanded flank": 2470,
+				"commanded": 9,
+				"common cause": 415,
+				"own senses": 163,
+				"unproven": 88,
+				"the player": 27
+			},
+			"suspects": 0
+		},
+		{
+			"arm": "candidate",
+			"weights": "artifact",
+			"social": true,
+			"orders": true,
+			"played": 456,
+			"composite": 0.7972,
+			"axes": {
+				"responsive": 1,
+				"collective": 0.4375,
+				"adaptive": 1,
+				"plausible": 0.7991,
+				"competent": 0.7492
+			},
+			"guards": {
+				"damaged": 0.2292,
+				"severity": 0.1597,
+				"escaped": 0.2604,
+				"contact": 0.4479,
+				"casualties": 0,
+				"duration": 0.8772
+			},
+			"choices": 1331,
+			"bySight": 288,
+			"told": 8999,
+			"dropped": 0,
+			"causes": {
+				"commanded flank": 2470,
+				"commanded": 9,
+				"common cause": 415,
+				"own senses": 163,
+				"unproven": 88,
+				"the player": 27
+			},
+			"suspects": 0
+		},
+		{
+			"arm": "socialMuted",
+			"weights": "artifact",
+			"social": false,
+			"orders": true,
+			"played": 456,
+			"composite": 0.7092,
+			"axes": {
+				"responsive": 1,
+				"collective": 0,
+				"adaptive": 1,
+				"plausible": 0.7969,
+				"competent": 0.7491
+			},
+			"guards": {
+				"damaged": 0.25,
+				"severity": 0.1771,
+				"escaped": 0.2604,
+				"contact": 0.4167,
+				"casualties": 0,
+				"duration": 0.8769
+			},
+			"choices": 1069,
+			"bySight": 0,
+			"told": 8938,
+			"dropped": 0,
+			"causes": {
+				"commanded flank": 2434,
+				"commanded": 7,
+				"common cause": 416,
+				"own senses": 163,
+				"the player": 22
+			},
+			"suspects": 0
+		},
+		{
+			"arm": "orderMuted",
+			"weights": "artifact",
+			"social": true,
+			"orders": false,
+			"played": 456,
+			"composite": 0.6972,
+			"axes": {
+				"responsive": 1,
+				"collective": 0.4375,
+				"adaptive": 0.5,
+				"plausible": 0.7991,
+				"competent": 0.7492
+			},
+			"guards": {
+				"damaged": 0.2187,
+				"severity": 0.1667,
+				"escaped": 0.1354,
+				"contact": 0.4167,
+				"casualties": 0,
+				"duration": 0.9244
+			},
+			"choices": 1299,
+			"bySight": 288,
+			"told": 3892,
+			"dropped": 0,
+			"causes": {
+				"commanded flank": 573,
+				"commanded": 13,
+				"common cause": 394,
+				"own senses": 153,
+				"unproven": 88,
+				"the player": 40
+			},
+			"suspects": 0
+		},
+		{
+			"arm": "bothMuted",
+			"weights": "artifact",
+			"social": false,
+			"orders": false,
+			"played": 456,
+			"composite": 0.6092,
+			"axes": {
+				"responsive": 1,
+				"collective": 0,
+				"adaptive": 0.5,
+				"plausible": 0.7969,
+				"competent": 0.7491
+			},
+			"guards": {
+				"damaged": 0.2396,
+				"severity": 0.1771,
+				"escaped": 0.1354,
+				"contact": 0.4063,
+				"casualties": 0,
+				"duration": 0.9244
+			},
+			"choices": 1037,
+			"bySight": 0,
+			"told": 3892,
+			"dropped": 0,
+			"causes": {
+				"commanded flank": 580,
+				"commanded": 13,
+				"common cause": 395,
+				"own senses": 159,
+				"the player": 48
+			},
+			"suspects": 0
+		}
+	],
+	"falseAlarms": [
+		{
+			"arm": "directed",
+			"quietControlRuns": 80,
+			"quietUnfoundedSpells": 0,
+			"quietUnfoundedMs": 0,
+			"meanUnfoundedRate": 0,
+			"brokenLinkMean": 0,
+			"brokenLinkMax": 0,
+			"brokenLinkCellsPositive": 0,
+			"mutedRelayMean": 0,
+			"mutedRelayMax": 0,
+			"commonCauseMisattributedMean": 0,
+			"straySenses": 0,
+			"hardByType": {}
+		},
+		{
+			"arm": "reference",
+			"quietControlRuns": 80,
+			"quietUnfoundedSpells": 0,
+			"quietUnfoundedMs": 0,
+			"meanUnfoundedRate": 0,
+			"brokenLinkMean": 0,
+			"brokenLinkMax": 0,
+			"brokenLinkCellsPositive": 0,
+			"mutedRelayMean": 0,
+			"mutedRelayMax": 0,
+			"commonCauseMisattributedMean": 0,
+			"straySenses": 0,
+			"hardByType": {}
+		},
+		{
+			"arm": "candidate",
+			"quietControlRuns": 80,
+			"quietUnfoundedSpells": 0,
+			"quietUnfoundedMs": 0,
+			"meanUnfoundedRate": 0,
+			"brokenLinkMean": 0,
+			"brokenLinkMax": 0,
+			"brokenLinkCellsPositive": 0,
+			"mutedRelayMean": 0,
+			"mutedRelayMax": 0,
+			"commonCauseMisattributedMean": 0,
+			"straySenses": 0,
+			"hardByType": {}
+		},
+		{
+			"arm": "socialMuted",
+			"quietControlRuns": 80,
+			"quietUnfoundedSpells": 0,
+			"quietUnfoundedMs": 0,
+			"meanUnfoundedRate": 0,
+			"brokenLinkMean": 0,
+			"brokenLinkMax": 0,
+			"brokenLinkCellsPositive": 0,
+			"mutedRelayMean": 0,
+			"mutedRelayMax": 0,
+			"commonCauseMisattributedMean": 0,
+			"straySenses": 0,
+			"hardByType": {}
+		},
+		{
+			"arm": "orderMuted",
+			"quietControlRuns": 80,
+			"quietUnfoundedSpells": 0,
+			"quietUnfoundedMs": 0,
+			"meanUnfoundedRate": 0,
+			"brokenLinkMean": 0,
+			"brokenLinkMax": 0,
+			"brokenLinkCellsPositive": 0,
+			"mutedRelayMean": 0,
+			"mutedRelayMax": 0,
+			"commonCauseMisattributedMean": 0,
+			"straySenses": 0,
+			"hardByType": {}
+		},
+		{
+			"arm": "bothMuted",
+			"quietControlRuns": 80,
+			"quietUnfoundedSpells": 0,
+			"quietUnfoundedMs": 0,
+			"meanUnfoundedRate": 0,
+			"brokenLinkMean": 0,
+			"brokenLinkMax": 0,
+			"brokenLinkCellsPositive": 0,
+			"mutedRelayMean": 0,
+			"mutedRelayMax": 0,
+			"commonCauseMisattributedMean": 0,
+			"straySenses": 0,
+			"hardByType": {}
+		}
+	],
+	"guardrailsByKind": [
+		{
+			"kind": "encounter",
+			"family": "encounter-cross",
+			"controlChoices": 0,
+			"treatmentChoices": 0,
+			"metrics": {
+				"damaged": {
+					"control": 0.4167,
+					"treatment": 0.4167,
+					"delta": 0
+				},
+				"severity": {
+					"control": 0.2917,
+					"treatment": 0.2917,
+					"delta": 0
+				},
+				"escaped": {
+					"control": 0.2083,
+					"treatment": 0.2083,
+					"delta": 0
+				},
+				"contact": {
+					"control": 0.5417,
+					"treatment": 0.5417,
+					"delta": 0
+				},
+				"casualties": {
+					"control": 0,
+					"treatment": 0,
+					"delta": 0
+				},
+				"duration": {
+					"control": 0.9414,
+					"treatment": 0.9414,
+					"delta": 0
+				}
+			}
+		},
+		{
+			"kind": "getaway",
+			"family": "getaway-back-street",
+			"controlChoices": 0,
+			"treatmentChoices": 0,
+			"metrics": {
+				"damaged": {
+					"control": 0.0417,
+					"treatment": 0.0417,
+					"delta": 0
+				},
+				"severity": {
+					"control": 0.0139,
+					"treatment": 0.0139,
+					"delta": 0
+				},
+				"escaped": {
+					"control": 0.3333,
+					"treatment": 0.3333,
+					"delta": 0
+				},
+				"contact": {
+					"control": 0.1667,
+					"treatment": 0.1667,
+					"delta": 0
+				},
+				"casualties": {
+					"control": 0,
+					"treatment": 0,
+					"delta": 0
+				},
+				"duration": {
+					"control": 0.8692,
+					"treatment": 0.8692,
+					"delta": 0
+				}
+			}
+		},
+		{
+			"kind": "bait",
+			"family": "bait-cell",
+			"controlChoices": 0,
+			"treatmentChoices": 0,
+			"metrics": {
+				"damaged": {
+					"control": 0.25,
+					"treatment": 0.25,
+					"delta": 0
+				},
+				"severity": {
+					"control": 0.2083,
+					"treatment": 0.2083,
+					"delta": 0
+				},
+				"escaped": {
+					"control": 0.3333,
+					"treatment": 0.3333,
+					"delta": 0
+				},
+				"contact": {
+					"control": 0.625,
+					"treatment": 0.625,
+					"delta": 0
+				},
+				"casualties": {
+					"control": 0,
+					"treatment": 0,
+					"delta": 0
+				},
+				"duration": {
+					"control": 0.7954,
+					"treatment": 0.7954,
+					"delta": 0
+				}
+			}
+		},
+		{
+			"kind": "passing",
+			"family": "passing-smoke",
+			"controlChoices": 0,
+			"treatmentChoices": 124,
+			"metrics": {
+				"damaged": {
+					"control": 0.2083,
+					"treatment": 0.2083,
+					"delta": 0
+				},
+				"severity": {
+					"control": 0.0972,
+					"treatment": 0.125,
+					"delta": 0.0278
+				},
+				"escaped": {
+					"control": 0.0833,
+					"treatment": 0.1667,
+					"delta": 0.0833
+				},
+				"contact": {
+					"control": 0.4167,
+					"treatment": 0.4583,
+					"delta": 0.0417
+				},
+				"casualties": {
+					"control": 0,
+					"treatment": 0,
+					"delta": 0
+				},
+				"duration": {
+					"control": 0.9593,
+					"treatment": 0.9027,
+					"delta": -0.0565
+				}
+			}
+		}
+	],
+	"chains": [
+		{
+			"size": 3,
+			"towns": 24,
+			"eligibleLinks": 44,
+			"bySight": 40,
+			"noticed": 40,
+			"wholeChains": 16,
+			"leakedChains": 4,
+			"outcomes": {
+				"by sight": 40,
+				"another way": 4,
+				"unmoved": 4
+			},
+			"medianAfterMs": 200
+		},
+		{
+			"size": 5,
+			"towns": 24,
+			"eligibleLinks": 48,
+			"bySight": 40,
+			"noticed": 40,
+			"wholeChains": 16,
+			"leakedChains": 0,
+			"outcomes": {
+				"by sight": 40,
+				"unmoved": 8
+			},
+			"medianAfterMs": 200
+		}
+	],
+	"stress": {
+		"note": "Over-cap simulation probes (20 and 50 Scouts, 40 replacement runs kept in primary). Never mixed into verdicts or live cap (16).",
+		"cohorts": [
+			{
+				"scouts": 20,
+				"kind": "colony",
+				"arm": "directed",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 6634,
+				"maxMs": 6659,
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 20,
+				"kind": "encounter",
+				"arm": "directed",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 7729,
+				"maxMs": 8310,
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 20,
+				"kind": "colony",
+				"arm": "reference",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 6982,
+				"maxMs": 8168,
+				"told": 827,
+				"chose": 18,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 20,
+				"kind": "encounter",
+				"arm": "reference",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 7596,
+				"maxMs": 8432,
+				"told": 453,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 20,
+				"kind": "colony",
+				"arm": "social-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 5818,
+				"maxMs": 5957,
+				"told": 748,
+				"chose": 17,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 20,
+				"kind": "encounter",
+				"arm": "social-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 5341,
+				"maxMs": 5874,
+				"told": 453,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 20,
+				"kind": "colony",
+				"arm": "orders-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 5823,
+				"maxMs": 6483,
+				"told": 827,
+				"chose": 18,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 20,
+				"kind": "encounter",
+				"arm": "orders-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 6035,
+				"maxMs": 6516,
+				"told": 453,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 20,
+				"kind": "colony",
+				"arm": "both-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 5548,
+				"maxMs": 5753,
+				"told": 748,
+				"chose": 17,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 20,
+				"kind": "encounter",
+				"arm": "both-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 4949,
+				"maxMs": 5027,
+				"told": 453,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 50,
+				"kind": "colony",
+				"arm": "directed",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 14900,
+				"maxMs": 15430,
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 50,
+				"kind": "encounter",
+				"arm": "directed",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 14659,
+				"maxMs": 15119,
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 50,
+				"kind": "colony",
+				"arm": "reference",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 15195,
+				"maxMs": 15554,
+				"told": 1205,
+				"chose": 27,
+				"social": 1,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 50,
+				"kind": "encounter",
+				"arm": "reference",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 14556,
+				"maxMs": 14990,
+				"told": 1455,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 50,
+				"kind": "colony",
+				"arm": "social-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 13294,
+				"maxMs": 13397,
+				"told": 1125,
+				"chose": 25,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 50,
+				"kind": "encounter",
+				"arm": "social-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 11409,
+				"maxMs": 12256,
+				"told": 1455,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 50,
+				"kind": "colony",
+				"arm": "orders-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 15047,
+				"maxMs": 15307,
+				"told": 1205,
+				"chose": 27,
+				"social": 1,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 50,
+				"kind": "encounter",
+				"arm": "orders-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 15111,
+				"maxMs": 16736,
+				"told": 1455,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 50,
+				"kind": "colony",
+				"arm": "both-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 13631,
+				"maxMs": 14153,
+				"told": 1125,
+				"chose": 25,
+				"social": 0,
+				"ordersReceived": 0
+			},
+			{
+				"scouts": 50,
+				"kind": "encounter",
+				"arm": "both-muted",
+				"planned": 3,
+				"eligible": 3,
+				"leaks": 0,
+				"meanMs": 11000,
+				"maxMs": 11794,
+				"told": 1455,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0
+			}
+		],
+		"rows": [
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-01/seen/n20/directed",
+				"town": "development-01",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 6617,
+				"digest": "95c68466214478ce00742f3e3d364858a511eb9f7fe7157e199c605258258941",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-01/seen/n20 --arms directed --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-01/ride/n20l1/directed",
+				"town": "development-01",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 7065,
+				"digest": "07ec789b54a65df4cd0ff505fff2cdd701a8228a7ccc536b1ebb28c53b4db510",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 1315271014 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony directed"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-01/seen/n20/reference",
+				"town": "development-01",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 8168,
+				"digest": "2c2390748b5d5a5675ee0c3dadd105e8bdc117e083e9a8d9e2fb9e39708d5f67",
+				"leaks": [],
+				"told": 275,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-01/seen/n20 --arms reference --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-01/ride/n20l1/reference",
+				"town": "development-01",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 8432,
+				"digest": "07ec789b54a65df4cd0ff505fff2cdd701a8228a7ccc536b1ebb28c53b4db510",
+				"leaks": [],
+				"told": 453,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 1315271014 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony reference"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-01/seen/n20/social-muted",
+				"town": "development-01",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5864,
+				"digest": "5e4b6d7dff24e05ad9f082a81fa8096467eb95f3ae1caf9d2fb6d7f22bce68cd",
+				"leaks": [],
+				"told": 275,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-01/seen/n20 --arms social-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-01/ride/n20l1/social-muted",
+				"town": "development-01",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5874,
+				"digest": "8671783ffe65ea620d71cfe6f923baedcf6cf9763237ec051fcfcee82c6ee011",
+				"leaks": [],
+				"told": 453,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 1315271014 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony social-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-01/seen/n20/orders-muted",
+				"town": "development-01",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 6483,
+				"digest": "2c2390748b5d5a5675ee0c3dadd105e8bdc117e083e9a8d9e2fb9e39708d5f67",
+				"leaks": [],
+				"told": 275,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-01/seen/n20 --arms orders-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-01/ride/n20l1/orders-muted",
+				"town": "development-01",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 6516,
+				"digest": "07ec789b54a65df4cd0ff505fff2cdd701a8228a7ccc536b1ebb28c53b4db510",
+				"leaks": [],
+				"told": 453,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 1315271014 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony orders-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-01/seen/n20/both-muted",
+				"town": "development-01",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5753,
+				"digest": "5e4b6d7dff24e05ad9f082a81fa8096467eb95f3ae1caf9d2fb6d7f22bce68cd",
+				"leaks": [],
+				"told": 275,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-01/seen/n20 --arms both-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-01/ride/n20l1/both-muted",
+				"town": "development-01",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5027,
+				"digest": "8671783ffe65ea620d71cfe6f923baedcf6cf9763237ec051fcfcee82c6ee011",
+				"leaks": [],
+				"told": 453,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 1315271014 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony both-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-01/seen/n50/directed",
+				"town": "development-01",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 15430,
+				"digest": "66a61632beb540439876632d6d78123432ce9fb7f130d9ea838108427eeb8f4b",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-01/seen/n50 --arms directed --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-01/ride/n50l1/directed",
+				"town": "development-01",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 15119,
+				"digest": "c1467f5971fe5d7239bcebd6787619b417b16781403fea16d4ed42e18c449cd8",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 1315271014 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony directed"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-01/seen/n50/reference",
+				"town": "development-01",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 14932,
+				"digest": "d3db2f3c99ee69275c8029e1dda31ed04ae033172a1936303f39fcd4d7c7a843",
+				"leaks": [],
+				"told": 275,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-01/seen/n50 --arms reference --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-01/ride/n50l1/reference",
+				"town": "development-01",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 14250,
+				"digest": "c1467f5971fe5d7239bcebd6787619b417b16781403fea16d4ed42e18c449cd8",
+				"leaks": [],
+				"told": 1455,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 1315271014 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony reference"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-01/seen/n50/social-muted",
+				"town": "development-01",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 13397,
+				"digest": "8a1b797639d9cbab68e725e299c19a6615db9dcd66e04434e5a9707be617dec1",
+				"leaks": [],
+				"told": 275,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-01/seen/n50 --arms social-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-01/ride/n50l1/social-muted",
+				"town": "development-01",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 11622,
+				"digest": "78a00093d5be9aaf333490fc62df5643efa52513265d6cee5ed6d0f61ad536eb",
+				"leaks": [],
+				"told": 1455,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 1315271014 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony social-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-01/seen/n50/orders-muted",
+				"town": "development-01",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 15084,
+				"digest": "d3db2f3c99ee69275c8029e1dda31ed04ae033172a1936303f39fcd4d7c7a843",
+				"leaks": [],
+				"told": 275,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-01/seen/n50 --arms orders-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-01/ride/n50l1/orders-muted",
+				"town": "development-01",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 14136,
+				"digest": "c1467f5971fe5d7239bcebd6787619b417b16781403fea16d4ed42e18c449cd8",
+				"leaks": [],
+				"told": 1455,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 1315271014 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony orders-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-01/seen/n50/both-muted",
+				"town": "development-01",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 13526,
+				"digest": "8a1b797639d9cbab68e725e299c19a6615db9dcd66e04434e5a9707be617dec1",
+				"leaks": [],
+				"told": 275,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-01/seen/n50 --arms both-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-01/ride/n50l1/both-muted",
+				"town": "development-01",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 11464,
+				"digest": "78a00093d5be9aaf333490fc62df5643efa52513265d6cee5ed6d0f61ad536eb",
+				"leaks": [],
+				"told": 1455,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 1315271014 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony both-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-02/seen/n20/directed",
+				"town": "development-02",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 6627,
+				"digest": "4e91a88436174f77186b978840edd227628cc72faf4a2675f90ccca6d1ec2ab1",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-02/seen/n20 --arms directed --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-02/ride/n20l1/directed",
+				"town": "development-02",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 7812,
+				"digest": "918b194fb2a8573289a098c2e0d7074010505717b1f2a7db21c4bbade6dccaaf",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 742573051 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony directed"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-02/seen/n20/reference",
+				"town": "development-02",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 6408,
+				"digest": "afa124a82df21fc0db5f1acf4337a4790aa1219939cfce1b1a5524c78d5fa147",
+				"leaks": [],
+				"told": 185,
+				"chose": 4,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-02/seen/n20 --arms reference --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-02/ride/n20l1/reference",
+				"town": "development-02",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 7291,
+				"digest": "918b194fb2a8573289a098c2e0d7074010505717b1f2a7db21c4bbade6dccaaf",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 742573051 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony reference"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-02/seen/n20/social-muted",
+				"town": "development-02",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5634,
+				"digest": "afa124a82df21fc0db5f1acf4337a4790aa1219939cfce1b1a5524c78d5fa147",
+				"leaks": [],
+				"told": 185,
+				"chose": 4,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-02/seen/n20 --arms social-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-02/ride/n20l1/social-muted",
+				"town": "development-02",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5041,
+				"digest": "dfac4d26ee62a800d7922314b17ca9a9d3d66e1b4e88146c2363b06052595663",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 742573051 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony social-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-02/seen/n20/orders-muted",
+				"town": "development-02",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5441,
+				"digest": "afa124a82df21fc0db5f1acf4337a4790aa1219939cfce1b1a5524c78d5fa147",
+				"leaks": [],
+				"told": 185,
+				"chose": 4,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-02/seen/n20 --arms orders-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-02/ride/n20l1/orders-muted",
+				"town": "development-02",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5623,
+				"digest": "918b194fb2a8573289a098c2e0d7074010505717b1f2a7db21c4bbade6dccaaf",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 742573051 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony orders-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-02/seen/n20/both-muted",
+				"town": "development-02",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5408,
+				"digest": "afa124a82df21fc0db5f1acf4337a4790aa1219939cfce1b1a5524c78d5fa147",
+				"leaks": [],
+				"told": 185,
+				"chose": 4,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-02/seen/n20 --arms both-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-02/ride/n20l1/both-muted",
+				"town": "development-02",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 4855,
+				"digest": "dfac4d26ee62a800d7922314b17ca9a9d3d66e1b4e88146c2363b06052595663",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 742573051 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony both-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-02/seen/n50/directed",
+				"town": "development-02",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 14245,
+				"digest": "803edb5e3d4dbad9af131bca4300c53df512eb9b4d5d5206bc54d19e0e9f14dd",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-02/seen/n50 --arms directed --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-02/ride/n50l1/directed",
+				"town": "development-02",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 13987,
+				"digest": "02634c05034cd6f3469776c295dd7045245fa1ef3eb5f6f5232cac4dafbc87e9",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 742573051 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony directed"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-02/seen/n50/reference",
+				"town": "development-02",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 15098,
+				"digest": "5c0b7beae6caf7196e2b2944589b63100a0f72ed92d1353846014920eb3aecd0",
+				"leaks": [],
+				"told": 291,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-02/seen/n50 --arms reference --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-02/ride/n50l1/reference",
+				"town": "development-02",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 14429,
+				"digest": "02634c05034cd6f3469776c295dd7045245fa1ef3eb5f6f5232cac4dafbc87e9",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 742573051 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony reference"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-02/seen/n50/social-muted",
+				"town": "development-02",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 13158,
+				"digest": "f778ff3a6978382358bd4532e833ba9ead0fdac88d40cad9b5914a0f5a37ae1d",
+				"leaks": [],
+				"told": 291,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-02/seen/n50 --arms social-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-02/ride/n50l1/social-muted",
+				"town": "development-02",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 12256,
+				"digest": "19e16a968bc21d029d9dde841e332e18f510e3b308f0e49c7670e1da902cbe6c",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 742573051 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony social-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-02/seen/n50/orders-muted",
+				"town": "development-02",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 15307,
+				"digest": "5c0b7beae6caf7196e2b2944589b63100a0f72ed92d1353846014920eb3aecd0",
+				"leaks": [],
+				"told": 291,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-02/seen/n50 --arms orders-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-02/ride/n50l1/orders-muted",
+				"town": "development-02",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 16736,
+				"digest": "02634c05034cd6f3469776c295dd7045245fa1ef3eb5f6f5232cac4dafbc87e9",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 742573051 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony orders-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-02/seen/n50/both-muted",
+				"town": "development-02",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 13214,
+				"digest": "f778ff3a6978382358bd4532e833ba9ead0fdac88d40cad9b5914a0f5a37ae1d",
+				"leaks": [],
+				"told": 291,
+				"chose": 6,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-02/seen/n50 --arms both-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-02/ride/n50l1/both-muted",
+				"town": "development-02",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 11794,
+				"digest": "19e16a968bc21d029d9dde841e332e18f510e3b308f0e49c7670e1da902cbe6c",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 742573051 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony both-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-03/seen/n20/directed",
+				"town": "development-03",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 6659,
+				"digest": "19c94fdb94e43985dae3b8c3a0a54b6996229f911fce208a6f06605f0757857a",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-03/seen/n20 --arms directed --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-03/ride/n20l1/directed",
+				"town": "development-03",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 8310,
+				"digest": "27e5ab8526b42014ed2385fc37db3ae026971f3590e676ec7d47ca4384497451",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 132066103 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony directed"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-03/seen/n20/reference",
+				"town": "development-03",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 6370,
+				"digest": "2e40a682e7bc6ef9d4410ac6e18f39c54027dc60055bd720e38a301a09ac82c0",
+				"leaks": [],
+				"told": 367,
+				"chose": 8,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-03/seen/n20 --arms reference --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-03/ride/n20l1/reference",
+				"town": "development-03",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 7065,
+				"digest": "27e5ab8526b42014ed2385fc37db3ae026971f3590e676ec7d47ca4384497451",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 132066103 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony reference"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-03/seen/n20/social-muted",
+				"town": "development-03",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5957,
+				"digest": "50f57e87b6af43e15aac70dbc04666337d054b9e4a3528b9454acc89e33e6ebc",
+				"leaks": [],
+				"told": 288,
+				"chose": 7,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-03/seen/n20 --arms social-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-03/ride/n20l1/social-muted",
+				"town": "development-03",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5109,
+				"digest": "47480662fdc88d9b51279c615ef2819dfa32708c3fe1daff2f9c2ef2dd7163f7",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 132066103 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony social-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-03/seen/n20/orders-muted",
+				"town": "development-03",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5545,
+				"digest": "2e40a682e7bc6ef9d4410ac6e18f39c54027dc60055bd720e38a301a09ac82c0",
+				"leaks": [],
+				"told": 367,
+				"chose": 8,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-03/seen/n20 --arms orders-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-03/ride/n20l1/orders-muted",
+				"town": "development-03",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5966,
+				"digest": "27e5ab8526b42014ed2385fc37db3ae026971f3590e676ec7d47ca4384497451",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 132066103 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony orders-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-03/seen/n20/both-muted",
+				"town": "development-03",
+				"scenario": "seen",
+				"scouts": 20,
+				"soldiers": 0,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 5483,
+				"digest": "50f57e87b6af43e15aac70dbc04666337d054b9e4a3528b9454acc89e33e6ebc",
+				"leaks": [],
+				"told": 288,
+				"chose": 7,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-03/seen/n20 --arms both-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-03/ride/n20l1/both-muted",
+				"town": "development-03",
+				"scenario": "ride",
+				"scouts": 20,
+				"soldiers": 1,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 4965,
+				"digest": "47480662fdc88d9b51279c615ef2819dfa32708c3fe1daff2f9c2ef2dd7163f7",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 132066103 --rng 1 --scouts 20 --soldiers 1 --seconds 90 --colony both-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-03/seen/n50/directed",
+				"town": "development-03",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 15025,
+				"digest": "8b26cb86dfee048adcdce50e1692a299809712d7a86f87ccf6f769c41578fc8d",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-03/seen/n50 --arms directed --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-03/ride/n50l1/directed",
+				"town": "development-03",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "directed",
+				"eligible": true,
+				"why": null,
+				"ms": 14872,
+				"digest": "5138d08619eca6d325f92b27009ca337c9223288cbfa6c5e5fa252b153ff7e38",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 132066103 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony directed"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-03/seen/n50/reference",
+				"town": "development-03",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 15554,
+				"digest": "aaa841610e94d82e5cdb0cd721be20fb72a1512a4b08826185b0c4a03872d539",
+				"leaks": [],
+				"told": 639,
+				"chose": 15,
+				"social": 1,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-03/seen/n50 --arms reference --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-03/ride/n50l1/reference",
+				"town": "development-03",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "reference",
+				"eligible": true,
+				"why": null,
+				"ms": 14990,
+				"digest": "5138d08619eca6d325f92b27009ca337c9223288cbfa6c5e5fa252b153ff7e38",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 132066103 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony reference"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-03/seen/n50/social-muted",
+				"town": "development-03",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 13328,
+				"digest": "38152e2c5845583ebfcc4d24c23d8abbd4789590e987eceac2073eb21f8b4e6f",
+				"leaks": [],
+				"told": 559,
+				"chose": 13,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-03/seen/n50 --arms social-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-03/ride/n50l1/social-muted",
+				"town": "development-03",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "social-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 10348,
+				"digest": "0d31f4d14b6ef3ccc9c388b290516b92b4ae29f6a98d9b2e5e032a765c1a51b4",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 132066103 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony social-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-03/seen/n50/orders-muted",
+				"town": "development-03",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 14751,
+				"digest": "aaa841610e94d82e5cdb0cd721be20fb72a1512a4b08826185b0c4a03872d539",
+				"leaks": [],
+				"told": 639,
+				"chose": 15,
+				"social": 1,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-03/seen/n50 --arms orders-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-03/ride/n50l1/orders-muted",
+				"town": "development-03",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "orders-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 14462,
+				"digest": "5138d08619eca6d325f92b27009ca337c9223288cbfa6c5e5fa252b153ff7e38",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 132066103 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony orders-muted"
+			},
+			{
+				"kind": "colony",
+				"id": "stress/colony/development-03/seen/n50/both-muted",
+				"town": "development-03",
+				"scenario": "seen",
+				"scouts": 50,
+				"soldiers": 0,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 14153,
+				"digest": "38152e2c5845583ebfcc4d24c23d8abbd4789590e987eceac2073eb21f8b4e6f",
+				"leaks": [],
+				"told": 559,
+				"chose": 13,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/colony.play.ts --case development-03/seen/n50 --arms both-muted --seconds 120"
+			},
+			{
+				"kind": "encounter",
+				"id": "stress/encounter/development-03/ride/n50l1/both-muted",
+				"town": "development-03",
+				"scenario": "ride",
+				"scouts": 50,
+				"soldiers": 1,
+				"arm": "both-muted",
+				"eligible": true,
+				"why": null,
+				"ms": 9742,
+				"digest": "0d31f4d14b6ef3ccc9c388b290516b92b4ae29f6a98d9b2e5e032a765c1a51b4",
+				"leaks": [],
+				"told": 0,
+				"chose": 0,
+				"social": 0,
+				"ordersReceived": 0,
+				"replay": "npx tsx tools/invid/swarm/runner.ts --scenario ride --town 132066103 --rng 1 --scouts 50 --soldiers 1 --seconds 90 --colony both-muted"
+			}
+		]
+	},
+	"scriptRehearsal": [
+		{
+			"split": "validation",
+			"planned": 216,
+			"staged": 216,
+			"played": 216,
+			"stageFaults": [],
+			"broken": [],
+			"hard": [],
+			"strays": []
+		},
+		{
+			"split": "final",
+			"planned": 216,
+			"staged": 216,
+			"played": 216,
+			"stageFaults": [],
+			"broken": [],
+			"hard": [],
+			"strays": []
+		},
+		{
+			"split": "reserve",
+			"planned": 216,
+			"staged": 200,
+			"played": 200,
+			"stageFaults": [
+				"development-02/relay/linked/n5l0: no ground for relay-rise",
+				"development-02/relay/linked/n5l0: no ground for relay-rise",
+				"development-02/relay/muted/n5l0: no ground for relay-rise",
+				"development-02/relay/muted/n5l0: no ground for relay-rise",
+				"development-02/relay/broken/n5l0: no ground for relay-rise",
+				"development-02/relay/broken/n5l0: no ground for relay-rise",
+				"development-02/relay/common/n5l0: no ground for relay-rise",
+				"development-02/relay/common/n5l0: no ground for relay-rise",
+				"development-03/relay/linked/n5l0: no ground for relay-rise",
+				"development-03/relay/linked/n5l0: no ground for relay-rise",
+				"development-03/relay/muted/n5l0: no ground for relay-rise",
+				"development-03/relay/muted/n5l0: no ground for relay-rise",
+				"development-03/relay/broken/n5l0: no ground for relay-rise",
+				"development-03/relay/broken/n5l0: no ground for relay-rise",
+				"development-03/relay/common/n5l0: no ground for relay-rise",
+				"development-03/relay/common/n5l0: no ground for relay-rise"
+			],
+			"broken": [],
+			"hard": [],
+			"strays": [
+				"directed development-01/leaderless/killed/n5l1: 1 mine:693:0",
+				"reference development-01/leaderless/killed/n5l1: 1 mine:693:0",
+				"directed development-01/leaderless/living/n5l1: 1 mine:693:0",
+				"reference development-01/leaderless/living/n5l1: 1 mine:693:0",
+				"directed development-02/leaderless/killed/n5l1: 3 mine:693:0",
+				"directed development-02/leaderless/killed/n5l1: 1 mine:693:0",
+				"directed development-02/leaderless/killed/n5l1: 1 pane:25.0.3.27.22",
+				"reference development-02/leaderless/killed/n5l1: 3 mine:693:0",
+				"reference development-02/leaderless/killed/n5l1: 1 mine:693:0",
+				"reference development-02/leaderless/killed/n5l1: 1 pane:25.0.3.27.22",
+				"directed development-02/leaderless/living/n5l1: 3 mine:693:0",
+				"directed development-02/leaderless/living/n5l1: 1 mine:693:0",
+				"directed development-02/leaderless/living/n5l1: 1 pane:25.0.3.27.22",
+				"reference development-02/leaderless/living/n5l1: 3 mine:693:0",
+				"reference development-02/leaderless/living/n5l1: 1 mine:693:0",
+				"reference development-02/leaderless/living/n5l1: 1 pane:25.0.3.27.22",
+				"directed development-04/leaderless/killed/n5l1: 4 mine:693:0",
+				"directed development-04/leaderless/killed/n5l1: 2 mine:693:0",
+				"reference development-04/leaderless/killed/n5l1: 4 mine:693:0",
+				"reference development-04/leaderless/killed/n5l1: 2 mine:693:0",
+				"directed development-04/leaderless/living/n5l1: 4 mine:693:0",
+				"directed development-04/leaderless/living/n5l1: 2 mine:693:0",
+				"reference development-04/leaderless/living/n5l1: 4 mine:693:0",
+				"reference development-04/leaderless/living/n5l1: 2 mine:693:0"
+			]
+		}
+	],
+	"contradictions": [
+		{
+			"category": "reach-failure",
+			"case": "development-02/reach/open/n1l0",
+			"arm": "candidate",
+			"digest": "839457cc8988d45bfbaa857c2f63bd1c8dfdc78830aeff136a9c8f4bb35ac1f0",
+			"summary": "Hand-set v2 scored 0.5 on reach (arrived=0, gaveUp=1): stretch=0.3 declines inspection beyond ~25 m.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-02/reach/open/n1l0 --arm reference"
+		},
+		{
+			"category": "reach-failure",
+			"case": "development-02/reach/open/n5l0",
+			"arm": "candidate",
+			"digest": "48a330adbce4f71d40e8cb352d6488a9a1d5dd4709fae7708a8e325363e954ef",
+			"summary": "Hand-set v2 scored 0.499 on reach (arrived=0, gaveUp=0.999): stretch=0.3 declines inspection beyond ~25 m.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-02/reach/open/n5l0 --arm reference"
+		},
+		{
+			"category": "reach-failure",
+			"case": "development-02/reach/open/n16l1",
+			"arm": "candidate",
+			"digest": "bdf7a33fc74ec88463b656e3d4c9ef6ffb08974a51cccb2bca497bb953747a74",
+			"summary": "Hand-set v2 scored 0.499 on reach (arrived=0, gaveUp=0.999): stretch=0.3 declines inspection beyond ~25 m.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-02/reach/open/n16l1 --arm reference"
+		},
+		{
+			"category": "reach-failure",
+			"case": "development-03/reach/open/n1l0",
+			"arm": "candidate",
+			"digest": "d4174a49c440fc232137651357a1c5bda471444b108aabbc1a5f90fdb207711c",
+			"summary": "Hand-set v2 scored 0.5 on reach (arrived=0, gaveUp=1): stretch=0.3 declines inspection beyond ~25 m.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-03/reach/open/n1l0 --arm reference"
+		},
+		{
+			"category": "collective-stall",
+			"case": "development-01/relay/linked/n3l0",
+			"arm": "candidate",
+			"digest": "431a0d37a22371e45c7ddb73cca8ce34add956cb2c10e26c9f233580bb6c14f5",
+			"summary": "Relay capped at 0.5 (soon=1, came=0): downstream Scouts only glance at what the neighbor looked at and never walk to the patch.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-01/relay/linked/n3l0 --arm reference"
+		},
+		{
+			"category": "collective-stall",
+			"case": "development-01/relay/linked/n5l0",
+			"arm": "candidate",
+			"digest": "6d55d1b84b3dc42aa6a2ccf3da005ec6a411e4011677eae0be32cc9bd68c6a11",
+			"summary": "Relay capped at 0.5 (soon=1, came=0): downstream Scouts only glance at what the neighbor looked at and never walk to the patch.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-01/relay/linked/n5l0 --arm reference"
+		},
+		{
+			"category": "guardrail-shift",
+			"case": "development-01/passing/play/n1l0",
+			"arm": "candidate",
+			"digest": "e96c2a4e85871892a32bc4732ee73eb0dd930de89bdde8bfef278c83378e9a2d",
+			"summary": "Difficulty/outcome shifted against Directed C: contact 0->1.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-01/passing/play/n1l0 --arm reference"
+		},
+		{
+			"category": "guardrail-shift",
+			"case": "development-01/passing/play/n5l1",
+			"arm": "candidate",
+			"digest": "f21b3d041c5bd48487c79d76d04a9538c634a84fd3da16655883b4b903c40968",
+			"summary": "Difficulty/outcome shifted against Directed C: severity 0.33->1.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-01/passing/play/n5l1 --arm reference"
+		},
+		{
+			"category": "guardrail-shift",
+			"case": "development-02/passing/play/n1l0",
+			"arm": "candidate",
+			"digest": "3247de7319908730923931ff3a11a092d0d9a7ad1134ec827e4de06e8b2f6903",
+			"summary": "Difficulty/outcome shifted against Directed C: escaped 0->1.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-02/passing/play/n1l0 --arm reference"
+		},
+		{
+			"category": "guardrail-shift",
+			"case": "development-02/passing/play/n5l1",
+			"arm": "candidate",
+			"digest": "1944e4105cf77f263ddf69f0f8b3e3ba53cc0c62a60b97d4c1a6da6ddfee4eb5",
+			"summary": "Difficulty/outcome shifted against Directed C: escaped 1->0.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-02/passing/play/n5l1 --arm reference"
+		},
+		{
+			"category": "chain-leak-or-fail",
+			"case": "development-04/relay/linked/n3l0",
+			"arm": "candidate",
+			"digest": null,
+			"summary": "Hidden-link control leaked: third Scout moved as soon with its link to the second Scout hidden (1->2 by sight; 2->3 another way).",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --chains 3 --towns 24"
+		},
+		{
+			"category": "chain-leak-or-fail",
+			"case": "development-06/relay/linked/n3l0",
+			"arm": "candidate",
+			"digest": null,
+			"summary": "Hidden-link control leaked: third Scout moved as soon with its link to the second Scout hidden (1->2 by sight; 2->3 another way).",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --chains 3 --towns 24"
+		},
+		{
+			"category": "chain-leak-or-fail",
+			"case": "development-13/relay/linked/n3l0",
+			"arm": "candidate",
+			"digest": null,
+			"summary": "Hidden-link control leaked: third Scout moved as soon with its link to the second Scout hidden (1->2 by sight; 2->3 another way).",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --chains 3 --towns 24"
+		},
+		{
+			"category": "chain-leak-or-fail",
+			"case": "development-10/relay/linked/n3l0",
+			"arm": "candidate",
+			"digest": null,
+			"summary": "Chain did not complete by sight: 1->2 by sight; 2->3 unmoved.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-10/relay/linked/n3l0 --arm reference"
+		},
+		{
+			"category": "chain-leak-or-fail",
+			"case": "development-16/relay/linked/n3l0",
+			"arm": "candidate",
+			"digest": null,
+			"summary": "Chain did not complete by sight: 1->2 by sight; 2->3 unmoved.",
+			"replay": "npx tsx tools/invid/swarm/v2/trial.ts --case development-16/relay/linked/n3l0 --arm reference"
+		}
+	],
+	"costs": {
+		"workers": 4,
+		"primaryWallSeconds": 2717,
+		"primaryRuns": 2776,
+		"primaryRunsPerHour": 3678,
+		"primaryPeakWorkerRssMb": 474,
+		"chainsWallSeconds": 130,
+		"stressWallSeconds": 167.4,
+		"rehearsalWallSeconds": 631,
+		"perSizeMeanMs": {
+			"1": 1288,
+			"3": 1839,
+			"5": 3237,
+			"10": 4102,
+			"16": 7052
+		}
+	},
+	"pillars": {
+		"learning": "No learned table qualified. #4068 validation rejected challenger f141174e904f (rejected, better=false, learned=false), exported nothing, and left protected splits sealed. On development, candidate uses hand-set v2-reference (learning contrast delta=0, outcome=negative).",
+		"causalPropagation": "Social sight (socialMuted->candidate on relay): delta=0.4375 [0.3407, 0.5343], outcome=positive (cause=true); without orders (interplay, bothMuted->orderMuted on relay): delta=0.4375 [0.3407, 0.5343], outcome=positive. Delivered Soldier orders (orderMuted->candidate, excluding leaderless; programmed, never emergent): delta=0 [0, 0], outcome=inconclusive. Chains of 3 at 3 and 5 Scouts pass glances by sight, never patch arrival, and show hidden-link leaks where booked plants or bodies intervene.",
+		"playability": "Earth ships Directed C unchanged by default; hand-set v2 stays opt-in (?colony=reference / Options > Experimental > Invid colony). Automated scores are proxies, not proof of believability; visual legibility, pacing and feel require David's own eye (blind pairs and 5-minute observer links in colony.mode.md). Guardrails enforce two-sided equivalence against Directed C with no reward for lethality (Decision 0021).",
+		"performance": "Runtime benchmarks (colony.bench.md) stay within the <1 ms p95 simulation budget at 16 units in quiet (+0.06 ms), player (+0.09 ms) and blasts (+0.26 ms) on desktop, but exceed 1 ms in a synthetic 96-event flood (2.69 ms at 16, 1.06 ms at 10) and in emulated 4.6x slowed Chromium (2.55 ms in blasts, 7.37 ms in flood). Physical phone hardware remains unmeasured. Offline development diagnosis ran 2776 primary encounters in 2717 s (3678 runs/h, peak worker RSS 474 MB)."
+	},
+	"replays": [
+		{
+			"label": "Development relay (social on)",
+			"case": "development-01/relay/linked/n5l0",
+			"arm": "candidate",
+			"digest": "6d55d1b84b3dc42aa6a2ccf3da005ec6a411e4011677eae0be32cc9bd68c6a11",
+			"command": "npx tsx tools/invid/swarm/v2/trial.ts --case development-01/relay/linked/n5l0 --arm candidate"
+		},
+		{
+			"label": "Development relay (social muted)",
+			"case": "development-01/relay/linked/n5l0",
+			"arm": "socialMuted",
+			"digest": "4ac74894305c76d792fd9dbd5473ca4321899360cfe0b8fc13de14d9757ace65",
+			"command": "npx tsx tools/invid/swarm/v2/trial.ts --case development-01/relay/linked/n5l0 --arm socialMuted"
+		},
+		{
+			"label": "Development leaderless (orders on)",
+			"case": "development-01/leaderless/killed/n5l1",
+			"arm": "candidate",
+			"digest": "fbb3636845024321db3d97c1db0290df2aeebf4c4a005d4c6a95fd9c12f42327",
+			"command": "npx tsx tools/invid/swarm/v2/trial.ts --case development-01/leaderless/killed/n5l1 --arm candidate"
+		},
+		{
+			"label": "Development leaderless (orders muted)",
+			"case": "development-01/leaderless/killed/n5l1",
+			"arm": "orderMuted",
+			"digest": "da8b332f3a48f40854ec6942d183066c782c3d16d2bd3c61d54f3fbd8911f2c6",
+			"command": "npx tsx tools/invid/swarm/v2/trial.ts --case development-01/leaderless/killed/n5l1 --arm orderMuted"
+		},
+		{
+			"label": "Development passing (Directed C)",
+			"case": "development-01/passing/play/n5l1",
+			"arm": "directed",
+			"digest": "eee4dab3c0d9c48e370067fc06f0db41208752f04799beca6b8173b168538d6a",
+			"command": "npx tsx tools/invid/swarm/v2/trial.ts --case development-01/passing/play/n5l1 --arm directed"
+		},
+		{
+			"label": "Development passing (hand-set v2)",
+			"case": "development-01/passing/play/n5l1",
+			"arm": "reference",
+			"digest": "f21b3d041c5bd48487c79d76d04a9538c634a84fd3da16655883b4b903c40968",
+			"command": "npx tsx tools/invid/swarm/v2/trial.ts --case development-01/passing/play/n5l1 --arm reference"
+		},
+		{
+			"label": "Development reach (hand-set v2)",
+			"case": "development-02/reach/open/n5l0",
+			"arm": "reference",
+			"digest": "48a330adbce4f71d40e8cb352d6488a9a1d5dd4709fae7708a8e325363e954ef",
+			"command": "npx tsx tools/invid/swarm/v2/trial.ts --case development-02/reach/open/n5l0 --arm reference"
+		}
+	]
+}

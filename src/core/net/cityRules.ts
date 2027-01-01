@@ -14,10 +14,21 @@
  */
 import { BOOST_WAKE, pickBoostWake } from '../city/boostWake';
 import { groundTop } from '../city/ground';
+import { pickAlphaHives } from '../earth/alphaHives';
+import { atHive } from '../earth/hive';
+import { guardWorld, HIVE_CODE, type HiveRules } from '../earth/hiveStep';
+import { ALPHA_HANGAR, atHangar } from '../earth/alphaHangar';
+import { ALPHA_FLIGHT_CODE } from '../earth/alphaFlightStep';
+import { ALPHA_HANGAR_CODE } from '../earth/alphaHangarStep';
+import { GAS_PUMPS, pickGasPumps } from '../earth/gasPumps';
+import { GAS_PUMP_CODE, gasStations } from '../earth/gasPumpStep';
 import { MINE, mineSpots, pickShotMines } from '../earth/mines';
+import { pickMineRide } from '../earth/mineSaddle';
 import {
 	INVID_WAVE_CODE,
 	INVID_WAVES,
+	pickEarthEndless,
+	pickEarthWaves,
 	pickOpening,
 	wavesOnEarth,
 	type InvidWaveRules
@@ -25,16 +36,20 @@ import {
 import { outwards, RINGS } from '../earth/land';
 import { pickBigger } from '../earth/soldier';
 import { SOLDIER_CODE } from '../earth/soldierStep';
+import { colonised } from '../earth/colonyOption';
 import { swarmed } from '../earth/swarmOption';
 import { ROYAL_CODE } from '../earth/royalStep';
 import { TROOPER_CODE } from '../earth/trooperStep';
+import { CRUSH_CODE, pickCrush } from '../earth/enforcerCrush';
 import { ENFORCER_CODE } from '../earth/enforcerStep';
 import { pickInvidBleed } from '../earth/bleed';
-import { pickRegis, REGIS_CODE } from '../earth/regis';
-import { ARM_BLADE, pickArmBlade } from '../drive/armBlade';
+import { REGIS_CODE } from '../earth/regis';
+import { ARM_BLADE } from '../drive/armBlade';
+import { pickSaddleDrop, SADDLE_DROP } from '../drive/saddleDrop';
 import { BOOT_DROP, pickBootDrop } from '../drive/bootDrop';
 import { BRAKE_SLIDE, pickBrakeSlide } from '../drive/brakeSlide';
 import { pickSkid, SKID } from '../drive/skid';
+import { pickThrown, THROWN } from '../drive/thrown';
 import { pickWheelie, WHEELIE } from '../drive/wheelie';
 import { homeDoorGaps, homeGaps, homeRoofGaps } from '../earth/homeInterior';
 import type { HomeId } from '../earth/homePlans';
@@ -45,6 +60,7 @@ import { boxOf, furnitureBoxes, planFurniture } from '../onfoot/furniture';
 import { pickShelves, shelvesOf } from '../onfoot/shelfGoods';
 import { pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { SCRAP } from '../earth/scrap';
+import { clearGround, wreckPlace } from '../earth/lastWreck';
 import { houseParts, scrapPlaces } from '../earth/scrapPlaces';
 import { SCRAP_CODE } from '../earth/scrapStep';
 import { STANDS } from '../earth/openGround';
@@ -103,6 +119,7 @@ import { ECONOMY, pickStorePause } from '../economy/economy';
 import { dollOrder } from '../economy/dolls';
 import { HAND, handEnabled } from '../hand/hand';
 import { pickStrafe } from '../input/strafe';
+import { pickStepRound } from '../onfoot/footPoses';
 import type { Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
 import { lazyPaneIndex, paneIndex, type PaneIndex } from '../onfoot/openWindows';
@@ -247,6 +264,8 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 		fly: still ? (state) => state : base.fly,
 		hull: { sealed: sim.collider.graze, open: sim.collider.graze },
 		intro: null,
+		// Mission text (#4103) is the chase's in space, and Earth's opening's below.
+		nudge: false,
 		spawn: sim.spawn,
 		...missionRules('city', search),
 		...(still ? { gravity: null } : {}),
@@ -376,19 +395,23 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 	};
 	const invid = invidRules(search, draw);
 	const insides = pickBiome(search) === 'earth' ? townInsides(sim, search) : null;
+	const scouts = insides && scoutRules(sim, search, insides);
 	// The opening on Earth (#2913): none with no Cyclone to start, or nobody to hear it.
 	const opening =
 		pickMesaStart(search) === 'opening' && pickDrive(search) && invid.invid
 			? { code: OPENING_CODE }
 			: null;
+	/** The Cyclone of the run before this one, which stands nowhere of its own. */
+	const lost = insides && pickDrive(search) ? cyclonesOf(sim, search).at(-1) : null;
 	return insides
 		? {
 				...rules,
 				...ON_EARTH,
 				brokenPanes: sim.brokenPanes.map((p) => p.id),
 				windows: housePanes(sim),
-				scouts: scoutRules(sim, search, insides),
+				scouts,
 				...invid,
+				hive: hiveRules(sim, search, scouts),
 				storm: pickStorm(search) ? STORM_CODE : null,
 				garages: garageRules(sim, search),
 				// Repair kits at each roadside stop (#3435): there all run, in a wave too.
@@ -404,8 +427,20 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				scrap: {
 					tuning: SCRAP,
 					code: SCRAP_CODE,
-					places: scrapPlaces(sim.layout, sim.dressing, rules.drive?.cars ?? []),
-					houses: houseParts(sim.layout, insides.indoors, (id) => standingBut(sim, id))
+					places: [
+						...scrapPlaces(sim.layout, sim.dressing, rules.drive?.cars ?? []),
+						...(lost ? [wreckPlace(lost)] : [])
+					],
+					houses: houseParts(sim.layout, insides.indoors, (id) => standingBut(sim, id)),
+					// Your last wreck (#4018, standard since #4343).
+					...(lost
+						? {
+								wreck: {
+									id: lost.id,
+									clear: clearGround(sim.layout, () => solidOf(sim))
+								}
+							}
+						: {})
 				},
 				// The way in (#2905): open for a run that starts beyond it, else shut long ago.
 				mesa: {
@@ -415,18 +450,19 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				},
 				opening,
 				// Mission text (#3830) is the opening's: none in town.
-				nudge: opening ? (rules.nudge ?? null) : null,
+				nudge: !!opening && !!base.nudge,
 				// What the Cyclone runs on (#2897), found on foot.
 				cells: {
 					tuning: CELLS,
 					spots: cellSpots(
 						sim.layout,
-						// The crates by the houses too (#3317), which `standBoxes` leaves out.
-						[...standBoxes(sim.world), ...view(sim.world, LAYER.DRESSING)],
+						solidOf(sim),
 						(x, z) =>
 							atGarage(sim.layout.garages, x, z) ||
 							atTruck(sim.layout.trucks, x, z) ||
-							atFlowers(sim.layout.flowers, x, z, 1)
+							atHangar(sim.layout.hangar, x, z) ||
+							atFlowers(sim.layout.flowers, x, z, 1) ||
+							atHive(sim.layout.hive, x, z)
 					),
 					seed: draw
 				},
@@ -446,23 +482,38 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 				birds: pickBirds(search) ? birdRules(sim) : null,
 				// The houses' own doors (#3366), pushed open on foot.
 				swingDoors: { code: SWING_DOOR_CODE, at: townDoors(sim.layout) },
+				// The gas stations' pumps (#4019, #4345): `?gaspumps=off`, nothing sets one off.
+				pumps: pickGasPumps(search)
+					? { tuning: GAS_PUMPS, code: GAS_PUMP_CODE, at: gasStations(sim) }
+					: null,
+				// The hangar with the Alpha Fighter in it (#4362, Experimental `?alphahives=on`): off, there is none.
+				alphaHangar: sim.layout.hangar
+					? {
+							tuning: ALPHA_HANGAR,
+							code: ALPHA_HANGAR_CODE,
+							at: sim.layout.hangar,
+							flight: ALPHA_FLIGHT_CODE
+						}
+					: null,
 				mines: {
 					tuning: MINE,
 					// Bought at the trucks (#2903): only a capture's lie at the start.
 					start: pickShotMines(search) ? mineSpots(sim.spawn) : [],
-					house: (id: number) => fallenBox(sim.layout, id)
+					house: (id: number) => fallenBox(sim.layout, id),
+					// Dropped off the back of the Cyclone (#4017, Experimental `?ridemine=on`): off, only planted on foot.
+					...(pickMineRide(search) ? { saddle: true as const } : {})
 				}
 			}
 		: rules;
 }
 
-/** The city's rules, or the Earth town's, with the Invid swarm experiment in them where the query asks for it (#3511). */
+/** The city's rules, or the Earth town's, with the Invid's swarm (#3511) and, where the query asks for it, their colony (#4065) in them. */
 export function buildCityRules(
 	data: CityRulesData,
 	code: GuardianCode | null,
 	built: CityBuilt = {}
 ): RunRules {
-	return swarmed(cityRulesOf(data, code, built), data.search);
+	return colonised(swarmed(cityRulesOf(data, code, built), data.search), data.search);
 }
 
 /**
@@ -560,14 +611,23 @@ function scoutRules(
 				soldiers: SOLDIER_CODE,
 				troopers: TROOPER_CODE,
 				enforcers: ENFORCER_CODE,
+				// A killed one crushes what it falls on (#4461, Experimental `?enforcercrush=on`): off, nothing.
+				...(pickCrush(search) ? { crush: CRUSH_CODE } : {}),
 				royals: ROYAL_CODE
 			}
 		: {};
-	// The Regis, speaking through one of them at a time (#3916, Experimental: `?regis=on`): off, she never does.
-	const regis = pickRegis(search) ? { regis: REGIS_CODE } : {};
 	// ...and the houses' insides, as the pilot meets them, for those to go in by.
 	const indoors = some ? { indoors: rooms } : {};
-	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers, ...regis };
+	// The Regis (#3916) speaks through one of them at a time.
+	const regis = REGIS_CODE;
+	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers, regis };
+}
+
+/** The Invid hive (#4365, Experimental `?alphahives=on`), where the town has one and there are Invid to guard it. */
+function hiveRules(sim: CitySim, search: string, scouts: RunRules['scouts']): HiveRules | null {
+	const { hive } = sim.layout;
+	if (!hive || !scouts || !pickAlphaHives(search)) return null;
+	return { code: HIVE_CODE, at: hive, world: guardWorld(scouts.world, hive) };
 }
 
 /** The insides of the Earth town's houses: as an Invid peeks in at them (#3237), and as somebody walks about in them (#3424, #3438). */
@@ -616,12 +676,17 @@ function invidRules(
 			tuning: INVID_WAVES,
 			code: INVID_WAVE_CODE,
 			chase,
+			last: pickEarthWaves(search),
+			endless: pickEarthEndless(search),
 			opening: pickOpening(search),
 			bigger: pickBigger(search),
 			seed
 		}
 	};
 }
+
+/** Everything that stands in the town, the crates by the houses too (#3317), which `standBoxes` leaves out. */
+const solidOf = (sim: CitySim) => [...standBoxes(sim.world), ...view(sim.world, LAYER.DRESSING)];
 
 /** The town's birds (#3239): where they may sit, and where a house that comes down stood. */
 const birdRules = (sim: CitySim): BirdRules => ({
@@ -637,7 +702,7 @@ const birdRules = (sim: CitySim): BirdRules => ({
 /** The town's garages (#2902), the spares the drive's rules count among their cars; null with no Cyclone to lose. */
 function garageRules(sim: CitySim, search: string): GarageRules | null {
 	const { layout, world } = sim;
-	const spares = pickDrive(search) ? cyclonesOf(sim, search).slice(1) : [];
+	const spares = pickDrive(search) ? cyclonesOf(sim, search).slice(1, 1 + GARAGE.spares) : [];
 	if (!spares.length) return null;
 	return {
 		tuning: GARAGE,
@@ -738,7 +803,7 @@ function footRules(
 	return {
 		foot: {
 			// The feel (#1008, standard since #1082): Quake III's.
-			tuning: { ...pilot.PILOT, faceLook: pickStrafe(search) },
+			tuning: { ...pilot.PILOT, faceLook: pickStrafe(search), stepRound: pickStepRound(search) },
 			world,
 			code: pilot,
 			// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
@@ -798,8 +863,10 @@ function footRules(
 						const skid = !!bike && pickSkid(search);
 						const bootDrop = !!bike && pickBootDrop(search);
 						const slide = !!bike && pickBrakeSlide(search);
-						const blade = !!bike && pickArmBlade(search);
-						return air && gasButton && !wheelie && !skid && !bootDrop && !slide && !blade
+						const thrown = !!bike && pickThrown(search);
+						const saddleDrop = !!bike && pickSaddleDrop(search);
+						const moves = wheelie || skid || bootDrop || slide || thrown || saddleDrop;
+						return air && gasButton && !moves && !bike
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
@@ -813,8 +880,12 @@ function footRules(
 									...(bootDrop ? { bootDrop: BOOT_DROP } : {}),
 									// The Cyclone's brake slide (#3587; `?brakeslide=off`): off, it only brakes and steers.
 									...(slide ? { slide: BRAKE_SLIDE } : {}),
-									// The armour's arm blade (#3817, Experimental: `?armblade=on`): off, Fire is always the gun.
-									...(blade ? { blade: ARM_BLADE } : {})
+									// Thrown off it by a claw or a hard crash, into a roll (#4093; `?thrown=off`): off, only a wheelie gone over does.
+									...(thrown ? { thrown: THROWN } : {}),
+									// The armour's arm blade (#3817), on for everyone since #4298.
+									...(bike ? { blade: ARM_BLADE } : {}),
+									// A fall onto the parked Cyclone ends in its saddle (#4263, Experimental: `?saddlejump=on`): off, on their feet.
+									...(saddleDrop ? { saddleDrop: SADDLE_DROP } : {})
 								};
 					})(),
 					code: driveCode
@@ -831,14 +902,15 @@ export function drivingStock(sim: CitySim) {
 /**
  * The Earth town's Cyclones, their ids after every street car's: the one that
  * stands where a run starts (#2894), then its spares (#2902), which are nowhere
- * until a garage opens on them. None elsewhere.
+ * until a garage opens on them, and the one the last run left (#4018, #4343),
+ * nowhere until a run starts with it. None elsewhere.
  */
 export function cyclonesOf(sim: CitySim, search: string): ParkedCar[] {
 	if (pickBiome(search) !== 'earth') return [];
 	const { heading, ...at } =
 		pickMesaStart(search) === 'opening' ? openingBike() : cycloneSpot(sim.spawn);
 	const first = driveCode.drivableCars(drivingStock(sim)).length;
-	return Array.from({ length: 1 + GARAGE.spares }, (_, k) =>
+	return Array.from({ length: 1 + GARAGE.spares + 1 }, (_, k) =>
 		driveCode.cycloneAt(first + k, at, heading)
 	);
 }

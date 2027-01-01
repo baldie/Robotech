@@ -22,6 +22,7 @@ import { overheatGain } from '../core/audio/overheat';
 import { BLIP, CHIME, shieldHitDue, shieldHitGain } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
+import { createDuck, type Duck } from './duck';
 import { preferPlaybackSession } from './audioSession';
 import { playBarrierCrackle } from './barrierAudio';
 import { playBlaster } from './blasterAudio';
@@ -78,6 +79,8 @@ export interface ShieldAudio extends Sfx {
 	hush(hushed: boolean): void;
 	/** The world is covered (#3304, src/ui/worldCover.ts): true silences it and starts nothing new, until the picture shows. */
 	cover(covered: boolean): void;
+	/** Once a frame (#4164): down to `level` (0 to 1) under the Regis's voice, and back up. */
+	duck(level: number): void;
 }
 
 /**
@@ -170,7 +173,8 @@ const silent: ShieldAudio = {
 	barrierHit() {},
 	stop() {},
 	hush() {},
-	cover() {}
+	cover() {},
+	duck() {}
 };
 
 /**
@@ -216,6 +220,7 @@ export function createShieldAudio(
 	let warnBuffer: AudioBuffer | null = null;
 	let ctx: AudioContext | null = null;
 	let master: GainNode | null = null;
+	let ducked: Duck | null = null;
 	let buffer: AudioBuffer | null = null;
 	let muted = false;
 	/** MIA (#637): the master is down with the mute, and nothing new starts. */
@@ -242,7 +247,8 @@ export function createShieldAudio(
 	function build(c: AudioContext) {
 		master = c.createGain();
 		master.gain.value = masterLevel(muted, quiet());
-		master.connect(c.destination);
+		ducked = createDuck(c, c.destination);
+		master.connect(ducked.input);
 		// If the codec canPlayType chose will not load or decode, try the other once.
 		void file
 			.then((data) => c.decodeAudioData(data))
@@ -450,6 +456,7 @@ export function createShieldAudio(
 			if (ctx && master)
 				master.gain.setTargetAtTime(masterLevel(muted, quiet()), ctx.currentTime, MIA_HUSH_TAU);
 		},
+		duck: (level) => ducked?.to(level),
 		stop() {
 			if (ctx) {
 				const t = ctx.currentTime;

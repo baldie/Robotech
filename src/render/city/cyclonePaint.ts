@@ -39,7 +39,7 @@ const NAME = 'CyclonePaint';
  * - `4` armour main plates (`hips`, `spine`, `neck`, `upper_arm_*`, `kneecap_*`, `lower_leg_*`, `foot_*`)
  * - `5` armour `lower_arm_L`, `hand_L`, `hand_R` (`LAVENDER`, `BLUE`, `PANEL`, darks)
  * - `6` armour `lower_arm_R` (`LAVENDER`, `STEEL` blade untouched, darks)
- * - `7` armour `pack` (`LAVENDER`, `TAN` block behind head, border `BLUE`, darks)
+ * - `7` armour `pack` and `pipe_*` (`LAVENDER`, `TAN` block behind head, border `BLUE`, darks)
  */
 export const CYCLONE_PAINT_ATTR = 'cyclonePaint';
 
@@ -339,7 +339,7 @@ export function randJointMode(jointName: string): number {
 	if (jointName === 'upper_leg_L' || jointName === 'upper_leg_R') return 3;
 	if (jointName === 'lower_arm_L' || jointName === 'hand_L' || jointName === 'hand_R') return 5;
 	if (jointName === 'lower_arm_R') return 6;
-	if (jointName === 'pack') return 7;
+	if (jointName === 'pack' || jointName.startsWith('pipe_')) return 7;
 	return 4;
 }
 

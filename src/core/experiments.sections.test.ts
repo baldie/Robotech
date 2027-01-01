@@ -23,7 +23,7 @@ function files(dir: string): string[] {
 }
 
 const entry = (param: string) =>
-	toggle({ param, on: 'on', label: param, about: param, issue: 1810 });
+	toggle({ param, on: 'on', label: param, about: param, issue: 1810, tag: 'view' });
 
 describe('EXPERIMENTS from its files (#1810)', () => {
 	it('keeps the entries main held when it was split, unchanged and in menu order', () => {

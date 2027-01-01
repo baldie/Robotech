@@ -6,6 +6,8 @@ import { placePilot } from '../onfoot/placePilot';
 import { heardBy, stepEvents } from '../players/events';
 import { code, hands } from '../players/hands.checks';
 import { stepRun, type Run } from '../run';
+import { skyOn } from './arrivals';
+import { before, begin, last, play, pulled, rulesFor } from './flowers.checks';
 import { scoutAt } from './scout';
 import { dataOf, townOf } from './scout.checks';
 
@@ -88,4 +90,20 @@ describe('noticed hum event on the fixed sim tick (#3468)', () => {
 		expect(heardBy('ada', { run: step.run as never, events }).noticed).toBe(step.noticed);
 		expect(heardBy('ben', { run: step.run as never, events }).noticed).toBeUndefined();
 	});
+
+	it('is silent while a wave a torn flower called is still coming down, and heard once it stands (#4218)', () => {
+		const lull = rulesFor('&at=yard&wave=lull');
+		const steps = pulled(before('street', [], lull, begin(lull)), lull);
+		steps.push(...play(last(steps), 40_000, STAND, lull));
+		const called = steps.filter((s) => s.run.scouts?.length);
+		const falling = called.filter((s) => s.run.scouts!.every(skyOn));
+		// They know where the plant was all the way down, and the pilot stays on foot by it.
+		expect(falling.length).toBeGreaterThan(60 * 25);
+		expect(falling.every((s) => s.run.scouts!.some((i) => i.alert.state === 'heard'))).toBe(true);
+		expect(falling.every((s) => s.run.foot && !s.run.drive && !s.run.death.mia)).toBe(true);
+		expect(falling.filter((s) => s.noticed !== undefined)).toHaveLength(0);
+		// On its feet, one searching for it is heard as ever.
+		const stood = called.find((s) => s.run.scouts!.some((i) => !skyOn(i)))!;
+		expect(stood.noticed).toBeGreaterThanOrEqual(0.6);
+	}, 20_000);
 });

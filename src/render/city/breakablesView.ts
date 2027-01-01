@@ -43,7 +43,7 @@ import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { seeded } from '../../core/breach/random';
 import { createSmokeView, type SmokeLook, type SmokeView } from '../smokeView';
 import { itemSize } from '../../core/city/kits';
-import { treeEvent, type CityHeard } from '../../core/audio/city';
+import { isCrate, treeEvent, type CityHeard } from '../../core/audio/city';
 import type { Sounding } from '../../core/audio/carAlarm';
 import { WHOLE, type Street, type StreetStep } from '../../core/city/street';
 import { hazardsLit } from '../../core/city/hazards';
@@ -307,7 +307,9 @@ export function createBreakablesKit(
 								? 'car'
 								: kind === 'tree'
 									? treeEvent(itemSize(p.item)[1] * p.scale)
-									: 'prop',
+									: isCrate(p.item)
+										? 'crate'
+										: 'prop',
 						distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
 					});
 			begun = [];

@@ -88,13 +88,16 @@ function refracts(mesh: AbstractMesh): boolean {
  * Holds the canopy's background pass to `look`. `fighter` is the player's
  * craft, glass included. Checked before every frame, so it holds whenever the
  * helper sorts its meshes (a tick after the load) or rebuilds its target.
+ * `warm` are the meshes that stand for the craft's hidden parts (#4325): `fighter` draws them
+ * too while the loading card warms the scene (culling off), as this pass has shaders of its own.
  * Returns the way to stop, for a craft swapped out (#302).
  */
 export function tuneCanopy(
 	scene: Scene,
 	fighter: readonly AbstractMesh[],
 	look: CanopyLook,
-	skip: readonly AbstractMesh[] = []
+	skip: readonly AbstractMesh[] = [],
+	warm: () => readonly AbstractMesh[] = () => []
 ): () => void {
 	const glass = fighter
 		.filter(refracts)
@@ -106,11 +109,18 @@ export function tuneCanopy(
 	// pose (#795): the target minds the layer mask, so it sees what the camera does.
 	let own = parts;
 	let standIns: AbstractMesh[] = [];
+	let warming = false;
 	const observer = scene.onBeforeRenderObservable.add(() => {
 		const now = craftStandIns(scene);
-		if (now.size !== standIns.length || standIns.some((mesh) => !now.has(mesh))) {
+		if (
+			warming ||
+			scene.skipFrustumClipping ||
+			now.size !== standIns.length ||
+			standIns.some((mesh) => !now.has(mesh))
+		) {
+			warming = scene.skipFrustumClipping;
 			standIns = [...now];
-			own = [...parts, ...standIns];
+			own = [...parts, ...standIns, ...(warming ? warm() : [])];
 		}
 		for (const material of glass) {
 			const target = material.subSurface.refractionTexture;

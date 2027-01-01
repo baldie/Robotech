@@ -50,7 +50,7 @@ export function coarse(
 	return { positions: sums.flatMap(([x, y, z, n]) => [x / n, y / n, z / n]), indices: out };
 }
 
-/** The coarse caster of `meshes` as they are posed now, hung on `root`, which stands at the origin. */
+/** The coarse caster of what is drawn of `meshes` as they are posed now, hung on `root`, which stands at the origin. */
 export function coarseCaster(
 	scene: Scene,
 	root: TransformNode,
@@ -74,7 +74,9 @@ export function coarseCaster(
 			);
 			positions.push(p.x, p.y, p.z);
 		}
-		for (const i of mesh.getIndices() ?? []) indices.push(base + i);
+		const { indexStart = 0, indexCount = 0 } = mesh.subMeshes?.[0] ?? {};
+		for (const i of (mesh.getIndices() ?? []).slice(indexStart, indexStart + indexCount))
+			indices.push(base + i);
 	}
 	const caster = new Mesh('Cyclone shadow', scene);
 	const data = new VertexData();

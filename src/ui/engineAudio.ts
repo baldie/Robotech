@@ -13,6 +13,7 @@ import whooshAac from '../../assets/audio/sfx/whoosh.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
 import {
 	AMBIENCE_FADE_IN_S,
+	AMBIENCE_FADE_OUT_S,
 	AMBIENCE_GAIN,
 	AMBIENCE_LOWPASS_HZ,
 	pickAmbienceLevel,
@@ -35,6 +36,7 @@ import { pickFilmLevel, pickFilmSet, type FilmUseName } from '../core/audio/film
 import type { MateEngine } from '../core/audio/mates';
 import { AIRBORNE_FADE_MS, pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
+import { createDuck, type Duck } from './duck';
 import { preferPlaybackSession } from './audioSession';
 import { createFilmAudio, filmFiles, type FilmControls } from './filmAudio';
 import { createMuffleBus, type MuffleBus } from './muffleAudio';
@@ -54,6 +56,8 @@ export interface EngineAudio extends Sfx {
 	 * shut down, the note spooling to silence rather than to idle; default on.
 	 */
 	update(target: number, dtMs: number, lit?: boolean): void;
+	/** Every frame: whether the distant battle ambience loop should sound (#4395); default on. */
+	ambience(on: boolean): void;
 	/** Every frame: the intruder's flight sound (core/audio/intruder intruderVoice). */
 	intruder(voice: IntruderVoice): void;
 	/** Every frame in a shared world (#3034): the other players' engines that are heard, each by its seat. */
@@ -100,7 +104,10 @@ export interface EngineAudio extends Sfx {
 	 * the MIA hush and under the mute and world cover. `outside` (#719,
 	 * core/audio/muffle) is where the world outside a building plays, muffled
 	 * with the pilot indoors; `thump` a hit on the pilot's own building. Both
-	 * absent with the muffle off: use `out`.
+	 * absent with the muffle off: use `out`. `voice` (#4164) is where the Regis speaks: under
+	 * the mute and the MIA hush, but past the walls and `duck`; `lastWord` is past the hush too.
+	 * `song` (#4287) is `out` for Minmei's disc: the same sound, but the hush leaves it be, for
+	 * music has a slower fade of its own at MIA (ui/cassetteAudio).
 	 */
 	bus(): {
 		readonly ctx: AudioContext;
@@ -108,7 +115,12 @@ export interface EngineAudio extends Sfx {
 		readonly own?: AudioNode;
 		readonly outside?: AudioNode;
 		readonly thump?: AudioNode;
+		readonly voice?: AudioNode;
+		readonly lastWord?: AudioNode;
+		readonly song?: AudioNode;
 	} | null;
+	/** Once a frame (#4164): all but the Regis's own voice down to `level` (0 to 1), and back up, smoothly. */
+	duck(level: number): void;
 	/**
 	 * MIA (#637, core/audio/miaHush): true fades every sound on the master out
 	 * in about 150 ms, the killing blow's explosion aside; false brings them back.
@@ -331,6 +343,7 @@ const silent: EngineAudio = {
 	resume() {},
 	setMuted() {},
 	update() {},
+	ambience() {},
 	intruder() {},
 	mates() {},
 	catapult() {},
@@ -345,6 +358,7 @@ const silent: EngineAudio = {
 	bus: () => null,
 	hush() {},
 	cover() {},
+	duck() {},
 	muffle() {},
 	tunnel() {}
 };
@@ -524,6 +538,9 @@ export function createEngineAudio(
 	/** The engines running (#730): 1 lit, 0 shut down, eased as thrust is. */
 	let running = 1;
 	let ran = NaN;
+	/** The distant battle ambience (#4395): fades silent on wave endings and back in on resume. */
+	let ambienceOn = true;
+	let ambienceReady = false;
 	let muted = false;
 	/** MIA (#637): the master is down, with the mute. */
 	let hushed = false;
@@ -534,7 +551,16 @@ export function createEngineAudio(
 		if (!ctx || !graph) return;
 		graph.master.gain.setTargetAtTime(masterLevel(muted, hushed || covered), ctx.currentTime, tau);
 		own?.gain.setTargetAtTime(masterLevel(muted, covered), ctx.currentTime, tau);
+		hers?.gain.setTargetAtTime(masterLevel(muted, hushed || covered), ctx.currentTime, tau);
+		lastWord?.gain.setTargetAtTime(masterLevel(muted, covered), ctx.currentTime, tau);
 	};
+	/** The Regis's voice (#4164): beside the master and the killing blow's fader, past `ducked`, which both go through. */
+	let hers: GainNode | null = null;
+	let lastWord: GainNode | null = null;
+	let ducked: Duck | null = null;
+	/** Minmei's disc (#4287): onto the bus, and through `songPast` round the hush for as long as it is on. */
+	let song: GainNode | null = null;
+	let songPast: GainNode | null = null;
 	/** The killing blow's own fader (#637): past the hush, under the mute. */
 	let own: GainNode | null = null;
 	/** Muffled indoors (#719): the experiment, the outside bus once built, and whether the pilot is indoors. */
@@ -565,7 +591,6 @@ export function createEngineAudio(
 	function build(c: AudioContext) {
 		const master = c.createGain();
 		master.gain.value = masterLevel(muted, hushed || covered);
-		master.connect(c.destination);
 		// Boulevard tunnel acoustics (#2225): parallel slapback + low-mid shelf before master.
 		tunnelBus = createTunnelBus(c, master);
 		tunnelBus?.set(inTunnelState, false);
@@ -613,7 +638,22 @@ export function createEngineAudio(
 		// What the pilot sets off by hand (#993, core/audio/film HEARD_NEAR) straight onto the master, never behind the walls.
 		own = c.createGain();
 		own.gain.value = masterLevel(muted, covered);
-		own.connect(c.destination);
+		// Both dip under the Regis (#4164), whose own voice goes round it.
+		ducked = createDuck(c, c.destination);
+		master.connect(ducked.input);
+		own.connect(ducked.input);
+		hers = c.createGain();
+		hers.gain.value = masterLevel(muted, hushed || covered);
+		hers.connect(c.destination);
+		lastWord = c.createGain();
+		lastWord.gain.value = masterLevel(muted, covered);
+		lastWord.connect(c.destination);
+		song = c.createGain();
+		song.connect(sfxOut);
+		songPast = c.createGain();
+		songPast.gain.value = hushed ? 1 : 0;
+		song.connect(songPast);
+		songPast.connect(own);
 		film?.attach(c, world, ambienceIn, own, sfxOut);
 		const out = new Map<Layer, AudioNode>([
 			[JET, jet],
@@ -657,11 +697,14 @@ export function createEngineAudio(
 				if (layer === JET) jetLoop = buffer;
 				// Found, not switched on: the battle fades up as the launch begins.
 				if (layer === AMBIENCE) {
-					ambience.gain.setTargetAtTime(
-						AMBIENCE_GAIN * (ambienceLevel ?? 0),
-						c.currentTime,
-						AMBIENCE_FADE_IN_S / 3
-					);
+					ambienceReady = true;
+					if (ambienceOn) {
+						ambience.gain.setTargetAtTime(
+							AMBIENCE_GAIN * (ambienceLevel ?? 0),
+							c.currentTime,
+							AMBIENCE_FADE_IN_S / 3
+						);
+					}
 				}
 				apply(0);
 				voiced = null;
@@ -921,13 +964,15 @@ export function createEngineAudio(
 		hush(value) {
 			if (value === hushed) return;
 			hushed = value;
-			if (ctx && graph) {
-				graph.master.gain.setTargetAtTime(
-					masterLevel(muted, hushed || covered),
-					ctx.currentTime,
-					MIA_HUSH_TAU
-				);
-			}
+			for (const g of [graph?.master, hers])
+				if (ctx)
+					g?.gain.setTargetAtTime(
+						masterLevel(muted, hushed || covered),
+						ctx.currentTime,
+						MIA_HUSH_TAU
+					);
+			// Up exactly as the master goes down, so the two always add up to the song.
+			if (ctx) songPast?.gain.setTargetAtTime(hushed ? 1 : 0, ctx.currentTime, MIA_HUSH_TAU);
 		},
 		cover(value) {
 			if (value === covered) return;
@@ -941,6 +986,20 @@ export function createEngineAudio(
 			running = stepThrust(running, on, dtMs, SPOOL_SECONDS);
 			if (Math.abs(running - on) < SETTLED) running = on;
 			if (!(Math.abs(thrust - applied) < SETTLED) || running !== ran) apply(GLIDE);
+		},
+		ambience(value) {
+			if (value === ambienceOn) return;
+			ambienceOn = value;
+			if (!ctx || !graph || ambienceLevel === null) return;
+			if (!ambienceOn) {
+				graph.ambience.gain.setTargetAtTime(0, ctx.currentTime, AMBIENCE_FADE_OUT_S / 3);
+			} else if (ambienceReady) {
+				graph.ambience.gain.setTargetAtTime(
+					AMBIENCE_GAIN * ambienceLevel,
+					ctx.currentTime,
+					AMBIENCE_FADE_IN_S / 3
+				);
+			}
 		},
 		intruder(next) {
 			voice = next;
@@ -1024,9 +1083,16 @@ export function createEngineAudio(
 		bus() {
 			if (!ctx || !graph) return null;
 			const out = tunnelBus?.input ?? graph.master;
-			const base = own ? { ctx, out, own } : { ctx, out };
+			const base = {
+				...{ ctx, out },
+				...(own ? { own } : {}),
+				...(hers ? { voice: hers } : {}),
+				...(lastWord ? { lastWord } : {}),
+				...(song ? { song } : {})
+			};
 			return walls ? { ...base, outside: walls.input, thump: walls.thump } : base;
 		},
+		duck: (level) => ducked?.to(level),
 		muffle(value) {
 			if (!muffleOn || value === indoors) return;
 			indoors = value;

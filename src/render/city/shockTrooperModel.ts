@@ -1,11 +1,12 @@
-// The Invid Shock Trooper (#3246): BrunoJavierLorenzaLE3's (CREDITS.md), put together,
-// painted and jointed by tools/assets/blender/shock_trooper.py. The same machine with
-// its guns off, and caps over the holes they leave, is the plain Trooper. Either is
-// three draws, its shell, its eye and its guns or caps, and a fourth as it fires.
+// The Invid Shock Trooper (#4289): IronBob's, with BrunoJavierLorenzaLE3's shoulder guns
+// (CREDITS.md), put together, painted and jointed by tools/assets/blender/shock_trooper.py.
+// The same machine with its guns off is the plain Trooper. It is two draws, its shell and
+// its eye, a third for its guns, and a fourth as it fires.
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Scene } from '@babylonjs/core/scene';
 import '../gltf';
+import { TROOPER_SCALE } from '../../core/earth/scout';
 import { INVID_SHOCK_TROOPER_MODEL, PICKED_VARIANT, variantRoot } from '../gameAssets';
 import { createJointedModel, type JointedModel } from './jointedModel';
 
@@ -42,17 +43,20 @@ export const loadShockTrooper = (scene: Scene, url = SHOCK_TROOPER_URL): Promise
 
 export type TrooperModel = JointedModel<TrooperJoint>;
 
-/** One from the file, a Shock Trooper or, without `guns`, a Trooper. */
-export const createTrooperModel = (
+/** One from the file, as big as core has it: a Shock Trooper or, without `guns`, a Trooper. */
+export function createTrooperModel(
 	scene: Scene,
 	from: AssetContainer,
 	guns: boolean
-): TrooperModel =>
-	createJointedModel(scene, from, {
+): TrooperModel {
+	const model = createJointedModel(scene, from, {
 		name: guns ? 'Invid Shock Trooper' : 'Invid Trooper',
 		joints: TROOPER_JOINTS,
 		body: 'Body',
 		lights: { eye: 0.16, muzzles: 0 },
-		without: guns ? ['caps'] : ['guns', 'muzzles'],
-		room: { lo: [-4.5, -1, -4.5], hi: [4.5, 6, 4.5] }
+		without: guns ? [] : ['guns', 'muzzles'],
+		room: { lo: [-6, -1.4, -6], hi: [6, 8, 6] }
 	});
+	model.root.scaling.setAll(TROOPER_SCALE);
+	return model;
+}

@@ -23,6 +23,12 @@ export interface Experiment {
 	readonly about: string;
 	/** The issue that decides it, and that removes the entry. */
 	readonly issue: number;
+	/**
+	 * The kill switch tag (#1434): `sim` changes the rules, `view` only looks or
+	 * sounds. A `view` pick keeps a run on the Fastest runs board (#4234,
+	 * `score/speedrun.ts`); a `sim` one does not.
+	 */
+	readonly tag: 'sim' | 'view';
 	/** The first is today's behaviour (no word in the link), and the default. */
 	readonly options: readonly ExperimentOption[];
 	/** A switch shows On/Off; a choice shows its option's label. */
@@ -34,6 +40,7 @@ interface Entry {
 	label: string;
 	about: string;
 	issue: number;
+	tag: Experiment['tag'];
 }
 
 /** An off-by-default feature: off is today, on is `?<param>=<on>`. */

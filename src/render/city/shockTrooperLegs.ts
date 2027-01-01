@@ -9,11 +9,23 @@ import type { Side, TrooperJoint, TrooperModel } from './shockTrooperModel';
 /** A leg is never pulled quite straight. */
 const TAUT = 0.99;
 /** The furthest a toe or a spur turns from how it stands (radians): past it, its root would show. */
-const TOE = 0.95;
+const TOE = 1.1;
 
 export interface TrooperLegs {
 	/** Puts a leg there; false if it is too far to reach and the foot came off its mark. */
 	stand(side: Side, body: BodyMove, foot: FootPlace): boolean;
+}
+
+/** The turn about `axis` that puts the tip of `arm` (square to it) `down` from its root, and on the `ahead` side of it: of the two there are, never the one that would swing it through under itself. */
+function planted(arm: Vector3, axis: Vector3, down: number, ahead: Vector3): number {
+	const over = Vector3.Cross(axis, arm);
+	const middle = Math.atan2(over.y, arm.y);
+	const off = Math.acos(Math.min(1, Math.max(-1, down / (Math.hypot(arm.y, over.y) || 1))));
+	const goes = (by: number) =>
+		Vector3.Dot(arm, ahead) * Math.cos(by) + Vector3.Dot(over, ahead) * Math.sin(by);
+	const [p, q] = [middle + off, middle - off];
+	const by = goes(p) > goes(q) ? p : q;
+	return Math.atan2(Math.sin(by), Math.cos(by));
 }
 
 /** The legs of `model`: its left is worked out, its right is that in a mirror. */
@@ -53,6 +65,7 @@ export function createTrooperLegs(model: TrooperModel): TrooperLegs {
 				spun(p, facing).addInPlaceFromFloats((place.x ?? 0) * mirror, place.up ?? 0, place.z ?? 0);
 			const pin1 = spun(pin, facing);
 			const front = spun(new Vector3(0, 0, 1), facing);
+			const back = front.negate();
 			const marks = ends.map((e) => put(e.tip));
 			const aim = put(ankle);
 
@@ -97,11 +110,8 @@ export function createTrooperLegs(model: TrooperModel): TrooperLegs {
 					const arm = spun(e.tip.subtract(e.root), shin);
 					// Turned until its tip is as high as its mark.
 					const level = across(arm, axis);
-					const by = least(
-						level.y,
-						Vector3.Cross(axis, level).y,
-						marks[n]!.y - root.y - (arm.y - level.y)
-					);
+					const down = marks[n]!.y - root.y - (arm.y - level.y);
+					const by = planted(level, axis, down, n === 0 ? front : back);
 					toes[n] = Math.min(TOE, Math.max(-TOE, by));
 					const tip = root.add(spun(arm, Quaternion.RotationAxis(axis, toes[n]!)));
 					if (n === 0) off = marks[0]!.subtract(tip);

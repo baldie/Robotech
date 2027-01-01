@@ -8,7 +8,15 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SEAT_COLOURS } from '../core/livery/colours';
-import { accentCraft, accentLinearRgb, craftAccentOf, isYellowAccent } from './craftAccent';
+import {
+	accentCraft,
+	accentLinearRgb,
+	craftAccentOf,
+	isYellowAccent,
+	RED_TRIM,
+	RED_TRIM_PAINT,
+	redTrimIn
+} from './craftAccent';
 import { celCraft, isCraftCel } from './craftCel';
 
 let engine: NullEngine;
@@ -150,5 +158,40 @@ describe("the Veritech's multiplayer yellow accent recolour (#3649)", () => {
 		expect(yellow.pluginManager!._plugins.filter((p) => p.name === 'CraftAccent')).toHaveLength(1);
 		accentCraft([mesh], null);
 		expect(craftAccentOf(yellow)).toBeNull();
+	});
+
+	it('changes the red of the white and red sheet, and there alone: today’s Veritech keeps its yellow rule (#4281)', () => {
+		const sheet = new PBRMaterial(RED_TRIM_PAINT, scene);
+		sheet.albedoTexture = new Texture(null, scene);
+		const lamps = new PBRMaterial('Vf1jLamps', scene);
+		lamps.albedoTexture = new Texture(null, scene);
+		const yellow = new PBRMaterial('Pilot_COLOR.006', scene);
+		yellow.albedoColor = new Color3(0.839, 0.745, 0.01);
+		accentCraft([part('hull', sheet), part('lamps', lamps), part('chest', yellow)], '#2f6fe0');
+		expect([sheet, lamps, yellow].map(craftAccentOf)).toEqual(['#2f6fe0', null, '#2f6fe0']);
+		const rule = (m: PBRMaterial) => {
+			const defines = { CRAFTACCENT: false, CRAFTACCENTRED: false };
+			m.pluginManager!.getPlugin('CraftAccent')!.prepareDefines(
+				defines as never,
+				scene,
+				part('any', m)
+			);
+			return defines;
+		};
+		expect(rule(sheet)).toEqual({ CRAFTACCENT: true, CRAFTACCENTRED: true });
+		expect(rule(yellow)).toEqual({ CRAFTACCENT: true, CRAFTACCENTRED: false });
+	});
+
+	it('mixes a stripe’s edge again in the new colour, so a blue stripe has no pink rim (#4281)', () => {
+		const blue = accentLinearRgb('#2f6fe0')!;
+		const { white, red, rest } = RED_TRIM;
+		for (const share of [0.25, 0.5, 0.75, 1])
+			for (const shade of [1, 0.4]) {
+				const blend = (r: number, w = white) => shade * (w + (r - w) * share);
+				const now = redTrimIn([blend(red), blend(rest), blend(rest)], blue);
+				blue.forEach((c, i) => expect(now[i]).toBeCloseTo(blend(c), 2));
+			}
+		expect(redTrimIn([white, white, white], blue)).toEqual([white, white, white]);
+		expect(redTrimIn([0, 0, 0], blue)).toEqual([0, 0, 0]);
 	});
 });

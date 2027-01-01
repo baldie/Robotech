@@ -6,8 +6,10 @@
  * David: "You can shoot from the saddle to destroy debris in front of you but
  * that's about it".
  *
- * Each is a row of the city's own breaking props (#1210) that go all together,
- * after one to three shots (city/breakables `Placement.barricade`). Too tall to
+ * Each is a row of the city's own breaking props (#1210), every piece on its own
+ * (#4291) after a shot or two (city/breakables `Placement.barricade`), or one
+ * bolt of the saddle gun: one
+ * shot out leaves a gap the Cyclone threads. Too tall to
  * ride over and too heavy to ride through; low enough that an Invid climbs over
  * it (./openGround `climb`). There is always a way round, so clearing one is
  * only ever the shorter way.
@@ -24,6 +26,8 @@ import { isLampItem } from '../city/streetProps';
 import type { Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { atFlowers } from './flowers';
+import { atHive, HIVE } from './hive';
+import { atHangar } from './alphaHangar';
 import { atGarage } from './garage';
 import { outwards, RINGS, type Mound } from './land';
 import { atMesa } from './mesa';
@@ -64,12 +68,11 @@ const SCALE: Partial<Record<ItemRef, number>> = { [WALL]: 1.35, [BIG]: 1.05 };
 const scaleOf = (item: ItemRef) => SCALE[item] ?? 1;
 const longOf = (item: ItemRef) => itemSize(item)[0] * scaleOf(item);
 
-/** What one is made of, along its row, and how many rounds bring it down. */
-const KINDS: readonly { readonly shots: number; readonly row: readonly ItemRef[] }[] = [
-	{ shots: 1, row: [BIG] },
-	{ shots: 2, row: [BIG, WALL, BIG] },
-	{ shots: 3, row: [WALL] }
-];
+/** Shots a piece stands, on its own (#4291): wood goes at one, concrete at two, or at one bolt of the saddle gun (city/street). */
+const shotsOf = (item: ItemRef) => (item === WALL ? 2 : 1);
+
+/** What one is made of, along its row. */
+const KINDS: readonly (readonly ItemRef[])[] = [[BIG], [BIG, WALL, BIG], [WALL]];
 
 /** Where one lies: the middle of its row, the way across it, and how long it is. */
 interface Site extends Spot {
@@ -132,8 +135,11 @@ function thingsOf(layout: CityLayout, standing: readonly Placement[]): Thing[] {
 /** Whether a site has room for its row, and beside one end of it a way round. */
 function roomIn(layout: CityLayout, things: readonly Thing[]): (s: Site) => boolean {
 	const { lane, run, room } = DEBRIS;
+	// The hive's flowers (#4365) are all within its own ground, which the whole site keeps off.
+	const flowers = layout.flowers?.filter((p) => p.kind !== 'hive');
 	return (s) => {
 		const far = Math.hypot(s.span / 2 + lane, run) + 1;
+		if (atHive(layout.hive, s.x, s.z, far + HIVE.strewnOut)) return false;
 		const near = things.filter(
 			(t) => Math.hypot(t.x - s.x, t.z - s.z) < far + Math.hypot(t.hx, t.hz)
 		);
@@ -150,7 +156,8 @@ function roomIn(layout: CityLayout, things: readonly Thing[]): (s: Site) => bool
 				}) &&
 				!atTruck(layout.trucks, x, z, by) &&
 				!atGarage(layout.garages, x, z, by) &&
-				!atFlowers(layout.flowers, x, z, by) &&
+				!atHangar(layout.hangar, x, z, by) &&
+				!atFlowers(flowers, x, z, by) &&
 				!atMesa(x, z, by)
 			);
 		};
@@ -239,7 +246,7 @@ function piecesAt(s: Site, id: number, kind: (typeof KINDS)[number], rnd: Rnd): 
 	const row: ItemRef[] = [];
 	let long = 0;
 	for (let k = 0; ; k++) {
-		const item = kind.row[k % kind.row.length]!;
+		const item = kind[k % kind.length]!;
 		if (long + longOf(item) > s.span + 0.3) break;
 		row.push(item);
 		long += longOf(item);
@@ -247,19 +254,28 @@ function piecesAt(s: Site, id: number, kind: (typeof KINDS)[number], rnd: Rnd): 
 	// What is over is shared out between them: never a gap the Cyclone fits through.
 	const slack = Math.min(0.2, Math.max(0, s.span - long) / Math.max(1, row.length - 1));
 	let u = -(long + slack * (row.length - 1)) / 2;
-	const barricade = { id, shots: kind.shots };
+	const barricade = (item: ItemRef) => ({ barricade: { id, shots: shotsOf(item) } });
 	return row.flatMap((item, k): Placement[] => {
 		const mid = spotOn(s, u + longOf(item) / 2, (rnd() - 0.5) * 0.3);
 		u += longOf(item) + slack;
 		const [askew, piled, turn] = [(rnd() - 0.5) * 0.24, rnd(), rnd()];
-		const foot = { ...mid, y: 0, yaw: s.yaw + askew, scale: scaleOf(item), prop: -1, barricade };
+		const foot = { ...mid, y: 0, yaw: s.yaw + askew, scale: scaleOf(item), prop: -1 };
 		const top = itemSize(item)[1] * foot.scale;
 		// Straight over the one under it, so they fall as one pile (city/breakables `heapStacks`).
 		const on = item === WALL ? LONG : k % 2 ? SMALL : LONG;
 		return [
-			{ item, ...foot },
+			{ item, ...foot, ...barricade(item) },
 			...(piled < 0.6
-				? [{ item: on, ...foot, y: top, yaw: s.yaw + (turn - 0.5) * 0.9, scale: 1 }]
+				? [
+						{
+							item: on,
+							...foot,
+							...barricade(on),
+							y: top,
+							yaw: s.yaw + (turn - 0.5) * 0.9,
+							scale: 1
+						}
+					]
 				: [])
 		];
 	});

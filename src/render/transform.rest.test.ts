@@ -26,8 +26,13 @@ const HEAD = /Bone\.Head/;
 const SHOULDER = /Shoulder_Joint(_\d+)?_R_|Right Shoulder_\d+$/;
 const FIST = /Wrist_STATIC\.L_/;
 
-describe.each(['battloid', 'battloid-lite'])('the Battloid at ease (#2885), %s', (v) => {
-	const dir = `public/assets/vermillion/${v}/`;
+describe.each([
+	'vermillion/battloid',
+	'vermillion/battloid-lite',
+	'new-veritech/battloid',
+	'new-veritech/battloid-lite'
+])('the Battloid at ease (#2885), %s', (v) => {
+	const dir = `public/assets/${v}/`;
 	const engine = new NullEngine();
 	/** Every vertex, by the pivot its mesh hangs on, in its mesh node's frame. */
 	const verts: { owner: string; node: TransformNode; at: Vector3 }[] = [];

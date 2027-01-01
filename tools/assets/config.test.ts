@@ -9,6 +9,7 @@ import { MODELS } from './config';
  */
 const NOT_CENTRED: Record<string, 'base' | 'source'> = {
 	'alpha-fighter': 'source',
+	'alpha-veritech': 'source',
 	'armoured-rider': 'source',
 	'beta-fighter': 'source',
 	canister: 'source',
@@ -26,7 +27,9 @@ const NOT_CENTRED: Record<string, 'base' | 'source'> = {
 	'pilot-trellis': 'base',
 	'rand-cyclone': 'source',
 	'rook-cyclone': 'source',
-	'royal-command-battloid': 'source'
+	'royal-command-battloid': 'source',
+	'vf1j-battloid': 'source',
+	'vf1j-fighter': 'source'
 };
 
 describe('config', () => {

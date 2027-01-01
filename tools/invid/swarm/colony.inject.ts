@@ -4,6 +4,7 @@
  * ledger, the caps and the Invid's senses just as the game's own evidence does.
  *
  *   npx tsx tools/invid/swarm/colony.inject.ts --town 5 --scouts 5 --ticks 180
+ *   npx tsx tools/invid/swarm/colony.inject.ts --scene dust
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -14,6 +15,7 @@ import { NO_FACTS, type Producer } from '../../../src/core/earth/colony/producer
 import type { Trials } from '../../../src/core/earth/colony/senses';
 import { stepRun, type Run, type RunRules, type RunStep } from '../../../src/core/run';
 import type { Beat, SwarmCase } from './cases';
+import { evident, playScene, sceneOf, SCENES } from './colony.scenes';
 import { beginRun, handsAt, make, revision, rulesFor } from './runner';
 
 /** One thing that happens on ledger tick `tick`, the first being 1. */
@@ -107,8 +109,32 @@ function waysBy(steps: readonly RunStep[]) {
 	return out;
 }
 
+const COMMAND = 'npx tsx tools/invid/swarm/colony.inject.ts';
+
+/** One line of what came of `steps`, and `command`, which plays them again. */
+function report(command: string, steps: readonly RunStep[]) {
+	const end = steps.at(-1)!.run;
+	const seen = steps.flatMap(({ run }) => run.colony?.sealed ?? []);
+	console.log(
+		JSON.stringify({
+			...revision(),
+			command: `${COMMAND} ${command}`,
+			ticks: end.colony?.tick,
+			sealed: seen.map(({ id, key }) => `${id.join('.')} ${key}`),
+			sensed: steps.reduce(
+				(n, { run }) => n + run.scouts!.reduce((m, s) => m + (s.senses?.length ?? 0), 0),
+				0
+			),
+			// How many each kind was told of, by the way it came.
+			by: waysBy(steps),
+			dropped: end.colony?.dropped,
+			digest: createHash('sha256').update(JSON.stringify(end)).digest('hex')
+		})
+	);
+}
+
 function main(args: readonly string[]) {
-	const known = ['town', 'rng', 'scouts', 'soldiers', 'ticks', 'script', 'shake'];
+	const known = ['town', 'rng', 'scouts', 'soldiers', 'ticks', 'script', 'shake', 'scene'];
 	const said = new Map<string, string>();
 	for (let k = 0; k < args.length; k += 2) {
 		const name = args[k]!.replace(/^--/, '');
@@ -122,6 +148,17 @@ function main(args: readonly string[]) {
 			throw new Error(`--${name} wants a whole number from ${least}`);
 		return n;
 	};
+	const asked = said.get('scene');
+	if (asked !== undefined) {
+		const name = SCENES.find((n) => n === asked);
+		if (!name) throw new Error(`--scene is one of ${SCENES.join(', ')}`);
+		if ([...said.keys()].some((k) => k !== 'scene' && k !== 'ticks'))
+			throw new Error('A scene has its own town, Scouts and script: only --ticks goes with it');
+		const scene = evident(sceneOf(name));
+		const ticks = whole('ticks', scene.ticks);
+		report(`--scene ${name} --ticks ${ticks}`, playScene(scene, ticks));
+		return;
+	}
 	const [town, rng, scouts] = [whole('town', 5), whole('rng', 1), whole('scouts', 5)];
 	const soldiers = whole('soldiers', 0, 0);
 	const ticks = whole('ticks', 180);
@@ -132,24 +169,13 @@ function main(args: readonly string[]) {
 	const c: SwarmCase = make({ scenario: 'stand', town, rng, scouts, soldiers });
 	const rules = injected(rulesFor(c), script, { scoutShake: shake === 'on' });
 	const steps = playOn(beginRun(c, rules), rules, shots(3), ticks);
-	const end = steps.at(-1)!.run;
-	const seen = steps.flatMap(({ run }) => run.colony?.sealed ?? []);
-	console.log(
-		JSON.stringify({
-			...revision(),
-			command: `npx tsx tools/invid/swarm/colony.inject.ts --town ${town} --rng ${rng} --scouts ${scouts} --ticks ${ticks}${soldiers ? ` --soldiers ${soldiers}` : ''}${shake === 'on' ? ' --shake on' : ''}${file ? ` --script ${file}` : ''}`,
-			ticks: end.colony?.tick,
-			sealed: seen.map(({ id, key }) => `${id.join('.')} ${key}`),
-			sensed: steps.reduce(
-				(n, { run }) => n + run.scouts!.reduce((m, s) => m + (s.senses?.length ?? 0), 0),
-				0
-			),
-			// How many each kind was told of, by the way it came.
-			by: waysBy(steps),
-			dropped: end.colony?.dropped,
-			digest: createHash('sha256').update(JSON.stringify(end)).digest('hex')
-		})
-	);
+	const more = [
+		...(soldiers ? [`--soldiers ${soldiers}`] : []),
+		...(shake === 'on' ? ['--shake on'] : []),
+		...(file ? [`--script ${file}`] : [])
+	];
+	const words = `--town ${town} --rng ${rng} --scouts ${scouts} --ticks ${ticks}`;
+	report([words, ...more].join(' '), steps);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)

@@ -10,7 +10,8 @@ import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/hands.checks';
 import { stepRun, type Run } from '../run';
 
-const search = '?biome=earth&cityseed=5';
+/** Nobody is thrown off it (#4093): what is asked is what the bike does. */
+const search = '?biome=earth&cityseed=5&thrown=off';
 const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
 const rules = buildCityRules(data, code, {
 	sim: citySim(search, 5, { lowPower: false, graze: data.graze })

@@ -116,9 +116,10 @@ export function checkBarricades(seed: number): void {
 	all.forEach((pieces, k) => {
 		const at = `seed ${seed}, barricade ${k}`;
 		const { x, z } = middles[k]!;
-		const [{ shots }] = [pieces[0]!.barricade!];
-		expect([1, 2, 3], `${at}, shots`).toContain(shots);
-		expect(new Set(pieces.map((p) => p.barricade!.shots)).size, `${at}, one number`).toBe(1);
+		for (const p of pieces)
+			expect(p.barricade!.shots, `${at}, shots at ${p.item}`).toBe(
+				p.item.includes('crate') ? 1 : 2
+			);
 		expect(sandAt(x, z), `${at}, on the sand`).toBeLessThan(0.05);
 		const { position } = townSpawn();
 		for (const from of [position, chaseStart(), YARD_START])

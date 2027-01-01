@@ -41,8 +41,11 @@ export function floorBelow(boxes: readonly Box[], x: number, y: number, z: numbe
 
 /** Grid cell (m) of a `FloorIndex`. */
 const CELL = 8;
-/** Boxes wider than this go on the always-list rather than the grid: the hold's slabs. */
-const HUGE = 200;
+/**
+ * Boxes covering more plan (m²) than this go on the always-list rather than the grid: the hold's slabs.
+ * By area, not length: every query reads that list, and a city's 69 long kerbs were most of its cost (#4268).
+ */
+const HUGE = 400 * 400;
 
 /** `floorBelow` over a fixed set of boxes, bucketed on a grid so a query reads only its cell's. */
 export interface FloorIndex {
@@ -62,7 +65,7 @@ export function floorIndex(boxes: readonly Box[]): FloorIndex {
 	const key = (cx: number, cz: number) => (cx + 32768) * 65536 + (cz + 32768);
 	for (const b of boxes) {
 		const r = reachOf(b);
-		if (r.x > HUGE || r.z > HUGE) {
+		if (4 * r.x * r.z > HUGE) {
 			always.push(b);
 			continue;
 		}

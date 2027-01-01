@@ -82,6 +82,8 @@ export type Item =
 	| {
 			readonly kind: 'cell';
 			readonly spot?: number;
+			/** One of the Invid hive's own (#4366), by its place there (core/earth/hive `cansOf`). */
+			readonly hive?: number;
 			/** Off a Flower of Life (#3227): a pod, and the ticks left in it. */
 			readonly pod?: number;
 	  }

@@ -48,6 +48,59 @@ function set(v: unknown): boolean {
 }
 
 /**
+ * `RunStep` fields that are a state, set on every step while it holds, and not
+ * a happening (#4472). `noticed` is the level an Invid sees the pilot at; a
+ * `held` step is the biome card holding the run; a `barrage` record is the
+ * zone, which only its `siren` edge makes an event. Tagging them named a cause
+ * that was not there (#4026, #3414).
+ */
+const STATE_FIELDS: ReadonlySet<string> = new Set(['noticed', 'held', 'full']);
+
+/** Sub-fields of a record that are states: the record is an event only through the others. */
+const STATE_PARTS: Readonly<Record<string, ReadonlySet<string>>> = {
+	foot: new Set(['aboard']),
+	drive: new Set(['bike']),
+	barrage: new Set(['inZone', 'at', 'radius', 'warn', 'left'])
+};
+
+/**
+ * A driving step's continuous readings (drive/drive `DriveEvent`): `slide` is
+ * set on every step the machine is under the pilot, so a record holding only
+ * these says nothing happened.
+ */
+const DRIVE_READINGS: ReadonlySet<string> = new Set(['slide', 'loose', 'brake', 'scrape', 'skid']);
+
+/** A `DriveEvent` says something happened only through fields beyond its readings. */
+function driveHappened(v: unknown): boolean {
+	if (!v || typeof v !== 'object') return false;
+	const rest: Record<string, unknown> = {};
+	for (const k in v) if (!DRIVE_READINGS.has(k)) rest[k] = (v as Record<string, unknown>)[k];
+	return happened(rest);
+}
+
+/** The `RunStep` fields that say something happened this step. */
+export function eventKeys(step: object): string[] {
+	const out: string[] = [];
+	const fields = step as Record<string, unknown>;
+	for (const key in fields) {
+		if (key === 'run' || STATE_FIELDS.has(key)) continue;
+		const v = fields[key];
+		if (key === 'bolted') {
+			if (driveHappened(v)) out.push(key);
+			continue;
+		}
+		const states = STATE_PARTS[key];
+		if (states && v && typeof v === 'object' && !Array.isArray(v)) {
+			const rest: Record<string, unknown> = {};
+			for (const k in v) if (!states.has(k)) rest[k] = (v as Record<string, unknown>)[k];
+			if (key === 'drive' && !driveHappened(rest.step)) delete rest.step;
+			if (happened(rest)) out.push(key);
+		} else if (happened(v)) out.push(key);
+	}
+	return out;
+}
+
+/**
  * A field of a `RunStep` that says something happened. A record counts when
  * any of its own fields is set: the gun's `{ shots: [], events: [] }` on a
  * step that fired nothing does not.
@@ -79,6 +132,11 @@ export function createFrameCapture(capacity = CAPTURE_CAPACITY): FrameCapture {
 	let prevEvents = new Set<string>();
 	let clock: number | null = null;
 	let prevClock: number | null = null;
+	// CPU ms of this frame's loop and render, and the last frame's: the hitch's own.
+	let loop = Number.NaN;
+	let rend = Number.NaN;
+	let prevLoop = Number.NaN;
+	let prevRend = Number.NaN;
 
 	const frames = (): CaptureFrames => ({
 		intervalMs,
@@ -98,6 +156,8 @@ export function createFrameCapture(capacity = CAPTURE_CAPACITY): FrameCapture {
 		events = spare;
 		events.clear();
 		prevClock = clock;
+		prevLoop = loop;
+		prevRend = rend;
 	};
 
 	const capture: FrameCapture = {
@@ -125,6 +185,7 @@ export function createFrameCapture(capacity = CAPTURE_CAPACITY): FrameCapture {
 			events.clear();
 			prevEvents.clear();
 			clock = prevClock = null;
+			loop = rend = prevLoop = prevRend = Number.NaN;
 			// The press that started it came from the menu: the first frames are the menu closing.
 			settle = SETTLE_FRAMES;
 			state = 'recording';
@@ -140,6 +201,8 @@ export function createFrameCapture(capacity = CAPTURE_CAPACITY): FrameCapture {
 		},
 		frame(f) {
 			if (state !== 'recording') return;
+			loop = f.loopMs;
+			rend = f.renderMs;
 			if (capture.paused) {
 				capture.gap();
 				roll();
@@ -170,7 +233,9 @@ export function createFrameCapture(capacity = CAPTURE_CAPACITY): FrameCapture {
 					const hitch: Hitch = {
 						ms: f.intervalMs,
 						clockMs: prevClock,
-						events: [...prevEvents].join(' ')
+						events: [...prevEvents].join(' '),
+						stepMs: Number.isNaN(prevLoop) ? null : Math.max(0, prevLoop - prevRend),
+						renderMs: Number.isNaN(prevRend) ? null : prevRend
 					};
 					if (least < 0) hitches.push(hitch);
 					else hitches[least] = hitch;
@@ -182,8 +247,7 @@ export function createFrameCapture(capacity = CAPTURE_CAPACITY): FrameCapture {
 		step(clockMs, step) {
 			if (state !== 'recording') return;
 			clock = Math.round(clockMs);
-			const fields = step as Record<string, unknown>;
-			for (const key in fields) if (key !== 'run' && happened(fields[key])) events.add(key);
+			for (const key of eventKeys(step)) events.add(key);
 		}
 	};
 	return capture;

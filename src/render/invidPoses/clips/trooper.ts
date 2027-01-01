@@ -8,6 +8,7 @@ import type { Scout } from '../../../core/earth/scout';
 import { TROOPER, type TrooperMind } from '../../../core/earth/trooper';
 import { STEP_MS } from '../../../core/loop';
 import type { Vec3 } from '../../../core/math';
+import { mindedClips } from './minded';
 import { before, aware, left, part, type PoseCaste } from '../poseTape';
 
 const LEAD = 600;
@@ -167,6 +168,7 @@ export const TROOPER_CASTE: PoseCaste = {
 			label: 'is brought down',
 			ms: 3000,
 			put: (s, ms) => mind(ms < LEAD ? s : left(s, 0), {})
-		}
+		},
+		...mindedClips((s) => mind(s, {}))
 	]
 };

@@ -2,7 +2,9 @@
 // exterior metal stair, rooftop AC and Invid roof pursuit (used by both the fast
 // test and the multi-seed sweep).
 import { expect } from 'vitest';
+import { breakKindOf } from '../city/breakables';
 import { doorwayAt } from '../city/doorways';
+import { footprint } from '../city/dressing';
 import { createInteriors } from '../city/interior';
 import { SIDEWALK } from '../city/layout';
 import { furnishOfficeFloor } from '../city/office';
@@ -13,7 +15,7 @@ import { hands } from '../players/hands.checks';
 import { alphaPart, alphaPlacement, atAlphaWreck, onOpeningApproach } from './alphaWreck';
 import { atFlowers } from './flowers';
 import { atGarage, toRect } from './garage';
-import { officeAcPart, officeAcPlacement, officeStairBoxes } from './officeStair';
+import { atOfficeStair, officeAcPart, officeAcPlacement, officeStairBoxes } from './officeStair';
 import { SCOUT, scoutAt } from './scout';
 import { apart, hunt, townOf } from './scout.checks';
 import { skyOf } from './scoutFly';
@@ -28,6 +30,17 @@ export function checkAlphaOffProps(seed: number): void {
 	expect(alpha, `seed ${seed}: wrecked Alpha`).toBeDefined();
 	const under = props.filter((p) => p.y <= 0 && atAlphaWreck(alpha, p.x, p.z));
 	expect(under, `seed ${seed}: ground props under the wrecked Alpha`).toEqual([]);
+}
+
+/** No crate stands on the office's outside stair on `seed`, nor so near that the pilot cannot get by to it (#4216). */
+export function checkCratesOffStair(seed: number): void {
+	const { layout, dressing } = townOf(seed).sim;
+	const on = dressing.filter(
+		(p) =>
+			breakKindOf(p.item) === 'heap' &&
+			atOfficeStair(layout.officeStair, p.x, p.z, footprint(p.item, p.scale) + 0.5)
+	);
+	expect(on, `seed ${seed}: crates at the office stair`).toEqual([]);
 }
 
 /** Verifies every #3444 invariant on `seed`'s Earth town. */

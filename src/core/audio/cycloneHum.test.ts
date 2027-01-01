@@ -1,100 +1,57 @@
 import { describe, expect, it } from 'vitest';
-import { engineOn } from '../drive';
 import type { Scout } from '../earth/scout';
 import {
-	ENGINE_OFF,
 	GLASS,
-	HUM,
 	NOTICED_HUM,
-	STOPPED,
-	engineHeard,
-	failStart,
 	humMix,
 	noticedMix,
 	noticing,
 	pickNoticedHum,
 	stepSpool,
-	type EngineHeard,
-	type Spool
+	type HumMix
 } from './cycloneHum';
 
-const DT = 1 / 60;
+const numbers = ({ hz, cutoff, pulseHz, pulseDepth, gain }: HumMix) =>
+	[hz, cutoff, pulseHz, pulseDepth, gain].map((v) => Number(v.toFixed(4)));
 
-/** `s` after `seconds` of `engine`. */
-function after(s: Spool, engine: EngineHeard['engine'], seconds: number): Spool {
-	for (let t = 0; t < seconds; t += DT) s = stepSpool(s, engine, DT);
-	return s;
-}
-
-describe("the Cyclone's hum (#2904)", () => {
+describe('the hums made in code (#2904, #3468)', () => {
 	it('plays on foot while you are noticed, unless switched off', () => {
 		expect(pickNoticedHum('')).toBe(true);
 		expect(pickNoticedHum('?noticedhum=off')).toBe(false);
 	});
 
-	it('starts, idles, rises with speed and dies', () => {
-		const hum = GLASS;
-		const half = after(STOPPED, 'on', hum.startS / 2);
-		expect(half.up).toBeGreaterThan(0.3);
-		expect(half.up).toBeLessThan(0.7);
-		const idle = after(half, 'on', hum.startS);
-		expect(idle.up).toBe(1);
-
-		const mix = (speed: number, boost = 0, up = 1) => humMix({ speed, boost }, up);
-		for (const [low, high] of [
-			[mix(0), mix(0.5)],
-			[mix(0.5), mix(1)],
-			[mix(1), mix(1, 1)],
-			[mix(0, 0, 0.2), mix(0)]
-		] as const) {
-			expect(high.hz).toBeGreaterThan(low.hz);
-			expect(high.pulseHz).toBeGreaterThan(low.pulseHz);
+	// Read off main before David's own files took the engine over (#4284).
+	it("leaves a cracked cell's Glass as it was: 2 s in, then dying away", () => {
+		const heard: number[][] = [];
+		let up = 0;
+		for (let i = 0; i < 300; i++) {
+			up = stepSpool(up, i < 120, 1 / 60);
+			if (i % 60 === 0) heard.push(numbers(humMix(up)));
 		}
-		expect(mix(1).gain).toBeGreaterThan(mix(0).gain);
-		expect(mix(0, 0, 0).gain).toBe(0);
-		// Running down, the pulse cuts deeper: it falters.
-		expect(mix(0, 0, 0.2).pulseDepth).toBeGreaterThan(mix(0).pulseDepth);
-
-		expect(after(idle, 'dying', hum.dieS * 0.8).up).toBeGreaterThan(0);
-		expect(after(idle, 'dying', hum.dieS + 0.1).up).toBe(0);
+		expect(heard).toEqual([
+			[104.8906, 1070.3125, 0.2854, 0.9932, 0.0227],
+			[224.3281, 2289.0625, 0.6104, 0.587, 0.177],
+			[292.8625, 2988.3929, 0.7969, 0.3539, 0.2213],
+			[224.6125, 2291.9643, 0.6112, 0.586, 0.1772],
+			[156.3625, 1595.5357, 0.4255, 0.8182, 0.1174]
+		]);
+		expect(GLASS.partials.map((p) => [p.wave, p.ratio, p.cents ?? 0, p.level])).toEqual([
+			['sine', 1, -5, 0.5],
+			['sine', 1, 5, 0.5],
+			['sine', 1.5, 3, 0.3],
+			['triangle', 0.5, 0, 0.35],
+			['sine', 2.76, 0, 0.1],
+			['sine', 2.76, 8, 0.1]
+		]);
 	});
 
-	it('is Glass: slow to come in and slow to die (#3307)', () => {
-		expect(after(STOPPED, 'on', 1.4).up).toBeLessThan(1);
-		expect(after(STOPPED, 'on', 1.7).up).toBe(1);
-		const on: Spool = { up: 1, was: 'on' };
-		expect(after(on, 'dying', 2.6).up).toBeGreaterThan(0);
-		expect(after(on, 'dying', 2.9).up).toBe(0);
-	});
-
-	it('stops quickly when its rider gets off, and goes on dying if it already was', () => {
-		const on: Spool = { up: 1, was: 'on' };
-		expect(after(on, 'off', HUM.stopS + 0.1).up).toBe(0);
-		const dying = after(on, 'dying', GLASS.dieS / 5);
-		expect(after(dying, 'off', HUM.stopS + 0.1).up).toBeGreaterThan(0.3);
-	});
-
-	it('comes a little way up and falls back with nothing in the tank', () => {
-		const tried = failStart(STOPPED);
-		const most = after(tried, 'off', HUM.fail.upS);
-		expect(most.up).toBeCloseTo(HUM.fail.to, 1);
-		const done = after(tried, 'off', HUM.fail.upS + HUM.fail.downS + 0.1);
-		expect(done).toEqual(STOPPED);
-		// A cell poured in, it starts as ever.
-		expect(after(most, 'on', GLASS.startS)).toEqual({ up: 1, was: 'on' });
-	});
-
-	it('follows the Cyclone alone', () => {
-		const d = { vx: 3, vz: 4, boost: 0.5 };
-		expect(engineHeard({ ...d, cls: 'cyclone' }, true, 10)).toEqual({
-			engine: 'on',
-			speed: 0.5,
-			boost: 0.5
-		});
-		const dry = { ...d, cls: 'cyclone', dead: false, dry: true, seat: 'driver' } as const;
-		expect(engineHeard(dry, engineOn(dry), 10).engine).toBe('dying');
-		expect(engineHeard({ ...d, cls: 'car' }, true, 10)).toBe(ENGINE_OFF);
-		expect(engineHeard(null, true, 10)).toBe(ENGINE_OFF);
+	it('leaves the noticed hum as it was (#4284)', () => {
+		expect([0, 0.25, 0.5, 1].map((level) => numbers(noticedMix(level)))).toEqual([
+			[147, 380, 0.65, 0.28, 0],
+			[151.5, 515, 1.0125, 0.335, 0.0396],
+			[156, 650, 1.375, 0.39, 0.0666],
+			[165, 920, 2.1, 0.5, 0.112]
+		]);
 	});
 
 	it('says how far you are noticed by whichever Invid makes the most of you', () => {
@@ -150,10 +107,10 @@ describe("the Cyclone's hum (#2904)", () => {
 			expect(b.pulseDepth).toBeGreaterThan(a.pulseDepth);
 			expect(b.gain).toBeGreaterThan(a.gain);
 		}
-		// One octave under Glass's idle (294 Hz -> 147 Hz), darker than the engine, with 2x partials for phone speakers.
-		expect(NOTICED_HUM.hz[0]).toBe(GLASS.hz[0] / 2);
-		expect(NOTICED_HUM.hz[1]).toBeLessThan(GLASS.hz[0]);
-		expect(NOTICED_HUM.cutoff[1]).toBeLessThan(GLASS.cutoff[0]);
+		// One octave under Glass (294 Hz -> 147 Hz), darker than it, with 2x partials for phone speakers.
+		expect(NOTICED_HUM.hz[0]).toBe(GLASS.hz / 2);
+		expect(NOTICED_HUM.hz[1]).toBeLessThan(GLASS.hz);
+		expect(NOTICED_HUM.cutoff[1]).toBeLessThan(GLASS.cutoff);
 		expect(NOTICED_HUM.partials.some((p) => p.ratio === 2)).toBe(true);
 	});
 });

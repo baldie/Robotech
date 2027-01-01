@@ -19,7 +19,7 @@ type Three = readonly [number, number, number];
 export interface HoldAt {
 	readonly across: number;
 	readonly gun: Three;
-	readonly under: { readonly along: number; readonly down: number };
+	readonly under: { readonly along: number; readonly down: number; readonly out?: number };
 	readonly palm: number;
 	readonly elbow: { readonly gun: Three; readonly free: Three };
 }
@@ -30,12 +30,22 @@ export const GUN_HOLD: HoldAt = {
 	across: 36 * RAD,
 	/** Where the gun's own pivot goes. */
 	gun: [-0.3, -0.25, -5.65],
-	/** The left palm: this far along the barrel from the gun's pivot, and this far under it. */
+	/** The left palm: this far along the barrel from the gun's pivot, this far under it, and `out` from under it to the left. */
 	under: { along: 1.3, down: 0.72 },
 	/** The left hand's roll about its forearm: its palm up. */
 	palm: 90 * RAD,
 	/** Which way each elbow falls. */
 	elbow: { gun: [0.7, -1, 0.2], free: [-0.6, -1, 0.1] }
+};
+
+/** The New Veritech's (#4386): its GU-11 is thicker, its hands and chest are others. Held by ./transform.grip.test. */
+export const GU11_HOLD: HoldAt = {
+	...GUN_HOLD,
+	gun: [-0.25, 0.05, -6.52],
+	// The barrel lies in the palm, not on a fingertip (#4479).
+	under: { along: 1.11, down: 0.9, out: -0.16 },
+	palm: 125 * RAD,
+	elbow: { ...GUN_HOLD.elbow, gun: [1, -1, 0] }
 };
 
 /** How far it goes after the aim. */
@@ -129,7 +139,12 @@ export function solveHold(
 	const from = vec(hold.gun);
 	const wristR = from.add(spun(gunArm.wrist.subtract(gunAt), turn));
 	const right = bendTo(gunArm, wristR, vec(hold.elbow.gun));
-	const palm = from.add(along.scale(hold.under.along)).add(new Vector3(0, -hold.under.down, 0));
+	// Out to the left hand's own side, level, square to the barrel.
+	const side = new Vector3(along.z, 0, -along.x).scale(hold.under.out ?? 0);
+	const palm = from
+		.add(along.scale(hold.under.along))
+		.add(new Vector3(0, -hold.under.down, 0))
+		.add(side);
 	// The left hand goes with its forearm, rolled palm up, so its wrist waits on the forearm's line.
 	const inHand = palmAt.subtract(freeArm.wrist);
 	const pole = vec(hold.elbow.free);

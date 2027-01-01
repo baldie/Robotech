@@ -74,5 +74,17 @@
 	"earth_trooper_dig_loop": {
 		"start": 0.1,
 		"end": 2.7666666666666666
+	},
+	"cyclone_idle": {
+		"start": 0.1,
+		"end": 9.081333333333333
+	},
+	"cyclone_ride_loop": {
+		"start": 0.1,
+		"end": 9.166666666666666
+	},
+	"cyclone_boost_loop": {
+		"start": 0.1,
+		"end": 5.092
 	}
 }

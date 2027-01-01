@@ -213,6 +213,25 @@ describe('Fastest runs in the menu (#3750)', () => {
 		]);
 	});
 
+	it('keeps a best time for each kind of run, and never writes over the three-wave one (#4358)', () => {
+		const kept = new Map([['robotech.speed.best', '214500']]);
+		const store = {
+			getItem: (k: string) => kept.get(k) ?? null,
+			setItem: (k: string, v: string) => void kept.set(k, v)
+		};
+		expect(bestSpeedMs(store, 'speed')).toBe(214_500);
+		expect(bestSpeedMs(store)).toBeNull();
+		expect(recordBestSpeed(store, 1_650_000)).toEqual({ best: 1_650_000, isNew: true });
+		expect(bestSpeedMs(store)).toBe(1_650_000);
+		expect(bestSpeedMs(store, 'speed')).toBe(214_500);
+		const rows = boardRows(
+			{ top: [line('s1', 14_200, { name: 'Rick', ms: 1_650_500, wave: 8 })], floor: null },
+			new Set(),
+			'speed8'
+		);
+		expect(rows[0]).toMatchObject({ score: '27:30.5', detail: 'Score 14,200' });
+	});
+
 	it('stores and updates this device best speedrun time locally, ignoring corrupt or blocked storage (#3750)', () => {
 		const kept = new Map<string, string>();
 		const store = {
@@ -231,7 +250,7 @@ describe('Fastest runs in the menu (#3750)', () => {
 		expect(bestSpeedMs(null)).toBeNull();
 	});
 
-	it('switches between City Section 2, Earth, and Fastest runs in the menu and shows device best time even offline (#3750)', async () => {
+	it('switches between City Section 2, Earth, and both kinds of Fastest runs in the menu and shows each one’s device best even offline (#3750, #4358)', async () => {
 		type Listener = (e: Record<string, unknown>) => void;
 		class FakeNode {
 			id = '';
@@ -293,8 +312,9 @@ describe('Fastest runs in the menu (#3750)', () => {
 		};
 		const cityTab = makeTab('city', 'City Section 2');
 		const earthTab = makeTab('earth', 'Earth');
-		const speedTab = makeTab('speed', 'Fastest runs');
-		tabsEl.append(cityTab, earthTab, speedTab);
+		const speedTab = makeTab('speed8', 'Fastest runs');
+		const threeTab = makeTab('speed', 'Fastest, 3 waves');
+		tabsEl.append(cityTab, earthTab, speedTab, threeTab);
 		const bestEl = new FakeNode();
 		bestEl.id = 'hiscores-best';
 		const statusEl = new FakeNode();
@@ -304,7 +324,10 @@ describe('Fastest runs in the menu (#3750)', () => {
 		boardEl.append(tabsEl, bestEl, statusEl, listEl);
 		dialog.append(showBtn, boardEl);
 
-		const stored = new Map<string, string>([[BEST_SPEED_KEY, '214500']]);
+		const stored = new Map<string, string>([
+			[BEST_SPEED_KEY, '1650000'],
+			['robotech.speed.best', '214500']
+		]);
 		vi.stubGlobal('document', { createElement: () => new FakeNode() });
 		vi.stubGlobal('window', {
 			localStorage: {
@@ -314,7 +337,7 @@ describe('Fastest runs in the menu (#3750)', () => {
 		});
 
 		const { f, calls } = fake((url) => {
-			if (url.endsWith('/speed')) return Promise.reject(new TypeError('offline'));
+			if (/\/speed8?$/.test(url)) return Promise.reject(new TypeError('offline'));
 			if (url.endsWith('/earth'))
 				return answer(200, { top: [line('e1', 5000, { name: 'Scott' })], floor: null });
 			return answer(200, view);
@@ -326,7 +349,8 @@ describe('Fastest runs in the menu (#3750)', () => {
 				urls: {
 					city: 'http://localhost:4188/scores',
 					earth: 'http://localhost:4188/scores/earth',
-					speed: 'http://localhost:4188/scores/speed'
+					speed: 'http://localhost:4188/scores/speed',
+					speed8: 'http://localhost:4188/scores/speed8'
 				},
 				initial: 'city'
 			},
@@ -345,11 +369,16 @@ describe('Fastest runs in the menu (#3750)', () => {
 
 		speedTab.fire('click');
 		await new Promise((r) => setTimeout(r, 0));
-		expect(calls.at(-1)?.url).toBe('http://localhost:4188/scores/speed');
+		expect(calls.at(-1)?.url).toBe('http://localhost:4188/scores/speed8');
 		expect(speedTab.getAttribute('aria-selected')).toBe('true');
 		// Even when the relay is offline, the device's own best time is shown.
 		expect(bestEl.hidden).toBe(false);
-		expect(bestEl.textContent).toContain('3:34.5');
+		expect(bestEl.textContent).toContain('27:30.0');
 		expect(statusEl.textContent).toContain("can't be reached");
+
+		threeTab.fire('click');
+		await new Promise((r) => setTimeout(r, 0));
+		expect(calls.at(-1)?.url).toBe('http://localhost:4188/scores/speed');
+		expect(bestEl.textContent).toContain('3:34.5');
 	});
 });

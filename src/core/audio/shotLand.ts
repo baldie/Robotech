@@ -10,7 +10,8 @@
  * `wood_splinter` takes on a wooden home or fence (#3454).
  *
  * What has its own sound already is left to it: glass, a car, a rock (./nature),
- * and whatever the shot breaks (a crate, a barricade).
+ * and whatever the shot breaks, but a wooden crate: that splinters under every
+ * shot, the last one too, and its crunch follows as it goes (#4291).
  *
  * Taste call (taste:audio): which sound for what is a guess, not yet heard by David.
  */
@@ -20,7 +21,7 @@ import type { CityLayout } from '../city/layout';
 import { buildingParts, groundSurface, surfaceAt } from '../city/surface';
 import type { Vec3 } from '../math';
 import type { RunRules, RunStep } from '../run';
-import { impactEvent, type CityEvent } from './city';
+import { impactEvent, isCrate, type CityEvent } from './city';
 import { isRock, onRock } from './nature';
 import { timberHit } from './timber';
 
@@ -63,9 +64,13 @@ function streetEvent(
 			if (!breaks?.gone[id]) return 'own';
 			continue;
 		}
-		// Broken by this very shot: its own crunch is on the way.
-		if (breaks?.due.includes(id) || street?.broke?.some((b) => b.id === id)) return 'own';
+		const crate = isCrate(p.item);
+		// Broken by this very shot: a crate splinters where it lands (#4291) and crunches as it
+		// goes; anything else has only its own crunch, on the way.
+		if (breaks?.due.includes(id) || street?.broke?.some((b) => b.id === id))
+			return crate ? 'timber' : 'own';
 		if (breaks?.down[id] || breaks?.gone[id]) continue;
+		if (crate) return 'timber';
 		return isPanel(p.item) ? 'timber' : 'ground';
 	}
 	return null;

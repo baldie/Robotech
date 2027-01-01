@@ -19,8 +19,8 @@ import {
 import { drivablePlacements, pickBrakeSlide } from '../../core/drive';
 import { pickDrive } from '../../core/city/pick';
 import { createGarageView, type GarageView } from './garageView';
+import { createHangarView, type HangarView } from './hangarView';
 import { landTop } from '../../core/earth/land';
-import { officeOwners } from '../../core/earth/officeStair';
 import { createOfficeStairView, type OfficeStairView } from './officeStairView';
 import { createBirdView, type BirdView } from './birdView';
 import { createFlowerView, type FlowerView } from './flowerView';
@@ -31,9 +31,14 @@ import { pickSearchEye } from '../../core/earth/peek';
 import { createSearchLight, type SearchLight } from './searchLight';
 import { createThrustView, type ThrustView } from './thrustView';
 import { createScoutShow, pickScoutShow, type ScoutShow } from './scoutShow';
+import { createHiveView, type HiveView } from './hiveView';
 import { createMesaView, type MesaView } from './mesaView';
+import { pickArmourFall } from './armourFall';
+import { pickArmourMoves } from './armourMoves';
+import { pickArmourSalvo } from './armourSalvo';
+import { pickNewPipes } from './cyclonePipes';
 import { pickNewArmour } from './cycloneSwapModel';
-import { pickRidePose } from './rideLook';
+import { pickPushOff, pickRidePose } from './rideLook';
 import { createDriveView, type DriveView } from './driveView';
 import type { CityRulesData, GuardianCode } from '../../core/net/rules';
 import type { RunRules } from '../../core/run';
@@ -135,6 +140,7 @@ import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { createAcUnitView, type AcUnitView } from './acUnitView';
 import { createReliefView, type ReliefView } from './reliefView';
 import { createPrefabView } from './prefabView';
+import { bothFall, createGasStationView, type GasStationView } from './gasStationView';
 import { createDepotStoresView } from './depotStoresView';
 import { createHoldJoinView } from './holdJoinView';
 import { createRoofPlantView, type RoofPlantView } from './roofPlantView';
@@ -151,7 +157,10 @@ import {
 	type LootPoint,
 	type RadarKind
 } from '../../core/onfoot/loot';
-import { pickBreath, pickPilotLean } from '../../core/onfoot/pilotRig';
+import { pickFootPoses } from '../../core/onfoot/footPoses';
+import { pickHandJobs } from '../../core/onfoot/handJobs';
+import { pickReactions } from '../../core/onfoot/reactions';
+import { pickBreath, pickGunStance, pickPilotLean } from '../../core/onfoot/pilotRig';
 import type { Floor } from '../../core/guardian/floor';
 import { cityVolume, type HullVolume } from '../../core/camera/hull';
 import { pickPilotShadow } from '../../core/onfoot/shadow';
@@ -303,8 +312,12 @@ export interface CityBiome {
 	readonly drive: DriveView | null;
 	/** The Earth town's garages (#2902); null elsewhere. */
 	readonly garages: GarageView | null;
+	/** The Earth town's hangar with the Alpha Fighter in it (#4362, Experimental); null without one. */
+	readonly alphaHangar: HangarView | null;
 	/** The Earth town's corporate office exterior metal stair (#3444); null elsewhere. */
 	readonly officeStair: OfficeStairView | null;
+	/** The Earth town's gas stations that still stand whole (#4019). */
+	readonly gasStations: GasStationView | null;
 	/** ...and its trucks (#2903). */
 	readonly trucks: TruckView | null;
 	/** ...and its Flowers of Life (#3227). */
@@ -325,6 +338,8 @@ export interface CityBiome {
 	readonly modelPreview: ModelPreview | null;
 	/** The mesa on the way into the Earth town (#2905); null elsewhere. */
 	readonly mesa: MesaView | null;
+	/** The Invid hive in its crater (#4365, Experimental `?alphahives=on`); null without. */
+	readonly hive: HiveView | null;
 	/**
 	 * Kit relief on the low-rise streets' walls (#1051, standard): heads, sills,
 	 * ledges, balconies and shopfronts; and on the towers (#1052): fins, bands,
@@ -470,10 +485,19 @@ function playerLook(scene: Scene, search: string): CityLook {
 export function loadCityBiome(
 	scene: Scene,
 	search: string,
-	{ lowPower, graze }: { lowPower: boolean; graze: GrazeTuning }
+	{
+		lowPower,
+		graze,
+		seed: again
+	}: {
+		lowPower: boolean;
+		graze: GrazeTuning;
+		/** The town to come back to (#4018, core/earth/lastWreck). */
+		seed?: number | undefined;
+	}
 ): CityBiome {
 	// A new city every visit unless `?cityseed=` pins one.
-	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
+	const seed = pickCitySeed(search, () => again ?? Math.floor(Math.random() * 1e6));
 	// What the sim stands on (#835 slice 4, core/city/simCity): the layout, its one box set
 	// and the views of it, from the query and the seed, as a server builds it from the same data.
 	const sim = citySim(search, seed, { lowPower, graze });
@@ -576,8 +600,7 @@ export function loadCityBiome(
 		],
 		// The same props the world's boxes were made from (core/city/simCity): one object each.
 		dressing: sim.dressing,
-		// And the office's rooftop AC cluster (#3444), which goes with the office.
-		owners: new Map([...alleyOwners(cityAlleys), ...officeOwners(layout, sim.dressing)])
+		owners: alleyOwners(cityAlleys)
 	});
 	// `?smoketime=<s>` (capture only, #402): the smoke's clock starts that far on, so two
 	// shots from the same pose show how far it moves.
@@ -621,6 +644,8 @@ export function loadCityBiome(
 		? createPrefabView(scene, layout, look, { lowPower })
 		: null;
 	if (prefabs) props.holdSettle?.(prefabs.ready);
+	// ...and the gas stations that stand whole (#4019), which are no kit's.
+	const gasStations = createGasStationView(scene, layout, look);
 	// The furniture in the Earth town's houses (#3095), behind the biome card, not mid-run.
 	// Macross City's still loads as the first building is neared.
 	if (localeOf(layout).abandoned && pickInteriors(search) && pickOffices(search))
@@ -709,7 +734,7 @@ export function loadCityBiome(
 					relief,
 					stores,
 					roofPlant: plantView,
-					prefabs,
+					prefabs: gasStations ? bothFall(prefabs, gasStations) : prefabs,
 					hung: props.hung,
 					props,
 					// As core/city/ruinSim reads them, so a building's toughness reads the same;
@@ -782,7 +807,12 @@ export function loadCityBiome(
 					tunnel: layout.tunnel ?? null,
 					cyclones,
 					newArmour: pickNewArmour(search),
+					newPipes: pickNewPipes(search),
+					armourMoves: pickArmourMoves(search),
+					armourSalvo: pickArmourSalvo(search),
+					armourFall: pickArmourFall(search),
 					ridePose: pickRidePose(search),
+					pushOff: pickPushOff(search),
 					ground: layout.land ? (x, z) => landTop(layout, x, z) : null
 				})
 			: null;
@@ -798,11 +828,14 @@ export function loadCityBiome(
 				})
 			: null;
 	const garages = createGarageView(scene, layout.garages ?? [], look, pickRepairKit(search));
+	const alphaHangar = createHangarView(scene, layout.hangar, look);
 	const officeStair = createOfficeStairView(scene, layout.officeStair, look);
 	const trucks = createTruckView(scene, layout.trucks ?? [], look);
 	if (garages) props.holdSettle?.(garages.ready);
 	if (trucks) props.holdSettle?.(trucks.ready);
-	const flowers = createFlowerView(scene, layout.flowers ?? [], look, lowPower);
+	// The hive's own flowers (#4365) are drawn with it, many at once.
+	const pods = (layout.flowers ?? []).filter((p) => p.kind !== 'hive');
+	const flowers = createFlowerView(scene, pods, look, lowPower);
 	const birds =
 		!aboard && pickBirds(search) ? createBirdView(scene, birdPerches(sim), look, lowPower) : null;
 	// Before the biome card lifts, though the Scouts' own view comes later: the load builds its shaders.
@@ -821,6 +854,7 @@ export function loadCityBiome(
 		? createModelPreview(scene, previewed, { x: start.x, z: start.z, heading: Math.PI / 2 }, search)
 		: null;
 	const mesa = createMesaView(scene, layout.mesa, look);
+	const hive = createHiveView(scene, layout, look, lowPower);
 	// The shafts from the dressed ceiling's lights (#2248): a desktop's only (lightShafts.ts says why).
 	const shafts = dress && air && !lowPower ? createLightShaftsView(scene, dress, look) : null;
 	const view: CityView = {
@@ -848,12 +882,15 @@ export function loadCityBiome(
 			...(dust?.meshes ?? []),
 			...(thrust?.meshes ?? []),
 			...(garages?.meshes ?? []),
+			...(alphaHangar?.meshes ?? []),
 			...(officeStair ? [officeStair.mesh] : []),
+			...(gasStations?.meshes ?? []),
 			...(trucks?.meshes ?? []),
 			...(flowers?.meshes ?? []),
 			...(birds ? [birds.mesh] : []),
 			...(swingDoors?.meshes ?? []),
 			...(mesa?.meshes ?? []),
+			...(hive?.meshes ?? []),
 			...(ruins?.meshes ?? []),
 			...(ruinStages?.meshes ?? []),
 			...(ruinInside?.meshes ?? []),
@@ -933,7 +970,9 @@ export function loadCityBiome(
 		acUnits,
 		drive,
 		garages,
+		alphaHangar,
 		officeStair,
+		gasStations,
 		trucks,
 		flowers,
 		birds,
@@ -944,6 +983,7 @@ export function loadCityBiome(
 		searchLight,
 		modelPreview,
 		mesa,
+		hive,
 		relief,
 		roofPlant: plantView,
 		ceilingDust,
@@ -1239,6 +1279,10 @@ function footKit(
 				shutters: !!localeOf(layout).shell && pickShutters(search),
 				lifts: pickLifts(search),
 				pilotLean: pickPilotLean(search),
+				footPoses: pickFootPoses(search),
+				gunStance: pickGunStance(search),
+				reactions: pickReactions(search),
+				handJobs: pickHandJobs(search),
 				breath: pickBreath(search),
 				pilotShadow: pickPilotShadow(search),
 				lowPower,

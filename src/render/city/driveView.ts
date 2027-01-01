@@ -82,8 +82,12 @@ import type { CityLook } from './looks';
 import { createDrivenCaster } from './drivenCaster';
 import { loadCyclone } from './cycloneModel';
 import { loadRand } from './randModel';
+import { createArmourFall, NOT_FELL, type Fell } from './armourFall';
 import { createArmourLook, type Walker } from './cycloneArmour';
-import { createRideLook } from './rideLook';
+import type { Pilot } from '../../core/onfoot/pilot';
+import type { Run, RunRules } from '../../core/run';
+import { fromBike, mountSide, standsStill } from './legSwing';
+import { createRideLook, type RideLook } from './rideLook';
 import { createCycloneView, PARKED_LEAN, type CycloneView } from './cycloneView';
 
 export interface DriveView {
@@ -110,6 +114,11 @@ export interface DriveView {
 		harm?: number
 	): void;
 	/**
+	 * Once a frame, before `frame` and before the eye is placed: how far (m) the Cyclone's armour,
+	 * lost with the pilot in it off the ground, has come down from where core has it, and how much further the eye comes (#4089). `clock`: the effects'.
+	 */
+	fell(run: Run, rules: Pick<RunRules, 'foot' | 'drive'>, clock: number): Fell;
+	/**
 	 * How `car`'s body stands at `clock` (#2568), dead or alive, as `frame` will
 	 * draw it then: what this page's pilot sits by, who is posed first.
 	 */
@@ -129,8 +138,25 @@ export interface DriveView {
 	 * `RunStep.armour.landed`), or its wheels, and its rider folds (#4085, `DriveEvent.landed`).
 	 */
 	landed(id: number, speed: number): void;
-	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910). */
-	filled(): void;
+	/** The pilot got on this Cyclone (#4086) from where they stood in `world`, or stepped off it: a leg over, where there is room (./legSwing). */
+	gotOn(
+		drive: Drive,
+		from: Vec3,
+		world: Parameters<typeof mountSide>[3],
+		pilot: Parameters<typeof mountSide>[4],
+		/** They came down onto it out of the air, this fast (m/s, #4263): into the saddle, with no leg swung over. */
+		fell?: number
+	): void;
+	gotOff(id: number): void;
+	/**
+	 * Once a frame, before `frame`: whether a rider is drawn getting off a Cyclone (#4086), in place
+	 * of the pilot on foot, `feet`. Null, or doing anything but standing or walking: on their own at once.
+	 */
+	leaving(feet: Pilot | null, cars: readonly MovedCar[] | undefined, clock: number): boolean;
+	/** The hips of whoever is drawn getting off (#4086); null with nobody. */
+	leavingHips(): ReturnType<CycloneView['hips']>;
+	/** A cell went in the tank of the Cyclone the pilot stands at (#2897, #2910): `byHand`, their hand is drawn with it (#4083). */
+	filled(byHand?: boolean): void;
 	/** The tip of the gun of the Cyclone in armour, as last drawn (#2915); null with none. */
 	muzzle(): Vec3 | null;
 	/** The hips of whoever rides Cyclone `id`, as last drawn (#3436); null with nobody drawn on it. */
@@ -165,7 +191,12 @@ export function createDriveView(
 		tunnel = null,
 		cyclones = [],
 		newArmour = true,
+		newPipes = true,
+		armourMoves = true,
+		armourSalvo = true,
+		armourFall = true,
 		ridePose = true,
+		pushOff = true,
 		ground = null
 	}: {
 		lowPower?: boolean;
@@ -179,8 +210,18 @@ export function createDriveView(
 		cyclones?: readonly ParkedCar[];
 		/** Whether they change into the armour of #3428 (./cycloneSwapModel `pickNewArmour`), or the form their maker gave them. */
 		newArmour?: boolean;
+		/** Whether they wear that armour's exhaust pipes (#4276, ./cyclonePipes `pickNewPipes`), or their own slim ones. */
+		newPipes?: boolean;
+		/** Whether the armour has the four moves of #4087 (./armourMoves `pickArmourMoves`). */
+		armourMoves?: boolean;
+		/** Whether it braces and opens up for its missiles (#4088, ./armourSalvo `pickArmourSalvo`). */
+		armourSalvo?: boolean;
+		/** Whether it goes down on its knees when it is lost (#4089, ./armourFall `pickArmourFall`), or lies burnt out on its side at once. */
+		armourFall?: boolean;
 		/** Whether a rider works the Cyclone (#4085, ./rideLook `pickRidePose`), or sits still on it. */
 		ridePose?: boolean;
+		/** Whether they push off from a stop with their feet (#4086, ./rideLook `pickPushOff`). */
+		pushOff?: boolean;
 		/** The open land's height at (x, z), for how it lies across a rider's knee. Null: flat. */
 		ground?: ((x: number, z: number) => number) | null;
 	} = {}
@@ -210,12 +251,15 @@ export function createDriveView(
 	const armourFile = cyclones.length && newArmour ? loadRand(scene) : null;
 	const bikes = cyclones.map((cyclone) => ({
 		cyclone,
-		view: createCycloneView(scene, look, cycloneFiles, armourFile),
-		armour: createArmourLook(),
-		ride: createRideLook(),
+		view: createCycloneView(scene, look, cycloneFiles, armourFile, newPipes),
+		armour: createArmourLook({ moves: armourMoves, salvo: armourSalvo }),
+		ride: createRideLook({ pushes: pushOff }),
+		/** Its rider getting off it this frame (#4086). */
+		off: null as RideLook | null,
 		/** Where it was last drawn; null while it is nowhere. */
 		at: null as Vec3 | null
 	}));
+	const falls = armourFall ? createArmourFall() : null;
 	const headlights = tunnel ? createHeadlights(scene, tunnel, look) : null;
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
 	/** The run's clock last frame, seconds; NaN before the first. */
@@ -399,7 +443,8 @@ export function createDriveView(
 		bikes.forEach((bike, k) => {
 			const { cyclone, view } = bike;
 			const ridden = drive?.id === cyclone.id ? drive : null;
-			const armour = bike.armour(ridden, walker, now);
+			const alive = bike.armour(ridden, walker, now);
+			const armour = falls ? falls.look(cyclone.id, alive) : alive;
 			// A spare has no spot of its own to be drawn at before it is called up.
 			const left = ridden ?? cars?.find((c) => c.id === cyclone.id) ?? (k ? null : cyclone);
 			view.show(!!left && !(ridden && hideOwn));
@@ -411,19 +456,24 @@ export function createDriveView(
 			const at = (ridden && pose?.position) || { ...left, y: left.y - sinkAt(left) };
 			const heading = (ridden && pose?.facing) ?? left.heading;
 			const on = ('tilt' in left && left.tilt) || { pitch: 0, roll: 0, lift: 0 };
-			const stance = wreck
-				? // Blown on its side (#3378), it lies as any wreck: the view lays it down itself.
-					lies(on)
-					? { ...on, roll: 0, lift: 0 }
-					: on
-				: ridden && !ridden.dead
-					? stanceOf(ridden)
-					: // Rolling on by itself (#3816), it is up on its wheels.
-						{ ...on, roll: on.roll + (loose ? 0 : PARKED_LEAN) };
+			const stance =
+				armour?.fell !== undefined
+					? on
+					: wreck
+						? // Blown on its side (#3378), it lies as any wreck: the view lays it down itself.
+							lies(on)
+							? { ...on, roll: 0, lift: 0 }
+							: on
+						: ridden && !ridden.dead
+							? stanceOf(ridden)
+							: // Rolling on by itself (#3816), it is up on its wheels.
+								{ ...on, roll: on.roll + (loose ? 0 : PARKED_LEAN) };
 			// Its feet stand it level: what is left of the bike's lean goes as it changes (#3298).
 			const wheels = 1 - (armour?.k ?? 0);
 			const { pitch, roll, lift, wheelie = 0 } = stance;
-			const ride = ridePose ? bike.ride(ridden, now, ridden ? acrossAt(at, heading) : 0) : null;
+			const off = !ridden && !wreck ? bike.off : null;
+			const ride =
+				off ?? (ridePose ? bike.ride(ridden, now, ridden ? acrossAt(at, heading) : 0) : null);
 			const running = ridden ? engineOn(ridden) : !!loose && runsLoose(loose);
 			view.frame(
 				{
@@ -437,6 +487,7 @@ export function createDriveView(
 						wheelie: wheelie * wheels
 					},
 					ridden: !!ridden,
+					leaving: !!off,
 					harm,
 					loose: !!loose,
 					running,
@@ -450,6 +501,7 @@ export function createDriveView(
 		});
 	};
 	return {
+		fell: (run, rules, clock) => falls?.at(run, rules, clock) ?? NOT_FELL,
 		meshes: [smoke.mesh, damageSmoke.mesh, ...(headlights ? [headlights.mesh] : [])],
 		ready: cycloneFiles ? Promise.allSettled([cycloneFiles, armourFile]) : null,
 		rides: (id) => !!bikes.find((b) => b.cyclone.id === id)?.view.rides,
@@ -474,13 +526,35 @@ export function createDriveView(
 			bike?.armour.landed(speed);
 			bike?.ride.landed(speed);
 		},
-		filled() {
+		gotOn(drive, from, world, pilot, fell) {
+			const bike = bikes.find((b) => b.cyclone.id === drive.id);
+			if (!ridePose || !bike) return;
+			if (fell) return bike.ride.dropped(fromBike(from, drive), from.y - drive.y, fell);
+			const side = mountSide(from, drive, bike.cyclone, world, pilot);
+			if (side) bike.ride.gotOn(side);
+		},
+		gotOff(id) {
+			if (ridePose) bikes.find((b) => b.cyclone.id === id)?.ride.gotOff();
+		},
+		leaving(feet, cars, clock) {
+			for (const bike of bikes) {
+				bike.off = null;
+				const left = cars?.find((c) => c.id === bike.cyclone.id);
+				if (!feet || !standsStill(feet) || !left || left.loose || left.dead)
+					bike.ride.stopLeaving();
+				else if (bike.view.rides)
+					bike.off = bike.ride.leaving(clock, left, feet.position, acrossAt(left, left.heading));
+			}
+			return bikes.some((b) => b.off);
+		},
+		leavingHips: () => bikes.find((b) => b.off)?.view.hips() ?? null,
+		filled(byHand = false) {
 			const by = playerFocus(scene);
 			if (!by) return;
 			const away = ({ at }: (typeof bikes)[number]) =>
 				at ? Math.hypot(at.x - by.x, at.z - by.z) : Infinity;
 			const near = [...bikes].sort((a, b) => away(a) - away(b))[0];
-			if (near?.at) near.view.fill(now);
+			if (near?.at) near.view.fill(now, byHand);
 		},
 		frame(
 			drive,

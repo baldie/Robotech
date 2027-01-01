@@ -10,10 +10,11 @@ import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';
 import { claimFx } from '../../core/city/fxBudget';
 import type { CityLayout } from '../../core/city/layout';
-import { CYCLONE_SIZE, inArmour, standsArmoured, type Drive } from '../../core/drive';
+import type { Drive } from '../../core/drive';
 import { atYard } from '../../core/earth/passage';
 import { SCOUT, scoutUp, type Scout } from '../../core/earth/scout';
 import type { Vec3 } from '../../core/math';
+import { looseBikes, raisedBy } from '../../core/smoke/dustRaised';
 import {
 	createDustTrails,
 	dustClear,
@@ -58,8 +59,16 @@ export interface DustView {
 		scouts: readonly Scout[],
 		alpha: number,
 		clock: number,
-		eye: Vec3
+		eye: Vec3,
+		more?: {
+			/** Cyclones that roll on with nobody on them, by `loose`, where the Invid go by their dust (#4065). */
+			readonly loose?: ReturnType<typeof looseBikes>;
+			/** The staged ride into the Earth town (#4337, `RIDE_DUST`). */
+			readonly ride?: boolean;
+		}
 	): void;
+	/** For `frame`: the core's own word on which do. */
+	readonly loose: typeof looseBikes;
 	/** Whether `at` is a paved street, where a skid's boots (#3372) strike sparks and raise no dust. */
 	paved(at: Vec3): boolean;
 	/** Small puff of dust at Cyclone armour's feet on touchdown (#3695), `strength` 0..1 at `clock` (ms). */
@@ -69,18 +78,18 @@ export interface DustView {
 	dispose(): void;
 }
 
-/** A slide's dust against its speed's own (#3587). */
-const FAN = 2;
+/**
+ * The staged ride (#4337), seen from ahead of the rider with an Invid right behind: the
+ * Cyclone's tail as if it went this many times as fast, or there is hardly any at a ride's
+ * pace, and a spray off its back wheel, as thick as a slide's (#3587), at so many times;
+ * and no more of it thinned before the Invid than leaves this share (in play, nearly
+ * all of it is: there it may not hide one). That only while the eye is on it: `seen`,
+ * the cosine of how far off the middle of the picture it is, from gone to there. Guesses (taste: pacing), not yet seen by David.
+ */
+const RIDE_DUST = { as: 2, spray: 1.5, keep: 0.25, seen: [0.68, 0.85] } as const;
 
 /** Seconds between a knee's wisps (#4085). */
 const SCUFF = 0.07;
-
-/** Where a Cyclone's back wheel meets the ground. */
-export const backWheel = ({ position: p, facing }: { position: Vec3; facing: number }): Vec3 => ({
-	x: p.x - Math.sin(facing) * CYCLONE_SIZE.hd * 0.8,
-	y: p.y,
-	z: p.z - Math.cos(facing) * CYCLONE_SIZE.hd * 0.8
-});
 
 export function createDustView(
 	scene: Scene,
@@ -110,11 +119,23 @@ export function createDustView(
 	const tyres = marks ? createTyreMarks(scene, layout, { lowPower }) : null;
 	const range = new Vector3();
 	const budget = lowPower ? BUDGET.lowPower : BUDGET.desktop;
+	const ahead = new Vector3();
+	/** The least of a puff the ride shows, whatever it hides (`RIDE_DUST`): all of it once none of `foes` is in the picture. */
+	const rideKeeps = (eye: Vec3, foes: readonly Vec3[]): number => {
+		scene.activeCamera?.getDirectionToRef(Vector3.Forward(), ahead);
+		const { keep, seen } = RIDE_DUST;
+		const most = foes.reduce((m, f) => {
+			const [x, y, z] = [f.x - eye.x, f.y - eye.y, f.z - eye.z];
+			return Math.max(m, (x * ahead.x + y * ahead.y + z * ahead.z) / (Math.hypot(x, y, z) || 1));
+		}, -1);
+		const k = Math.min(1, Math.max(0, (most - seen[0]) / (seen[1] - seen[0])));
+		return 1 + (keep - 1) * k;
+	};
 	let last = Number.NaN;
 	let scuffed = 0;
 	return {
 		meshes: [view.mesh, ...(tyres?.meshes ?? [])],
-		frame(drive, rider, scouts, alpha, clock, eye) {
+		frame(drive, rider, scouts, alpha, clock, eye, { loose = [], ride = false } = {}) {
 			const now = clock / 1000;
 			// The clock went back: a new run.
 			if (now < last) {
@@ -125,35 +146,30 @@ export function createDustView(
 			const dt = now >= last ? Math.min(now - last, 0.25) : 0;
 			last = now;
 			const sources: DustSource[] = [];
-			// On its wheels only: folded into armour (#2915) it runs on its feet.
-			const rides = drive?.cls === 'cyclone' && rider && !drive.dead && !drive.air;
-			// Skidding into its armour (#3372), it is raised at its boots.
-			if (rides && drive.armour?.skid && standsArmoured(drive))
+			const raised = drive && rider && raisedBy(drive, rider.position, rider.facing);
+			// The trails off, only an armour's skid (#3372) raises any, at its boots.
+			if (raised && (tails || raised.from === 'boots'))
 				sources.push({
-					id: 'boots',
-					at: rider.position,
-					speed: Math.hypot(drive.vx, drive.vz),
-					cyclone: true
-				});
-			// Sliding round (#3587), its whole side throws it up, as if it went faster: a fan.
-			else if (tails && rides && drive.slide && !drive.slide.grips)
-				sources.push({
-					id: 'cyclone',
-					at: rider.position,
-					speed: Math.hypot(drive.vx, drive.vz) * FAN,
+					id: raised.from === 'boots' ? 'boots' : 'cyclone',
+					at: raised.at,
+					speed: raised.speed * (ride ? RIDE_DUST.as : 1),
 					cyclone: true,
-					side: {
-						x: Math.sin(rider.facing) * CYCLONE_SIZE.hd * 0.8,
-						z: Math.cos(rider.facing) * CYCLONE_SIZE.hd * 0.8
-					}
+					...(raised.side ? { side: raised.side } : {})
 				});
-			else if (tails && rides && !inArmour(drive))
+			if (ride && tails && raised?.from === 'wheel')
 				sources.push({
-					id: 'cyclone',
-					at: backWheel(rider),
-					speed: Math.hypot(drive.vx, drive.vz),
-					cyclone: true
+					id: 'spray',
+					at: raised.at,
+					speed: raised.speed * RIDE_DUST.spray,
+					cyclone: true,
+					side: { x: 0, z: 0 }
 				});
+			if (tails)
+				for (const { id, raised: r } of loose)
+					sources.push({
+						...{ id: `loose:${id}`, at: r.at, speed: r.speed, cyclone: true },
+						...(r.side ? { side: r.side } : {})
+					});
 			const foes: Vec3[] = [];
 			for (const s of scouts) {
 				// A Shock Trooper (#3425) raises its own (./ridgeView).
@@ -170,6 +186,7 @@ export function createDustView(
 				if (tails && s.flight?.phase !== 'air') sources.push({ id: s.id, at, speed: s.speed });
 			}
 			trails.step(now, dt, sources, eye);
+			const rides = drive?.cls === 'cyclone' && rider && !drive.dead && !drive.air;
 			const down = rides ? knee() : null;
 			scuffed = down ? scuffed + dt : 0;
 			if (down && scuffed >= SCUFF) {
@@ -184,13 +201,15 @@ export function createDustView(
 			view.material.setVector3('hazeRange', range);
 			// A wave's own is lost out there as the wave is (#3445): it never stands up out of a clear horizon.
 			const yard = atYard(eye.x, eye.z);
+			const least = ride ? rideKeeps(eye, foes) : 0;
 			view.frame(
 				trails.system,
 				now,
 				budget,
-				(p) => dustClear(p, eye, foes) * (yard ? 1 : stormShows(p, eye))
+				(p) => Math.max(least, dustClear(p, eye, foes)) * (yard ? 1 : stormShows(p, eye))
 			);
 		},
+		loose: looseBikes,
 		paved: (at) => onStreet(layout, at),
 		land(at, strength, clock) {
 			const now = clock / 1000;

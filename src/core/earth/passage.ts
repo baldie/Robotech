@@ -55,7 +55,7 @@ export const fromMesa = (side: Side, x: number, z: number): Spot => ({
 });
 
 /** How far out from the tunnel's middle line the place at `p` (a mesa's own frame) is (m); Infinity past its ends. */
-function offLine(p: Spot): number {
+export function offLine(p: Spot): number {
 	const { line } = TUNNEL;
 	if (p.x < line[0].x || p.x > line[3].x) return Infinity;
 	let least = Infinity;
@@ -95,8 +95,12 @@ export function passage(at: Spot): Spot | null {
 export const YARD = {
 	deep: 52,
 	wide: 30,
-	/** Its fence: how tall (m), and how far apart its posts. */
-	fence: 2.6,
+	/**
+	 * Its board fence (#4330): how tall (m), and how far apart its posts. Over a
+	 * Scout's eye and a standing pilot's head, so neither sees the other; a Scout's
+	 * back goes by over the top of it.
+	 */
+	fence: 2.2,
 	post: 3.25,
 	/** Where the pilot starts, this far from the mesa (m). */
 	start: 40,

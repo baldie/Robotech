@@ -76,7 +76,9 @@ export function setMine(step: RunStep, rules: RunRules): RunStep {
 /** The pilot is still down from setting one. */
 export function settingMine(run: Run, rules: RunRules): boolean {
 	const last = run.mines?.set.at(-1);
-	return !!last && !!rules.mines && run.clock - last.setAt < rules.mines.tuning.crouchMs;
+	return (
+		!!last && !last.rode && !!rules.mines && run.clock - last.setAt < rules.mines.tuning.crouchMs
+	);
 }
 
 /** A Scout's middle, and how far either way of it a blast has to reach. */
@@ -123,11 +125,26 @@ export function minesGo(
 		.map((m) => m.at);
 	if (!gone.length) return armed.length ? { ...step, mines: { ...step.mines, armed } } : step;
 	const blew = gone.map((m) => mineBlast(m, t));
-	let run: Run = {
+	const left: Run = {
 		...step.run,
 		mines: { ...mines, set: mines.set.filter((m) => !gone.includes(m)) }
 	};
-	for (const at of blew) {
+	return {
+		...blastsOf({ ...step, run: left }, blew, rules),
+		mines: { ...step.mines, ...(armed.length ? { armed } : {}), blew }
+	};
+}
+
+/** What blasts of a mine's strength at `ats` do to the Invid and the pilot, each with only what is solid for shelter: the mines', and the gas pumps' (#4019). */
+export function blastsOf(step: RunStep, ats: readonly Vec3[], rules: RunRules): RunStep {
+	const t = rules.mines?.tuning;
+	if (!t) return step;
+	const occluders = occludersOf(rules);
+	const share = (at: Vec3, target: Parameters<typeof exposure>[2]) =>
+		occluders ? exposure(occluders, at, target) : 1;
+	const up = (step.run.scouts ?? []).filter(scoutUp);
+	let { run } = step;
+	for (const at of ats) {
 		for (const s of up) {
 			// The ground over a buried one is no shelter where its ridge is; deep under, it feels nothing.
 			const damage = buried(s)
@@ -138,18 +155,39 @@ export function minesGo(
 			if (damage > 0)
 				run = applyHit(run, { victim: { kind: 'scout', id: s.id }, damage, source: at }, rules).run;
 		}
-		const soles = run.foot?.position;
-		if (!soles || run.death.mia) continue;
-		const target = pilotTarget(soles);
-		if (off(at, target.center) <= t.pilot && share(at, target) > 0)
-			run = applyHit(run, { victim: { kind: 'pilot' }, damage: 1, source: at }, rules).run;
+		run = blastOnPilot(run, at, rules);
 	}
+	return blasted(step, run);
+}
+
+/** ...and to the pilot of `step` alone, the Invid having had theirs (#4345). */
+export function blastsOnPilot(step: RunStep, ats: readonly Vec3[], rules: RunRules): RunStep {
+	return blasted(
+		step,
+		ats.reduce((run, at) => blastOnPilot(run, at, rules), step.run)
+	);
+}
+
+/** `run` with its pilot killed by a blast at `at`, if it is near enough, with nothing solid between. */
+function blastOnPilot(run: Run, at: Vec3, rules: RunRules): Run {
+	const t = rules.mines?.tuning;
+	const soles = run.foot?.position;
+	if (!t || !soles || run.death.mia) return run;
+	const target = pilotTarget(soles);
+	if (off(at, target.center) > t.pilot) return run;
+	const occluders = occludersOf(rules);
+	if (occluders && exposure(occluders, at, target) <= 0) return run;
+	return applyHit(run, { victim: { kind: 'pilot' }, damage: 1, source: at }, rules).run;
+}
+
+/** `step` left as `run` by its blasts, the pilot's death told if that is what they did. */
+function blasted(step: RunStep, run: Run): RunStep {
+	const died = !step.run.death.mia && run.death.mia;
 	return {
 		...step,
 		run,
-		mines: { ...step.mines, ...(armed.length ? { armed } : {}), blew },
-		...(run.death.mia ? { death: { hull: !!step.death?.hull, mia: true } } : {}),
-		...(!step.run.death.mia && run.death.mia && run.noMachine && !step.run.drive && !run.drive
+		...(died ? { death: { hull: !!step.death?.hull, mia: true } } : {}),
+		...(died && run.noMachine && !step.run.drive && !run.drive
 			? { pilotDown: { blast: true } }
 			: {})
 	};

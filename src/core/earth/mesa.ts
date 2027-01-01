@@ -267,7 +267,8 @@ export const FENCES: readonly (readonly [Spot, Spot])[] = [
 /**
  * What keeps everyone in the yard (#2905): a strip along each run of the fence,
  * far taller than it and as deep as the ground's own edge is, since nobody
- * climbs a crate and over. Fire goes through it, as through the wire.
+ * climbs a crate and over. It stops neither fire nor sight: the boards do
+ * (./mesaWorld `yardFence`).
  */
 export const YARD_KEEPS = ((): readonly { x0: number; x1: number; z0: number; z1: number }[] => {
 	const { x0, x1, z0, z1 } = YARD_PLAN;

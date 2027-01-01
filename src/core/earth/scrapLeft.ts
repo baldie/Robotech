@@ -20,9 +20,12 @@ import { SIDEWALK, type Building, type CityLayout } from '../city/layout';
 import { placeRect } from '../city/prefabs';
 import { isLampItem } from '../city/streetProps';
 import { reachOf } from '../collision/reach';
+import { atHangar } from './alphaHangar';
 import { alphaPlacement, atAlphaWreck } from './alphaWreck';
 import { atFlowers } from './flowers';
+import { atHive } from './hive';
 import { atGarage } from './garage';
+import { PUMP_SPOTS } from './gasStation';
 import { homeGaps } from './homeInterior';
 import { isHomeId } from './homePrefabs';
 import { atOfficeStair, officeAcPlacement } from './officeStair';
@@ -75,6 +78,32 @@ export const ruinsOf = (layout: CityLayout, id: RuinId) =>
 	layout.buildings.flatMap((b, building) => (b.prefab?.id === id ? [{ b, building }] : []));
 
 /**
+ * `item` stood in a ruin at a point of its plan, its front toward another, `up` its
+ * ground (m). The one way to put a thing in a ruin: it goes down with it (#4410).
+ */
+const inRuin = (
+	layout: CityLayout,
+	{ b, building }: { readonly b: Building; readonly building: number },
+	item: ItemRef,
+	at: readonly [number, number],
+	to: readonly [number, number],
+	up: number
+): Placement => {
+	const { x, z } = onRuin(b, ...at);
+	return {
+		item,
+		x,
+		y: groundTop(layout, x, z) + up,
+		z,
+		yaw: ruinYaw(b, at, to),
+		scale: 1,
+		prop: -1,
+		solid: true,
+		hungOn: building
+	};
+};
+
+/**
  * What was left for the scrap in it, clear of everything `standing`:
  * the wrecked Alpha, rooftop AC cluster, gas station pumps & air station,
  * warehouse forklift & field radio table, shop printers, overturned rusty
@@ -93,73 +122,31 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 	if (ac) out.push(ac);
 
 	// 3. Printer in the back of each ruined shop (#3438).
-	for (const { b } of ruinsOf(layout, 'ruin-shop')) {
-		const { x, z } = onRuin(b, COPIER.x, COPIER.z);
-		out.push({
-			item: 'office/copier',
-			x,
-			y: groundTop(layout, x, z) + COPIER.floor,
-			z,
-			yaw: ruinYaw(b, [COPIER.x, COPIER.z], [COPIER.x, 0]),
-			scale: 1,
-			prop: -1,
-			solid: true
-		});
-	}
+	for (const r of ruinsOf(layout, 'ruin-shop'))
+		out.push(inRuin(layout, r, 'office/copier', [COPIER.x, COPIER.z], [COPIER.x, 0], COPIER.floor));
 
 	// 4. Separate petrol pumps (one with front panel off) and an air station at every ruined gas station (#3444).
-	for (const { b } of ruinsOf(layout, 'ruin-gas')) {
-		const putRuin = (
-			item: ItemRef,
-			[rx, rz]: readonly [number, number],
-			to: readonly [number, number],
-			up = 0
-		) => {
-			const { x, z } = onRuin(b, rx, rz);
-			out.push({
-				item,
-				x,
-				y: groundTop(layout, x, z) + up,
-				z,
-				yaw: ruinYaw(b, [rx, rz], to),
-				scale: 1,
-				prop: -1,
-				solid: true
-			});
-		};
-		// Open-panel single pump on the right island kerb facing the central forecourt aisle.
-		putRuin('salvage/fuel-pump-open', [2.6, -1.92], [0, -1.92], 0.18);
-		// Intact dual pump on the left island kerb facing the central forecourt aisle.
-		putRuin('salvage/fuel-pump', [-2.6, -1.95], [0, -1.95], 0.18);
-		// Air/water station on the open apron beside the shop's left front corner.
-		putRuin('salvage/air-station', [-4.8, -5.0], [-4.8, -1.0], 0);
+	for (const r of ruinsOf(layout, 'ruin-gas')) {
+		// A station that still stands whole (#4019) has them in the middle of its islands.
+		const [one, two] = r.b.prefab!.whole ? [PUMP_SPOTS.z, PUMP_SPOTS.z] : [-1.92, -1.95];
+		out.push(
+			// Open-panel single pump on the right island kerb facing the central forecourt aisle.
+			inRuin(layout, r, 'salvage/fuel-pump-open', [PUMP_SPOTS.x, one], [0, one], 0.18),
+			// Intact dual pump on the left island kerb facing the central forecourt aisle.
+			inRuin(layout, r, 'salvage/fuel-pump', [-PUMP_SPOTS.x, two], [0, two], 0.18),
+			// Air/water station on the open apron beside the shop's left front corner.
+			inRuin(layout, r, 'salvage/air-station', [-4.8, -5.0], [-4.8, -1.0], 0)
+		);
 	}
 
 	// 5. Industrial forklift and field radio table inside every ruined warehouse (#3444).
-	for (const { b } of ruinsOf(layout, 'ruin-warehouse')) {
-		const putRuin = (
-			item: ItemRef,
-			[rx, rz]: readonly [number, number],
-			to: readonly [number, number],
-			up = 0.06
-		) => {
-			const { x, z } = onRuin(b, rx, rz);
-			out.push({
-				item,
-				x,
-				y: groundTop(layout, x, z) + up,
-				z,
-				yaw: ruinYaw(b, [rx, rz], to),
-				scale: 1,
-				prop: -1,
-				solid: true
-			});
-		};
-		// Forklift in the wide middle-right bay, rear battery compartment facing toward the open central aisle.
-		putRuin('salvage/forklift', [2.4, 0.4], [5.4, 0.4]);
-		// Field radio table along the clear back-left wall, facing into the room.
-		putRuin('salvage/radio-table', [-4.6, -4.6], [-4.6, 0]);
-	}
+	for (const r of ruinsOf(layout, 'ruin-warehouse'))
+		out.push(
+			// Forklift in the wide middle-right bay, rear battery compartment facing toward the open central aisle.
+			inRuin(layout, r, 'salvage/forklift', [2.4, 0.4], [5.4, 0.4], 0.06),
+			// Field radio table along the clear back-left wall, facing into the room.
+			inRuin(layout, r, 'salvage/radio-table', [-4.6, -4.6], [-4.6, 0], 0.06)
+		);
 
 	const free = (p: Spot, r: number) =>
 		layout.streets.every((s) => {
@@ -175,7 +162,9 @@ export function leftScrap(layout: CityLayout, standing: readonly Placement[]): P
 		}) &&
 		!atGarage(layout.garages, p.x, p.z, r) &&
 		!atTruck(layout.trucks, p.x, p.z, r) &&
+		!atHangar(layout.hangar, p.x, p.z, r) &&
 		!atFlowers(layout.flowers, p.x, p.z, r + 1) &&
+		!atHive(layout.hive, p.x, p.z, r) &&
 		!atOfficeStair(layout.officeStair, p.x, p.z, r + 0.8) &&
 		!atAlphaWreck(layout.alpha, p.x, p.z, r + 0.8) &&
 		(layout.land ?? []).every(({ box: b }) => {

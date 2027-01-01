@@ -44,6 +44,8 @@ export const AMBIENCE_GAIN = 0.7;
 export const AMBIENCE_LOWPASS_HZ = 1800;
 /** Seconds the battle takes to fade in after the launch press: it is found, not switched on. */
 export const AMBIENCE_FADE_IN_S = 4;
+/** Seconds the battle fades out under a wave ending (#4395). */
+export const AMBIENCE_FADE_OUT_S = 0.5;
 
 /**
  * The fly-by whoosh (#1382, core/flight/flyby): the fighter fast past a

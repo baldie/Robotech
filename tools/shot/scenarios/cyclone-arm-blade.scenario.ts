@@ -3,18 +3,13 @@ import { EARTH, type Scenario } from './common.ts';
 export const order = 1590;
 
 /**
- * The arm blade (#3817, Experimental): transform on the Cyclone, sprint down the street at
+ * The arm blade (#3817, #4298): transform on the Cyclone, sprint down the street at
  * one Scout that is coming, and press Fire as it goes by: it cuts at about frame 72, four steps
  * of the run a frame. Transform waits till the armour's file is in, or its old form is drawn.
  */
-const blade = (
-	about: string,
-	frame: number,
-	on: boolean,
-	camera = 'pilot,5.5,~-20,-16'
-): Scenario => ({
+const blade = (about: string, frame: number, camera = 'pilot,5.5,~-20,-16'): Scenario => ({
 	about: `${about} (#3817)`,
-	query: `${EARTH}&saddlegun=off&shotbunch=1${on ? '&armblade=on' : ''}`,
+	query: `${EARTH}&saddlegun=off&shotbunch=1`,
 	steps: [
 		{ frame: 6, down: ['KeyX'] },
 		{ frame: 7, up: ['KeyX'] },
@@ -28,7 +23,6 @@ const blade = (
 });
 
 export default {
-	'cyclone-arm-blade': blade('Arm blade on: the slash, gliding past a Scout', 73, true),
-	'cyclone-arm-blade-past': blade('Arm blade on: gliding on, the Scout cut down', 80, true),
-	'cyclone-arm-blade-off': blade('Arm blade off: the same press fires the gun', 73, false)
+	'cyclone-arm-blade': blade('The arm blade: the slash, gliding past a Scout', 73),
+	'cyclone-arm-blade-past': blade('The arm blade: gliding on, the Scout cut down', 80)
 } satisfies Record<string, Scenario>;

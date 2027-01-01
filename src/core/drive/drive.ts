@@ -41,14 +41,18 @@ import type { Blaster } from '../onfoot/blaster';
 import { SLOPE_DROP, SLOPE_REACH, takeOff } from './air';
 import {
 	foldingAway,
+	foldsAtRest,
 	foldTurn,
 	holdsWheels,
 	inArmour,
+	reachesOut,
 	stillLoading,
 	type Armour,
+	wedgedTurn,
 	type ArmourTuning
 } from './armour';
 import { crestThrow, heapsIn, heldDown, onHeap, rideFloor, RUBBLE_FROM } from './rubbleRamp';
+import type { SaddleDropTuning } from './saddleDrop';
 import type { SaddleTuning } from './saddleGun';
 import { CYCLONE_HANDLING, CYCLONE_SADDLE } from './cyclone';
 import { lawnRoom, type DriveFence } from './fence';
@@ -63,6 +67,7 @@ import {
 	type BrakeSlideTuning
 } from './brakeSlide';
 import type { SkidTuning } from './skid';
+import type { ThrownTuning } from './thrown';
 import { wheelieStep, type WheelieTuning } from './wheelie';
 
 export { parkCar, withMoved } from './left';
@@ -177,8 +182,12 @@ export interface DriveTuning {
 	readonly skid?: SkidTuning;
 	/** A hard landing in armour crushes one Invid Scout under its boots and knocks nearby Invid back (#3585, standard on Earth since #3731, `?bootdrop=off`, ./bootDrop). Absent: landing does nothing to them. */
 	readonly bootDrop?: BootDropTuning;
-	/** Fire at a sprint swings the armour's arm blade at an Invid close in front (#3817, Experimental, `?armblade=on`, ./armBlade). Absent: Fire is always the gun. */
+	/** Fire at a sprint swings the armour's arm blade at an Invid close in front (#3817, ./armBlade): on Earth. Absent: Fire is always the gun. */
 	readonly blade?: ArmBladeTuning;
+	/** A fall from a storey up that ends on a parked Cyclone ends in its saddle (#4263, Experimental, `?saddlejump=on`, ./saddleDrop). Absent: they land on their feet. */
+	readonly saddleDrop?: SaddleDropTuning;
+	/** A Scout's claw or a hard crash throws the Cyclone's rider off, and any fall of theirs ends in a tuck and roll (#4093, Earth, `?thrown=off`, ./thrown). Absent: only a wheelie gone over does, onto their feet. */
+	readonly thrown?: ThrownTuning;
 	/** Brake and full steer at speed slides the Cyclone round (#3587, standard on Earth since #3731, `?brakeslide=off`, ./brakeSlide). Absent: it brakes and steers. */
 	readonly slide?: BrakeSlideTuning;
 }
@@ -342,6 +351,8 @@ export interface MovedCar extends CarFire {
 	 * rest, or only shoved.
 	 */
 	readonly loose?: 'running' | 'off';
+	/** Thrown down (#4093, ./thrown), it is still falling onto its side (./wipeout `downStep`). Absent: it is not. */
+	readonly downs?: true;
 	/** Its driver's door stands open (#1333): never, once somebody got in, which shuts it. Absent reads as shut. */
 	readonly doorOpen?: boolean;
 	/**
@@ -481,8 +492,13 @@ export interface Drive extends MovedCar {
 	 * starts, though it is no wreck (`dead`) and still breaks and burns as any car.
 	 */
 	readonly seized?: true;
-	/** Its tank has run dry (#2897, the Cyclone): it rolls on, steered and braked, with no engine. */
-	readonly dry?: true;
+	/**
+	 * Its tank has run dry (#2897, the Cyclone): it rolls on, steered and braked, with no engine, and
+	 * puts its rider off at a stop. `boarded`: they got on it dry (#4095), and stay on till they get off.
+	 */
+	readonly dry?: true | 'boarded';
+	/** The throttle is down on it dry, and has had its click (#4095), till it is let go. */
+	readonly dryTried?: true;
 	/** Ground velocity, m/s. */
 	readonly vx: number;
 	readonly vz: number;
@@ -587,6 +603,39 @@ export function takesGas(
 	t: Pick<DriveTuning, 'gasButton'> = DRIVE
 ): boolean {
 	return !!d && t.gasButton && d.seat === 'driver' && engineOn(d) && !holdsWheels(d.armour);
+}
+
+/** Whether the phone shows the Accelerate button: where it drives, and on a dry bike, there to try (#4095). */
+export function offersGas(
+	d: Parameters<typeof takesGas>[0],
+	t: Pick<DriveTuning, 'gasButton'> = DRIVE
+): boolean {
+	if (!d) return false;
+	const { dry, ...wet } = d;
+	void dry;
+	return takesGas(wet, t);
+}
+
+/** Whether the hands ask it to go: the button, or by the old way the stick up. */
+export const asksGas = (
+	intent: Pick<FootIntent, 'forward' | 'gas'> | null,
+	t: Pick<DriveTuning, 'gasButton'> = DRIVE
+): boolean => !!intent && (t.gasButton ? !!intent.gas : intent.forward > 0.05);
+
+/**
+ * The throttle on a dry bike, one step (#4095): `clicked` as it goes down, once
+ * for as long as it is held. `d` is the same where nothing changed.
+ */
+export function tryDry(
+	d: Drive,
+	asks: boolean
+): { readonly drive: Drive; readonly clicked: boolean } {
+	const tried = !!d.dry && !d.dead && d.seat === 'driver' && asks;
+	if (tried === !!d.dryTried) return { drive: d, clicked: false };
+	const next: { -readonly [K in keyof Drive]: Drive[K] } = { ...d };
+	if (tried) next.dryTried = true;
+	else delete next.dryTried;
+	return { drive: next, clicked: tried };
 }
 
 /** The boost one fixed step on (#1393): toward 1 while `on`, toward 0 when not, at the tuning's rates. */
@@ -1439,7 +1488,9 @@ function stepOnce(
 	let z = d.z + vz * dt;
 	// Walls, posts, parked cars: whatever stands taller than a kerb, the body pushed out of it.
 	const radius = car.hw;
-	const circles = bodyCircles(x, z, heading, car.hw, car.hd);
+	// Folding out of its armour, it is only as long yet as the fold has made it (#4450).
+	const hd = reachesOut(d.armour, car.hd, k.armour);
+	const circles = bodyCircles(x, z, heading, car.hw, hd);
 	// The street's light props (#1343): run into fast enough, broken and driven through.
 	const reach = Math.max(car.hd + 2, SLOPE_REACH);
 	const near = world.near(x, z, reach, d.y - SLOPE_DROP, d.y + car.h + 1);
@@ -1466,7 +1517,7 @@ function stepOnce(
 		vz *= keeps;
 		x = d.x + vx * dt;
 		z = d.z + vz * dt;
-		const again = bodyCircles(x, z, heading, car.hw, car.hd);
+		const again = bodyCircles(x, z, heading, car.hw, hd);
 		circles[0] = again[0]!;
 		circles[1] = again[1]!;
 	}
@@ -1500,7 +1551,7 @@ function stepOnce(
 	const room = lawnRoom(
 		fenced,
 		fence?.lawns,
-		bodyCircles(d.x, d.z, d.heading, car.hw, car.hd),
+		bodyCircles(d.x, d.z, d.heading, car.hw, hd),
 		d.y + t.kerb,
 		d.y + car.h,
 		radius,
@@ -1510,6 +1561,8 @@ function stepOnce(
 	let px = 0,
 		pz = 0;
 	let walled = false;
+	const atRest = folding && foldsAtRest({ vx, vz });
+	let wedged = 0;
 	// Where the body touched a wall: the circle's edge toward it.
 	let touch: { x: number; z: number } | null = null;
 	for (const c of circles) {
@@ -1534,11 +1587,17 @@ function stepOnce(
 		for (const [b, r] of room) if (r > 0) pushClear([b], c, d.y + t.kerb, d.y + car.h, r);
 		const ox = c.x - was.x,
 			oz = c.z - was.z;
-		if (ox * ox + oz * oz > px * px + pz * pz) {
+		// Folded at rest where there is no room for its length (#4450): between the two, and round to lie along them.
+		if (atRest && ox * px + oz * pz < -1e-12) {
+			wedged = wedgedTurn(heading, ox, oz, dt);
+			px += ox;
+			pz += oz;
+		} else if (ox * ox + oz * oz > px * px + pz * pz) {
 			px = ox;
 			pz = oz;
 		}
 	}
+	heading += wedged;
 	let bump: number | undefined;
 	let ram: DriveEvent['ram'];
 	let scrape: DriveScrape | undefined;
@@ -1593,11 +1652,12 @@ function stepOnce(
 		const side = nose.x * -nz + nose.z * nx >= 0 ? 1 : -1;
 		const along = Math.atan2(-nz * side, nx * side);
 		const off = Math.atan2(Math.sin(along - heading), Math.cos(along - heading));
-		if (Math.abs(off) < Math.PI / 2 && !loose) heading += off * Math.min(1, dt * 4);
+		// Let out of a wall as it folds at rest (#4450), it scrapes nothing: its rider's view stays put.
+		if (Math.abs(off) < Math.PI / 2 && !loose && !atRest) heading += off * Math.min(1, dt * 4);
 	}
 	// No room to swing there (#3587): one end pushed clear puts the other into something. It stops where it stood (#3703).
 	if (swung && walled) {
-		const into = bodyCircles(x, z, heading, car.hw, car.hd).some((c) => {
+		const into = bodyCircles(x, z, heading, car.hw, hd).some((c) => {
 			const was = { x: c.x, z: c.z };
 			const own = climbed(rideOn, { x, y: d.y, z }, c, t.kerb, looks);
 			pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
@@ -1807,6 +1867,10 @@ export function seatedPilot(
 	delete (seated as { jumpBuffer?: number }).jumpBuffer;
 	// Nor a slide (#4042): they are sat in it now.
 	delete (seated as { slide?: true }).slide;
+	delete (seated as { tumble?: unknown }).tumble;
+	// Nor a brake or a turn on the spot half done (#4080).
+	delete (seated as { brake?: number }).brake;
+	delete (seated as { turning?: number }).turning;
 	// Nor the suit's radar held enlarged (#3395): nothing steps it here to see it let go.
 	const radar = stepSuitRadar(pilot.radar, false, false, STEP_MS);
 	return {
@@ -1856,13 +1920,15 @@ const OUT_SPOTS: readonly [number, number][] = [
 /**
  * Out of the car (#810): the pilot set down beside it, facing its way, on
  * clear ground within a step of its wheels. Null if every side is blocked:
- * then they stay in.
+ * then they stay in. `aloft`: thrown off it in the air (#4093), with nothing under
+ * them there but a fall.
  */
 export function leaveCar(
 	d: Drive,
 	car: Pick<ParkedCar, 'hw' | 'hd'>,
 	world: FootSurroundings,
-	pilot: { radius: number; stepUp: number; headroom: number; height: number }
+	pilot: { radius: number; stepUp: number; headroom: number; height: number },
+	aloft = false
 ): Pilot | null {
 	const c = Math.cos(d.heading),
 		s = Math.sin(d.heading);
@@ -1874,7 +1940,8 @@ export function leaveCar(
 		const x = d.x + c * lx + s * lz;
 		const z = d.z - s * lx + c * lz;
 		const boxes: readonly Box[] = world.near(x, z, 3, d.y - 2, d.y + pilot.height + 2);
-		const ground = floorBelow(boxes, x, d.y + pilot.stepUp, z);
+		const floor = floorBelow(boxes, x, d.y + pilot.stepUp, z);
+		const ground = aloft ? Math.max(d.y, floor) : floor;
 		if (!Number.isFinite(ground) || Math.abs(ground - d.y) > pilot.stepUp) continue;
 		const p = { x, z };
 		pushClear(boxes, p, ground + pilot.stepUp, ground + pilot.headroom, pilot.radius);

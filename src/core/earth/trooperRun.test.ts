@@ -55,19 +55,19 @@ function met(off: number, more: Partial<Run> = {}): Run {
 }
 
 describe('who comes (#3425)', () => {
-	it('has two from wave 7 by default, with no Soldier in that one, and never more than three; none with ?bigger=off', () => {
+	it('has two in wave 4 by default, with no Soldier in that one, and never more than three in any; none with ?bigger=off (#4358)', () => {
 		const counts = Array.from({ length: 40 }, (_, k) => trooperCount(k));
-		expect(counts.slice(0, 7)).toEqual([0, 0, 0, 0, 0, 0, 2]);
-		expect(soldierCount(6)).toBe(0);
+		expect(counts.slice(0, 5)).toEqual([0, 0, 0, 2, 2]);
+		expect(soldierCount(3)).toBe(0);
 		expect(Math.max(...counts)).toBe(3);
-		for (const wave of [6, 7, 8, 11]) {
+		for (const wave of [3, 4, 5, 9]) {
 			const run = begin(rulesFor(`&at=chase&wave=${wave}`));
 			const all = run.scouts!;
 			expect(all).toHaveLength(invidCount(wave - 1));
 			expect(all.filter(isTrooper), `wave ${wave}`).toHaveLength(trooperCount(wave - 1));
 			expect(all.filter((s) => s.kind === 'soldier')).toHaveLength(soldierCount(wave - 1));
 		}
-		expect(begin(rulesFor('&at=chase&wave=7&bigger=off')).scouts!.some(isTrooper)).toBe(false);
+		expect(begin(rulesFor('&at=chase&wave=4&bigger=off')).scouts!.some(isTrooper)).toBe(false);
 	});
 
 	it('Meet one now puts one in the first wave with a few Scouts, under soft ground, and off the score', () => {
@@ -81,7 +81,7 @@ describe('who comes (#3425)', () => {
 	});
 
 	it('comes down out of the sky with its wave, and digs in where it lands', () => {
-		const r = rulesFor('&at=chase&wave=7');
+		const r = rulesFor('&at=chase&wave=4');
 		const { run, steps } = play(begin(r), 38, STILL, r);
 		const all = run.scouts!.filter(isTrooper);
 		expect(all).toHaveLength(2);

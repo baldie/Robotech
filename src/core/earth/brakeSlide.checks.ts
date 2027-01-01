@@ -35,7 +35,8 @@ export function sunkIn(run: Run, rules: RunRules): number {
 
 /** From `spots` places all over `seed`'s town, any way, at three speeds: how many slid, and how many into something. */
 export function slideTown(seed: number, spots: number): { slid: number; hit: number } {
-	const rules = slideRules(seed);
+	// Into walls, and nobody thrown off by one (#4093): what is asked is where the bike goes.
+	const rules = slideRules(seed, '&thrown=off');
 	const rnd = seeded(3587 + seed);
 	const { world } = rules.foot!;
 	let [slid, hit] = [0, 0];

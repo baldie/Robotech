@@ -1,9 +1,11 @@
-// The Shock Trooper's model and its moves (#3246), as the game loads them. Every moment of
+// The Shock Trooper's model and its moves (#3246, #4289), as the game loads them. Every moment of
 // every act is `shockTrooper.sweep.test.ts`'s; this takes a few of each.
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TROOPER_SCALE, TROOPER_SIZE, TROOPER_TALL } from '../../core/earth/scout';
+import { TROOPER } from '../../core/earth/trooper';
 import { isCraftCel } from '../craftCel';
 import { auditShadows } from '../shadowPolicy';
 import { isCityHazed } from './hazePlugin';
@@ -36,10 +38,10 @@ function size(t: Trooper) {
 }
 
 describe('the Shock Trooper’s model', () => {
-	it('is three draws, and a fourth as it fires, in cel bands and haze, and casts', () => {
+	it('is two draws, a third for its guns and a fourth as it fires, in cel bands and haze, and casts', () => {
 		for (const t of [armed, plain]) {
 			t.hold('stand', 0);
-			expect(t.model.meshes.filter((m) => m.isVisible)).toHaveLength(3);
+			expect(t.model.meshes.filter((m) => m.isVisible)).toHaveLength(t.guns ? 3 : 2);
 			for (const mesh of t.model.meshes) {
 				expect(mesh.subMeshes).toHaveLength(1);
 				expect(mesh.skeleton!.bones).toHaveLength(TROOPER_JOINTS.length);
@@ -53,10 +55,10 @@ describe('the Shock Trooper’s model', () => {
 		expect(auditShadows(scene)).toEqual([]);
 	});
 
-	it('stands on the ground at canon’s height, guns on and off, and near its width and depth', () => {
+	it('stands on the ground as tall as core has it, guns on and off, and near its width and depth (#4289)', () => {
 		for (const [t, high, wide, deep] of [
-			[armed, 4.8, 3.6, 3.6],
-			[plain, 4.4, 3.2, 3.6]
+			[armed, TROOPER_TALL, 4.83, 4.86],
+			[plain, 0.896 * TROOPER_TALL, 4.55, 4.86]
 		] as const) {
 			t.hold('stand', 0);
 			const is = size(t);
@@ -67,11 +69,24 @@ describe('the Shock Trooper’s model', () => {
 		}
 	});
 
-	it('has caps where its guns would be, and no guns, without them', () => {
-		const names = (t: Trooper) => [...t.parts().keys()];
-		expect(names(plain)).toContain('Caps');
-		expect(names(plain).some((n) => /Gun|Mounts|Muzzle/.test(n))).toBe(false);
-		expect(names(armed)).not.toContain('Caps');
+	it('is all but for its guns the same without them', () => {
+		const names = (t: Trooper) => [...t.parts().keys()].sort();
+		const guns = (n: string) => /Gun|Mounts|Muzzle/.test(n);
+		expect(names(armed).filter(guns)).toHaveLength(5);
+		expect(names(plain)).toEqual(names(armed).filter((n) => !guns(n)));
+	});
+
+	it('is bigger by its root alone, so one number in core makes it so (#4289)', () => {
+		expect(armed.model.root.scaling.x * 6.4).toBeCloseTo(TROOPER_TALL);
+		armed.hold('stand', 0);
+		const { wide, deep } = size(armed);
+		// What a shot can hit is as wide and as deep as it is, but for its guns' rims and the spike behind.
+		expect(TROOPER_SIZE.x / (wide * TROOPER_SCALE)).toBeGreaterThan(0.85);
+		expect(TROOPER_SIZE.x / (wide * TROOPER_SCALE)).toBeLessThanOrEqual(1);
+		expect(TROOPER_SIZE.z / (deep * TROOPER_SCALE)).toBeGreaterThan(0.75);
+		expect(TROOPER_SIZE.z / (deep * TROOPER_SCALE)).toBeLessThanOrEqual(1);
+		// Buried, nothing of it shows, however it holds its arms.
+		expect(TROOPER.sunk.under).toBeGreaterThan(TROOPER_TALL);
 	});
 });
 

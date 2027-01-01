@@ -100,13 +100,17 @@ export function wingtipTrailsActive(c: WingtipTrailConditions): boolean {
 	return c.arriving || c.boost || Math.abs(c.roll) >= WINGTIP_LOOK.rollThreshold;
 }
 
-const LEFT_TIP: Vec3 = { x: -WINGTIP_LOOK.tipX, y: WINGTIP_LOOK.tipY, z: WINGTIP_LOOK.tipZ };
 const RIGHT_TIP: Vec3 = { x: WINGTIP_LOOK.tipX, y: WINGTIP_LOOK.tipY, z: WINGTIP_LOOK.tipZ };
 
-/** World-space left and right wingtip positions for a Fighter pose, its wings `sweep` radians back (#2978). */
-export function wingtipWorldPositions(position: Vec3, orientation: Quat, sweep = 0): [Vec3, Vec3] {
-	const left = rotateVector(orientation, sweptPoint(LEFT_TIP, sweep));
-	const right = rotateVector(orientation, sweptPoint(RIGHT_TIP, sweep));
+/** World-space left and right wingtip positions for a Fighter pose, its wings `sweep` radians back (#2978); `tip`, the right one's place on the craft. */
+export function wingtipWorldPositions(
+	position: Vec3,
+	orientation: Quat,
+	sweep = 0,
+	tip = RIGHT_TIP
+): [Vec3, Vec3] {
+	const left = rotateVector(orientation, sweptPoint({ ...tip, x: -tip.x }, sweep));
+	const right = rotateVector(orientation, sweptPoint(tip, sweep));
 	return [
 		{ x: position.x + left.x, y: position.y + left.y, z: position.z + left.z },
 		{ x: position.x + right.x, y: position.y + right.y, z: position.z + right.z }
@@ -137,7 +141,7 @@ interface TipRing {
 
 export function createWingtipTrailsView(
 	scene: Scene,
-	{ lowPower = false } = {}
+	{ lowPower = false, tip = RIGHT_TIP } = {}
 ): WingtipTrailsView {
 	const baseWidth = WINGTIP_LOOK.width;
 	const points = wingtipPointCount(lowPower);
@@ -307,7 +311,12 @@ export function createWingtipTrailsView(
 			clock += input.dtMs;
 			const active = wingtipTrailsActive(input);
 			if (active) {
-				const [left, right] = wingtipWorldPositions(input.position, input.orientation, input.sweep);
+				const [left, right] = wingtipWorldPositions(
+					input.position,
+					input.orientation,
+					input.sweep,
+					tip
+				);
 				const startFresh = !emitting;
 				lay(rings[0], left, startFresh);
 				lay(rings[1], right, startFresh);

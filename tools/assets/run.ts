@@ -6,8 +6,10 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './config';
+import { hangParts, holdGun, stripHero } from './graft';
 import { copyBrowserDecoders, DECODER_DIR } from './decoders';
 import { repaintJoint, splitBackPack } from './backPack';
+import { splitPipes, splitUnder } from './pipes';
 import { buildEarth } from './earth';
 import { buildKits } from './kit';
 import { KITS } from './kits';
@@ -16,7 +18,13 @@ import type { ModelConfig, VariantName } from './config';
 import { emittedTriangles, writtenJson } from './emitted';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
-import { checkCredit, checkLoadsInBabylon, checkOutput, measureSource } from './sanity';
+import {
+	checkCredit,
+	checkGrafted,
+	checkLoadsInBabylon,
+	checkOutput,
+	measureSource
+} from './sanity';
 import type { Finding } from './sanity';
 import { centrePivot, normaliseScale } from './scale';
 import { sampleTransform, writeTransform } from './transform';
@@ -156,7 +164,7 @@ export function checkBudget(entries: ManifestEntry[], limitBytes: number): Findi
 const EARTH_MODELS = [
 	...['cyclone', 'earth-rider', 'earth-pilot', 'invid-scout', 'lunk-truck', 'gallant', 'canister'],
 	'mine',
-	'vermillion'
+	'new-veritech'
 ] as const;
 
 /**
@@ -313,6 +321,15 @@ async function processVariant(
 		const faces = await splitBackPack(doc, settings.backPack);
 		console.log(`assets: ${model.id}/${variant} back pack: ${faces} faces of its own`);
 	}
+	if (settings.pipes) {
+		const faces = await splitPipes(doc, settings.pipes);
+		console.log(`assets: ${model.id}/${variant} pipes: ${faces} faces of their own`);
+	}
+	if (settings.under) {
+		const { from, to } = settings.under;
+		const faces = splitUnder(doc, settings.under);
+		console.log(`assets: ${model.id}/${variant} ${to}, off ${from}: ${faces} faces`);
+	}
 	if (settings.repaint) await repaintJoint(doc, settings.repaint);
 	if (settings.targetTriangles !== null) {
 		const { after } = await simplifyTo(doc, settings.targetTriangles);
@@ -328,6 +345,16 @@ async function processVariant(
 			);
 		}
 	}
+	// Two other models' parts on this one's pivots (#4282). It is checked whole, at its size and
+	// place, before most of it goes: what is left is no longer the model that was read.
+	const whole: Finding[] = [];
+	if (settings.graft) {
+		if (settings.pivot === 'source') throw new Error(`${model.id}/${variant}: graft needs a pivot`);
+		const factor = await normaliseScale(doc, model.realWorldLength);
+		await centrePivot(doc, settings.pivot);
+		whole.push(...checkOutput(doc, model, settings, source, factor));
+		console.log(`assets: ${model.id}/${variant} keeps ${stripHero(doc, settings.graft)} parts`);
+	}
 	// After the simplifier, so the lite form keeps exactly the geometry of the
 	// variant it stands in for (#258): merged first, the larger joined parts
 	// simplify differently and the nose cone shows its facets.
@@ -336,11 +363,30 @@ async function processVariant(
 		await joinByMaterial(doc);
 		console.log(`assets: ${model.id}/${variant} materials ${before} -> ${after} by vertex colour`);
 	}
-	const scaleFactor = await normaliseScale(doc, model.realWorldLength);
-	if (settings.pivot !== 'source') await centrePivot(doc, settings.pivot);
+	if (settings.graft) {
+		const hung = await hangParts(
+			doc,
+			io,
+			settings.graft.parts.map(({ file }) => join(REPO_ROOT, file)),
+			settings.graft
+		);
+		console.log(
+			`assets: ${model.id}/${variant} holds its gun for ${holdGun(doc, settings.graft)} keys`
+		);
+		// What stayed is at the variant's own size already (above), so this is the new parts' paint.
+		await resizeTextures(doc, settings.graft.maxTextureSize);
+		console.log(`assets: ${model.id}/${variant} takes ${hung} new ones`);
+	}
+	let scaleFactor = 1;
+	if (!settings.graft) {
+		scaleFactor = await normaliseScale(doc, model.realWorldLength);
+		if (settings.pivot !== 'source') await centrePivot(doc, settings.pivot);
+	}
 	await compressTextures(doc, settings.textureCompress);
 	await compressGeometry(doc, settings.compress, settings.positionBits);
-	const findings = checkOutput(doc, model, settings, source, scaleFactor);
+	const findings = settings.graft
+		? [...whole, ...checkGrafted(doc, settings)]
+		: checkOutput(doc, model, settings, source, scaleFactor);
 
 	// Start clean so files from an earlier run (or config) never linger.
 	await rm(target, { recursive: true, force: true });
@@ -355,6 +401,12 @@ async function processVariant(
 		if (entry.isFile() && COPY_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
 			await copyFile(join(sourceDir, entry.name), join(target, entry.name));
 		}
+	}
+
+	// And the credit of the models whose parts were put on it (#4282), each under a name of its own.
+	if (settings.graft) {
+		for (const { file, credit } of settings.graft.parts)
+			await copyFile(join(REPO_ROOT, dirname(file), 'license.txt'), join(target, credit));
 	}
 
 	// After the copy loop, so it checks what was written rather than what was

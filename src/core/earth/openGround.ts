@@ -25,6 +25,14 @@ import { localeOf } from '../world/locale';
 import { isGone, type World, type WorldBox } from '../world/world';
 import { isHomeId } from './homePrefabs';
 import { isRuinId, openRuin } from './ruinPlans';
+import { markOf, standsAlone, wentSince, type TownMark } from './townMark';
+
+/** How big one is that gets about: how near its middle comes to what stands (m), and how tall a thing it climbs or walks under. */
+export interface Bulk {
+	readonly body: number;
+	readonly climb: number;
+	readonly head?: number;
+}
 
 /** A spot on plan. */
 export interface Spot {
@@ -216,6 +224,19 @@ export interface PlanGrid<T> {
 		z1: number,
 		fn: (item: T, index: number) => void
 	): void;
+	/** The same grid less the items at `went`: every other keeps its index. This one is left as it is. */
+	without(went: readonly number[]): PlanGrid<T>;
+}
+
+/** The cells of a `planGrid`, `cell` m across, each with the indices of what is in it. */
+type Cells = ReadonlyMap<number, readonly number[]>;
+const cellKey = (cx: number, cz: number) => (cx + 10_000) * 20_000 + (cz + 10_000);
+function eachCell(r: Rect, cell: number, fn: (key: number) => void): void {
+	const cx0 = Math.floor(r.x0 / cell);
+	const cx1 = Math.floor(r.x1 / cell);
+	const cz0 = Math.floor(r.z0 / cell);
+	const cz1 = Math.floor(r.z1 / cell);
+	for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) fn(cellKey(cx, cz));
 }
 
 export function planGrid<T>(
@@ -224,21 +245,22 @@ export function planGrid<T>(
 	cell = 24
 ): PlanGrid<T> {
 	const cells = new Map<number, number[]>();
-	const key = (cx: number, cz: number) => (cx + 10_000) * 20_000 + (cz + 10_000);
-	for (let idx = 0; idx < items.length; idx++) {
-		const r = rectOf(items[idx]!);
-		const cx0 = Math.floor(r.x0 / cell);
-		const cx1 = Math.floor(r.x1 / cell);
-		const cz0 = Math.floor(r.z0 / cell);
-		const cz1 = Math.floor(r.z1 / cell);
-		for (let cx = cx0; cx <= cx1; cx++)
-			for (let cz = cz0; cz <= cz1; cz++) {
-				const k = key(cx, cz);
-				let list = cells.get(k);
-				if (!list) cells.set(k, (list = []));
-				list.push(idx);
-			}
-	}
+	for (let idx = 0; idx < items.length; idx++)
+		eachCell(rectOf(items[idx]!), cell, (k) => {
+			const list = cells.get(k);
+			if (list) list.push(idx);
+			else cells.set(k, [idx]);
+		});
+	return gridOver(items, rectOf, cell, cells);
+}
+
+function gridOver<T>(
+	items: readonly T[],
+	rectOf: (item: T) => Rect,
+	cell: number,
+	cells: Cells
+): PlanGrid<T> {
+	const key = cellKey;
 	// Each made when it is first asked for: most cells of a town never are.
 	const byCell = new Map<number, readonly T[]>();
 	const EMPTY: readonly T[] = [];
@@ -284,6 +306,16 @@ export function planGrid<T>(
 						fn(items[idx]!, idx);
 					}
 				}
+		},
+		without(went) {
+			const left = new Map(cells);
+			for (const idx of went)
+				eachCell(rectOf(items[idx]!), cell, (k) => {
+					const list = left.get(k)?.filter((i) => i !== idx);
+					if (list?.length) left.set(k, list);
+					else left.delete(k);
+				});
+			return gridOver(items, rectOf, cell, left);
 		}
 	};
 }
@@ -361,16 +393,22 @@ export function boundsOf(plan: readonly Spot[]): Rect {
 	return { x0, x1, z0, z1 };
 }
 
-/** A corner a way may bend at, and the lump it is of. */
-interface Corner extends Spot {
-	readonly lump: number;
-}
-
 /** Which shapes overlap, as one number a lump. Every two are looked at, or those `near` (of the same shapes, by `shapeRect`) files together. */
 export function lumpsOf(shapes: readonly Shape[], near?: PlanGrid<Shape>): number[] {
 	const lump = shapes.map((_, k) => k);
+	joinUp(lump, [...lump], shapes, near);
+	return lump;
+}
+/** `lumpsOf` for the shapes `of` alone, each put down in `lump` as on its own: what any of them overlaps is of them too. */
+function joinUp(
+	lump: number[],
+	of: readonly number[],
+	shapes: readonly Shape[],
+	near?: PlanGrid<Shape>
+): void {
 	const root = (k: number): number => (lump[k] === k ? k : (lump[k] = root(lump[k]!)));
-	shapes.forEach((a, i) => {
+	for (const i of of) {
+		const a = shapes[i]!;
 		const meet = (b: Shape, j: number) => {
 			if (j > i && overlap(a, b)) lump[root(j)] = root(i);
 		};
@@ -378,8 +416,8 @@ export function lumpsOf(shapes: readonly Shape[], near?: PlanGrid<Shape>): numbe
 			const r = shapeRect(a);
 			near.inRect(r.x0, r.x1, r.z0, r.z1, meet);
 		} else for (let j = i + 1; j < shapes.length; j++) meet(shapes[j]!, j);
-	});
-	return shapes.map((_, k) => root(k));
+	}
+	for (const k of of) lump[k] = root(k);
 }
 
 /** Whether `at` is in a part of the standing ruin `prefab` that ground Invid cannot get into: all of it, but for an open one. */
@@ -399,18 +437,41 @@ export function openGround(
 	layout: CityLayout,
 	boxes: readonly WorldBox[],
 	fallen: readonly number[] = [],
-	/** Whose: how near its middle comes to what stands (m), and how tall a thing it climbs or walks under. A Scout's. */
-	by: { readonly body: number; readonly climb: number; readonly head?: number } = OPEN_GROUND
+	/** Whose: a Scout's. */
+	by: Bulk = OPEN_GROUND
 ): OpenGround {
+	return layGround(layout, boxes, fallen, by).ground;
+}
+
+/** Open ground that props can be taken out of (#4470). */
+interface Laid {
+	readonly ground: OpenGround;
+	/**
+	 * The ground as it would be made without `went`, each of them a box it was made with that
+	 * `standsAlone`. A new one, whether or not they were in its way: this one is left as it is.
+	 */
+	without(went: readonly WorldBox[]): Laid;
+}
+
+function layGround(
+	layout: CityLayout,
+	boxes: readonly WorldBox[],
+	fallen: readonly number[],
+	by: Bulk
+): Laid {
 	const head = by.head ?? by.climb + 1;
 	const { ground } = localeOf(layout);
 	const standing: Standing[] = [];
 	const low: Standing[] = [];
+	/** Where in those two each prop's box is; in neither, it is in nobody's way. */
+	const standingAt = new Map<WorldBox, number>();
+	const lowAt = new Map<WorldBox, number>();
 	const plans = new Set<WorldBox['plan']>();
 	// A pre-built home (#2912) is many boxes: its walls and its garage are one thing to go round. Its porch's
 	// deck is a step up, and it takes no notice of a post.
 	const homes = new Map<number, Standing>();
-	for (const { box, layers, building, plan, placement } of boxes) {
+	for (const e of boxes) {
+		const { box, layers, building, plan, placement } = e;
 		if (!(layers & STANDS)) continue;
 		// A fence (#2912) it walks through, and it goes over (core/city/street).
 		if (placement && isPanel(placement.item)) continue;
@@ -452,28 +513,41 @@ export function openGround(
 		}
 		// Over its head: it walks under.
 		if (c.y - r.y > head) continue;
-		if (top - groundTop(layout, c.x, c.z) <= by.climb) low.push(it);
-		else if (!plan) standing.push(it);
-		else if (!plans.has(plan)) {
+		if (top - groundTop(layout, c.x, c.z) <= by.climb) {
+			if (placement) lowAt.set(e, low.length);
+			low.push(it);
+		} else if (!plan) {
+			if (placement) standingAt.set(e, standing.length);
+			standing.push(it);
+		} else if (!plans.has(plan)) {
 			plans.add(plan);
 			standing.push(it);
 		}
 	}
 	standing.push(...homes.values());
-	const lowGrid = planGrid(low, (r) => r);
 	const piles: RubbleShape[] = fallen.map((id) => rubbleShape(layout, id));
-	return openFloor({
-		bounds: grown(ground, -OPEN_GROUND.edge),
-		body: by.body,
-		standing,
-		height(x, z) {
+	const heightOver =
+		(lowGrid: PlanGrid<Standing>): OpenGround['height'] =>
+		(x, z) => {
 			let y = groundTop(layout, x, z);
 			for (const r of lowGrid.at(x, z))
 				if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) y = Math.max(y, r.top);
 			for (const p of piles) y = Math.max(y, pileLieAt(p, x, z) ?? y);
 			return y;
+		};
+	const laid = (floor: LaidFloor, lowGrid: PlanGrid<Standing>): Laid => ({
+		ground: floor.ground,
+		without(went) {
+			const at = (where: ReadonlyMap<WorldBox, number>) => went.flatMap((e) => where.get(e) ?? []);
+			const lowWent = at(lowAt);
+			const left = lowWent.length ? lowGrid.without(lowWent) : lowGrid;
+			const height = lowWent.length ? heightOver(left) : floor.ground.height;
+			return laid(floor.without(at(standingAt), height), left);
 		}
 	});
+	const lowGrid = planGrid(low, (r) => r);
+	const bounds = grown(ground, -OPEN_GROUND.edge);
+	return laid(layFloor({ bounds, body: by.body, standing, height: heightOver(lowGrid) }), lowGrid);
 }
 
 /** A floor to get about on: the ground, or a roof (#3301, ./scoutFly). */
@@ -486,27 +560,119 @@ export interface Floor {
 	readonly height: OpenGround['height'];
 }
 
-export function openFloor({ bounds, body, standing, height }: Floor): OpenGround {
-	const boundary = rectShape(bounds);
+export const openFloor = (floor: Floor): OpenGround => layFloor(floor).ground;
+
+/** A floor that things standing on it can be taken off (#4470). */
+interface LaidFloor {
+	readonly ground: OpenGround;
+	/** The floor as it would be made without what was at `went` in its first `standing`, and `height` high. This one is left as it is. */
+	without(went: readonly number[], height: OpenGround['height']): LaidFloor;
+}
+
+/**
+ * All a floor's ways are worked out from, one of each for each thing that stood on it when it
+ * was first made. What has gone since keeps its place in the lists, and is in neither grid.
+ */
+interface Parts {
+	readonly bounds: Rect;
+	readonly standing: readonly Standing[];
+	readonly went: ReadonlySet<number>;
+	readonly wide: readonly Shape[];
+	readonly hardGrid: PlanGrid<Shape>;
+	readonly wideGrid: PlanGrid<Shape>;
+	readonly about: readonly number[];
+	readonly lumps: readonly number[];
+	/** The corners of each that a way may bend at: in bounds, and in nothing else. */
+	readonly bends: readonly (readonly Spot[])[];
+}
+
+function layFloor({ bounds, body, standing, height }: Floor): LaidFloor {
 	const shaped = (by: number) =>
 		standing.map((r) => (r.plan ? planShape(r.plan, by) : rectShape(grown(r, by))));
-	const hard = shaped(body);
 	const wide = shaped(body + OPEN_GROUND.clear);
-	const hardGrid = planGrid(hard, shapeRect);
 	const wideGrid = planGrid(wide, shapeRect);
-	const about = wide.flatMap(aboutOf);
-	const lumps = lumpsOf(wide, wideGrid);
-	const corners: Corner[] = wide.flatMap((s, k) =>
-		s.corners
-			.filter((c) => inside(boundary, c) && !wideGrid.at(c.x, c.z).some((o) => inside(o, c)))
-			.map((c) => ({ ...c, lump: lumps[k]! }))
+	const bendsOf = bendsIn(bounds, wideGrid);
+	return laidFloor(
+		{
+			bounds,
+			standing,
+			went: new Set(),
+			wide,
+			hardGrid: planGrid(shaped(body), shapeRect),
+			wideGrid,
+			about: wide.flatMap(aboutOf),
+			lumps: lumpsOf(wide, wideGrid),
+			bends: wide.map(bendsOf)
+		},
+		height
 	);
+}
+
+function bendsIn(bounds: Rect, wideGrid: PlanGrid<Shape>): (s: Shape) => Spot[] {
+	const boundary = rectShape(bounds);
+	return (s) =>
+		s.corners.filter(
+			(c) => inside(boundary, c) && !wideGrid.at(c.x, c.z).some((o) => inside(o, c))
+		);
+}
+
+const laidFloor = (
+	parts: Parts,
+	height: OpenGround['height'],
+	ground = floorOver(parts, height)
+): LaidFloor => ({
+	ground,
+	without: (went, height) =>
+		went.length
+			? laidFloor(partsWithout(parts, went), height)
+			: // Every way is as it was, and so is all that is known of them.
+				laidFloor(parts, height, { ...ground, height })
+});
+
+/** `parts` less what is at `went`: only the lumps they were of, and the corners they covered, are worked out again. */
+function partsWithout(parts: Parts, went: readonly number[]): Parts {
+	const { wide } = parts;
+	const out = new Set([...parts.went, ...went]);
+	const wideGrid = parts.wideGrid.without(went);
+	const lumps = [...parts.lumps];
+	const broken = new Set(went.map((k) => lumps[k]!));
+	const left: number[] = [];
+	parts.lumps.forEach((l, k) => {
+		if (!broken.has(l) || out.has(k)) return;
+		left.push(k);
+		lumps[k] = k;
+	});
+	joinUp(lumps, left, wide, wideGrid);
+	const bendsOf = bendsIn(parts.bounds, wideGrid);
+	const bends = [...parts.bends];
+	for (const k of went) {
+		bends[k] = [];
+		const r = shapeRect(wide[k]!);
+		wideGrid.inRect(r.x0, r.x1, r.z0, r.z1, (s, j) => (bends[j] = bendsOf(s)));
+	}
+	return {
+		...parts,
+		went: out,
+		hardGrid: parts.hardGrid.without(went),
+		wideGrid,
+		lumps,
+		bends
+	};
+}
+
+function floorOver(parts: Parts, height: OpenGround['height']): OpenGround {
+	const { bounds, hardGrid, wideGrid, about, lumps, went } = parts;
+	const standing = went.size ? parts.standing.filter((_, k) => !went.has(k)) : parts.standing;
+	const corners: Spot[] = [];
 	const seen: (Int32Array | undefined)[] = [];
 	const byLump = new Map<number, number[]>();
-	corners.forEach((c, k) => {
-		const list = byLump.get(c.lump);
-		if (list) list.push(k);
-		else byLump.set(c.lump, [k]);
+	parts.bends.forEach((of, k) => {
+		for (const c of of) {
+			const list = byLump.get(lumps[k]!);
+			if (list) list.push(corners.length);
+			else byLump.set(lumps[k]!, [corners.length]);
+			corners.push(c);
+		}
 	});
 
 	/** The lump the line a→b first runs into; null when it is clear. */
@@ -641,16 +807,49 @@ export function sameFallen(
 	return n === down.length;
 }
 
-const made = new WeakMap<
-	World,
-	{
-		readonly down: readonly number[];
-		readonly gone: number;
-		/** Which of `doorsOf` stood open. */
-		readonly open: readonly boolean[];
-		readonly ground: OpenGround;
-	}
->();
+/** Open ground, and the town it was made of. */
+export interface KeptGround {
+	readonly mark: TownMark;
+	readonly laid: Laid;
+	readonly ground: OpenGround;
+}
+/** The ids of the buildings `fallen`, in order. */
+export const downOf = (layout: CityLayout, fallen: (building: number) => boolean): number[] => {
+	const down: number[] = [];
+	for (let k = 0; k < layout.buildings.length; k++) if (fallen(k)) down.push(k);
+	return down;
+};
+/**
+ * `world`'s open ground as it stands now, as one made from nothing is. Where all that has
+ * happened since `was` is that props have gone, they are taken out of that (#4470): nearly
+ * always so, and to make a town's ground is milliseconds.
+ */
+export function groundNow(
+	layout: CityLayout,
+	world: World,
+	fallen: (building: number) => boolean,
+	by: Bulk,
+	was?: KeptGround
+): KeptGround {
+	const mark = markOf(world, downOf(layout, fallen));
+	const went = was && wentSince(world, was.mark, mark);
+	const laid = went?.every(standsAlone)
+		? was!.laid.without(went)
+		: layGround(
+				layout,
+				world.boxes.filter((e) => !isGone(world, e)),
+				mark.down,
+				by
+			);
+	return { mark, laid, ground: laid.ground };
+}
+
+interface Made extends KeptGround {
+	/** Which of `doorsOf` stood open. */
+	readonly open: readonly boolean[];
+}
+/** By whose it is. */
+const made = new WeakMap<Bulk, WeakMap<World, Made>>();
 
 const garageDoors = new WeakMap<World, readonly WorldBox[]>();
 
@@ -668,27 +867,25 @@ const isOpen = (door: WorldBox) => door.box.center.y < 0;
 export function openGroundOf(
 	layout: CityLayout,
 	world: World,
-	fallen: (building: number) => boolean = () => false
+	fallen: (building: number) => boolean = () => false,
+	/** Whose (one kept object each): a Scout's, or a bigger one's (#4289). */
+	by: Bulk = OPEN_GROUND
 ): OpenGround {
 	const gone = world.gone?.size ?? 0;
 	const doors = doorsOf(world);
-	const kept = made.get(world);
+	let mine = made.get(by);
+	if (!mine) made.set(by, (mine = new WeakMap()));
+	const kept = mine.get(world);
 	if (
 		kept &&
-		kept.gone === gone &&
+		kept.mark.gone.size === gone &&
 		doors.every((d, k) => isOpen(d) === kept.open[k]) &&
-		sameFallen(layout.buildings.length, fallen, kept.down)
+		sameFallen(layout.buildings.length, fallen, kept.mark.down)
 	)
 		return kept.ground;
-	const down: number[] = [];
-	for (let k = 0; k < layout.buildings.length; k++) if (fallen(k)) down.push(k);
-	const ground = openGround(
-		layout,
-		world.boxes.filter((e) => !isGone(world, e)),
-		down
-	);
-	made.set(world, { down, gone, open: doors.map(isOpen), ground });
-	return ground;
+	const now = groundNow(layout, world, fallen, by, kept);
+	mine.set(world, { ...now, open: doors.map(isOpen) });
+	return now.ground;
 }
 
 /** `spot` at the height it stands at there. */

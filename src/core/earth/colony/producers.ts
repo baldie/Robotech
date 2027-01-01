@@ -3,6 +3,7 @@
  * could notice; it changes nothing and keeps nothing. It must go by the step's own facts,
  * never by a camera, a particle, a speaker, a frame or a graphics setting.
  */
+import { STEP_MS } from '../../loop';
 import type { Run, RunRules, RunStep } from '../../run';
 import type { Fact } from './evidence';
 
@@ -19,3 +20,7 @@ export type Producer = (told: Told) => readonly Fact[];
 
 /** What one with nothing to say says. */
 export const NO_FACTS: readonly Fact[] = Object.freeze([]);
+
+/** Ticks after this one that `at` (ms on the run's clock) comes, `run` being as this one left it: what `Fact.delay` wants. */
+export const ticksTill = (at: number, run: Run): number =>
+	Math.max(0, Math.ceil((at - run.clock) / STEP_MS - 1e-6));

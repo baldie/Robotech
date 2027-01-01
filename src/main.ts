@@ -47,6 +47,7 @@ import {
 	engineLit,
 	stepRun,
 	useOffer,
+	youOf,
 	driveOffer,
 	offersBike,
 	deathTuningOf,
@@ -138,19 +139,24 @@ import type { MineShown, MineView } from './render/city/mineView';
 import { floorUnder, ROYAL_SIZE } from './core/earth/scout';
 import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
+import { hasWreck, keepWreck, waitingWreck } from './core/earth/lastWreck';
+import { pickShotHangar } from './core/earth/alphaHangarPose';
 import { pickShotScrap } from './core/earth/scrapPose';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
+import { pickShotColony } from './core/earth/colonyPose';
 import { pickShotSwarm } from './core/earth/swarmPose';
 import { pickShotRegis } from './core/earth/regisPose';
+import { shotOn, shotView as regisShotView } from './core/earth/regisShot';
 import { pickShotSoldier } from './core/earth/soldierPose';
 import { pickShotTrooper } from './core/earth/trooperPose';
 import { pickShotEnforcer } from './core/earth/enforcerPose';
 import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
-import { CELLS } from './core/earth/cells';
+import { mineRideNow } from './core/earth/mineSaddle';
+import { CELLS, emptyWords } from './core/earth/cells';
 import { loadFullTank, saveFullTank } from './core/earth/fullTank';
 import { armourSalvoOf, truckLevel } from './core/earth/trucks';
 import { PICKUP } from './core/earth/pickups';
@@ -177,7 +183,7 @@ import {
 	wispPuffs,
 	type AirRush
 } from './core/waves/airRush';
-import { createLetterbox } from './ui/hud/letterbox';
+import { createLetterbox, keepsControl } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
 import { joinSearch, pageCity } from './render/pageCity';
@@ -195,10 +201,12 @@ import {
 	pickShieldRegen,
 	pickShieldTint,
 	shieldCapacity,
-	shieldFraction
+	shieldFraction,
+	type ShieldHit
 } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
+import { createMusicDirector } from './ui/musicDirector';
 import { createCustomMusic } from './ui/customMusic';
 import { customMusicShown } from './core/audio/customMusic';
 import {
@@ -207,12 +215,6 @@ import {
 	pickHallucinationShow
 } from './core/earth/hallucination';
 import { createHallucinationAudio } from './ui/hallucinationAudio';
-import {
-	finishMusicOneshot,
-	MUSIC_MOMENT_IDLE,
-	resolveMusicPlayback,
-	stepMusicMoment
-} from './core/audio/musicMoment';
 import { createEngineAudio } from './ui/engineAudio';
 import { closingSpeed, intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import {
@@ -224,6 +226,7 @@ import {
 } from './core/audio/foes';
 import {
 	INVID_STEPS_IDLE,
+	classifyInvidSteps,
 	hearInvidSteps,
 	unvoicedScoutSteps,
 	type InvidStepHeard
@@ -277,11 +280,14 @@ import {
 } from './core/biomeCard/card';
 import { createBiomeCardView, SLOW_MS } from './ui/biomeCard';
 import { createJoinCover } from './ui/mp/joinCover';
+import { createTipDeck } from './ui/tips/deck';
+import { createTipLine } from './ui/tips/tipLine';
+import { showTitleTip } from './ui/tips/titleTip';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
 import { createMissionLine } from './ui/hud/missionLine';
-import { loadTold, saveTold } from './core/nudge/told';
+import { createTankWords } from './ui/hud/tankWords';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
@@ -311,12 +317,15 @@ import type { Carrier, DepotView } from './render/city/depotView';
 import { pilotHarm } from './core/onfoot/pilotHealth';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
+import type { Way } from './render/climb';
+import { beaconFrom } from './render/city/setDown';
 import type { wireBlaster } from './render/blaster.wire';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import { wireWindowGlint } from './render/city/windowGlint.wire';
 import { wireScrap } from './render/city/scrap.wire';
 import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
+import { lensNear } from './core/camera/lens';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
@@ -335,7 +344,7 @@ import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
 import { hangarLiftFalloff } from './core/audio/hangarLift';
 import { liftOverhead, liftOverheadWeight } from './core/camera/liftOverhead';
-import { isSmoking } from './core/combat/damage';
+import { isSmoking, TIERS } from './core/combat/damage';
 import { dispatch, stings } from './core/body/events';
 import { allFoes, foeById, lockWarned } from './core/body/foes';
 import {
@@ -354,6 +363,7 @@ import { wireArmourJetsAudio } from './ui/armourJetsAudio.wire';
 import { wireEarthCellAudio } from './ui/earthCellAudio.wire';
 import { wireInvidAudio } from './ui/invidAudio.wire';
 import { wireInvidMomentAudio } from './ui/invidMomentAudio.wire';
+import { wireInvidStepAudio } from './ui/invidStepAudio.wire';
 import { wirePilotDownAudio } from './ui/pilotDownAudio.wire';
 import { wireRegisAudio } from './ui/regisAudio.wire';
 import { wireRiderLaserAudio } from './ui/riderLaserAudio.wire';
@@ -361,7 +371,7 @@ import { wireRustleAudio } from './ui/rustleAudio.wire';
 import { runSoundEnded } from './ui/soundWire';
 import { wireSounds } from './ui/soundWires';
 import { ARMOUR_FELT, armourSeen, type ArmourWireDeps } from './render/armour.wire';
-import { armourBars, armourLoaded } from './ui/hud/armourBars';
+import { alphaBars, armourLoaded, cycloneBars } from './ui/hud/armourBars';
 import type { GearAudio } from './ui/gearAudio';
 import { gearStepWarm } from './ui/gearWarm';
 import type { ShopAudio } from './ui/shopAudio';
@@ -373,6 +383,8 @@ import type { LiftDeckAudio } from './ui/liftDeckAudio';
 import type { AirRushAudio } from './ui/airRushAudio';
 import type { NearMissAudio } from './ui/nearMissAudio';
 import type { Quat, Vec3 } from './core/math';
+import type { FlightState } from './core/flight/model';
+import type { FlownJet } from './render/city/hangarView';
 import type { Ear } from './core/audio/intruder';
 import { createMateEngines, hearMates, MATES_IDLE, type MateHeard } from './core/audio/mates';
 import { HULL_ECHO_IDLE, pickHullEcho, stepHullEcho, type Bang } from './core/audio/hullEcho';
@@ -408,7 +420,7 @@ import type { LootBeams } from './render/city/lootBeams';
 import type { SupplyKind } from './core/meters/supplies';
 import { fullNotice, quietNotice } from './core/meters/fullNotice';
 import { NO_GAINS, type MaxGains } from './core/meters/gains';
-import { fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
+import { FIGHTER_BARRELS, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -432,6 +444,7 @@ import { pickRadarZoom } from './core/onfoot/suitRadar';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
+import { pickArmourSalvo } from './render/city/armourSalvo';
 import { createWingtipTrailsView } from './render/wingtipTrails';
 import {
 	crouchAngle,
@@ -442,6 +455,7 @@ import {
 import { pickWingSweep, stepWingSweep, sweepAngle, wingsBack } from './render/wingSweep';
 import { FEET_LEVEL, feetWant, pickFeetSteer, stepFeet } from './render/feetSteer';
 import { createMetalSparksView, METAL_SPARKS } from './render/metalSparks';
+import { createHitDebrisView } from './render/hitDebris';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton, missilesLoaded } from './ui/hud/missileButton';
 import { bindHopButton } from './ui/hud/hopButton';
@@ -546,10 +560,12 @@ import {
 import { createGuardianLoad } from './core/guardian/load';
 import { calmed, createShake, kick, settle } from './core/collision/shake';
 import { fallShake, pickFootShake, pilotGroundShake, worldJolt } from './core/onfoot/footShake';
+import { FLASH_SIZE } from './core/earth/beamScorch';
 import { tremorFelt } from './core/earth/tremors';
 import { CEILING_DUST } from './core/onfoot/ceilingDust';
 import { buildingAt } from './core/city/interior';
-import { GAME_VARIANT, transformVariant } from './render/gameAssets';
+import { transformVariant } from './render/gameAssets';
+import { pickNewVeritech, WINGTIP } from './render/newVeritech';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import {
@@ -573,7 +589,8 @@ import {
 import { pickScoresUrl, postScore, rememberMine, pageStore } from './ui/settings/hiscores';
 import { runningBuild } from './ui/settings/build';
 import { buildLabel } from './core/build/builds';
-import { cleanSpeedrunLink, isSpeedrunEligible, type BoardList } from './core/score/board';
+import { fullRun, type BoardList } from './core/score/board';
+import { cleanSpeedrunLink, isSpeedrunEligible } from './core/score/speedrun';
 import { scoreOf } from './core/score/score';
 import { REFUSAL_TEXT } from './core/score/vulgar';
 import { mpServerUrl } from './core/net/host';
@@ -594,6 +611,7 @@ import {
 } from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { gunPodArmed, gunPodSoundOn } from './core/audio/playerGun';
+import { engineSoundLit, waveSoundEnded } from './core/audio/playerEngine';
 import { listenerOf } from './core/audio/listener';
 import { landsOn, pickMuffle } from './core/audio/muffle';
 import { HOME_BLAST, isTimber, ruinSounds, timberHit, timberStrikes } from './core/audio/timber';
@@ -617,6 +635,17 @@ import { ARMS_OUT, easedRest, standsIdle, stepArmRest } from './render/armRest';
 import { battloidAirStrafeTarget, stepAirStrafe } from './render/airStrafe';
 import { lookPoint, pickHeadLook } from './render/headLook';
 import { aimPose, handsFree, NO_AIM, pickTakeAim, stepTakeAim } from './render/takeAim';
+import { plantedAmount, stepPlanted } from './render/plantedFeet';
+import { carriedGait, pickWeight, stepWeight, UPRIGHT, weightCue } from './render/weight';
+import {
+	answeredGait,
+	blowFrom,
+	movesCue,
+	pickBattloidMoves,
+	pickShotBlow,
+	stepMoves,
+	UNMOVED
+} from './render/battloidMoves';
 import type { CarHopView } from './render/city/carHopView';
 import { CAR_HOP, craftHopWeight } from './core/city/carHop';
 import type { ShelfGoodsView } from './render/city/shelfGoodsView';
@@ -688,7 +717,7 @@ import {
 import { collapseShot, type CollapseView } from './core/camera/collapseShot';
 import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
-import { length, multiply, rotateVector, sub } from './core/math';
+import { length, multiply, rotateVector, smoothstep, sub } from './core/math';
 import { headingOf as craftHeading } from './core/onfoot/shape';
 import { carriedCar, shownThrow, stoodAt, throwReach } from './core/guardian/carThrow';
 import { stretchedBy, wakeShiver } from './core/mission/slipstream';
@@ -732,17 +761,17 @@ import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
 import { loadStartWave, saveStartWave, startWaveSearch } from './core/startWave';
 import {
+	canMark,
 	carriedOf,
 	clearForTitle,
 	consumeContinue,
 	continueSearch,
 	markContinue,
 	nextBiome,
-	pickContinue,
 	titleReturnUrl
 } from './core/continue/continue';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
-import { seatColour, seatLivery, type Livery } from './core/livery/livery';
+import { seatColour, seatLivery, syncOwnLivery, type Livery } from './core/livery/livery';
 
 removeCdnDependencies();
 
@@ -842,6 +871,29 @@ const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const biome = pickBiome(search);
+/** Which tips this device has seen: one deck for every loading screen, the title's too. */
+const tipDeck = createTipDeck(browserStore());
+const tipPage = {
+	local: browserStore(),
+	still: prefersReducedMotion,
+	away: () => document.hidden,
+	now: () => performance.now()
+};
+/** The tips while a place loads (#4108). With no title, up from here, under the loading line; space's wait for its card. `?tips=off` is the kill switch: `view`. */
+const tips = createTipLine(
+	{ ...tipPage, root: document.querySelector<HTMLElement>('#tip')!, session: sessionStore() },
+	search,
+	tipDeck
+);
+if (biome !== 'space' && !introEnabled(search)) tips.cover(biome, 1);
+/** The title's own, under its bar (#4202): one space tip until the launch prompt. Null with no title. */
+const titleTip = introEnabled(search)
+	? showTitleTip(
+			{ ...tipPage, root: document.querySelector<HTMLElement>('#intro .intro-tip')! },
+			search,
+			tipDeck
+		)
+	: null;
 /** The Earth town (#2889): the city's streets and rooms, with no ship round them and no Veritech. */
 const onEarth = biome === 'earth';
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
@@ -1013,35 +1065,23 @@ const intruderRolloff = pickRolloff(search);
 const worldCover = createWorldCover(document.body, [engineSound, shieldSound]);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
 const sfx = chainSfx(engineSound, shieldSound);
-const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
+const soundtrack = startMusic(music, soundMute, {
+	onLaunch: intro,
+	sfx,
+	store: browserStore(),
+	context: () => engineSound.bus()?.ctx ?? null
+});
 // Player-supplied local music (#3581, #3719): never blocks boot; overrides tracks locally when picked.
 const customMusic = createCustomMusic();
 // Flowers of Life hallucination music (#3713): silent until a player swaps in `earth_music_invid_hallucination`.
-const hallucinationAudio = createHallucinationAudio();
+const hallucinationAudio = createHallucinationAudio({
+	context: () => engineSound.bus()?.ctx ?? null
+});
 const hallucinationShow = pickHallucinationShow(search);
-let musicMoment = MUSIC_MOMENT_IDLE;
-function syncSoundtrack() {
-	const plan = resolveMusicPlayback(musicMoment, (id) => customMusic.urlFor(id));
-	if (plan.oneshotUnfilled) {
-		musicMoment = finishMusicOneshot(musicMoment);
-	}
-	const activeId = plan.momentId;
-	soundtrack.setOverride(plan.url, {
-		loop: plan.loop,
-		...(!plan.loop ? { key: musicMoment.oneshotSeq } : {}),
-		...(activeId ? { onBroken: () => customMusic.reportUnplayable(activeId) } : {}),
-		...(!plan.loop
-			? {
-					onEnded: () => {
-						musicMoment = finishMusicOneshot(musicMoment);
-						syncSoundtrack();
-					}
-				}
-			: {})
-	});
-}
+// Which moment's track plays, and when one may start (#3719, #4101).
+const musicDirector = createMusicDirector(soundtrack, customMusic);
 function syncCustomMusic() {
-	syncSoundtrack();
+	musicDirector.filesChanged();
 	cassetteAudio?.setOverride(customMusic.urlFor('disc'), () =>
 		customMusic.reportUnplayable('disc')
 	);
@@ -1074,6 +1114,8 @@ loading.textContent = loadingLine(biome);
 /** Say why the game stopped, on the title and on the loading line (?intro=0). */
 function failLoad(message: string, error: unknown): never {
 	loading.textContent = message;
+	tips.clear();
+	titleTip?.clear();
 	overlay?.fail(message);
 	throw error;
 }
@@ -1102,7 +1144,7 @@ const game = await createScene(engine, overlay?.progress, {
 	search,
 	// Guardian loads the hero with its transformation kept (tools/assets, #218);
 	// Battloid, with the whole of it (#219); a low-power device, their lite forms (#258).
-	craftVariant: guardianTuning ? transformVariant(heroLite) : GAME_VARIANT,
+	craftTransforms: !!guardianTuning,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 // The shadow audit (#1650, tools/shot/shadows.ts): every standing, opaque mesh
@@ -1157,7 +1199,9 @@ if (pickMpGhosts(search) > 0)
 				pickGhostPark(search),
 				null,
 				pickGhostStall(search),
-				pickTakeAim(search)
+				pickTakeAim(search),
+				pickWeight(search),
+				pickBattloidMoves(search)
 			);
 		})
 		.then((mp) => (mpTabs = mp))
@@ -1199,7 +1243,7 @@ const frameCapture = perf
 				mountPerfCapture({
 					probe: perf,
 					booted: bootedOptions,
-					scenario: () => `play, biome=${biome}`,
+					scenario: () => `play, biome=${placeNow()}`,
 					renderSize: () => ({ width: engine.getRenderWidth(), height: engine.getRenderHeight() }),
 					renderer: () => engine.getGlInfo().renderer,
 					gpuTimer: () =>
@@ -1288,13 +1332,17 @@ let skyTilt: number | null = null;
 /** The tilt the battle holds (#1234, #1511, core/city/skyBattle cityTilt); null on a cut, which takes it afresh. */
 let skyHeld: SkyHold | null = null;
 let skyInCity = false;
+/** Your last wreck (#4018, #4343), and the town it waits in. */
+const waiting = waitingWreck(sessionStore(), search);
 // A `let`: a multiplayer join (#2213) builds its city after boot and hands it here, so
 // the frame (`cityNow`) draws the pilot on foot in it (#2238).
 let city: CityBiome | null =
 	arrivalCity?.city ??
 	(onGround(biome)
 		? await import('./render/city/biome')
-				.then(({ loadCityBiome }) => loadCityBiome(game.scene, search, cityOptions))
+				.then(({ loadCityBiome }) =>
+					loadCityBiome(game.scene, search, { ...cityOptions, seed: waiting?.seed })
+				)
 				.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 		: null);
 /** The city a multiplayer world's join built (#2213); null until one is joined. */
@@ -1316,11 +1364,13 @@ const stormView: StormView | null = onEarth
 // Every shader not yet compiled starts compiling under the load screen (#795).
 if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
+titleTip?.ready();
 overlay?.ready();
 /** The biome card's screen (#1756, #2006): the run's card's, or the join cover's while that is up. */
 const cardView = createBiomeCardView(
 	document.querySelector<HTMLElement>('#biome-card')!,
-	biomeName(biome)
+	biomeName(biome),
+	tips
 );
 /** Over a multiplayer join, from the click until its world is drawn (#2876). */
 const joinCover = createJoinCover(cardView, biomeName('city'), biomeName(biome));
@@ -1446,7 +1496,8 @@ if (overlay) {
 									playersHere = () =>
 										Math.max(1, joined.client.roster.filter((r) => !r.held).length);
 									hullHits = worldHits(seed);
-									if (rules.waves) downed = sharedMod?.createDowned(joined.client) ?? null;
+									if (rules.waves)
+										downed = sharedMod?.createDowned(joined.client, rules.places) ?? null;
 									sharedMod?.worldMenu(joined.client);
 									// The server gone: back to the title. The seat's token gets the craft back for a while.
 									joined.link.onClose(() => location.reload());
@@ -1477,7 +1528,9 @@ if (overlay) {
 									false,
 									craft,
 									false,
-									pickTakeAim(search)
+									pickTakeAim(search),
+									pickWeight(search),
+									pickBattloidMoves(search)
 								);
 								// Chat (#2239): Enter or the button, in this world only.
 								if (chatOn)
@@ -1597,8 +1650,8 @@ function awaitBiome(inCity: boolean, join: JoinWait | null = null): Promise<void
 // With no title the card is up from here, over what is left of the boot, not from the first frame (#3304).
 if (cardOn && !intro) cardView.show(1, continued ? SLOW_MS : 0);
 if (cardOn) void awaitBiome(onGround(biome));
-// With no card to take over the one up since the first paint (#2907, index.html), it goes now.
-else if (continued) cardView.show(0, 0);
+// With no card to take over the one up since the first paint (#2907, index.html), it goes now, and any tip (#4108).
+else cardView.show(0, 0);
 // Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
@@ -1861,6 +1914,8 @@ const gasButton = bindGasButton(document.querySelector<HTMLButtonElement>('#gas'
 let guardianOffered = false;
 /** What the player is (#971 S5, core/playerMode): main.ts's copy, for the buttons. */
 let modeNow: PlayerMode = 'fighter';
+/** Whether that fighter is the Alpha (#4473), as the last frame had it. */
+let alphaNow = false;
 // The gun pod's trigger (#220): held, shown only while the gun is ready.
 const fireButton = document.querySelector<HTMLButtonElement>('#fire')!;
 const fire = bindFireButton(fireButton, input);
@@ -1883,7 +1938,8 @@ function showBattloidButton() {
 	const show =
 		guardianOffered &&
 		(chips ? !transformButton.hidden : isPhone() || input.device === 'touch') &&
-		modeShows(modeNow, 'battloid');
+		modeShows(modeNow, 'battloid') &&
+		!alphaNow;
 	if (battloidButton.hidden === show) battloidButton.hidden = !show;
 }
 // The arrival's city (#215): its code is fetched as the craft crosses the
@@ -2033,8 +2089,7 @@ function tellFullTank() {
  */
 function begin(start: RunStart): View {
 	suppliesNow.draw = start.draw ?? 0;
-	const told = rules.nudge ? loadTold(browserStore()) : [];
-	return netClient.start(told.length ? { ...start, told } : start, rules);
+	return netClient.start(start, rules);
 }
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 // Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
@@ -2047,13 +2102,19 @@ let blasterAsked = false;
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
+/** The armour's missiles curl round one another (#4088), each to where its Invid is. */
+const salvoCurls = pickArmourSalvo(location.search);
+const scoutAtId = (id: number) => run.scouts?.find((s) => s.id === id)?.position ?? null;
 // Soft wingtip condensation ribbons (#2143, standard since #2250; soft look settled on #2270).
 const wingtipTrails = createWingtipTrailsView(game.scene, {
-	lowPower: isLowPower()
+	lowPower: isLowPower(),
+	...(pickNewVeritech(search) && { tip: WINGTIP })
 });
 // The Low Poly VFX Kit's metal sparks (#2175, standard since #2370): trailing a driven
 // car's scrape, bursting from a dying ceiling light.
 const metalSparks = createMetalSparksView(game.scene, { lowPower: isLowPower() });
+/** Chips off an Invid where a blow hurts it (#4333): Earth's alone. */
+const hitDebris = onEarth ? createHitDebrisView(game.scene, { lowPower: isLowPower() }) : null;
 let scrapeSteps = 0;
 const shotSparks = new URLSearchParams(search).get('shotsparks') === '1';
 let shotSparkMs = 900;
@@ -2147,7 +2208,7 @@ let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0)
 /**
  * An intruder down at `at` (#220, #221): the kill's star and its explosion, and
  * with the big boom (#797) the fireball, its smoke and the shake. `size` scales
- * the visible star and fireball (BOOM_SIZE.invid for an Invid, #3693).
+ * the visible star and fireball (BOOM_SIZE.invid for an Enforcer, invidSmall for any other Invid, #3693, #4295).
  */
 function intruderDown(at: Vec3, voiced = false, size: number = BOOM_SIZE.kill) {
 	gunView.kill(at, size);
@@ -2247,18 +2308,27 @@ const scoutLandsPuffs = createPuffs(SCOUT_LANDS_SMOKE);
 const scoutLandsView = createSmokeView(game.scene, scoutLandsPuffs);
 /** Its ring: this many puffs, this far out from its centre on plan, metres. */
 const TOUCHDOWN_RING = { puffs: 6, radius: 7 } as const;
+/** ...an Enforcer's body, all 9.7 m of it, hitting the ground (#4167)... */
+const ENFORCER_CRASH_DUST = { puffs: 8, radius: 5 } as const;
 /** ...an Invid's (#3431), a twelfth the weight, and a crowd of them one on another's heels. */
 const INVID_LANDS_DUST = { puffs: 2, radius: 1.5 } as const;
+/** ...and the body of one that was killed (#4333), by its size. Taste call (pacing): a guess. */
+const INVID_CRASH_DUST = {
+	scout: INVID_LANDS_DUST,
+	soldier: INVID_LANDS_DUST,
+	shockTrooper: { puffs: 4, radius: 2.5 },
+	royalCommand: { puffs: 6, radius: 4 }
+} as const;
+/** So many puffs in a ring this wide (m). */
+interface Dust {
+	readonly puffs: number;
+	readonly radius: number;
+	/** Its own small pool, low at the feet (#4501). */
+	readonly small?: boolean;
+}
 /** A Scout's (#4501): a low ring of small puffs right at its feet, in its own small pool. */
-const SCOUT_LANDS_DUST = { puffs: 4, radius: 0.5, small: true } as const;
-function touchdownDust(
-	feet: Vec3,
-	{
-		puffs,
-		radius,
-		small
-	}: { readonly puffs: number; readonly radius: number; readonly small?: boolean } = TOUCHDOWN_RING
-) {
+const SCOUT_LANDS_DUST: Dust = { puffs: 4, radius: 0.5, small: true };
+function touchdownDust(feet: Vec3, { puffs, radius, small }: Dust = TOUCHDOWN_RING) {
 	const pool = small ? scoutLandsPuffs : touchdownPuffs;
 	const lift = small ? 0.2 : 1.5;
 	for (let i = 0; i < puffs; i++) {
@@ -2325,6 +2395,9 @@ function chaseStages(): StartStage[] {
 		// `?shotscrap=<kind>[:<state>]` (#3438, capture only; `sim`): before a part of that kind.
 		const part = pickShotScrap(search);
 		if (part) lost.push(part);
+		// `?shothangar=<state>` (#4362, capture only; `sim`): at the Alpha Fighter's hangar.
+		const jet = pickShotHangar(search);
+		if (jet) lost.push(jet);
 		// `?shotpeek=<house>:<side>` (#3237, capture only; `sim`): a Scout just come to look in there.
 		const peek = pickShotPeek(search);
 		if (peek) lost.push(peek);
@@ -2352,6 +2425,9 @@ function chaseStages(): StartStage[] {
 		// `?shotswarm=<scene>:<n>` (#3511, capture only; `sim`): the Invid swarm comparison's own starts.
 		const swarm = pickShotSwarm(search);
 		if (swarm) lost.push(swarm);
+		// `?shotcolony=<scene>:<n>` (#4070, capture only; `sim`): short playable starts for the v2 colony comparison.
+		const colonyShot = pickShotColony(search);
+		if (colonyShot) lost.push(colonyShot);
 		// `?shotregis=<kind>:<m>` (#3916, capture only; `sim`): on foot, one Invid that far off with the Regis in it.
 		const regis = pickShotRegis(search);
 		if (regis) lost.push(regis);
@@ -2544,7 +2620,8 @@ const scoresRelay = mpServerUrl(import.meta.env.PROD);
 const scoresUrls: Readonly<Record<BoardList, string | null>> = {
 	city: pickScoresUrl(search, scoresRelay, 'city'),
 	earth: pickScoresUrl(search, scoresRelay, 'earth'),
-	speed: pickScoresUrl(search, scoresRelay, 'speed')
+	speed: pickScoresUrl(search, scoresRelay, 'speed'),
+	speed8: pickScoresUrl(search, scoresRelay, 'speed8')
 };
 const scoresUrl = onEarth ? scoresUrls.earth : scoresUrls.city;
 // Capture-only speedrun preview (`?shotspeed=<ms>`, `view`): only with `?scores=off` or a local relay,
@@ -2553,7 +2630,7 @@ const rawShotSpeed = Number(new URLSearchParams(search).get('shotspeed'));
 const localOrOffScores = (url: string | null) =>
 	url === null || /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url);
 const shotSpeedMs =
-	Number.isFinite(rawShotSpeed) && rawShotSpeed > 0 && localOrOffScores(scoresUrls.speed)
+	Number.isFinite(rawShotSpeed) && rawShotSpeed > 0 && localOrOffScores(scoresUrls.speed8)
 		? Math.round(rawShotSpeed)
 		: null;
 const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
@@ -2569,7 +2646,7 @@ const nameEntry = createNameEntry(hud, {
 const earthEnding = createEarthEnding(hud, {
 	// A run opened on a later wave from the Dev section (#4045) is a test: its score goes on no board.
 	scoresUrl: wavedSearch !== placedSearch && !continued ? null : scoresUrl,
-	speedScoresUrl: scoresUrls.speed,
+	speedScoresUrl: scoresUrls.speed8,
 	fetch: pageFetch,
 	fetchCredits: async () => {
 		try {
@@ -2654,7 +2731,7 @@ const waves = wireWaves({
 	retryDue,
 	again: () => reset(true),
 	nextBiome: () => {
-		const to = nextBiome({ on: continueOn, from: biome, shared: sharedWorld || !!joinedCity });
+		const to = nextBiome({ canLeave, from: biome, shared: sharedWorld || !!joinedCity });
 		return to && biomeName(to).name;
 	},
 	onward: goOnward,
@@ -2663,15 +2740,16 @@ const waves = wireWaves({
 		const over = wonOver(run);
 		if (!over) return;
 		if (shotSpeedMs !== null) {
-			const kills = Math.max(over.kills, 20);
-			const scouts = 13;
+			const { kills, scouts } = fullRun('speed8');
+			const worth = Math.max(over.worth, kills * TIERS.grunt);
 			earthEnding.startFinish(
 				{
 					...over,
 					kills,
 					scouts,
+					worth,
 					ms: shotSpeedMs,
-					score: scoreOf({ kills, scouts, worth: over.worth, ms: shotSpeedMs })
+					score: scoreOf({ kills, scouts, worth, ms: shotSpeedMs })
 				},
 				hudDevice(),
 				true
@@ -2685,7 +2763,8 @@ const waves = wireWaves({
 			multiplayer: sharedWorld || !!joinedCity,
 			why: over.why,
 			endless: over.endless,
-			wave: over.wave
+			wave: over.wave,
+			hasWreck: hasWreck(run, rules)
 		});
 		earthEnding.startFinish(over, hudDevice(), speedrun);
 	},
@@ -2694,8 +2773,8 @@ const waves = wireWaves({
 	refocus: () => canvas.focus({ preventScroll: true }),
 	input
 });
-/** Options > Experimental > Earth (#2907): the Victory screen offers the next level. */
-const continueOn = pickContinue(search) && !!sessionStore();
+/** Whether the next level's mark can be left (#2907): with storage blocked, its button stays hidden. */
+const canLeave = canMark(sessionStore());
 /** Continue to next level was pressed (#2907): the page is on its way out. */
 let leaving = false;
 /**
@@ -2758,8 +2837,16 @@ const opening: RunStart = {
 		? arrivalStart([...spareStage(), ...chaseStages(), ...grabStage()])
 		: { from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }),
 	// From space, the city's run has it as the page gets there.
-	...(supplyDraw && onGround(biome) ? { draw: supplyDraw } : {})
+	...(supplyDraw && onGround(biome) ? { draw: supplyDraw } : {}),
+	// The last run's wreck (#4018), in the town it was lost in.
+	...(waiting && waiting.seed === cityHere()?.seed ? { wreck: waiting.wreck } : {})
 };
+// ...and this one's, kept for the next page: every way out of a run on Earth is a reload.
+window.addEventListener('pagehide', () => {
+	const seed = cityHere()?.seed;
+	if (seed !== undefined && !sharedWorld && !joinedCity)
+		keepWreck(sessionStore(), run, rules, seed);
+});
 // With the score of the level before, when this one was continued to (#2907).
 let run = begin(continued ? { ...opening, carried: continued } : opening);
 // With no title the boot itself raises the card (#1756), on the run (#2426).
@@ -2801,6 +2888,7 @@ const marker = createTargetMarker(hud, {
 });
 const lockReticle = createLockReticle(hud);
 const missionLine = createMissionLine(hud, marker.element);
+const tankWords = createTankWords(document, hud);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
@@ -2862,6 +2950,8 @@ const padReplay = createPadReplay();
  * out in a city; put away with it.
  */
 let footStage: FootStage | null = null;
+/** Out of the Veritech or into it since the last frame (#4084), for the climb to be drawn. */
+let climbs: Way | null = null;
 /** The local pilot's helmet stripe (#2343): the seat's colour in multiplayer, else red. */
 let ownLivery: Livery = 'red';
 /** The local Veritech's accent colour (#3649): the seat's colour in multiplayer, else null (original yellow). */
@@ -3109,6 +3199,7 @@ const riderLaser = wireRiderLaserAudio(earthSoundDeps);
 const rustle = wireRustleAudio(engineSound);
 const invidVoiceWire = wireInvidAudio(earthSoundDeps);
 const invidMoments = wireInvidMomentAudio(earthSoundDeps);
+const invidStepWire = wireInvidStepAudio(earthSoundDeps);
 const earthCells = wireEarthCellAudio(earthSoundDeps);
 const pilotDown = wirePilotDownAudio(earthSoundDeps);
 const regisVoice = wireRegisAudio(earthSoundDeps);
@@ -3119,6 +3210,7 @@ const earthSounds = wireSounds(earthSoundDeps, [
 	rustle,
 	invidVoiceWire,
 	invidMoments,
+	invidStepWire,
 	earthCells,
 	pilotDown,
 	regisVoice
@@ -3438,6 +3530,16 @@ const armourWire: ArmourWireDeps = {
 /** Whether the saddle gun (#3270) has heat to show. */
 const saddleHot = (gun: NonNullable<Run['drive']>['saddle']): boolean =>
 	!!gun && (!!gun.gunLocked || gun.gun.level < gun.gun.max);
+/** Core's word that the pilot got on or off the Cyclone, for the leg they swing over it (#4086). */
+const cycloneSwung = (did: NonNullable<ReturnType<typeof stepRun>['drive']>, was: Run) => {
+	const view = cityHere()?.drive;
+	const [kit, foot] = [rules.drive, rules.foot];
+	if (!view || !kit || !foot) return;
+	if (did.in?.bike && run.drive && was.foot) {
+		const world = kit.code.carsWorld(foot.world, kit.cars, run.cars, run.drive.id);
+		view.gotOn(run.drive, was.foot.position, world, foot.tuning, did.in.fell);
+	} else if (did.out && !did.thrown && was.drive) view.gotOff(was.drive.id);
+};
 /** The Cyclone being ridden, where its class folds into armour (#2915); and its armour's numbers. */
 const ridesArmour = () => {
 	const t = run.drive && rules.drive?.tuning.classes[run.drive.cls];
@@ -3540,13 +3642,14 @@ function gripReach(grip: Grip, tuning: GrappleTuning, strain: ReturnType<typeof 
 	const target = strain && strain.foe === foe ? shifted(foe.position, strain.at) : foe.position;
 	return { amount: gripHands(grip, tuning), target, lean: 0 };
 }
-/** Whoever is on foot or riding as drawn in the storm's soft sand (#3445): a little way down in it, and the eye with them. */
-function sunk<P extends { readonly position: Vec3 }>(pilot: P): P {
-	const down = rules.storm?.sinkAt(pilot.position) ?? 0;
+const lowered = <P extends { readonly position: Vec3 }>(pilot: P, down: number): P => {
 	if (!down) return pilot;
 	const { x, y, z } = pilot.position;
 	return { ...pilot, position: { x, y: y - down, z } };
-}
+};
+/** Whoever is on foot or riding as drawn in the storm's soft sand (#3445): a little way down in it, and the eye with them. */
+const sunk = <P extends { readonly position: Vec3 }>(pilot: P): P =>
+	lowered(pilot, rules.storm?.sinkAt(pilot.position) ?? 0);
 /**
  * The run's cars as drawn between steps (#2843): the one in the Battloid's
  * hand by the machine's own drawn pose, so the hand and the car move as one.
@@ -3925,8 +4028,8 @@ function windowShot(alpha: number) {
 	const v = windowCutView(run.windowCut, run.clock + alpha * STEP_MS);
 	return v ? shotView(v.eye, { x: v.target.x, y: v.target.y - 4, z: v.target.z }) : null;
 }
-/** The near plane the punch-in cut set (#1483), or null: the lens's own. */
-let windowNear: number | null = null;
+/** The near plane the lens was last given (core/camera/lens). */
+let lensAt: number = CAMERA_NEAR;
 // Window dolls (#1483): their glints and the doll in the fist, each frame (render/city/windowGlint.wire).
 const windowGlint = wireWindowGlint({
 	scene: game.scene,
@@ -4156,7 +4259,8 @@ poseViewer = posedTown
 	: null;
 /** The Earth town's Scouts drawn (#2895), once their view is in. */
 let scoutView: ScoutView | null = null;
-if (onEarth)
+// `?shotinvid=off` (#4089, capture only; `view`): the Scouts fight unseen, for a picture with no Invid in it.
+if (onEarth && new URLSearchParams(search).get('shotinvid') !== 'off')
 	void import('./render/city/scoutView')
 		.then(({ createScoutView }) => (scoutView = createScoutView(game.scene)))
 		.catch((error: unknown) => console.error('The Scout could not be drawn', error));
@@ -4187,7 +4291,7 @@ if (onEarth && rules.scouts?.enforcers)
 	void import('./render/city/enforcerView')
 		.then(({ createEnforcerView }) => (enforcerView = createEnforcerView(game.scene)))
 		.catch((error: unknown) => console.error('The Enforcer could not be drawn', error));
-/** The sign over the one the Regis speaks through (#3916, Experimental). */
+/** The sign over the one the Regis speaks through (#3916). */
 let regisView: RegisView | null = null;
 if (onEarth && rules.scouts?.regis)
 	void import('./render/city/regisView')
@@ -4220,6 +4324,9 @@ function mineFrame(eye: Vec3) {
 			lit: mineArmed(mine, run.clock, rules.mines?.tuning)
 		}))
 	];
+	// The one just set, on its way down in the hand (#4083).
+	if (handItems && footStage?.hands?.how === 'mine' && m.set.length)
+		mines.push(handItems.mineFrom(mines.pop()!, footStage.hands, mineView));
 	const carrier = inFist(m.held);
 	if (carrier) mines.push(mineView.carried(carrier));
 	mineView.frame(mines, eye);
@@ -4230,14 +4337,23 @@ function mineFrame(eye: Vec3) {
 /** The Earth town's cells of Protoculture (#2897): lying about, on the pilot's belt, and a pod in their fist; and the loose droplets (#3436). */
 let cellView: CellView | null = null;
 let dropletView: DropletView | null = null;
+/** What is in the hands while they do a job (#4083): where each thing is drawn. */
+let handItems: typeof import('./render/city/handItems') | null = null;
+let throwsFrom: ReturnType<typeof import('./render/city/handItems').createHandThrows> | null = null;
 let dropletsSaid: NonNullable<typeof run.cells>['droplets'];
 let beltCells: typeof import('./render/city/cellView').beltCells = () => [];
 let beadsShown: typeof import('./render/city/dropletView').beadsShown = () => [];
 let flownTo: typeof import('./render/city/dropletView').flownTo = (f) => f.at;
 if (onEarth)
-	void Promise.all([import('./render/city/cellView'), import('./render/city/dropletView')])
-		.then(([cell, droplet]) => {
+	void Promise.all([
+		import('./render/city/cellView'),
+		import('./render/city/dropletView'),
+		import('./render/city/handItems')
+	])
+		.then(([cell, droplet, items]) => {
 			({ beltCells } = cell);
+			handItems = items;
+			throwsFrom = items.createHandThrows();
 			({ beadsShown, flownTo } = droplet);
 			dropletView = droplet.createDropletView(game.scene);
 			cellView = cell.createCellView(game.scene);
@@ -4247,14 +4363,25 @@ function cellFrame(eye: Vec3, alpha: number) {
 	if (!cellView || !run.cells) return;
 	const { thrown } = cellView;
 	// Those thrown (#2900): flying, calling or spent.
-	const loose = (run.cells.thrown ?? []).map((c) => thrown(c, run.clock, alpha));
+	const hands = footStage?.hands ?? null;
+	const now = run.clock - STEP_MS + alpha * STEP_MS;
+	const loose = (run.cells.thrown ?? []).map((c) => {
+		const shown = thrown(c, run.clock, alpha);
+		return throwsFrom?.from(shown, c, now, hands) ?? shown;
+	});
 	const cells: CellShown[] = [...lyingOf('cell'), ...loose];
-	const carrier = inFist(!!run.cells.pod);
+	// In the hand (#4083): drawn back to be thrown, or held over the tank.
+	const inHand = handItems?.canisterIn(hands) ?? null;
+	const carrier = inHand ? null : inFist(!!run.cells.pod);
+	if (inHand) cells.push(run.cells.pod ? { ...inHand, pod: true } : inHand);
 	if (carrier) cells.push({ ...cellView.carried(carrier), pod: true });
 	// What is on their belt (#3436), on foot, in the saddle and in armour.
 	const { belt, droplets, flying = [] } = run.cells;
-	const worn = run.drive ? cityHere()?.drive?.hips(run.drive.id) : footStage?.hips;
-	if (worn && belt > 0) cells.push(...beltCells(belt, worn));
+	const worn = run.drive
+		? cityHere()?.drive?.hips(run.drive.id)
+		: (footStage?.hips ?? cityHere()?.drive?.leavingHips());
+	const onBelt = inHand && handItems && !run.cells.pod ? handItems.beltLeft(belt) : belt;
+	if (worn && onBelt > 0) cells.push(...beltCells(onBelt, worn));
 	// ...and on its way to them.
 	for (const f of flying) {
 		if (f.downAt !== undefined) continue;
@@ -4336,7 +4463,15 @@ function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
 	const carrier = carried ? carrierNow(run.foot, true) : null;
 	if (carrier) beacons.push(carriedBeacon(carrier));
 	const planted = b.planted && (b.phase === 'planted' || b.phase === 'spent') ? b.planted : null;
-	if (planted) beacons.push({ ...planted.at, yaw: 0 });
+	if (planted) {
+		// On its way down in the hand of whoever plants it (#4083), this pilot or another player's.
+		const own = footStage?.hands;
+		const mine = planted.by === undefined || planted.by === run.you;
+		const by = mine
+			? own?.how === 'beacon' && { ...own, grip: own.palm.at }
+			: run.clock - planted.clock < 2000 && mpTabs?.planting();
+		if (!by || by.ms >= 0) beacons.push(beaconFrom(planted.at, by || null));
+	}
 	const s = b.phase === 'planted' ? b.strike : null;
 	const ct = br.cut?.tuning;
 	const pose = s && planted ? strikePose(s, planted.at, clock, ct, br.tuning) : null;
@@ -4570,13 +4705,17 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
 	// The boombox playing (#1482), else the one that played last, else the first.
 	const playing = playingStereo(c, sites);
 	songFrom = playing?.at ?? songFrom ?? sites.stereos[0]?.at ?? null;
+	const mia = run.death.mia !== null;
 	if (discInserted && songFrom) {
 		discInserted = false;
-		const click = insertVoice(songFrom, ear);
-		engineSound.film.discInsert(click.scale, click.pan);
+		if (live && !mia) {
+			const click = insertVoice(songFrom, ear);
+			engineSound.film.discInsert(click.scale, click.pan);
+		}
 	}
 	const playingNow = live && songOn(c, run.clock);
-	const heard = (songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded)) ?? 0;
+	const heard =
+		(songFrom && cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded, mia)) ?? 0;
 	discSongEnded = false;
 	return heard;
 }
@@ -4591,23 +4730,62 @@ const keyedButtons = {
 	exit: document.querySelector<HTMLButtonElement>('#exit'),
 	drive: document.querySelector<HTMLButtonElement>('#drive')
 };
+/** What the Alpha Fighter's repair still asks for (#4362), for its prompt. */
+/** Whether the player is in the Alpha Fighter (#4473). */
+const inAlphaNow = () => !!rules.alphaHangar?.flight.inAlpha(run);
+/** The Alpha out of its stall, as it is drawn: the player's own where their frame has it, anybody else's or nobody's where it is. */
+function flownJet(pose: FlightState, thrust: number): FlownJet | null {
+	const flight = rules.alphaHangar?.flight;
+	if (!flight) return null;
+	if (flight.inAlpha(run)) {
+		const { position, orientation } = pose;
+		const burn = run.alphaFlight!.phase === 'stall' ? 0.42 : 0.6 + 0.4 * Math.min(1, thrust);
+		return { position, orientation, gear: run.gear?.extension ?? 1, burn };
+	}
+	const jet = flight.elsewhere(run.alphaHangar, youOf(run));
+	if (!jet || jet.home) return null;
+	const flies = jet.by !== undefined;
+	return { ...jet, gear: flies ? 0 : 1, burn: flies ? 0.9 : 0.1 };
+}
+/** What the Alpha's pilot has to be told (#4473): to turn back, or that its tank is dry. */
+function alphaWords(): string | null {
+	const flight = rules.alphaHangar?.flight;
+	const left = flight?.backIn(run) ?? null;
+	if (left !== null) return `Return to the area · ${Math.ceil(left)}`;
+	if (flight?.stormbound(run)) return 'No getting out in the storm';
+	return flight?.fuelOf(run) === 0 ? 'Protoculture empty · Land at the hangar' : null;
+}
+/** Over the storm (#4473): in the air there is none, so it is drawn for an eye that much nearer town. */
+function stormEye(eye: Vec3): Vec3 {
+	const up = inAlphaNow() ? smoothstep(25, 90, eye.y) : 0;
+	const out = Math.hypot(eye.x, eye.z);
+	if (!up || out < CLEAR_OF_STORM) return eye;
+	const k = 1 + (CLEAR_OF_STORM / out - 1) * up;
+	return { x: eye.x * k, y: eye.y, z: eye.z * k };
+}
+const CLEAR_OF_STORM = 500;
+const CLIPS_WITHIN = 900;
+/** How much further one sees from up there: as far as the town is to be read from. */
+const skyClear = (eye: Vec3): number => (inAlphaNow() ? 1 + Math.max(0, eye.y - 40) / 150 : 1);
+const mendPriceNow = () => rules.alphaHangar?.code.hangarOfferPrice(run.alphaHangar) ?? null;
 /**
  * The Use prompt (#920), each frame in the new scheme: the glyph, what a press
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
-function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null) {
+function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null, armour = false) {
 	// The shared hold's ring (#1764): the repair's, the lift's or the beacon's, from core's one hold record,
 	// the lift's and the beacon's over the press too (#1842, #1868: the press's share before `held`).
-	const press = pressFill(run.presses?.exit, rules.useAtOnce);
+	// A Use still down from something else (earth/cells `deaf`) is no press toward a hold (#4332).
+	const press = run.cells?.deaf ? 0 : pressFill(run.presses?.exit, rules.useAtOnce);
 	const fill = holdProgress(pressHold(activeHold(run, rules), press));
 	const held = holdOffer(offer) && useHeld();
 	const device = hudDevice();
-	labelThumbButtons(keyedButtons, device, fighter);
+	labelThumbButtons(keyedButtons, device, fighter, armour);
 	// The grapple's ring (#2418): the mash's meter, core's grip, the whole grip long.
 	// ...and a Shock Trooper's claw's (#4073).
 	const mash = run.mode?.grip?.fill ?? rules.scouts?.troopers?.struggleOf(run) ?? null;
 	if (chips) return chipFrame(offer, drive, device, fill, mash);
-	const view = useView(offer, device, held, fill, mash);
+	const view = useView(offer, device, held, fill, mash, mendPriceNow());
 	repairRadial.show(view);
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
 	repairRadialEl?.classList.toggle('corner', !!view && cornerOffer(offer));
@@ -4627,7 +4805,8 @@ function chipFrame(
 	mash: number | null
 ) {
 	const held = useHeld();
-	centreChips = useChips(offer, drive, device, held, fill, mash, !!drive && offersBike(run, rules));
+	const bike = !!drive && offersBike(run, rules);
+	centreChips = useChips(offer, drive, device, held, fill, mash, bike, mendPriceNow());
 	const touch = input.device === 'touch';
 	const views = [centreChips[0], centreChips[1]];
 	[repairRadial, useHold].forEach((radial, i) => {
@@ -4672,10 +4851,14 @@ function replayStart(back: boolean): RunStart {
 	const draw = run.draw ?? 0;
 	// Earth's opening (#2913) once a visit: past it, a new run starts where it left off.
 	const opened = rules.opening && !run.opening ? { opened: true as const } : {};
+	// Your last wreck (#4018, #4343, earth/lastWreck): what this run leaves the next.
+	const wreck = rules.scrap?.code.lastWreck(run, rules);
+	const left = wreck ? { wreck } : {};
 	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage(), draw };
 	if (startArriving)
 		return { ...arrivalStart([...chaseStages(), ...spareStage(), ...grabStage()]), draw };
-	return { from: 'deck', speed: 0, stages: [...spareStage(), ...grabStage()], draw, ...opened };
+	const stages = [...spareStage(), ...grabStage()];
+	return { from: 'deck', speed: 0, stages, draw, ...opened, ...left };
 }
 /**
  * A new pass. `again`, the retry after MIA (#441): straight back down through
@@ -4717,8 +4900,7 @@ function reset(again = false, inWorld = false) {
 	barrier?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
-	musicMoment = MUSIC_MOMENT_IDLE;
-	syncSoundtrack();
+	musicDirector.reset();
 	soundtrack.restart();
 	// And Minmei's song from its top, when the tape goes in again (#569).
 	// A shared world's song keeps playing for everyone when one player returns (#3759).
@@ -4762,6 +4944,8 @@ function reset(again = false, inWorld = false) {
 	mpTabs?.clearSmoke();
 	sparkMs = 0;
 	marks.reset();
+	climbs = null;
+	footStage?.climb(null, null);
 	footStage?.frame(null, 0);
 	// A shared world's city stays as everybody has left it (#2434).
 	if (!sharedWorld) wholeCity();
@@ -5070,6 +5254,17 @@ const takesAim = pickTakeAim(search);
 let takenAim = NO_AIM;
 let aimRounds = 0;
 let aimedAt: Vec3 | null = null;
+/** How its body carries the way it moves (#4078; `?weight=off`): `view`. The lean, the way the legs step, a Guardian's hover. */
+const weighs = pickWeight(search);
+let weight = UPRIGHT;
+/** How much of the ground its legs have found (#4347): its feet keep their places on it. Null before it has any. */
+let planted: number | null = null;
+/** What its body does as it lands, slides in, is hit and goes down (#4079; `?battloidmoves=off`): `view`. What the steps since the last frame say of the first and the third. */
+const movesOn = pickBattloidMoves(search);
+let moves = UNMOVED;
+let landedAt = 0;
+let struckBy: ShieldHit | null = null;
+let shotBlow = pickShotBlow(search);
 /** The Battloid's airborne sideways leg pose (#3657), eased frame by frame (-1 left .. +1 right). */
 let airStrafe = 0;
 /** The Battloid's head follows the reticle (#2603; `?headlook=off`): `view`. */
@@ -5134,11 +5329,14 @@ function hullBoom(at: Vec3, atMs: number, always: boolean) {
 /** The gap between the gun's small explosions on a bare hull (#796), ms, and how far off the body's centre they pop, metres. */
 const HULL_BOOM_MS = 110;
 const HULL_BOOM_SPREAD = 3.5;
-function muzzleOf(now: Run): Vec3 | null {
+/** Where the gun's barrels end as drawn: what the flash, the tracers and the sound leave. */
+function muzzleOf(now: Run, craft = now.craft): Vec3 | null {
 	// In space (#905), with or without Guardian, the Fighter's line is space's gun.
 	const fighterLine =
 		!rules.guardian || rules.guardian.space ? rules.spaceGun : rules.guardian.fighterAim;
-	return playerModeOf(now) === 'fighter' && fighterLine ? fighterMuzzle(now.craft) : game.muzzle();
+	return playerModeOf(now) === 'fighter' && fighterLine
+		? fighterMuzzle(craft, FIGHTER_BARRELS)
+		: game.muzzle(craft.position);
 }
 /** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
 function sightNow(): Sight | null {
@@ -5426,10 +5624,10 @@ engine.runRenderLoop(() => {
 		if (cellsLeft.cans) shieldSound.gather(true);
 		if (cellsLeft.beads) shieldSound.gather(false);
 		// ...seen going in, under the lid (#2910).
-		if (step.cells?.poured) cityHere()?.drive?.filled();
-		if (step.cells?.refused) {
-			meterHud.refuse(step.cells.refused);
-		}
+		if (step.cells?.poured) cityHere()?.drive?.filled(footStage?.handy);
+		// On it with nothing in the tank (#4095): the bar says so, and each try of the throttle clicks.
+		if (step.drive?.in?.dry) meterHud.refuse('empty');
+		if (step.drive?.clicked) shieldSound.earthOverheat();
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -5457,14 +5655,15 @@ engine.runRenderLoop(() => {
 				),
 				!!step.foot.aboard
 			);
-		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
-		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
+		// David's pilot_jump (#757) on the push off, into the Veritech too (#4490); `?jumpsfx=off` is its kill switch.
+		if (jumpSfxOn) stepAudio?.hops(step.foot, step.run.clock);
 		// Drivable cars (#810): the door, the key, the revs, the squeal, the scrape, the sputter.
 		if (step.drive && rules.drive) {
 			driveAudioWanted();
 			const pick = Math.round(step.run.clock / STEP_MS);
 			driveAudio?.step(step.drive, pick, rules.drive.tuning.crash);
 			carRams(step.drive.step);
+			cycloneSwung(step.drive, prev);
 			// The rider folds as the Cyclone's wheels come down (#4085).
 			const down = step.drive.step?.landed;
 			if (down && run.drive && !run.drive.armour?.k) cityHere()?.drive?.landed(run.drive.id, down);
@@ -5611,15 +5810,25 @@ engine.runRenderLoop(() => {
 				invidStepHeard.push({ kind: 'scout', at });
 			for (const at of (!voiced && step.scouts.lifts) || [])
 				foeHeard.push({ kind: 'jump', at, loud: SCOUT_LIFT_LOUD });
-			// A Soldier's feet (#3746) and its arm going up with its call (#3424); its laser plays David's sounds (#3747).
-			for (const at of unvoicedScoutSteps(step.scouts.walks ?? [], null, step.scouts.touched))
-				invidStepHeard.push({ kind: 'soldier', at });
+			// A Soldier's feet (#3746, #4382: invid_step walking, Zentraedi on flight landing) and its arm going up with its call (#3424); its laser plays David's sounds (#3747).
+			for (const h of classifyInvidSteps(
+				'soldier',
+				step.scouts.walks ?? [],
+				step.scouts.touched,
+				step.tremors
+			))
+				invidStepHeard.push(h);
 			for (const at of step.scouts.calls ?? []) foeHeard.push({ kind: 'actuator', at, loud: 2 });
 			for (const beam of step.scouts.beams ?? []) soldierView?.fire(beam);
 			// A Shock Trooper (#3425, #3732), heard from the side it is on: never a shake of the view.
-			// Its feet on foot, and landing from a flight (#3746).
-			for (const at of unvoicedScoutSteps(step.scouts.stomps ?? [], null, step.scouts.touched))
-				invidStepHeard.push({ kind: 'shockTrooper', at });
+			// Its feet on foot (#4382: invid_step), and landing from a flight (retains existing landing audio).
+			for (const h of classifyInvidSteps(
+				'shockTrooper',
+				step.scouts.stomps ?? [],
+				step.scouts.touched,
+				step.tremors
+			))
+				invidStepHeard.push(h);
 			for (const at of step.scouts.takeoffs ?? [])
 				foeHeard.push({ kind: 'jump', at, loud: TROOPER_LOUD.lift });
 			// Its digging and bursting out are David's own once loaded (#3956), in place of these.
@@ -5640,9 +5849,36 @@ engine.runRenderLoop(() => {
 			// An Enforcer (#3426): its feet (#3746) and its beam's impact sparks; charge and beam play David's sounds (#3747).
 			const { heavy } = step.scouts;
 			for (const at of heavy?.steps ?? []) invidStepHeard.push({ kind: 'enforcer', at });
+			/** A body hitting the ground: its crash and its dust together, by the one event. */
+			const crashed = (at: Vec3, event: 'giantFalls' | 'invidFalls', force: number, dust: Dust) => {
+				const distance = length(sub(at, ear));
+				const { pan } = alarmVoice(at, heardFrom());
+				cityAudio?.hear([{ event, distance, pan, force }]);
+				touchdownDust(at, dust);
+			};
+			// Killed, its body hits the ground (#4167), and its tremor shakes the view (below).
+			for (const at of heavy?.crash ?? []) {
+				crashed(at, 'giantFalls', 1, ENFORCER_CRASH_DUST);
+				document.body.dataset['enforcerCrash'] = String(
+					Number(document.body.dataset['enforcerCrash'] ?? 0) + 1
+				);
+			}
+			// Any other's body (#4333): a Battloid's as heavy as it looks, the rest lighter.
+			for (const { who, at } of step.scouts.crashes ?? []) {
+				crashed(
+					at,
+					who === 'royalCommand' ? 'giantFalls' : 'invidFalls',
+					who === 'royalCommand' ? 0.4 : 1,
+					INVID_CRASH_DUST[who]
+				);
+				document.body.dataset['invidCrash'] = String(
+					Number(document.body.dataset['invidCrash'] ?? 0) + 1
+				);
+			}
+			// What it burns into the ground stays there (#4290).
+			if (heavy?.beam) marks.beamBurns(heavy.beam);
 			if (heavy?.beam && Math.floor(run.clock / 100) !== Math.floor(prev.clock / 100)) {
-				const { to, through } = heavy.beam;
-				for (const at of [to, ...through.map((t) => t.in)]) graze.spark(at, 4);
+				graze.spark(heavy.beam.to, FLASH_SIZE);
 			}
 			// A Royal Command Battloid (#3432): heard before it is seen; and its swarm, each one as it goes off.
 			// Its engine and its pods opening are David's own once loaded (#3956), in place of these.
@@ -5653,7 +5889,7 @@ engine.runRenderLoop(() => {
 			for (const at of step.scouts.launches ?? [])
 				foeHeard.push({ kind: 'gun', at, loud: ROYAL_LOUD.launches });
 			for (const at of step.scouts.bursts ?? []) armourWire.burst(at, ARMOUR_FELT.boom, true);
-			// One of a wave down on the sand out there (#3431): a far thud, and what it throws up. A stand-in sound.
+			// One of a wave down on the sand out there (#3431), or a big one from a flight (#4393): a thud, and what it throws up. A stand-in sound.
 			for (const at of step.scouts.touched ?? []) {
 				foeHeard.push({ kind: 'step', at, loud: INVID_LANDS_LOUD });
 				touchdownDust(at, SCOUT_LANDS_DUST);
@@ -5665,10 +5901,15 @@ engine.runRenderLoop(() => {
 					{ ...at, y: at.y + 1 },
 					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01) ||
 						big.some((b) => length(sub(b, at)) < 0.01),
-					BOOM_SIZE.invid
+					// The Enforcer's blast keeps its size; every other Invid's is smaller (#4295).
+					step.scouts.enforcerDown?.some((e) => length(sub(e, at)) < 0.01)
+						? BOOM_SIZE.invid
+						: BOOM_SIZE.invidSmall
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
+		// Chips off whoever was hurt, where the blow landed (#4333).
+		for (const blow of step.invidStruck ?? []) hitDebris?.burst(blow);
 		// Grouped, distance-attenuated Invid alerts (#3692): paced on the sim clock,
 		// outside `if (step.scouts)` so a coalesced alert flushes even on quiet ticks.
 		if (run.death.mia) {
@@ -5687,6 +5928,13 @@ engine.runRenderLoop(() => {
 		if (step.opening?.landed) {
 			foeHeard.push({ kind: 'step', at: step.opening.landed, loud: 1 });
 			touchdownDust(step.opening.landed, SCOUT_LANDS_DUST);
+		}
+		// The one right behind on the ride (#4337): each foot as it comes down, and its last disc on the mouth, which brings the rocks down.
+		if (step.opening?.footfall)
+			invidStepHeard.push({ kind: 'scout', at: step.opening.footfall, chases: true });
+		if (step.opening?.mouth) {
+			boom(step.opening.mouth, { size: BOOM_SIZE.invidSmall, dust: 1 });
+			graze.spark(step.opening.mouth, FLASH_SIZE);
 		}
 		// Every foe's footfall swings the shotengai's lanterns near it, by its weight (#1056).
 		const lanterns = lanternsNow();
@@ -5766,8 +6014,17 @@ engine.runRenderLoop(() => {
 				document.body.dataset['spare'] = run.death.mia ? 'lost' : 'rising';
 			}
 		}
+		// The Alpha Fighter (#4473): lost, or hit.
+		if (step.alphaFlight?.lost) {
+			boom(step.alphaFlight.at, { size: BOOM_SIZE.kill });
+			engineSound.film.kill();
+		} else if (step.alphaFlight?.hurt) {
+			graze.spark(prev.craft.position, 4);
+			thud = kick(thud, 0.5);
+		}
 		// The pilot climbs out of the Veritech (#728).
 		if (step.foot?.exited) engineSound.film.exit();
+		if (step.foot?.exited || step.foot?.boarded) climbs = step.foot.exited ? 'out' : 'in';
 		if (step.foot?.boarded && untouched(prev.hangar)) document.body.dataset['spare'] = 'boarded';
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
@@ -6050,17 +6307,7 @@ engine.runRenderLoop(() => {
 			layout: cityHere()?.layout ?? null
 		});
 		// Music moments (#3719): picked in core on the 60 Hz tick; render only switches tracks.
-		const nextMoment = stepMusicMoment(musicMoment, {
-			biome,
-			run,
-			step,
-			rules,
-			stepMs: STEP_MS
-		});
-		const momentChanged =
-			nextMoment.active !== musicMoment.active || nextMoment.oneshotSeq !== musicMoment.oneshotSeq;
-		musicMoment = nextMoment;
-		if (momentChanged) syncSoundtrack();
+		musicDirector.step({ biome, run, step, rules, stepMs: STEP_MS });
 		if (step.contact) graze.contact(step.contact);
 		// The damage warning (#1173, #1269, core/death/alarm): David's clip, once per
 		// burst on the sim clock, for a shield-down hit, the hull falling to one hit
@@ -6068,8 +6315,6 @@ engine.runRenderLoop(() => {
 		if (step.alarm) shieldSound.warn();
 		// First contact (#266): the target brackets fly in once the intruder is in view.
 		if (step.acquired) marker.acquire();
-		// What a line of mission text asks is done (#3829): it greets this device no more.
-		if (step.learned) saveTold(browserStore(), step.learned);
 		// The grapple (#2313, #2355): core decided each moment on the tick; this only hears and shakes it.
 		grappleFelt(step);
 		// The car carried and hurled (#2356): the same, for its own moments.
@@ -6109,6 +6354,8 @@ engine.runRenderLoop(() => {
 			pilotDown.killed(step);
 			if (step.pilotDown.blast && !collapseShotPlays()) engineSound.film.kill();
 		}
+		landedAt = Math.max(landedAt, step.guardian?.landed ?? 0);
+		if (step.hit && !(struckBy && struckBy.strength > step.hit.strength)) struckBy = step.hit;
 		if (step.hit) {
 			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
 			if (shieldSfxOn && shieldAbsorbed(step.hit)) shieldSound.hit(step.hit.strength);
@@ -6135,6 +6382,11 @@ engine.runRenderLoop(() => {
 	if (import.meta.env.MODE !== 'production' && rules.death && !run.death.mia) {
 		const kill = (globalThis as { __robotechKill?: Vec3 }).__robotechKill;
 		if (kill) actOn({ kind: 'kill', from: { x: kill.x, y: kill.y, z: kill.z } });
+	}
+	// `?shotblow=down` (#4079, capture only): the killing blow, once a Battloid stands.
+	if (shotBlow === 'down' && run.mode && standsIdle(run.mode)) {
+		shotBlow = null;
+		actOn({ kind: 'kill', from: { x: 0, y: 5, z: 60 } });
 	}
 	// Down in a shared world (#3032): a teammate's fight, from behind them, until the wave is over.
 	const watchEye =
@@ -6210,6 +6462,7 @@ engine.runRenderLoop(() => {
 	worldCover.frame(covers);
 	// How long the player waits for a place (#3864): over once nothing covers it and the run moves.
 	if (timings.live) {
+		timings.live.covered = worldCover.on;
 		const cardUp = cardHolds(covers.card);
 		timings.live.frame({
 			title: covers.title,
@@ -6281,15 +6534,21 @@ engine.runRenderLoop(() => {
 	const playerMode = playerModeOf(run);
 	const caps = MODE_CAPS[playerMode];
 	input.setMode(playerMode);
-	if (modeNow !== playerMode) {
+	if (modeNow !== playerMode || alphaNow !== inAlphaNow()) {
 		modeNow = playerMode;
+		alphaNow = inAlphaNow();
 		showBattloidButton();
 	}
 	if (run.foot && cityNow && rules.foot)
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning, ownLivery) ?? null;
+	// The Cyclone's armour lost off the ground (#4089): down with it, and the eye further, to its knees.
+	const fell = cityHere()?.drive?.fell(run, rules, fxClock);
 	const pilotNow =
 		run.foot && run.footBefore
-			? sunk(easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased))
+			? lowered(
+					sunk(easePilot(lookNow(lerpPilot(run.footBefore, run.foot, alpha)), eased)),
+					fell?.body ?? 0
+				)
 			: null;
 	// Whatever the pilot holds (#918), in the right fist (#862): the arm takes it.
 	footStage?.carry(carryPose && !!pilotNow && !!heldBy(run, rules));
@@ -6388,11 +6647,25 @@ engine.runRenderLoop(() => {
 			windowEye ??
 			collapseEye ??
 			openingWire?.view(run, alpha, null) ??
+			(shotOn(run.regis?.shot, run.clock) || null) ??
 			shotCamView(alpha, pilotNow) ??
 			city?.interior ??
 			city?.kitViewer
 		);
-	const footFrame = footStage?.frame(pilotNow, dt, camZoom, ownEyes) ?? null;
+	// Stood where they got off the Cyclone, they are drawn getting off it (#4086): armed, down or in
+	// first person, on their own feet.
+	const gunOut = !!rules.blaster && !!rules.foot?.code.blasterOut(run.blaster, rules.blaster);
+	const onFeet = playerMode === 'foot' && !ownEyes && down === null && !gunOut;
+	const getsOff = cityHere()?.drive?.leaving(onFeet ? pilotNow : null, run.cars, fxClock) ?? false;
+	footStage?.leaving(getsOff);
+	const boarded = down === null ? run.mode : null;
+	footStage?.climb(
+		boarded && { at: pose.position, turn: pose.orientation, stand: boarded.stand },
+		climbs
+	);
+	climbs = null;
+	const footFrame =
+		footStage?.frame(pilotNow && lowered(pilotNow, fell?.eye ?? 0), dt, camZoom, ownEyes) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
 		footFrame && camClipOn && arrivalOver(run.arrival) && !run.intro
@@ -6469,7 +6742,12 @@ engine.runRenderLoop(() => {
 	}
 	// The opening on Earth (#2913), while it holds the player.
 	const openingEye = openingWire?.view(run, alpha, footView) ?? null;
-	const cutEye = raidEye ?? destroidEye ?? windowEye ?? openingEye?.shot ?? null;
+	// The Regis's first line (#4164): on the one she is in and those that hear it, and back to the player's own eye.
+	const regisEye =
+		ended === null && !run.death.mia
+			? regisShotView(run.regis?.shot, run.scouts ?? [], run.clock, alpha, observe(camera))
+			: null;
+	const cutEye = raidEye ?? destroidEye ?? windowEye ?? openingEye?.shot ?? regisEye;
 	{
 		// For the capture and the checks: the building the shot watches, and from where.
 		const e = collapseEye?.eye;
@@ -6477,17 +6755,20 @@ engine.runRenderLoop(() => {
 		if ((document.body.dataset['collapseShot'] ?? '') !== said)
 			document.body.dataset['collapseShot'] = said;
 	}
-	// The punch-in cut (#1483) is shot in a room: a near plane to suit, the lens's own after.
-	// ...as is the opening's look at the engine (#2913).
-	const wantNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : (openingEye?.near ?? null);
-	if (wantNear !== windowNear) {
-		const cam = game.scene.activeCamera;
-		if (cam) cam.minZ = wantNear ?? CAMERA_NEAR;
-		windowNear = wantNear;
+	// The punch-in cut (#1483) is shot in a room: a near plane to suit, as is the opening's look at the
+	// engine (#2913). Otherwise the pilot's on foot, or the machine's (#4331).
+	const shotNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : (openingEye?.near ?? null);
+	const near = lensNear(shotNear, !!footFrame);
+	const cam = game.scene.activeCamera;
+	// Only as it changes: a debug viewer (the kit's, a room's) has its own.
+	if (cam && near !== lensAt) {
+		cam.minZ = near;
+		lensAt = near;
 	}
 	cutPlaying = cutEye !== null && ended === null;
 	if (!cutPlaying) cutSkip = false;
-	letterbox.frame(cutPlaying);
+	// The bars and the hidden HUD only for a cut that holds the player (#849); the Regis's shot does not (#4408).
+	letterbox.frame(cutPlaying && !keepsControl(cutEye, regisEye));
 	// The shutters that started up or down this frame (#420).
 	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
 	// A lift opening on the pilot's floor (#867): David's chime, at its doors.
@@ -6547,7 +6828,11 @@ engine.runRenderLoop(() => {
 		// The other players in multiplayer (#1592): a white ring each with their colour as the dot.
 		pilotNow ? (mpTabs?.players(othersAt, rules.places) ?? []) : [],
 		// Their names on the enlarged map (#3004): on foot, never in a car.
-		!run.drive
+		!run.drive,
+		// Salvage still to take (#4098), on Earth.
+		pilotNow ? (rules.scrap?.code.salvageOnRadar(run, rules) ?? []) : [],
+		// The Alpha Fighter's hangar (#4362), once its cloth is off.
+		pilotNow ? (rules.alphaHangar?.code.hangarOnRadar(run, rules) ?? null) : null
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -6797,9 +7082,12 @@ engine.runRenderLoop(() => {
 	const thrust = runThrust(run, input.throttle, wake);
 	// The spare waiting for its pilot is dark and silent (#730, `?sparethrust=on` lets it idle).
 	const enginesLit = engineLit(run, spareTuning);
-	engineSound.update(thrust, dt, enginesLit && !craftGone);
+	// Wave endings silence the jet and distant battle, leaving space's flight through the doors lit (#4395).
+	const waveEnded = waveSoundEnded(run, rules);
+	engineSound.update(thrust, dt, engineSoundLit(run, rules, { enginesLit, craftGone }));
+	engineSound.ambience(!waveEnded);
 	// Boost's ignition and the battle's distant fire (#310).
-	engineSound.film.frame(run.boost, dt);
+	engineSound.film.frame(run.boost && !waveEnded, dt, !waveEnded);
 	// The gun pod (#220): ready in Guardian or Battloid on its legs, and in
 	// Fighter folded (#547). The pad's trigger is the walker's gun then (in
 	// Fighter it stays the throttle, and B fires), its button shows, and the
@@ -6811,11 +7099,15 @@ engine.runRenderLoop(() => {
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
 	// On the Cyclone (#2915) it folds it into armour and back.
 	const live = ended === null && down === null && !paused;
-	const armed = gunPodArmed(run, rules, live);
+	// The Alpha Fighter's (#4473) are quiet on the ground, and with its tank dry.
+	const alphaQuiet = inAlphaNow() && !rules.alphaHangar!.flight.armed(run);
+	const armed = gunPodArmed(run, rules, live) && !alphaQuiet;
 	const rider = ridesArmour();
 	const armoured = !!rider && live && rules.drive!.code.standsArmoured(rider.drive);
 	const armourArmed = armoured && !disarmed;
 	const transformHidden =
+		// The Alpha Fighter has one form so far (#4473).
+		inAlphaNow() ||
 		(!modeShows(playerMode, 'transform') && !(rider && live)) ||
 		(!!rules.guardian?.space &&
 			['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? ''));
@@ -6831,8 +7123,9 @@ engine.runRenderLoop(() => {
 	const thumbs = touching && !run.drive;
 	// What they have instead (#3294): the button that drives it, not while the opening does.
 	const wheel = rules.drive;
-	const takesGas = !!wheel && !run.opening && wheel.code.takesGas(run.drive, wheel.tuning);
-	gasButton.show(touching && takesGas);
+	// In its yard they have the Cyclone, dry, to try (#4095).
+	const theirs = !run.opening || run.opening.phase === 'yard';
+	gasButton.show(touching && !!wheel && theirs && wheel.code.offersGas(run.drive, wheel.tuning));
 	hopButton.show(
 		// In the Cyclone's armour (#3299) it is its thrusters'.
 		(thumbs || (touching && armoured)) &&
@@ -6855,7 +7148,7 @@ engine.runRenderLoop(() => {
 		// Get out is always there in the Veritech (#942): a side button, not the centred prompt.
 		const use = pickUse(useOffer, caps.side);
 		exitButton.show(use.side);
-		useFrame(use.centre, caps.input.map === 'flight', drive);
+		useFrame(use.centre, caps.input.map === 'flight', drive, armoured);
 	}
 	// The Drop button (#918, #924): on foot while the pilot holds something; in the Veritech hidden.
 	dropButton.show(
@@ -6867,8 +7160,10 @@ engine.runRenderLoop(() => {
 	);
 	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
 	// Input prompts (#1480): getting in is centred with the other context actions; getting out stays here.
+	// Off the ground there is no getting off, but the button stays for the mine its hold drops (#4017).
+	const offers = drive === 'slow' && mineRideNow(run, rules) ? 'out' : drive;
 	driveButton.show(
-		chips && (drive === 'in' || drive === 'dead') ? null : drive,
+		chips && (offers === 'in' || offers === 'dead') ? null : offers,
 		!!drive && offersBike(run, rules)
 	);
 	input.setArmed(armed || armourArmed, caps.input.map === 'flight');
@@ -6949,13 +7244,16 @@ engine.runRenderLoop(() => {
 	const launchable =
 		!!missiles &&
 		missileReady(run) &&
+		!alphaQuiet &&
 		ended === null &&
 		down === null &&
 		!paused &&
 		!disarmed &&
 		canShootNow(run.places);
 	contact = contactMade(contact, run);
-	missileButton.show(armourArmed || (launchable && contact && modeShows(playerMode, 'missile')));
+	missileButton.show(
+		armourArmed || (launchable && (contact || alphaNow) && modeShows(playerMode, 'missile'))
+	);
 	if (rider) missileButton.name('Missiles');
 	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
 	const bayEmpty = !!run.meters && !salvoLoaded(run.meters);
@@ -7045,8 +7343,9 @@ engine.runRenderLoop(() => {
 		document.body.dataset['foeSound'] =
 			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
 	}
-	// Earth's walking Invid footsteps (#3746): Zentraedi step clips scaled by size,
-	// paced on the sim clock so packs of sixteen stay clear, through the outside bus.
+	// Earth's walking Invid footsteps (#3746, #4382): Scouts and flight landings play
+	// Zentraedi step clips; non-Scout walkers (Soldier, Shock Trooper, Enforcer) play
+	// David's invid_step, scaled by size, paced on the sim clock, through the outside bus.
 	if (invidStepHeard.length) {
 		if (audioEnded || paused) {
 			if (audioEnded) invidSteps = INVID_STEPS_IDLE;
@@ -7069,22 +7368,28 @@ engine.runRenderLoop(() => {
 						Math.hypot(h.at.x - hearer.eye.x, h.at.y - hearer.eye.y, h.at.z - hearer.eye.z)
 					)
 				);
-			foeEvents.played += heard.plays.length;
+			foeEvents.played += heard.plays.length + heard.ownPlays.length;
 			invidStepHeard.length = 0;
 			if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+			if (heard.ownPlays.length) invidStepWire.play(heard.ownPlays);
 			document.body.dataset['foeSound'] =
 				`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
 		}
 	}
 	// The other players' (#3034), each from where they are.
 	if (sharedWorld) {
-		const heard = hearMates(mateSound, performance.now(), mateHeard, hearer);
-		mateSound = heard.state;
-		mateHeard.length = 0;
-		if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
-		for (const { at, gain, pan } of heard.feet) pilotStep(at, undefined, false, { gain, pan });
-		const theirs = mpTabs?.drawn ?? [];
-		engineSound.mates(mateEngines.step(theirs, hearer, isLowPower() ? 1 : undefined));
+		if (audioEnded) {
+			mateHeard.length = 0;
+			engineSound.mates([]);
+		} else {
+			const heard = hearMates(mateSound, performance.now(), mateHeard, hearer);
+			mateSound = heard.state;
+			mateHeard.length = 0;
+			if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+			for (const { at, gain, pan } of heard.feet) pilotStep(at, undefined, false, { gain, pan });
+			const theirs = mpTabs?.drawn ?? [];
+			engineSound.mates(mateEngines.step(theirs, hearer, isLowPower() ? 1 : undefined));
+		}
 	}
 	// Ship hits outside (#743): in the city, the arrival over, the run on and the
 	// pilot alive; held while a building rumbles or comes down (#581).
@@ -7092,7 +7397,8 @@ engine.runRenderLoop(() => {
 		shipHitsArmed({
 			inCity: rules !== spaceRules && !!cityHere(),
 			arrival: run.arrival,
-			ended: ended !== null,
+			// Victory and End run too (#4189), not only the space mission's end.
+			ended: audioEnded,
 			mia: fxDown !== null
 		}),
 		frozen || paused ? 0 : fxDt
@@ -7104,7 +7410,18 @@ engine.runRenderLoop(() => {
 	// The chase camera kept out of the city's walls, ceiling and decks (#864), in
 	// every form; not on the arrival's way down through the ceiling, nor on foot.
 	let view = shaken;
-	if (camClipOn && cityNow && arrivalOver(run.arrival) && !run.intro && caps.observer === 'chase') {
+	// The Alpha Fighter over the roofs, or out past the sand (#4473), has the whole sky: nothing to clip to.
+	const openSky =
+		inAlphaNow() &&
+		(pose.position.y > 70 || Math.hypot(pose.position.x, pose.position.z) > CLIPS_WITHIN);
+	if (
+		camClipOn &&
+		cityNow &&
+		arrivalOver(run.arrival) &&
+		!run.intro &&
+		!openSky &&
+		caps.observer === 'chase'
+	) {
 		const clip = clipBoom(shaken, pose.position, cityCast(cityNow), boomReach, fxDt);
 		// And never out of the hold (#954), whatever the boom's nearest reach or a seat asked.
 		view = keepInHull(clip.view, holdOf(cityNow), HOLD_CLEARANCE.craft);
@@ -7126,7 +7443,7 @@ engine.runRenderLoop(() => {
 		const t = DAMAGE_TRACERS[levelOf(run.wallet, 'damage')] ?? DAMAGE_TRACERS[0]!;
 		gunView.tint(t.rim, t.core);
 	}
-	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
+	gunView.frame(frozen || paused ? 0 : fxDt, eyeNow, pixelAngle(), muzzleOf(run, pose));
 	// In armour (#2915) the same sight reads its gun; shot colour follows the weapon's bought level (#3439).
 	const shotLevel = armoured
 		? truckLevel(run.trucks, 'gun')
@@ -7262,7 +7579,7 @@ engine.runRenderLoop(() => {
 				lastPort: null
 			};
 			brass.view ??= createCasingView(game.scene, brass.pool.casings.length);
-			const muzzle = held ? game.muzzle() : null;
+			const muzzle = held ? game.muzzle(pose.position) : null;
 			const barrel = held ? game.barrel() : null;
 			const dtS = frozen || paused ? 0 : fxDt / 1000;
 			// Where the buildings that came down are now (#2721): none, and lying brass need not look.
@@ -7272,7 +7589,7 @@ engine.runRenderLoop(() => {
 				: undefined;
 			let port: Vec3 | null = null;
 			if (muzzle && barrel) {
-				const pod = podPort({ muzzle, barrel });
+				const pod = podPort({ muzzle, barrel, size: game.gunSize() });
 				port = pod.port;
 				const last = brass.lastPort;
 				const carry =
@@ -7361,6 +7678,7 @@ engine.runRenderLoop(() => {
 		}
 	}
 	metalSparks.frame(frozen || paused ? 0 : fxDt);
+	hitDebris?.frame(frozen || paused ? 0 : fxDt);
 	// Goods off a shop's shelves hitting the floor (#1061), in the building the pilot is in.
 	cityAudio?.hear(shelvesNow()?.heard(eyeNow) ?? []);
 	// Building destruction (#454): what was hit lands, and what was finished off comes down.
@@ -7459,32 +7777,46 @@ engine.runRenderLoop(() => {
 		const shapes = shapesOf(run.scouts ?? []);
 		// What the Regis says through one of them (#3916).
 		const said = run.regis?.speaks;
+		// Where the colony keeps a mind (#4060, `?colony=reference`), they show what they notice and are told.
+		// What of it shows comes worked out on each (#4065, earth/colony/shown): the page has no tick of it, and needs none.
+		const mind = rules.scouts?.colony?.curious ? 0 : undefined;
 		scoutView?.frame(
 			shapes.filter((s) => !s.kind),
 			alpha,
 			fxClock,
-			said
+			said,
+			mind === undefined ? null : scoutView.minds(mind, rules.scouts?.world)
 		);
 		regisView?.frame(shapes, said, alpha, fxClock);
-		soldierView?.frame(shapes, alpha, fxClock, said);
-		royalView?.frame(shapes, run.swarm, alpha, fxClock);
+		soldierView?.frame(shapes, alpha, fxClock, said, mind);
+		royalView?.frame(shapes, run.swarm, alpha, fxClock, mind, said);
 		trooperView?.frame(
 			shapes,
 			run.discs,
 			alpha,
 			fxClock,
 			[...(royalView?.balls() ?? []), ...(scoutView?.balls() ?? [])],
-			said
+			said,
+			mind
 		);
 		ridgeView?.frame(run.scouts ?? [], alpha, fxClock);
-		enforcerView?.frame(shapes, alpha, fxClock, said);
+		enforcerView?.frame(shapes, alpha, fxClock, said, mind);
 		// The balls of thrust they fly on (#3301), and the light those throw under them.
 		cityHere()?.thrust?.frame(run.scouts ?? [], alpha, (p) => {
 			const world = rules.scouts?.world;
 			return world ? floorUnder(world, p, rules.ruins?.fallen) : 0;
 		});
 		// Dust trails (#3238, Experimental): behind the Cyclone where it is drawn, and the Invid.
-		cityHere()?.dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow);
+		// ...and any that rolls on with nobody on it, where the Invid go by its dust: they see none that is not there (#4065).
+		const dust = cityHere()?.dust;
+		const loose =
+			mind === undefined
+				? undefined
+				: dust?.loose(run.cars, (id) => rules.drive?.cars[id]?.cls, run.drive?.id);
+		dust?.frame(run.drive, ownCar, run.scouts ?? [], alpha, fxClock, eyeNow, {
+			...(loose ? { loose } : {}),
+			ride: run.opening?.phase === 'ride'
+		});
 		// The light one peeks in with (#3237), on the walls of the house the pilot is in.
 		cityHere()?.searchLight?.frame(
 			run.scouts ?? [],
@@ -7493,7 +7825,7 @@ engine.runRenderLoop(() => {
 			alpha
 		);
 		openingWire?.frame(run, alpha);
-		mineFrame(seen?.eye ?? view.eye);
+		mineFrame((shotCamView(alpha, pilotNow) ?? seen ?? view).eye);
 		cellFrame(seen?.eye ?? view.eye, alpha);
 		if (run.scouts) {
 			// Where each Scout is and what it knows, for a headless check.
@@ -7510,15 +7842,23 @@ engine.runRenderLoop(() => {
 	}
 	// Flowers of Life hallucination music (#3713): plays swap-in track once, fades on escape.
 	{
+		// All of it dips under the Regis (#4164), and Minmei's song and the soundtrack under each other.
+		const under = regisVoice.duck();
+		engineSound.duck(under);
+		shieldSound.duck(under);
 		const heard = hallucinationAudio.frame({
 			state: run.hallucination,
-			dt,
+			frameMs: dt,
 			paused: paused || document.hidden,
-			ended: audioEnded || down !== null,
-			muted: soundtrack.isMuted()
+			ended: audioEnded,
+			mia: run.death.mia !== null,
+			muted: soundtrack.isMuted(),
+			duck: soundtrack.soundMuted() ? 1 : under
 		});
-		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#3917): one call a frame for all.
-		soundtrack.duck(Math.min(musicDuck(cassetteHeard), regisVoice.music()), musicDuck(heard));
+		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#4164): one call a frame for all.
+		soundtrack.duck(Math.min(musicDuck(cassetteHeard), under), musicDuck(heard));
+		// Real time, paused or not: a fade never hangs half done behind the menu (#4101).
+		soundtrack.frame(Math.min(100, engine.getDeltaTime()));
 	}
 	// Those its rider got off it with still in the air (#3298) first: no more leave before they are gone.
 	const smallOnes = (run.aloft ?? run.drive?.armour)?.missiles;
@@ -7528,7 +7868,8 @@ engine.runRenderLoop(() => {
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		smallOnes ? ARMOUR_FELT.missile : 1
+		smallOnes ? ARMOUR_FELT.missile : 1,
+		smallOnes && salvoCurls ? scoutAtId : null
 	);
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = cityHere()?.supplies ?? null;
@@ -7547,6 +7888,15 @@ engine.runRenderLoop(() => {
 			eyeNow,
 			cityHere()?.ruins?.health(stairBuilding).stage === 'fallen'
 		);
+	cityHere()?.gasStations?.frame(eyeNow);
+	// The hangar with the Alpha Fighter in it (#4362, Experimental).
+	cityHere()?.alphaHangar?.frame(
+		run.alphaHangar,
+		run.hangarHold,
+		fxClock,
+		eyeNow,
+		flownJet(pose, thrust)
+	);
 	// The Earth town's garages (#2902, #3435), their opening sound played by earthDoorAudio (#3460),
 	// and their roadside repair kits (racks, carried in fist, and lying dropped).
 	const garageRepair = run.repair;
@@ -7575,6 +7925,8 @@ engine.runRenderLoop(() => {
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
+	// The Invid hive (#4365), its light up as a wave is on its way.
+	cityHere()?.hive?.frame(run.hive, run.waves, fxClock, eyeNow);
 	// The spare's bay doors (#451), made the first time a bay opens.
 	const bay = run.hangar?.bay ?? null;
 	const spareKit = cityHere()?.spare ?? null;
@@ -7611,7 +7963,7 @@ engine.runRenderLoop(() => {
 	const miaProgress = miaTurnOn ? miaTurnProgress(fxDown, prefersReducedMotion()) : 0;
 	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.
 	const miaHold =
-		camClipOn && miaProgress > 0 && !!cityNow && arrivalOver(run.arrival) && !run.intro;
+		camClipOn && !openSky && miaProgress > 0 && !!cityNow && arrivalOver(run.arrival) && !run.intro;
 	// And out of the buildings (#3090): each seat's swing keeps clear of what its own boom does.
 	const miaView = <V extends ChaseView>(v: V, seat: 'craft' | 'foot' | null): V => {
 		const mia = run.death.mia;
@@ -7662,8 +8014,10 @@ engine.runRenderLoop(() => {
 			freeEye === null &&
 			arrivalOver(run.arrival) &&
 			!run.intro &&
+			!openSky &&
 			// The opening's (#2913) are composed too, and lower than a machine's eye may go.
-			seen !== openingEye?.shot
+			seen !== openingEye?.shot &&
+			seen !== regisEye
 				? keepInHull(
 						miaView(seen, miaSeat),
 						holdOf(cityNow),
@@ -7704,9 +8058,11 @@ engine.runRenderLoop(() => {
 			!glassInView(skyGaze) ? Infinity : (frozen || paused ? 0 : fxDt) / 1000
 		);
 		game.tiltBattle(skyTilt);
+		// The sun (#4264), before the storm lays its dust over the haze.
+		game.sunDown?.frame(run.waves, run.clock);
 		// The sandstorm (#2899) round the eye that draws, and its wind.
 		if (stormView) {
-			stormView.frame(drawn.eye, frozen || paused ? 0 : fxDt);
+			stormView.frame(stormEye(drawn.eye), frozen || paused ? 0 : fxDt, skyClear(drawn.eye));
 			// The radar is lost in the thick of it (style.css).
 			const thick = stormView.thick ? 'thick' : '';
 			if ((document.body.dataset['storm'] ?? '') !== thick) document.body.dataset['storm'] = thick;
@@ -7746,6 +8102,8 @@ engine.runRenderLoop(() => {
 		if (mpTabs?.client) {
 			const colour = seatColour(mpTabs.client);
 			if (colour) syncOwnCraftColour(colour);
+			// And the pilot's helmet (#4430).
+			ownLivery = syncOwnLivery(mpTabs.client, ownLivery, footStage);
 		}
 		const gearSurface = mpTabs && rules.gear ? gearGround(run.mission, rules.gear) : null;
 		mpTabs?.draw(
@@ -7834,6 +8192,54 @@ engine.runRenderLoop(() => {
 			frozen || paused ? 0 : fxDt,
 			!!run.mode?.grounded
 		);
+		// Its lean and which way its legs step (#4078), from how it moves.
+		weight =
+			weighs && run.mode
+				? stepWeight(
+						weight,
+						weightCue(
+							run.mode,
+							run.craft.speed,
+							run.boost && inCity,
+							bodyYaw,
+							frozen || paused ? 0 : fxDt
+						),
+						rules.guardian?.tuning
+					)
+				: UPRIGHT;
+		planted = run.mode
+			? stepPlanted(planted, {
+					grounded: run.mode.grounded,
+					progress: run.mode.progress,
+					stand: run.mode.stand,
+					boost: run.boost && inCity,
+					dtMs: frozen || paused ? 0 : fxDt
+				})
+			: null;
+		// A Battloid's landing, slide and blows (#4079), off the same motion and what the steps said.
+		const walks = run.mode ? run.mode.gait * (1 - run.mode.park) : 0;
+		if (movesOn && run.mode) {
+			const cue = weightCue(
+				run.mode,
+				run.craft.speed,
+				run.boost,
+				bodyYaw,
+				frozen || paused ? 0 : fxDt
+			);
+			const staged = shotBlow !== 'down' && standsIdle(run.mode) ? shotBlow : null;
+			if (staged) shotBlow = null;
+			const blow = staged ?? (struckBy && blowFrom(struckBy, craftHeading(pose) + bodyYaw));
+			moves = stepMoves(moves, movesCue(run.mode, cue, landedAt, blow));
+			// Held by a hit's own freeze, they are still to be felt once it moves.
+			if (cue.dtMs > 0) {
+				landedAt = 0;
+				struckBy = null;
+			}
+		} else {
+			moves = UNMOVED;
+			landedAt = 0;
+			struckBy = null;
+		}
 		// The pilot out on foot (#398): the seat empty, every thruster dark.
 		const pilotOut = !!run.foot;
 		// The crouch before the catapult (#2980), timed between steps as the craft's pose is.
@@ -7914,6 +8320,7 @@ engine.runRenderLoop(() => {
 						sweep,
 						canopy: run.mode.canopy,
 						out: pilotOut,
+						climbing: footStage?.climbsIn ?? false,
 						plume: guardianCode.core.footThrust(
 							run.mode,
 							run.boost,
@@ -7927,7 +8334,28 @@ engine.runRenderLoop(() => {
 							netClient.record?.stick?.intent ?? null,
 							pilotOut
 						),
-						gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
+						gait: answeredGait(
+							{
+								...carriedGait(
+									guardianCode.core.gait(run.mode, rules.guardian.tuning),
+									run.mode.stride,
+									walks,
+									run.mode.stand,
+									weight
+								),
+								planted: plantedAmount(planted ?? 0, Math.max(walks, weight.skim), run.mode.stand)
+							},
+							moves,
+							{
+								stand: run.mode.stand,
+								crouch: run.mode.crouch ?? 0,
+								walk: walks,
+								grounded: run.mode.grounded,
+								// Destroyed with its pilot in it: down by the time the MIA picture holds still.
+								downMs: movesOn && !run.death.mia?.afoot ? miaScreenMs() : null
+							},
+							rules.guardian.tuning
+						),
 						turn: bodyYaw
 					},
 				enginesLit,
@@ -7962,6 +8390,8 @@ engine.runRenderLoop(() => {
 	marks.scorchFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Wreck scorch (#788): where this frame's kills came down, on the same clock.
 	marks.wreckScorchFrame(inCity);
+	// The Enforcer's beam's (#4290): on the same clock.
+	marks.beamScorchFrame(inCity);
 	// Bullet holes (#483): drawn on the same clock.
 	marks.holesFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Hop cracks (#804): on the same clock.
@@ -7994,7 +8424,8 @@ engine.runRenderLoop(() => {
 	// Mission text (#3829): the line core has up, clear of the marker just placed.
 	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
 	const speaks = (sensors || !!run.opening) && ended === null;
-	missionLine.update(speaks ? (run.nudge?.line ?? null) : null);
+	missionLine.update(speaks ? (run.nudge?.line ?? null) : null, hudDevice());
+	tankWords.update(ended === null && !run.death.mia ? (alphaWords() ?? emptyWords(run)) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
 	const marked = ended === null ? noted : [];
@@ -8069,12 +8500,15 @@ engine.runRenderLoop(() => {
 	const shopsShown = shopMarks(shopKit && shopSites ? run.cassette?.phase : null, {
 		flying: caps.body === 'machine' && !run.autopilot,
 		ended: ended !== null,
-		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null
+		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null,
+		hangar: inAlphaNow()
 	}).flatMap((kind) => {
 		const at =
-			kind === 'beacon'
-				? beaconPoint()
-				: shopPoint(kind, shopSites!, shopKit!.boards(), run.cassette, pose.position);
+			kind === 'alpha'
+				? { ...rules.alphaHangar!.at, y: 16 }
+				: kind === 'beacon'
+					? beaconPoint()
+					: shopPoint(kind, shopSites!, shopKit!.boards(), run.cassette, pose.position);
 		return at ? [{ kind, at: game.project(at) }] : [];
 	});
 	shopMarker.update(shopsShown);
@@ -8148,16 +8582,21 @@ engine.runRenderLoop(() => {
 					podTicks(run.wallet, rules.economy)
 				)
 			: // The Cyclone's own, in armour (#2915, #3439).
-				rider && live && rules.drive!.code.inArmour(rider.drive)
-				? armourBars(
+				rider && live
+				? cycloneBars(
 						rider.drive,
 						rider.health,
 						rider.armour,
 						armourSalvoOf(run.trucks, rider.armour.missiles.salvo, rules.trucks?.tuning)
 					)
-				: null,
+				: // The Alpha Fighter's hull (#4473).
+					ended === null
+					? alphaBars(rules.alphaHangar?.flight.hullOf(run) ?? null)
+					: null,
 		// What the Cyclone has left (#2897), on foot too: it is what the pilot plans by.
-		(ended === null && down === null && run.tank) || null,
+		// ...and in the Alpha Fighter its own (#4473).
+		(ended === null && down === null && (rules.alphaHangar?.flight.tankOf(run) ?? run.tank)) ||
+			null,
 		// ...and what they carry for it (#3436), in canisters.
 		run.cells ? { level: run.cells.belt / CELLS.cell, max: PICKUP.cans } : null
 	);
@@ -8181,7 +8620,7 @@ engine.runRenderLoop(() => {
 		gasButton: rules.drive?.tuning.gasButton ?? true,
 		reticle: reticleAt,
 		worldReticle: reticleHow === 'world',
-		guardian: !!rules.guardian,
+		guardian: !!rules.guardian && !alphaNow,
 		foot: !!run.foot,
 		machine: !run.noMachine,
 		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0,

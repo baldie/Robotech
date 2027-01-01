@@ -68,6 +68,44 @@ export function touchLayoutProblems(layout: TouchLayout): string[] {
 	return problems;
 }
 
+/** The smallest a tap target may be, a side (#4311): Android's 48 dp. */
+export const MIN_TARGET = 48;
+/** The least clear space between two tap targets (#4311), so a thumb lands on one. */
+export const MIN_GAP = 6;
+/** Controls that are not a button's target: the radar is held, not tapped, and is bigger than any thumb. */
+const NOT_BUTTONS: readonly string[] = ['#radar'];
+
+/**
+ * Why a phone's buttons are hard to press (#4311): each shown button at least
+ * MIN_TARGET on both sides, and at least MIN_GAP of clear space from every other.
+ * Overlap and off-screen are `touchLayoutProblems`'.
+ */
+export function touchTargetProblems(layout: TouchLayout): string[] {
+	const problems: string[] = [];
+	const px = (n: number) => `${Math.round(n * 10) / 10}`;
+	const buttons = layout.controls.filter((c) => !NOT_BUTTONS.includes(c.id));
+	for (const c of buttons) {
+		const w = c.right - c.left;
+		const h = c.bottom - c.top;
+		if (w < MIN_TARGET - SLACK || h < MIN_TARGET - SLACK)
+			problems.push(`${c.id} is ${px(w)}×${px(h)} px, under ${MIN_TARGET}×${MIN_TARGET}`);
+	}
+	for (let i = 0; i < buttons.length; i++) {
+		for (let j = i + 1; j < buttons.length; j++) {
+			const a = buttons[i]!;
+			const b = buttons[j]!;
+			const gapX = Math.max(a.left, b.left) - Math.min(a.right, b.right);
+			const gapY = Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom);
+			// Overlapping ones are `touchLayoutProblems`'; only near misses here.
+			if (gapX < 0 && gapY < 0) continue;
+			const gap = Math.max(gapX, gapY);
+			if (gap < MIN_GAP - SLACK)
+				problems.push(`${a.id} is only ${px(gap)} px from ${b.id}, under ${MIN_GAP}`);
+		}
+	}
+	return problems;
+}
+
 /**
  * The controls shown on the page now, in CSS pixels. A string, not a
  * function: tools have no DOM types. Shown means rendered (not `hidden`, not

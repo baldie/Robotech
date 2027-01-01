@@ -35,6 +35,16 @@ export const NATURE_TREE_IDS = [
 ] as const;
 export type NatureTreeId = (typeof NATURE_TREE_IDS)[number];
 
+/** Trees in leaf: remodelled finer near the eye, with a `.mid` copy and the pack's own as `.far` (#4294). */
+export const NATURE_LEAFY_IDS = ['oak-a', 'oak-b', 'oak-c', 'birch-a', 'birch-b'] as const;
+/** Dead trees, all limbs: finer near the eye, the pack's own as `.far` (#4294). */
+export const NATURE_BARE_IDS = ['dead-tree', 'dead-desert-tree'] as const;
+/** The kit's coarser copies of those trees: drawn past a tree's own reach, never placed. */
+export const NATURE_COPY_IDS = [
+	...NATURE_LEAFY_IDS.flatMap((id) => [`${id}.mid`, `${id}.far`] as const),
+	...NATURE_BARE_IDS.map((id) => `${id}.far` as const)
+];
+
 /** Big solid rocks & formations: stop pilot, Cyclone, all shots, AND Invid sight (LAYER.STRUCTURE). */
 export const NATURE_COVER_IDS = [
 	'boulder',

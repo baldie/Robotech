@@ -1,4 +1,4 @@
-import { rotateVector, type Quat, type Vec3 } from '../math';
+import { add, clamp, rotateVector, sub, type Quat, type Vec3 } from '../math';
 import { cutTop, nearestOnCut, type Cut } from './cuts';
 
 /** Overlaps shallower than this (metres) are rounding, not contact. */
@@ -232,6 +232,19 @@ const PASSES = 4;
 
 export function box(center: Vec3, half: Vec3, orientation: Quat = IDENTITY): Box {
 	return { center, half, orientation };
+}
+
+/** The nearest point of `b` to `p`. */
+export function nearestOn(b: Box, p: Vec3): Vec3 {
+	const { x, y, z, w } = b.orientation;
+	const off = rotateVector({ x: -x, y: -y, z: -z, w }, sub(p, b.center));
+	const { half } = b;
+	const on = {
+		x: clamp(off.x, -half.x, half.x),
+		y: clamp(off.y, -half.y, half.y),
+		z: clamp(off.z, -half.z, half.z)
+	};
+	return add(b.center, rotateVector(b.orientation, on));
 }
 
 function conjugate(q: Quat): Quat {

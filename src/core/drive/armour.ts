@@ -126,6 +126,8 @@ export const ARMOUR = {
 		...MISSILE,
 		salvo: 4,
 		rippleMs: 70,
+		// Its panels open first (#4088): the first is away six steps, a tenth of a second, after the press.
+		openMs: 116,
 		reloadMs: 5000,
 		lockRange: 110,
 		// It has picked its target by then (`cone`), so these never turn one down.
@@ -182,10 +184,14 @@ export interface Armour {
 	readonly up: boolean;
 	/** Ms until another blow can land. */
 	readonly graceMs: number;
+	/** Which way over the ground the last blow threw it (#4087): away from what dealt it, 1 long. Absent: none has, or from nowhere. */
+	readonly struck?: { readonly x: number; readonly z: number };
 	/** Ms its back thrusters have left to burn, in a jump (#3299). Absent: they are out. */
 	readonly burnMs?: number;
-	/** Ms its knees are still bent from a hard landing (#3299), and whether a jump was pressed meanwhile: it goes as they are done. Absent: they are not. */
-	readonly bent?: { readonly ms: number; readonly jump?: true };
+	/** Ms its knees are still bent from a hard landing (#3299), and whether a jump was pressed meanwhile: it goes as they are done. `drop`: it was a boot drop that hit somebody (#4087). Absent: they are not. */
+	readonly bent?: { readonly ms: number; readonly jump?: true; readonly drop?: true };
+	/** Coming down boots first on an Invid (#4087, ./bootDrop `dropsOnto`). Absent: it is not. */
+	readonly drops?: true;
 	/** It set off to stand up at speed, and has yet to skid to a stop (#3372, ./skid); `jump`: one was pressed meanwhile, and goes as it is slow enough. Absent: it is not skidding. */
 	readonly skid?: { readonly jump?: true };
 	/** It glides over the ground at a sprint (#3393). Absent: it does not. */
@@ -271,14 +277,44 @@ export const holdsWheels = (a: Armour | undefined): boolean => !!a && (a.up || a
 /** On its way from armour back to a motorcycle. */
 export const foldingAway = (a: Armour | undefined): boolean => !!a && !a.up && a.k > 0;
 
+/** It is its full length with this much of the fold to go (0..1): two steps or so, so the last push out of a wall is still the fold's. */
+const FULL_LENGTH = 0.05;
+
+/**
+ * How far (m) it reaches from its middle to either end, as what it meets is pushed
+ * out of it (#4450): from the armour's own half-width stood up to the bike's half
+ * length `hd` on its wheels, growing as it folds. So a wall it stood against lets it
+ * out a little at a time, and its ends never start on a thin wall's far side.
+ */
+export const reachesOut = (
+	a: Armour | undefined,
+	hd: number,
+	t: ArmourTuning | undefined
+): number =>
+	a && t
+		? hd + (Math.min(t.legs.radius, hd) - hd) * clamp((a.k - FULL_LENGTH) / (1 - FULL_LENGTH), 0, 1)
+		: hd;
+
 /** How fast its nose comes round, folding, to the way it runs (radians a second): there before it is more bike than not (#3827). */
 const FOLD_TURN = 9;
 /** Run back from where it looks by more than this (radians), it rolls on backward: its rider's look never swings right round. */
 const BACKWARD = 2;
 
+/** Folding, it runs too slowly for its nose to come round to the way it goes, or along a wall it meets (#4450). */
+export const foldsAtRest = (v: { readonly vx: number; readonly vz: number }): boolean =>
+	Math.hypot(v.vx, v.vz) < 1;
+
+/** How far its nose turns this step, folding, where both its ends meet something (#4450): toward lying along it, pushed out along (nx, nz). */
+export function wedgedTurn(heading: number, nx: number, nz: number, dt: number): number {
+	const along = Math.atan2(-nz, nx);
+	const off = turnBetween(heading, along);
+	const by = Math.abs(off) > Math.PI / 2 ? turnBetween(heading, along + Math.PI) : off;
+	return clamp(by, -FOLD_TURN * dt, FOLD_TURN * dt);
+}
+
 /** How far its nose turns this step, folding, to lie along the way it goes (#3827): legs run any way, wheels only along it. */
 export function foldTurn(d: Pick<Drive, 'vx' | 'vz' | 'heading'>, dt: number): number {
-	if (Math.hypot(d.vx, d.vz) < 1) return 0;
+	if (foldsAtRest(d)) return 0;
 	const way = Math.atan2(d.vx, d.vz);
 	const off = turnBetween(d.heading, way);
 	const by = Math.abs(off) > BACKWARD ? turnBetween(d.heading, way + Math.PI) : off;
@@ -337,6 +373,15 @@ export function unbending(a: Armour, dtMs: number): Armour {
 	if (!a.bent) return a;
 	const { bent, ...rest } = a;
 	return bent.ms > dtMs ? { ...rest, bent: { ms: bent.ms - dtMs } } : rest;
+}
+
+/** `a` coming down on somebody, or not (#4087). */
+export function dropping(a: Armour, on: boolean): Armour {
+	if (on === !!a.drops) return a;
+	if (on) return { ...a, drops: true };
+	const out: { -readonly [K in keyof Armour]: Armour[K] } = { ...a };
+	delete out.drops;
+	return out;
 }
 
 /** `a` with its skid over (#3372). */
@@ -424,6 +469,9 @@ export function armourHit(
 	if (d.health <= 1) return null;
 	let vx = d.vx;
 	let vz = d.vz;
+	const { struck: _, ...whole } = a;
+	void _;
+	let struck: Armour['struck'];
 	if (source) {
 		const x = d.x - source.x;
 		const z = d.z - source.z;
@@ -433,13 +481,14 @@ export function armourHit(
 		const push = Math.max(0, along) + t.knock - along;
 		vx += nx * push;
 		vz += nz * push;
+		struck = { x: nx, z: nz };
 	}
 	return {
 		...d,
 		health: d.health - 1,
 		vx,
 		vz,
-		armour: { ...a, graceMs: t.grace }
+		armour: { ...whole, graceMs: t.grace, ...(struck ? { struck } : {}) }
 	};
 }
 

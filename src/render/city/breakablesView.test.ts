@@ -385,3 +385,26 @@ describe('a car the player left, run over (#2879)', () => {
 		expect(kit.frame({ x: 0, y: 0, z: 0 })).toEqual([]);
 	});
 });
+
+describe('a crate breaking (#4291)', () => {
+	const eye = { x: 0, y: 1, z: 4 };
+	const heardFrom = (item: Placement['item']) => {
+		const it = { ...car, item };
+		const { kit, street, step } = streetKit(fakeProps([it, { ...it, x: 1.1 }]));
+		street.hit('blaster', { x: 0, y: 0.3, z: 0.25 });
+		const heard = [];
+		for (let i = 0; i < 20; i++) {
+			step(16);
+			heard.push(...kit.frame(eye).map((h) => h.event));
+		}
+		return heard;
+	};
+
+	it('is heard once, as wood, for the one that went', () => {
+		expect(heardFrom('breakprops/crate')).toEqual(['crate']);
+	});
+
+	it('is a prop’s crunch for anything else', () => {
+		expect(heardFrom('breakprops/barrier')).toEqual(['prop']);
+	});
+});

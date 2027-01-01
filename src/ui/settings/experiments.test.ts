@@ -7,13 +7,15 @@ const city = toggle({
 	on: 'city',
 	label: 'Macross City',
 	about: 'Fly over the city',
-	issue: 216
+	issue: 216,
+	tag: 'sim'
 });
 const gravity = choice({
 	param: 'gravity',
 	label: 'Gravity',
 	about: 'How it falls',
 	issue: 254,
+	tag: 'sim',
 	options: [
 		{ value: 'a', label: 'A · Fast' },
 		{ value: 'b', label: 'B · Slow' }

@@ -1,7 +1,7 @@
 /**
  * What the Invid bleed (#3236, ./bleed), as marks on the ground in the bullet
  * holes' own pool (gun/holes), so they cost nothing the holes did not: flat, inked
- * and neon green (render/holeView). They hold and fade as the holes do.
+ * and dark green (render/holeView). They hold and fade as the holes do.
  *
  * A mark lies on the ground under it, never on a car or a wall: on paving it is kept
  * on its slab, and on a dune it lies along the slope.

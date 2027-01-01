@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { garageDoorGain, tailgateGain } from './core/audio/earthDoors';
 import { spareBaySample } from './core/audio/liftDeck';
 import { CASSETTE, createCassette, playDisc, songOn, takeDisc } from './core/cassette/cassette';
 import type { CassetteSites, Shop } from './core/cassette/sites';
+import { box } from './core/collision/proxy';
 import { garageFront } from './core/earth/garage';
 import { townLayout, townSpawn } from './core/earth/town';
 import { truckTail } from './core/earth/trucks';
@@ -10,6 +11,7 @@ import { STEP_MS } from './core/loop';
 import { gunner, SMALL } from './core/net/mp/coop.checks';
 import { record } from './core/net/mp/script.checks';
 import { createSharedRoom } from './core/net/mp/sharedRoom.checks';
+import * as onFoot from './core/onfoot';
 import type { Run, RunRules } from './core/run';
 import { riseOf, SPARE } from './core/spare/spare';
 import { streetView } from './core/guardian/view';
@@ -97,7 +99,7 @@ describe('the launch intro (beats 1-3)', () => {
 			"{ from: 'title', speed: 0, stages: [...spareStage(), ...chaseStages(), ...grabStage()] }"
 		);
 		expect(source).toMatch(/let run = begin\(/);
-		expect(source).toContain('startMusic(music, soundMute, { onLaunch: intro, ');
+		expect(source).toMatch(/startMusic\(music, soundMute, \{\s*onLaunch: intro,\s*sfx,/);
 	});
 
 	it('takes down a title the page left up, before anything loads or can fail (#3302)', () => {
@@ -173,12 +175,17 @@ describe('one list of events (#2428)', () => {
 describe('engine sound (#92)', () => {
 	it('starts and mutes with the music, and follows the thrust the plumes are drawn from', () => {
 		expect(source).toContain('const sfx = chainSfx(engineSound, shieldSound);');
-		expect(source).toContain(
-			'startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() })'
-		);
+		expect(source).toMatch(/startMusic\(music, soundMute, \{\s*onLaunch: intro,\s*sfx,/);
 		const loop = source.slice(source.indexOf('const thrust ='));
-		expect(loop.slice(0, loop.indexOf('game.render('))).toContain(
-			'engineSound.update(thrust, dt, enginesLit && !craftGone);'
+		const beforeRender = loop.slice(0, loop.indexOf('game.render('));
+		expect(beforeRender).toContain(
+			'engineSound.update(thrust, dt, engineSoundLit(run, rules, { enginesLit, craftGone }));'
+		);
+		// #4395: distant battle ambience and fire fall silent on wave endings only (not space flight-in).
+		expect(beforeRender).toContain('const waveEnded = waveSoundEnded(run, rules);');
+		expect(beforeRender).toContain('engineSound.ambience(!waveEnded);');
+		expect(beforeRender).toContain(
+			'engineSound.film.frame(run.boost && !waveEnded, dt, !waveEnded);'
 		);
 	});
 
@@ -285,6 +292,17 @@ describe('the world covered (#3304, behaviour in ui/worldCover.test.ts)', () => 
 		const onward = source.slice(source.indexOf('function goOnward()'));
 		expect(onward.slice(0, onward.indexOf('\n}'))).toContain('worldCover.leave();');
 	});
+
+	it('offers Earth after every single-player win, asking no switch, and boots into what core/continue names (#3413)', () => {
+		expect(source).toContain('const canLeave = canMark(sessionStore());');
+		expect(source).toContain(
+			'nextBiome({ canLeave, from: biome, shared: sharedWorld || !!joinedCity })'
+		);
+		expect(source).toContain('onward: goOnward,');
+		expect(source).toContain(
+			'titleSearch(continued ? continueSearch(linkSearch) : linkSearch, document)'
+		);
+	});
 });
 
 describe('hit-stop and the impact frame (#263), on the screen only (#1604)', () => {
@@ -344,7 +362,7 @@ describe('individual Invid explosions (#3693)', () => {
 		expect(source).toContain('gunView.kill(at, size);');
 		expect(source).toContain('startBoom(bigBoom.booms, at, fxNow(), { size });');
 		expect(source).toMatch(
-			/for \(const at of step\.scouts\.down \?\? \[\]\)\s+intruderDown\([\s\S]*?BOOM_SIZE\.invid\s*\);/
+			/for \(const at of step\.scouts\.down \?\? \[\]\)\s+intruderDown\([\s\S]*?step\.scouts\.enforcerDown[\s\S]*?BOOM_SIZE\.invid\s*:\s*BOOM_SIZE\.invidSmall\s*\);/
 		);
 		expect(source).toContain('intruderDown(e.at);');
 	});
@@ -483,7 +501,7 @@ describe('air rushing out of a raid’s hole (#2583)', () => {
 describe("the end of the disc's song (#3581)", () => {
 	it('fades it out on what core said, not on what the last frame looked like', () => {
 		expect(source).toContain('if (step.cassette.ended) discSongEnded = true;');
-		expect(source).toContain('cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded)');
+		expect(source).toContain('cassetteAudio?.frame(songFrom, playingNow, ear, discSongEnded, mia)');
 		// A restart drops one not yet heard.
 		expect(source).toMatch(/discInserted = false;\s*discSongEnded = false;/);
 	});
@@ -503,6 +521,10 @@ describe('down and watching a teammate (#3193)', () => {
 	it('goes dull and echoes by the walls round whoever is watched', () => {
 		expect(source).toContain('shelterOf(world, listener.soles)');
 		expect(source).toContain('inTunnel(tunnel, listener.at)');
+	});
+
+	it('passes the city places to createDowned so a teammate below in a hangar is never watched (#4428)', () => {
+		expect(source).toContain('sharedMod?.createDowned(joined.client, rules.places)');
 	});
 });
 
@@ -639,6 +661,12 @@ describe('silences Earth loops, town bed, and soundtrack on Victory, credits, an
 			'const audioEnded = ended !== null || runSoundEnded(run, rules) || earthEnding.open;'
 		);
 		expect(source).toContain('cityAudio?.frame(cityClock, inCity, audioEnded);');
+		// #4189: ship hits stop under Victory and End run, not only the space mission's end.
+		expect(source).toMatch(/shipHitsArmed\(\{[^}]*ended: audioEnded,/s);
+		// #4395: co-op mates' jet loops also silence when audioEnded.
+		expect(source).toMatch(
+			/if \(sharedWorld\) \{\s*if \(audioEnded\) \{\s*mateHeard\.length = 0;\s*engineSound\.mates\(\[\]\);/s
+		);
 		expect(source).toContain('const hushed = miaHushed(miaHushOn, fxDown) || earthEnding.open;');
 		expect(source).toContain('!paused && !audioEnded && run.drive.cls !==');
 	});
@@ -681,11 +709,19 @@ describe("shared-world return keeps the disc's song in sync (#3759)", () => {
 			createStereoPanner: () => Object.assign(node(), { pan: param() })
 		};
 		const out = node();
+		let time = 0;
 		const el: SongElement & { paused: boolean; ended: boolean } = {
 			src: '',
 			loop: false,
 			preload: '',
-			currentTime: 0,
+			get currentTime() {
+				return time;
+			},
+			// A seek clears `ended`, as in the page.
+			set currentTime(t: number) {
+				time = t;
+				this.ended = false;
+			},
 			paused: true,
 			ended: false,
 			canPlayType: (type) => (type.includes('ogg') ? 'probably' : ''),
@@ -815,6 +851,223 @@ describe("shared-world return keeps the disc's song in sync (#3759)", () => {
 			// Single-player restart (`inWorld = false, sharedWorld = false`) still rewinds to 0:00.
 			if (mainResetRewindsCassette(body, false, false)) players[1]!.audio.rewind();
 			expect(players[1]!.el.currentTime).toBe(0);
+		}
+	);
+
+	it.each([
+		['song 1 ran to its end', { cut: false, lateSec: 0 }],
+		['song 1 ran to its end while the teammate copy was 1 s late', { cut: false, lateSec: 1 }],
+		['song 1 was cut short when its boombox blew up', { cut: true, lateSec: 0 }]
+	])(
+		'rewinds a teammate on a second disc and sounds the insert click in a real shared room: %s (#4392)',
+		async (_, { cut, lateSec }) => {
+			// Guard the main.ts wiring that this test drives against the real shared room.
+			expect(source).toMatch(
+				/if \(step\.cassette\.played\) \{\s*discInserted = true;\s*discSongEnded = false;\s*cassetteAudio\?\.rewind\(\);\s*\}/
+			);
+			const songSec = 5;
+			const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+			const post = gunner(0, SMALL).lead!.position;
+			// Place the shops 10 m beside WEAK (well within CASSETTE.foeBlast = 80 m) and clear of seat 1's line of fire.
+			const shopAt = { x: post.x + 10, y: 0, z: post.z };
+			const makeShop = (building: number): Shop => ({
+				building,
+				door: {
+					a: [shopAt.x - 1, shopAt.z - 0.5],
+					b: [shopAt.x + 1, shopAt.z - 0.5],
+					out: [0, 1],
+					y0: 0,
+					y1: 3,
+					shop: true,
+					street: true
+				},
+				at: shopAt,
+				out: { x: 0, z: 1 },
+				sign: 'RADIO',
+				top: 0.8,
+				yaw: 0
+			});
+			const sites: CassetteSites = {
+				stores: [makeShop(0), makeShop(1)],
+				stereos: [makeShop(2), makeShop(3)]
+			};
+			const rules: RunRules = {
+				...SMALL,
+				foot: {
+					tuning: onFoot.PILOT,
+					world: { near: () => [street] },
+					code: onFoot
+				},
+				cassette: {
+					sites,
+					tops: () => 0,
+					tuning: { ...CASSETTE, songMs: songSec * 1000 }
+				}
+			};
+
+			let seated = 0;
+			const startSeat = (): Run => {
+				const i = seated++;
+				if (i === 0) {
+					// Seat 0 on foot beside both shops; craft parked far off so Use never boards it.
+					const base = gunner(0, rules);
+					const craft = {
+						...base.craft,
+						position: { ...base.craft.position, x: shopAt.x + 40, z: shopAt.z }
+					};
+					const pilot = onFoot.createPilot({ x: shopAt.x, y: 0, z: shopAt.z - 0.5 }, 0);
+					return { ...base, craft, craftBefore: craft, foot: pilot, footBefore: pilot };
+				}
+				// Seat 1 in Battloid aimed at WEAK (within CASSETTE.foeBlast of stereo 0).
+				return gunner(0, rules);
+			};
+
+			const state: {
+				stage: 'take1' | 'play1' | 'song1' | 'cut1' | 'take2' | 'play2' | 'song2';
+			} = { stage: 'take1' };
+			let fireAt = -1;
+			let pressAt = 2;
+			let song2StartTick = -1;
+			const h = createSharedRoom({
+				players: 2,
+				rules,
+				world: { start: startSeat },
+				script: (i, t) => {
+					if (i === 0 && t === pressAt) return record(t, { presses: ['exit'] });
+					if (i === 1 && fireAt >= 0 && t >= fireAt && t < fireAt + 10)
+						return record(t, { fire: true });
+					return record(t);
+				}
+			});
+
+			const ear = {
+				eye: { x: 0, y: 0, z: 0 },
+				target: { x: 0, y: 0, z: 1 },
+				up: { x: 0, y: 1, z: 0 }
+			};
+			vi.useFakeTimers();
+			try {
+				const players = [fakeSongPlayer(), fakeSongPlayer()] as const;
+				const seen: [number, number] = [0, 0];
+				const taken: [number, number] = [0, 0];
+				const inserted: [number, number] = [0, 0];
+				const discSongEnded: [boolean, boolean] = [false, false];
+				const song2StartAt: [number | null, number | null] = [null, null];
+				const song2Heard: [number, number] = [0, 0];
+				let lagged = false;
+				let song1Started = false;
+				let song1Ticks = 0;
+				let cutTime = 0;
+
+				const tickOnce = async (t: number) => {
+					h.run(1);
+					for (const i of [0, 1] as const) {
+						const page = h.pages[i]!;
+						while (seen[i] < page.heard.length) {
+							const step = page.heard[seen[i]++]!;
+							if (step.cassette) {
+								if (step.cassette.taken) taken[i]++;
+								if (step.cassette.played) {
+									inserted[i]++;
+									discSongEnded[i] = false;
+									players[i].audio.rewind();
+								}
+								if (step.cassette.ended) discSongEnded[i] = true;
+							}
+						}
+						const run = page.run;
+						if (!run) continue;
+						const playing = songOn(run.cassette, run.clock);
+						players[i].audio.frame(sites.stereos[0]!.at, playing, ear, discSongEnded[i], false);
+						discSongEnded[i] = false;
+					}
+					await vi.advanceTimersByTimeAsync(STEP_MS);
+					for (const i of [0, 1] as const) {
+						const el = players[i].el;
+						if (!el.paused && !el.ended) {
+							// Simulate teammate's audio running `lateSec` behind during song 1.
+							if (
+								i === 1 &&
+								!lagged &&
+								lateSec > 0 &&
+								state.stage === 'song1' &&
+								el.currentTime >= 2
+							) {
+								el.currentTime = Math.max(0, el.currentTime - lateSec);
+								lagged = true;
+							}
+							if (state.stage === 'song2' && song2StartAt[i] === null)
+								song2StartAt[i] = el.currentTime;
+							el.currentTime += STEP_MS / 1000;
+							if (state.stage === 'song2') song2Heard[i] += STEP_MS / 1000;
+							if (el.currentTime >= songSec) {
+								el.currentTime = songSec;
+								el.paused = true;
+								el.ended = true;
+							}
+						}
+					}
+					const c = h.inside.world?.cassette;
+					if (!c) return;
+					if (state.stage === 'take1' && c.phase === 'carried') {
+						state.stage = 'play1';
+						pressAt = t + 4;
+					} else if (state.stage === 'play1' && c.phase === 'playing') {
+						state.stage = 'song1';
+					} else if (state.stage === 'song1') {
+						if (songOn(c, h.inside.world!.clock)) {
+							song1Started = true;
+							song1Ticks++;
+							if (cut && song1Ticks === 100) {
+								state.stage = 'cut1';
+								fireAt = t + 2;
+							}
+						} else if (song1Started && c.phase === 'shelf') {
+							state.stage = 'take2';
+							pressAt = t + 40;
+						}
+					} else if (state.stage === 'cut1' && !c.stereos[0]!.standing && c.phase === 'shelf') {
+						cutTime = players[1].el.currentTime;
+						state.stage = 'take2';
+						pressAt = t + 20;
+					} else if (state.stage === 'take2' && c.phase === 'carried') {
+						state.stage = 'play2';
+						pressAt = t + 4;
+					} else if (state.stage === 'play2' && c.phase === 'playing') {
+						state.stage = 'song2';
+						song2StartTick = t;
+					}
+				};
+
+				for (let t = 0; t < 1200; t++) {
+					await tickOnce(t);
+					if (
+						state.stage === 'song2' &&
+						song2StartTick >= 0 &&
+						t > song2StartTick + 60 &&
+						h.inside.world?.cassette?.phase === 'silent'
+					)
+						break;
+				}
+
+				expect(state.stage).toBe('song2');
+				if (cut) {
+					expect(cutTime).toBeGreaterThan(1);
+					expect(cutTime).toBeLessThan(3);
+				}
+				// Both players start song 2 from 0 and hear the full 5 s track.
+				expect(song2StartAt[0]).not.toBeNull();
+				expect(song2StartAt[0]!).toBeLessThan(0.1);
+				expect(song2Heard[0]!).toBeGreaterThan(4.5);
+				expect(song2StartAt[1], 'teammate should start song 2, not stay silent').not.toBeNull();
+				expect(song2StartAt[1]!, 'teammate should start song 2 from 0').toBeLessThan(0.1);
+				expect(song2Heard[1]!, 'teammate should hear the full song 2').toBeGreaterThan(4.5);
+				// Taking stays private to seat 0; playing (insert click + rewind) reaches both seats.
+				expect(taken).toEqual([2, 0]);
+				expect(inserted).toEqual([2, 2]);
+			} finally {
+				vi.useRealTimers();
+			}
 		}
 	);
 });

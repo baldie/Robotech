@@ -55,6 +55,7 @@ import {
 	armourBusy,
 	burning,
 	changingIntent,
+	dropping,
 	hovering,
 	hovers,
 	inArmour,
@@ -85,7 +86,7 @@ import {
 	type StreetProp
 } from './drive';
 import { missileWay } from './armourWay';
-import { bootDropTargets, crushableInFall } from './bootDrop';
+import { bootDropTargets, crushableInFall, dropsOnto } from './bootDrop';
 import { skidOver, skidStep } from './skid';
 import { launched, launches } from './wheelie';
 
@@ -114,9 +115,10 @@ export interface ArmourEvent {
 	/** The gun's round, and its heat's sound. */
 	readonly shot?: BlasterShot;
 	readonly cue?: 'overheat' | 'dry';
-	/** Missiles that left the forearms, whether a salvo began, a press while they reload (#3470), and where each that burst did. */
+	/** Missiles that left it, whether a salvo began (its panels open, #4088) and whether its first one left, a press while they reload (#3470), and where each that burst did. */
 	readonly launched?: number;
 	readonly salvo?: true;
+	readonly away?: true;
 	readonly empty?: true;
 	readonly bursts?: readonly Burst[];
 }
@@ -147,7 +149,11 @@ const ROUND = 2;
  * roof, or on something else as high. They do not get off it there, and run dry it
  * keeps its feet till it is down. `world` is the street without it.
  */
-export function perched(d: Drive, world: FootSurroundings, rules: RunRules): boolean {
+export function perched(
+	d: Pick<Drive, 'cls' | 'x' | 'y' | 'z'>,
+	world: FootSurroundings,
+	rules: RunRules
+): boolean {
 	const kit = rules.drive;
 	if (!kit?.tuning.classes[d.cls].armour || d.y < OUT_OF_REACH) return false;
 	const { kerb } = kit.tuning;
@@ -162,7 +168,13 @@ export function perched(d: Drive, world: FootSurroundings, rules: RunRules): boo
 }
 
 /** Whether the ground `off` m from it, each of eight ways, is more than `by` m under it. */
-function drops(d: Drive, world: FootSurroundings, off: number, by: number, kerb: number) {
+function drops(
+	d: Pick<Drive, 'x' | 'y' | 'z'>,
+	world: FootSurroundings,
+	off: number,
+	by: number,
+	kerb: number
+) {
 	const near = world.near(d.x, d.z, off, d.y - 20, d.y + 2);
 	return Array.from({ length: 8 }, (_, k) => {
 		const a = (k * Math.PI) / 4;
@@ -184,7 +196,11 @@ const WIDE = 0.5;
 const GOES_OFF = 3;
 
 /** What it has come down on, where that is no wider than a perch: the box under its middle. */
-function topUnder(d: Drive, world: FootSurroundings, kerb: number): Box | null {
+function topUnder(
+	d: Pick<Drive, 'x' | 'y' | 'z'>,
+	world: FootSurroundings,
+	kerb: number
+): Box | null {
 	let top: Box | null = null;
 	let best = d.y - kerb;
 	for (const b of world.near(d.x, d.z, 1, d.y - 1, d.y + 1)) {
@@ -400,7 +416,9 @@ export function moveArmour(
 	}
 	const stands = changed.up && changed.k >= 1;
 	// Folding, its thrusters go out, and it forgets a jump kept for its knees (#3387).
-	const kept = stands ? changed : hovering(unbending(burning(changed, 0), STEP_MS), false);
+	const kept = stands
+		? changed
+		: dropping(hovering(unbending(burning(changed, 0), STEP_MS), false), false);
 	const fast = change === 'up' && skid && Math.abs(speed) > t.standUnder;
 	const armour = fast ? { ...kept, skid: {} } : kept.up ? kept : unskidded(kept);
 	const drive = armour === d.armour ? d : { ...(flung ?? d), armour };
@@ -499,7 +517,13 @@ export function moveArmour(
 	const knees = lands
 		? { bent: { ms: t.jump.bentMs } }
 		: waits
-			? { bent: { ms: bent.ms - STEP_MS, ...(asked ? { jump: true as const } : {}) } }
+			? {
+					bent: {
+						ms: bent.ms - STEP_MS,
+						...(asked ? { jump: true as const } : {}),
+						...(bent.drop ? { drop: true as const } : {})
+					}
+				}
 			: {};
 	const skids =
 		skidded && (slide || d.air)
@@ -512,7 +536,10 @@ export function moveArmour(
 		!slide &&
 		!way &&
 		hovers(!!armour.hover, { forward, right, sprint }, Math.hypot(vx, vz), t);
-	const burnt = hovering({ ...burning(ready, rises ? left : 0), ...knees, ...skids }, glides);
+	const burnt = dropping(
+		hovering({ ...burning(ready, rises ? left : 0), ...knees, ...skids }, glides),
+		!!drop && !grounded && !bent && dropsOnto(step.pilot, t.legs.gravity, run.scouts ?? [], drop)
+	);
 	// Skidding or gliding, its feet take no steps.
 	const steps = !slide && !glides;
 	const walked = !steps ? { ...step.pilot, stride: pilot.stride } : step.pilot;
@@ -579,7 +606,7 @@ function targetsOf(
 }
 
 /** One that is up, and out where a missile can find it: not under the ground (#3425). */
-const scoutOut = (s: Scout) => scoutUp(s) && !buried(s);
+export const scoutOut = (s: Scout) => scoutUp(s) && !buried(s);
 
 /** What the Cyclone's missiles meet, `id` its own: that never stops them. */
 function missilesMeet(run: Run, rules: RunRules, id: number) {
@@ -623,6 +650,12 @@ function bootDropped(was: Run, run: Run, landed: number | undefined, rules: RunR
 		const victim = { kind: 'scout' as const, id: crush.id };
 		run = applyHit(run, { victim, damage: crush.health.max, shooter: at }, rules).run;
 	}
+	// Its landing is told apart from any other (#4087).
+	const down = run.drive;
+	if ((crush || knock.length) && down?.armour?.bent) {
+		const bent = { ...down.armour.bent, drop: true as const };
+		run = { ...run, drive: { ...down, armour: { ...down.armour, bent } } };
+	}
 	if (!knock.length || !run.scouts) return run;
 	const byId = new Map(knock.map((k) => [k.scout.id, k]));
 	const scouts = run.scouts.map((s) => {
@@ -641,7 +674,15 @@ function bootDropped(was: Run, run: Run, landed: number | undefined, rules: RunR
 }
 
 /** `run` with every Scout those `bursts` met hurt, and those their blasts reach (#3417). */
-function struckBy(run: Run, bursts: readonly Burst[], t: ArmourTuning, rules: RunRules): Run {
+export function struckBy(
+	run: Run,
+	bursts: readonly Burst[],
+	t: {
+		readonly missileDamage: number;
+		readonly blast: { readonly full: number; readonly reach: number };
+	},
+	rules: RunRules
+): Run {
 	if (!bursts.length) return run;
 	const shooter = (run.foot ?? run.craft).position;
 	const occluders = occludersOf(rules);
@@ -663,7 +704,7 @@ function struckBy(run: Run, bursts: readonly Burst[], t: ArmourTuning, rules: Ru
 		for (const s of (run.scouts ?? []).filter(scoutOut)) {
 			const damage = t.missileDamage * (s.id === foe ? 1 : share(at, s));
 			const victim = { kind: 'scout' as const, id: s.id };
-			if (damage > 0) run = applyHit(run, { victim, damage, shooter }, rules).run;
+			if (damage > 0) run = applyHit(run, { victim, damage, shooter, source: at }, rules).run;
 		}
 	return run;
 }
@@ -802,6 +843,9 @@ export function armourFires(
 			...(cue ? { cue } : {}),
 			...(flew.launched ? { launched: flew.launched } : {}),
 			...(flew.salvo ? { salvo: true as const } : {}),
+			...(flew.launched && missiles.queued + flew.launched === salvo
+				? { away: true as const }
+				: {}),
 			...(empty ? { empty: true as const } : {}),
 			...(flew.bursts.length ? { bursts: [...(step.armour?.bursts ?? []), ...flew.bursts] } : {})
 		}

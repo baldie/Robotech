@@ -73,6 +73,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	raise: 'Get out · Hold: Raise lift',
 	// A mine in hand (#2901): the beacon's short hold.
 	mine: 'Hold: Plant mine',
+	// ...and off the back of the Cyclone (#4017).
+	dropMine: 'Hold: Drop mine',
 	// A canister to throw (#2900), the same; a tap picks up what lies at the pilot's feet.
 	throw: 'Hold: Throw',
 	pickThrow: 'Pick up · Hold: Throw',
@@ -85,6 +87,14 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// A shining part (#3438): a hold takes the scrap in it.
 	salvage: 'Hold: Salvage',
 	pickSalvage: 'Pick up · Hold: Salvage',
+	// The Alpha Fighter in its hangar (#4362): its cloth, then its repair, its price from `mendWord`.
+	uncover: 'Hold: Pull the cloth',
+	mendAlpha: 'Hold: Repair',
+	pickUncover: 'Pick up · Hold: Pull the cloth',
+	pickMend: 'Pick up · Hold: Repair',
+	mendShort: 'Needs scrap',
+	// The Alpha Fighter over its hangar (#4473).
+	landAlpha: 'Hold: Land',
 	// In a Shock Trooper's claw (#4073).
 	struggle: 'Press repeatedly to break free'
 };
@@ -129,6 +139,7 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'raise' ||
 	offer === 'plant' ||
 	offer === 'mine' ||
+	offer === 'dropMine' ||
 	offer === 'throw' ||
 	offer === 'pickThrow' ||
 	offer === 'pull' ||
@@ -136,14 +147,32 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'fill' ||
 	offer === 'pickFill' ||
 	offer === 'salvage' ||
-	offer === 'pickSalvage';
+	offer === 'pickSalvage' ||
+	offer === 'uncover' ||
+	offer === 'mendAlpha' ||
+	offer === 'pickUncover' ||
+	offer === 'pickMend' ||
+	offer === 'landAlpha';
 
 /**
  * The offers that move the prompt out of the screen's centre (#3820): a canister
  * to throw covered the aiming reticle there. Its cap, ring and word go together
- * to the bottom right; every other offer stays in the centre.
+ * to the bottom right, as does the Alpha Fighter's landing (#4473), which covered the jet; every other offer stays in the centre.
  */
-export const cornerOffer = (offer: ExitOffer) => offer === 'throw' || offer === 'pickThrow';
+export const cornerOffer = (offer: ExitOffer) =>
+	offer === 'throw' || offer === 'pickThrow' || offer === 'landAlpha';
+
+/** What the Use does at the Alpha Fighter (#4362), without the hold's own word: `price` is the scrap still to pay. */
+export function mendWord(offer: 'uncover' | 'mendAlpha' | 'mendShort', price: number | null) {
+	if (offer === 'uncover') return 'Pull the cloth';
+	const scrap = price === null ? 'scrap' : `${price} scrap`;
+	return offer === 'mendAlpha' ? `Repair · ${scrap}` : `Needs ${scrap}`;
+}
+const mendLabel = (offer: ExitOffer, price: number | null) => {
+	if (offer === 'mendAlpha') return `Hold: ${mendWord(offer, price)}`;
+	if (offer === 'pickMend') return `Pick up · Hold: ${mendWord('mendAlpha', price)}`;
+	return offer === 'mendShort' ? mendWord(offer, price) : null;
+};
 
 /** The mash's words on touch (#2355), where the prompt itself is tapped. */
 export const TAP_TO_THROW = 'Tap fast to throw';
@@ -170,11 +199,13 @@ export function useView(
 	device: InputDevice,
 	held: boolean,
 	fill: number,
-	mash: number | null = null
+	mash: number | null = null,
+	/** What the Alpha Fighter's repair still asks for, in scrap (#4362). */
+	price: number | null = null
 ): RadialView | null {
 	// On touch the prompt is the button (#2355): no key to mash, so it says tap.
 	const mashes = mashWord(offer, device);
-	const label = mashes ?? useLabel(offer);
+	const label = mashes ?? mendLabel(offer, price) ?? useLabel(offer);
 	if (!label) return null;
 	if (mashes && mash !== null)
 		return { fill: mash, held: true, key: useGlyph(device), label, ring: true };
@@ -192,8 +223,14 @@ export type ThumbButton =
 /**
  * The key a thumb button stands for on this device, or null on touch.
  * `fighter`: the pad fires the Fighter's gun with B (#547), the walker's with RT.
+ * `armour`: in the Cyclone's armour the pad's missiles are RB (#4245).
  */
-export function buttonKey(id: ThumbButton, device: InputDevice, fighter = false): string | null {
+export function buttonKey(
+	id: ThumbButton,
+	device: InputDevice,
+	fighter = false,
+	armour = false
+): string | null {
 	if (device === 'touch') return null;
 	const pad = device === 'gamepad';
 	switch (id) {
@@ -204,7 +241,8 @@ export function buttonKey(id: ThumbButton, device: InputDevice, fighter = false)
 		case 'fire':
 			return pad ? padOf(fighter ? 'fighterFire' : 'fire') : keyOf('fire');
 		case 'missile':
-			return pad ? padOf('missile') : keyOf('missile');
+			// In the Cyclone's armour the pad's missiles are RB (#3299), for X jumps there.
+			return pad ? padOf(armour ? 'armourMissile' : 'missile') : keyOf('missile');
 		case 'hop':
 			return pad ? padOf('jump') : keyOf('jump');
 		case 'drop':
@@ -232,11 +270,12 @@ export interface KeyedElement {
 export function labelThumbButtons(
 	buttons: Partial<Record<ThumbButton, KeyedElement | null>>,
 	device: InputDevice,
-	fighter: boolean
+	fighter: boolean,
+	armour = false
 ) {
 	for (const [id, el] of Object.entries(buttons) as [ThumbButton, KeyedElement | null][]) {
 		if (!el) continue;
-		const key = buttonKey(id, device, fighter);
+		const key = buttonKey(id, device, fighter, armour);
 		if (key === el.getAttribute('data-key')) continue;
 		if (key) el.setAttribute('data-key', key);
 		else el.removeAttribute('data-key');

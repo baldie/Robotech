@@ -1,44 +1,83 @@
 /**
  * World evidence for the Invid colony (#4052), put on a run's rules by a tool and by
- * nothing else yet: no link and no menu row turns it on. core/run knows it by one call,
+ * `?colony=reference` (../colonyOption, #4065), and off without. core/run knows it by one call,
  * `sealed`, the last thing a step does. A new source is a producer in `PRODUCERS`, and
  * what each Invid senses is ./senses': neither needs a line of core/run.
  *
- * With it on, the Invid still do just as they did: `Scout.senses` is there for the
- * attention to come (#4059), and nothing reads it.
+ * With it on, the Invid still do just as they did: `Scout.senses` is there for their
+ * attention (#4059, ./attend), which goes on as well, and nothing else reads it.
  */
 import { worldHeld, type Run, type RunRules, type RunStep } from '../../run';
 import type { Scout } from '../scout';
-import type { ColonyRun, Fact, Occurrence, Sensed } from './evidence';
+import { aftermath } from './aftermath';
+import { wentOff } from './bangs';
+import type { Channel, ColonyRun, Fact, Occurrence, Sensed } from './evidence';
+import { glassBroke } from './glass';
 import { leftOf, NO_COLONY, sealTick } from './ledger';
+import { flocksUp, losses } from './life';
 import type { Producer } from './producers';
-import { project } from './project';
+import { project, type Refusal } from './project';
+import { calm, type Curiosity } from './attend';
 import { acuityOf, mediumOf, type Trials } from './senses';
-import { handBlaster } from './weapons';
+import { shown } from './shown';
+import { cycloneDust } from './trails';
+import { armourFired, blasterFired } from './weapons';
 
 /** Every source the game has so far. The order is no matter: ids go by `SOURCES`. */
-export const PRODUCERS: readonly Producer[] = [handBlaster];
+export const PRODUCERS: readonly Producer[] = [
+	blasterFired,
+	armourFired,
+	glassBroke,
+	wentOff,
+	cycloneDust,
+	aftermath,
+	flocksUp,
+	losses
+];
 
 export interface Colony {
 	readonly producers: readonly Producer[];
 	readonly trials: Trials;
 	readonly code: typeof COLONY_CODE;
+	/** What they do about it (#4059, ./attend). Absent: nothing. */
+	readonly curious?: Curiosity;
 }
 
-/** What `s` makes of the tick just sealed, and of what still lies about. */
-function sensesOf(s: Scout, { tick, sealed, patches }: ColonyRun, rules: RunRules): Sensed[] {
+/** Why one was told nothing of a thing, or nothing by some of the ways it could have come. */
+export type Missed = Readonly<Partial<Record<Channel, Refusal>>> | 'senseless now' | 'its own';
+/** Told what one made of each thing there was, and what it missed: a tool's trace (tools/invid/swarm/colony.trace). */
+export type Asking = (o: Occurrence, sensed: Sensed | null, missed: Missed) => void;
+
+/**
+ * What `s` makes of the tick just sealed, and of what still lies about. `asking` only hears of
+ * it: asked again once the step is done and before the next, this comes to `Scout.senses`.
+ */
+export function sensesOf(
+	s: Scout,
+	{ tick, sealed, patches }: ColonyRun,
+	rules: RunRules,
+	asking?: Asking
+): Sensed[] {
+	// One that began this tick is among `sealed`.
+	const lying = patches.filter((p) => p.onset < tick);
 	const acuity = acuityOf(s, rules.scouts!.colony!.trials);
-	if (!acuity) return [];
+	if (!acuity) {
+		if (asking) for (const o of [...sealed, ...lying]) asking(o, null, 'senseless now');
+		return [];
+	}
 	const place = mediumOf(s, rules);
 	const out: Sensed[] = [];
 	const take = (o: Occurrence, left = 1) => {
-		if (o.by === s.id) return;
-		const sensed = project(o.cue, s.position, s.heading, acuity, place, tick - o.onset, left);
+		if (o.by === s.id) return asking?.(o, null, 'its own');
+		const missed: Partial<Record<Channel, Refusal>> | undefined = asking && {};
+		const why = missed && ((way: Channel, no: Refusal) => void (missed[way] = no));
+		const age = tick - o.onset;
+		const sensed = project(o.cue, s.position, s.heading, acuity, place, age, left, why);
 		if (sensed) out.push(sensed);
+		if (missed) asking!(o, sensed, missed);
 	};
 	for (const o of sealed) take(o);
-	// One that began this tick is among `sealed`.
-	for (const p of patches) if (p.onset < tick) take(p, leftOf(p, tick));
+	for (const p of lying) take(p, leftOf(p, tick));
 	return out;
 }
 
@@ -69,11 +108,13 @@ function sealed(was: Run, step: RunStep, rules: RunRules): RunStep {
 	if (!anew) for (const p of colony.producers) facts.push(...p({ was, step, rules, tick }));
 	const after = sealTick(anew ? { ...before, waiting: [], patches: [] } : before, facts);
 	const quiet = !after.sealed.length && !after.patches.length;
-	const scouts = run.scouts?.map((s) => sensing(s, quiet ? [] : sensesOf(s, after, rules)));
+	const scouts = run.scouts?.map((s) =>
+		sensing(anew ? calm(s) : s, quiet ? [] : sensesOf(s, after, rules))
+	);
 	return { ...step, run: { ...run, colony: after, ...(scouts ? { scouts } : {}) } };
 }
 
-export const COLONY_CODE = { sealed } as const;
+export const COLONY_CODE = { sealed, shown } as const;
 
 /** `rules` with the evidence kept, by `producers`, and `trials` on; the same `rules` where there are no Scouts. */
 export function withColony(

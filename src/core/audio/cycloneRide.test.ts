@@ -12,6 +12,8 @@ import {
 	type Drive,
 	type DriveTuning
 } from '../drive';
+import { ALPHA_HANGAR } from '../earth/alphaHangar';
+import { spotFrom } from '../earth/garage';
 import { RINGS } from '../earth/land';
 import { townLayout } from '../earth/town';
 import { fromMesa } from '../earth/passage';
@@ -91,6 +93,20 @@ describe('cycloneSurface on the Earth town (#3450)', () => {
 		// Non-Earth layout without land defaults to road.
 		expect(cycloneSurface({ streets: [] }, { x: 0, y: 0, z: 0 })).toBe('road');
 	});
+
+	it('hears the Alpha Fighter’s hangar floor as a garage’s, in towns where it stands on grass (#4437)', () => {
+		for (const seed of [2, 6, 10]) {
+			const town = townLayout(seed, false, true, true, false, true);
+			const { x, z, yaw } = town.hangar!;
+			const far = ALPHA_HANGAR.deep / 2 - 1;
+			for (const out of [-far, 0, far]) {
+				const at = { ...spotFrom({ x, z, yaw }, 5, out), y: 0 };
+				expect(cycloneSurface(town, at), `seed ${seed}, ${out} m out`).toBe('road');
+			}
+			// With none there, it is grass.
+			expect(cycloneSurface(townLayout(seed), { x, y: 0, z })).toBe('grass');
+		}
+	});
 });
 
 describe('cycloneRoll (#3450)', () => {
@@ -119,9 +135,13 @@ describe('cycloneRoll (#3450)', () => {
 		expect(mid.rate).toBeGreaterThan(slow.rate);
 		expect(slow.wind).toBe(0);
 		expect(fast.wind).toBeGreaterThan(0.8);
-		// Grass and sand report their own surfaces.
-		expect(cycloneRoll(bikeAt({ vx: 20 }), 'grass')!.surface).toBe('grass');
 		expect(cycloneRoll(bikeAt({ vx: 20 }), 'sand')!.surface).toBe('sand');
+	});
+
+	it('has no tyre sound on grass at any speed: David had it removed (#4285)', () => {
+		for (const vx of [1, 8, 20, CYCLONE_FLAT_OUT]) {
+			expect(cycloneRoll(bikeAt({ vx }), 'grass')).toBeNull();
+		}
 	});
 });
 

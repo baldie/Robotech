@@ -11,6 +11,8 @@ import { CAMERA_ZOOM, isDefaultCameraZoom } from '../../camera/zoom';
 import type { InputIntent } from '../../input/intent';
 import type { ItemKind } from '../../hand/hand';
 import type { FootIntent } from '../../onfoot';
+import { JOBS } from '../../onfoot/handJobs';
+import { REACTS, SHOVE_MAX } from '../../onfoot/reactions';
 import { axis, clamp, clampFlight, clampWalk } from '../axes';
 import { PRESSES, type InputRecord } from '../messages';
 import { CARS_A_SNAP, CARS_UP } from './cars';
@@ -299,6 +301,8 @@ const poseOf = (body: SeatBody, own: Shape) =>
 		},
 		own
 	);
+/** A look off the body (#4080): never 0, which is no field, nor past half a turn. */
+const isLook = (x: unknown) => num(x) && x !== 0 && Math.abs(x as number) <= Math.PI;
 const isCraftPose = poseOf('craft', {
 	smokes,
 	boost: flagOn,
@@ -308,9 +312,14 @@ const isCraftPose = poseOf('craft', {
 });
 const isPilotPose = poseOf('pilot', {
 	parked: isParked,
-	stance: (x) => ['crouch', 'air', 'slide', 'back', 'front'].includes(x as string),
+	stance: (x) =>
+		['crouch', 'air', 'slide', 'back', 'front', 'brake', 'thrown', 'roll'].includes(x as string),
 	held: isHeld,
 	radar: flagOn,
+	look: isLook,
+	reacts: (x) => (REACTS as readonly unknown[]).includes(x),
+	job: (x) => (JOBS as readonly unknown[]).includes(x),
+	shove: (x) => num(x) && Math.abs(x as number) <= SHOVE_MAX,
 	car: isRide
 });
 /**

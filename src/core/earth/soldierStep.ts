@@ -13,6 +13,7 @@ import { STEP_MS } from '../loop';
 import { heard, type Noise } from '../guide/alert';
 import { INVID_SOLDIER } from '../guide/skill';
 import type { Box } from '../collision/proxy';
+import type { Vec3 } from '../math';
 import {
 	applyHit,
 	streetWorld,
@@ -80,12 +81,14 @@ export const stepOne = (
 	others: readonly Scout[],
 	fallen?: (building: number) => boolean,
 	rumbles: readonly Rumble[] = [],
-	shelter?: Shelter
+	shelter?: Shelter,
+	players: readonly Vec3[] = []
 ): SoldierStep =>
 	stepSoldier(s, quarry, world, STEP_MS, {
 		noise: noisesOf(step, pulses),
 		others,
 		rumbles,
+		players,
 		wrecked: (id) => !!step.run.ruins?.buildings.hurt[id]?.wound,
 		lures: pulses.flatMap((p) => (p.loose ? [p.at] : [])),
 		...(fallen ? { fallen } : {}),

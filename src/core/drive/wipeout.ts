@@ -51,6 +51,28 @@ export function fallStep(tilt: CarTilt, dt: number): CarTilt {
 	return angle > TILT_MAX ? falling(angle, from) : { pitch: 0, ...LYING };
 }
 
+/** `m` as it goes down on its side from however it was: up on its tail, or on its wheels and leaning by `lean`. */
+export function goesDown(
+	m: MovedCar,
+	{ wheelie = 0, roll: lean }: Pick<Drive, 'wheelie' | 'roll'>
+): MovedCar {
+	if (wheelie > TILT_MAX) return { ...m, tilt: falling(wheelie, wheelie) };
+	const { pitch, roll, lift } = m.tilt ?? { pitch: 0, roll: 0, lift: 0 };
+	return { ...m, tilt: { pitch, roll: roll + lean, lift }, downs: true };
+}
+
+/** One step of that from its wheels (`MovedCar.downs`), as fast as it falls from its tail; at `LYING` it is down. */
+export function downStep(tilt: CarTilt, dt: number): CarTilt {
+	const left = LYING.roll - tilt.roll;
+	if (left <= FALLS * dt) return { pitch: 0, ...LYING };
+	const k = (FALLS * dt) / left;
+	return {
+		pitch: tilt.pitch * (1 - k),
+		roll: tilt.roll + left * k,
+		lift: tilt.lift + (LYING.lift - tilt.lift) * k
+	};
+}
+
 /** Whether the bike has gone over backward, and its rider with it. */
 export const wentOver = (d: Pick<Drive, 'wheelie'>, t: WheelieTuning | undefined): boolean =>
 	!!t && (d.wheelie ?? 0) >= t.front.over;

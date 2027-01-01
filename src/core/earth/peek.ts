@@ -16,7 +16,7 @@
  * Engine-free, no clock, nothing random. Taste call (taste:pacing,
  * colour-lighting): every number in PEEK is a guess, not yet seen by David.
  */
-import { createInteriors, type Interior } from '../city/interior';
+import { createInteriors, type Interior, type Partition } from '../city/interior';
 import type { CityLayout } from '../city/layout';
 import type { XZ } from '../city/stairFrame';
 import type { Vec3 } from '../math';
@@ -73,22 +73,40 @@ export interface PeekInsides {
 	inside(id: number): Interior;
 }
 
+const made = new WeakMap<CityLayout, PeekInsides>();
+/** One set of them a town, whoever asks. */
 export function peekInsides(layout: CityLayout): PeekInsides {
-	// Every house once made: a wave's Scouts can be at more of them than any small number kept.
-	const all = createInteriors(layout, layout.buildings.length);
-	return { inside: (id) => all.interiorFor(id) };
+	let insides = made.get(layout);
+	if (!insides) {
+		// Every house once made: a wave's Scouts can be at more of them than any small number kept.
+		const all = createInteriors(layout, layout.buildings.length);
+		made.set(layout, (insides = { inside: (id) => all.interiorFor(id) }));
+	}
+	return insides;
+}
+
+/** The walls between the rooms of each of a town's houses (#4293), worked out the first time a look goes in there. */
+export function roomWalls(layout: CityLayout): (building: number) => readonly Partition[] {
+	const { inside } = peekInsides(layout);
+	const walls = new Map<number, readonly Partition[]>();
+	return (id) => {
+		let of = walls.get(id);
+		if (!of) walls.set(id, (of = inside(id).floors.flatMap((f) => f.walls)));
+		return of;
+	};
 }
 
 const COS = Math.cos((PEEK.half * Math.PI) / 180);
 
-/** How far along the ray from (x, z) by (dx, dz) it crosses a-b, and where on that (m from `a`); null when it misses. */
+/** How far along the ray from (x, z) by (dx, dz) it crosses a-b, `past` further at each end (m), and where on that (m from `a`); null when it misses. */
 function meets(
 	x: number,
 	z: number,
 	dx: number,
 	dz: number,
 	a: XZ,
-	b: XZ
+	b: XZ,
+	past = 0
 ): { d: number; u: number } | null {
 	const wx = b[0] - a[0];
 	const wz = b[1] - a[1];
@@ -98,7 +116,9 @@ function meets(
 	const pz = a[1] - z;
 	const d = (px * wz - pz * wx) / det;
 	const s = (px * dz - pz * dx) / det;
-	return d > 0 && s >= 0 && s <= 1 ? { d, u: s * Math.hypot(wx, wz) } : null;
+	const long = Math.hypot(wx, wz);
+	const u = s * long;
+	return d > 0 && u >= -past && u <= long + past ? { d, u } : null;
 }
 
 /** The ray from `l`'s eye toward `yaw`, in at a window of the ground floor; null when a wall stops it there. */
@@ -128,7 +148,8 @@ export function peekRay(l: PeekLight, yaw: number): PeekRay | null {
 	// Up to the first inside wall it meets, and by a doorway in that as far as the next one.
 	const walls = f.walls
 		.flatMap((w) => {
-			const hit = meets(eye.x, eye.z, dx, dz, w.a, w.b);
+			// Two walls meet face to middle: no light comes between them (#4293).
+			const hit = meets(eye.x, eye.z, dx, dz, w.a, w.b, w.thickness / 2);
 			return hit && hit.d > at && hit.d < out ? [{ ...hit, gaps: w.gaps }] : [];
 		})
 		.sort((a, b) => a.d - b.d);

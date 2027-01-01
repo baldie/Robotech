@@ -66,6 +66,10 @@ describe('where the trucks stand (#2903)', () => {
 	it('is spread round the town, clear of every house and in reach, whatever has come down', () => {
 		for (const seed of [1, 5, 42]) checkTrucks(seed);
 	});
+
+	it('is met early even where the main street has no room near the start (#4215)', () => {
+		checkTrucks(83);
+	});
 });
 
 describe('riding up to one (#2903)', () => {

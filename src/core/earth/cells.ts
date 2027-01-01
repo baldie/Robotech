@@ -2,7 +2,7 @@
  * Protoculture on Earth (#2897; the design is #2734 and #2746): the Cyclone's
  * tank, and the cells found round the town that fill it. Riding burns the
  * tank. Dry, the bike rolls to a stop and its rider is on foot, looking for a
- * cell to bring back.
+ * cell to bring back. They may get back on it dry (#4095), and go nowhere.
  *
  * It is power and nothing else: the trucks take scrap (#3438, ./scrap), David's
  * change of 2026-12-27 to "I like the simplicity of keeping it the same thing", so
@@ -27,6 +27,7 @@ import { reachOf } from '../collision/reach';
 import { drop, type Hand } from '../hand/hand';
 import type { Vec3 } from '../math';
 import type { Bar } from '../meters/meters';
+import type { Run } from '../run';
 import { atAlphaWreck } from './alphaWreck';
 import { CELLS } from './cellTuning';
 import type { ThrownCell } from './decoy';
@@ -76,6 +77,10 @@ export function createTank(t: CellTuning = CELLS): Bar {
 	return { level: t.start, max: t.tank };
 }
 
+/** What the screen says while the pilot is on the Cyclone with its tank empty (#4095, David's words); null when it says nothing. */
+export const emptyWords = ({ drive, tank }: Pick<Run, 'drive' | 'tank'>): string | null =>
+	tank && drive?.dry && !drive.dead ? 'Protoculture fuel empty' : null;
+
 /** The tank after `dtMs` with the engine running. */
 export function burn(tank: Bar, dtMs: number, t: CellTuning = CELLS): Bar {
 	return { ...tank, level: Math.max(0, tank.level - (t.tank * dtMs) / t.rideMs) };
@@ -118,7 +123,7 @@ const SPOTS = {
 } as const;
 
 /** Whether nothing of `solid` stands within `r` of a cell at the spot asked. How far each reaches is worked out once: a town has thousands. */
-function clearOf(solid: readonly Box[], r: number): (at: Vec3) => boolean {
+export function clearOf(solid: readonly Box[], r: number): (at: Vec3) => boolean {
 	const kept = solid.map((b) => {
 		const e = reachOf(b);
 		const { x, y, z } = b.center;

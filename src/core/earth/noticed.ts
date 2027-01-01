@@ -5,7 +5,9 @@
  * (`RunStep.noticed`) so sound reacts to core's step without inspecting `run`.
  *
  * Covers every live Invid kind on Earth (Scout, Soldier, Shock Trooper,
- * Enforcer, Royal Command Battloid) and changes no rules. Engine-free.
+ * Enforcer, Royal Command Battloid) once it is on its feet: one still coming down
+ * out of the sky neither looks nor listens (./skyfall), whatever it knows of a torn
+ * Flower of Life (#4218). Changes no rules. Engine-free.
  */
 import { isDown } from '../combat/damage';
 import {
@@ -17,6 +19,7 @@ import {
 	INVID_TROOPER
 } from '../guide/skill';
 import { clamp } from '../math';
+import { skyOn } from './arrivals';
 import { PEEK } from './peek';
 import type { Scout } from './scout';
 
@@ -48,7 +51,7 @@ function spotMsOf(s: Scout): number {
 export function noticing(scouts: readonly Scout[] | undefined): number {
 	let most = 0;
 	for (const s of scouts ?? []) {
-		if (isDown(s.health)) continue;
+		if (isDown(s.health) || skyOn(s)) continue;
 		const { state, sees, seeMs = 0 } = s.alert;
 		if (state === 'spotted') return 1;
 		const progress = sees ? clamp(seeMs / spotMsOf(s), 0, 1) : 0;

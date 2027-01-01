@@ -29,17 +29,20 @@ import { breakKindOf } from '../city/breakables';
 import { doorwayAt } from '../city/doorways';
 import { footprint, type Placement } from '../city/dressing';
 import { itemSize, type ItemRef } from '../city/kits';
-import { SIDEWALK, type Building, type CityLayout, type Rect } from '../city/layout';
+import { SIDEWALK, type Building, type CityLayout, type Part, type Rect } from '../city/layout';
+import { placeRect } from '../city/prefabs';
 import { builtOn } from '../city/ruin';
+import { hangarApron, hangarPlan } from './alphaHangar';
 import { atAlphaWreck } from './alphaWreck';
 import { atFlowers } from './flowers';
+import { atHive } from './hive';
 import { garageApron, garagePlan, moundRect, toRect, within } from './garage';
 import { greenAt, landTop, outwards, RINGS, sandAt } from './land';
 import { atMesa, atYard } from './mesa';
 import { isNatureOpen, type NatureId } from './naturePlans';
 import { atOfficeStair } from './officeStair';
 import { MESA_AT } from './passage';
-import { isRuinId, type RuinId } from './ruinPlans';
+import { isRuinId, ruinPrefab, type RuinId } from './ruinPlans';
 import { truckApron, truckPlan } from './trucks';
 
 type Rnd = () => number;
@@ -269,6 +272,19 @@ function outsideWalls(b: Building): WallFace[] {
 	return out;
 }
 
+/** The wreck that stands in `b`'s place without the switch (#4019). */
+function wreckOf(b: Building): Building {
+	const { id, x, y, z, yaw } = b.prefab!;
+	const parts = ruinPrefab(id as RuinId).parts.map((q): Part => ({
+		...b.parts[0]!,
+		...placeRect(q, x, z, yaw),
+		y0: y + q.y0,
+		y1: y + q.y1,
+		...(q.slope ? { slope: { ...q.slope } } : {})
+	}));
+	return { ...b, parts };
+}
+
 /**
  * Hanging vines draped down the outside walls of the `VINED` standing ruins,
  * each `hungOn` its building so it goes down with it. `clear` says whether a spot is free of what stands there already.
@@ -283,7 +299,9 @@ function ruinVines(
 	const [width, height] = itemSize('nature/vine');
 	layout.buildings.forEach((b, building) => {
 		if (!b.prefab || !VINED.has(b.prefab.id)) return;
-		const walls = outsideWalls(b);
+		// None on a gas station still whole (#4019), but each number it would have had is drawn: no other ruin's moves.
+		const { whole } = b.prefab;
+		const walls = outsideWalls(whole ? wreckOf(b) : b);
 		if (!walls.length) return;
 		const want = VINES.least + Math.floor(rnd() * (VINES.most - VINES.least + 1));
 		const hung: { x: number; z: number }[] = [];
@@ -299,6 +317,7 @@ function ruinVines(
 			const z = w.z + (alongX ? 0 : slide);
 			if (hung.some((o) => Math.hypot(o.x - x, o.z - z) < VINES.apart) || !clear(x, z)) continue;
 			hung.push({ x, z });
+			if (whole) continue;
 			// Every other one on low power.
 			if (lowPower && hung.length % 2 === 0) continue;
 			out.push({ item: 'nature/vine', x, y, z, yaw: w.yaw, scale, prop: -1, hungOn: building });
@@ -339,7 +358,8 @@ export function layEarthNature(
 	// What `atGarage` and `atTruck` keep clear, worked out once.
 	const stops: Rect[] = [
 		...(layout.garages ?? []).flatMap((g) => [garagePlan(g), garageApron(g)]),
-		...(layout.trucks ?? []).flatMap((t) => [truckPlan(t), truckApron(t)])
+		...(layout.trucks ?? []).flatMap((t) => [truckPlan(t), truckApron(t)]),
+		...(layout.hangar ? [hangarPlan(layout.hangar), hangarApron(layout.hangar)] : [])
 	];
 	const atStop = (x: number, z: number, by: number) => stops.some((q) => within(q, x, z, by));
 	const mounds = (layout.land ?? []).filter((m) => m.kind !== 'dune').map(moundRect);
@@ -388,7 +408,7 @@ export function layEarthNature(
 
 	/** Whether a solid nature prop of radius `r` may stand at (x, z). */
 	const canPlaceSolid = (x: number, z: number, r: number, pad = 1.8): boolean => {
-		if (atYard(x, z) || atMesa(x, z, r + 6)) return false;
+		if (atYard(x, z) || atMesa(x, z, r + 6) || atHive(layout.hive, x, z, r)) return false;
 		if (inWayOut(layout, x, z, r)) return false;
 		if (nearRect(roads, x, z, r + 1.6)) return false;
 		if (nearRect(houses, x, z, r + 2.6) || nearRect(ruins, x, z, r + 4.5)) return false;
@@ -412,7 +432,7 @@ export function layEarthNature(
 		z: number,
 		{ allowRoad = false, isFlower = false }: { allowRoad?: boolean; isFlower?: boolean } = {}
 	): boolean => {
-		if (atYard(x, z) || atMesa(x, z, 3)) return false;
+		if (atYard(x, z) || atMesa(x, z, 3) || atHive(layout.hive, x, z)) return false;
 		if (!allowRoad && nearRect(roads, x, z, 0.25)) return false;
 		if (nearRect(houses, x, z, 0.25) || nearRect(ruins, x, z, 1.5)) return false;
 		if (nearRect(mounds, x, z, 0.6)) return false;

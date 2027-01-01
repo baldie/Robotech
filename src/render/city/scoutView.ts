@@ -6,12 +6,13 @@ import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { Scene } from '@babylonjs/core/scene';
 import { swell } from '../../core/earth/invidDiscs';
 import type { RegisLine } from '../../core/earth/regis';
-import { scoutUp, type Scout } from '../../core/earth/scout';
+import { scoutUp, type Scout, type ScoutWorld } from '../../core/earth/scout';
 import { notchesAt } from '../../core/earth/scoutDiscs';
 import type { Ball } from './discView';
 import { createLatePoses, reachOf } from './latePose';
 import { createScoutBlocks, type ScoutBlocks } from './scoutBlocks';
 import { createScoutLegs, type ScoutLegs } from './scoutLegs';
+import { mindsAt, type Minds } from './scoutMien';
 import { createScoutModel, loadScout, type ScoutModel } from './scoutModel';
 import { FALL, followScout, moveScout, settledOn, type Motion } from './scoutMoves';
 
@@ -19,8 +20,17 @@ export interface ScoutView {
 	/**
 	 * The Scouts as they are `alpha` of the way through the step. `clock`: the
 	 * effects' own (ms), which stands still when the game does. `line`: what the Regis says through one of them (#3916).
+	 * `minds`: what is on theirs (#4061), in a run that keeps evidence.
 	 */
-	frame(scouts: readonly Scout[], alpha: number, clock: number, line?: RegisLine | null): void;
+	frame(
+		scouts: readonly Scout[],
+		alpha: number,
+		clock: number,
+		line?: RegisLine | null,
+		minds?: Minds | null
+	): void;
+	/** For `frame`: what is on the mind of each at the ledger's `tick`, by its own record, in `world`. */
+	minds(tick: number, world?: Pick<ScoutWorld, 'sight'>): Minds;
 	/** The balls at their notches (#3895), as last drawn: for ./discView, with the other Invid's. */
 	balls(): readonly Ball[];
 	/** Settles once there is something to draw them with. */
@@ -81,7 +91,8 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 	return {
 		ready,
 		balls: () => balls,
-		frame(scouts, alpha, clock, line) {
+		minds: mindsAt,
+		frame(scouts, alpha, clock, line, minds) {
 			const ms = last === null ? 0 : Math.min(250, Math.max(0, clock - last));
 			last = clock;
 			balls = scouts.flatMap((s) => {
@@ -112,7 +123,7 @@ export function createScoutView(scene: Scene, file = loadScout(scene)): ScoutVie
 				const up = scoutUp(s);
 				if (up && (!d.up || s.health.left > d.motion.health)) d.motion = settledOn(s);
 				d.up = up;
-				followScout(d.motion, s, ms, line);
+				followScout(d.motion, s, ms, line, minds);
 				const { model, legs, motion } = d;
 				const { root } = model;
 				const { position: a, heading: h } = s.before;

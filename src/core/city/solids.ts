@@ -41,6 +41,12 @@ export type Solidity =
 
 const yawQuat = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 
+/** An upright turn `q`, turned on by `yaw`. */
+const turned = (q: Box['orientation'], yaw: number) => {
+	const t = yawQuat(yaw);
+	return { x: 0, y: q.y * t.w + q.w * t.y, z: 0, w: q.w * t.w - q.y * t.y };
+};
+
 /** A box on plan at (x, z), turned by `yaw`, its local half sizes hx, hz, from y0 up to y1. */
 export function standing(
 	x: number,
@@ -193,6 +199,19 @@ export type KitSolidity =
 	/** Soft walk-through foliage (#3407): grass, ferns, flowers, shrubs, hanging vines. */
 	| 'open';
 
+/** What stands on a circle of radius `r` about an item's middle, `n` of them, the first `from` turns round from its front. */
+const around = (n: number, r: number, from: number, at: (x: number, z: number) => Box): Box[] =>
+	Array.from({ length: n }, (_, k) => {
+		const a = (from + k / n) * 2 * Math.PI;
+		return at(r * Math.sin(a), r * Math.cos(a));
+	});
+
+/** An eight-sided slab, a corner `r` m out at its front: a box to each pair of its sides, together the whole of it. */
+const octagon = (r: number, y0: number, y1: number): Box[] =>
+	[0.5, 1.5, 2.5, 3.5].map((k) =>
+		standing(0, 0, (k * Math.PI) / 4, r * Math.sin(Math.PI / 8), r * Math.cos(Math.PI / 8), y0, y1)
+	);
+
 /** Kit items whose baked box is mostly air: the boxes of what is really there, in its own frame (x, y up from its foot, z its front). */
 const KIT_SHAPES: Partial<Record<ItemRef, (w: number, h: number, d: number) => Box[]>> = {
 	// A fence down in the grass (#2912) is walked and ridden over.
@@ -212,18 +231,59 @@ const KIT_SHAPES: Partial<Record<ItemRef, (w: number, h: number, d: number) => B
 		box({ x: 0, y: h / 2, z: -d / 2 + 0.15 }, { x: w / 2, y: h / 2, z: 0.15 }),
 		box({ x: 0, y: h - 0.15, z: 0 }, { x: w / 2, y: 0.15, z: d / 2 })
 	],
+	// The city's shelter (#4222), open at its front (-z, its back wall at +z): the wall, its two
+	// ends, the bench, the roof, and the bus sign's post by the open side.
+	'megaprops/shelter': () => [
+		box({ x: -0.29, y: 1.21, z: 0.65 }, { x: 1.39, y: 1.21, z: 0.04 }),
+		box({ x: -1.64, y: 1.21, z: 0 }, { x: 0.04, y: 1.21, z: 0.69 }),
+		box({ x: 1.06, y: 1.21, z: 0 }, { x: 0.04, y: 1.21, z: 0.69 }),
+		box({ x: -0.29, y: 0.25, z: 0.31 }, { x: 1, y: 0.25, z: 0.16 }),
+		box({ x: -0.29, y: 2.47, z: 0 }, { x: 1.45, y: 0.05, z: 0.8 }),
+		box({ x: 1.46, y: 1.45, z: -0.55 }, { x: 0.04, y: 1.45, z: 0.04 })
+	],
+	// A bandstand (#4222): its floor, a jump up; a post at each corner, a low rail post between
+	// each two; and its roof, in tiers inside the drawn slope.
+	'rcprops/bandstand': () => [
+		...octagon(5.4, 0, 0.9),
+		...around(8, 5, 0, (x, z) => standing(x, z, 0, 0.1, 0.1, 0.9, 4.2)),
+		...around(8, 5, 1 / 16, (x, z) => standing(x, z, 0, 0.05, 0.05, 0.9, 1.8)),
+		...octagon(5.8, 4.2, 4.4),
+		...octagon(4.4, 4.4, 4.9),
+		...octagon(3.1, 4.9, 5.35),
+		...octagon(1.8, 5.35, 5.8),
+		...octagon(0.6, 5.8, 6.2)
+	],
+	// A rotunda (#4222): its two steps, its eight columns, the ring on them and its dome, in tiers inside it.
+	'rcprops/rotunda': () => [
+		...disc(0, 0, 5.2, 0, 0.25),
+		...disc(0, 0, 4.7, 0.25, 0.5),
+		...around(8, 4.2, 0, (x, z) => standing(x, z, 0, 0.2, 0.2, 0.5, 4.6)),
+		...disc(0, 0, 4.7, 4.6, 5.2),
+		...disc(0, 0, 3.86, 5.2, 5.8),
+		...disc(0, 0, 3.2, 5.8, 6.4),
+		...disc(0, 0, 2.6, 6.4, 7),
+		...disc(0, 0, 1.05, 7, 7.7)
+	],
 	// Earth salvage props (#3444): bodies match drawn geometry and keep open salvage bays unobstructed.
 	'salvage/alpha-wreck': () => [
 		box({ x: 0, y: 0.55, z: -0.35 }, { x: 2.35, y: 0.55, z: 2.05 }),
 		box({ x: 0, y: 2.75, z: 0.4 }, { x: 2.55, y: 2.05, z: 1.72 })
 	],
-	'salvage/dumpster-rusty': () => [box({ x: 0, y: 0.6, z: -0.45 }, { x: 1.02, y: 0.6, z: 0.65 })],
+	// Its shell, from its back at z -0.45 to its open mouth; the bags spilled before it are soft.
+	'salvage/dumpster-rusty': () => [box({ x: 0, y: 0.6, z: 0.185 }, { x: 1.02, y: 0.6, z: 0.635 })],
 	'salvage/ac-group': () => [box({ x: 0, y: 0.52, z: -0.18 }, { x: 2.05, y: 0.52, z: 0.54 })],
 	'salvage/fuel-pump-open': () => [box({ x: 0, y: 1.01, z: -0.04 }, { x: 0.44, y: 1.01, z: 0.25 })],
 	'salvage/air-station': () => [box({ x: 0, y: 0.86, z: -0.04 }, { x: 0.3, y: 0.86, z: 0.19 })],
+	// Its body; behind that its rear wheels, its low tail, and its cab's back: two sides and a
+	// roof, open between them where the battery is taken out (#4230). Then its forks.
 	'salvage/forklift': () => [
 		box({ x: 0, y: 1.4, z: -0.1 }, { x: 1.04, y: 1.4, z: 0.98 }),
-		box({ x: 0, y: 0.14, z: 1.4 }, { x: 0.5, y: 0.14, z: 0.55 })
+		box({ x: 0, y: 0.285, z: -1.14 }, { x: 0.92, y: 0.285, z: 0.06 }),
+		box({ x: 0, y: 0.45, z: -1.34 }, { x: 0.5, y: 0.45, z: 0.26 }),
+		box({ x: -0.475, y: 1.1, z: -1.215 }, { x: 0.125, y: 1.1, z: 0.135 }),
+		box({ x: 0.475, y: 1.1, z: -1.215 }, { x: 0.125, y: 1.1, z: 0.135 }),
+		box({ x: 0, y: 2.26, z: -1.215 }, { x: 0.6, y: 0.06, z: 0.135 }),
+		box({ x: 0, y: 0.14, z: 1.275 }, { x: 0.5, y: 0.14, z: 0.425 })
 	],
 	'salvage/radio-table': () => [box({ x: 0, y: 0.4, z: -0.02 }, { x: 0.6, y: 0.4, z: 0.46 })],
 	'salvage/lawn-mower': () => [box({ x: 0, y: 0.2, z: 0 }, { x: 0.31, y: 0.2, z: 0.36 })],
@@ -271,7 +331,7 @@ export function kitBoxes(p: Placement): Box[] {
 				z: p.z - b.center.x * s + b.center.z * c
 			},
 			b.half,
-			yawQuat(p.yaw)
+			turned(b.orientation, p.yaw)
 		)
 	);
 }

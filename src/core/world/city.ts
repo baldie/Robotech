@@ -21,8 +21,9 @@ import {
 	carveBoxes
 } from '../city/bunker';
 import { LAYER, SOLID, WALK } from './layers';
+import { hangarSolids } from '../earth/alphaHangar';
 import { garageBoxes } from '../earth/garage';
-import { officeOwners, officeStairBoxes } from '../earth/officeStair';
+import { officeStairBoxes } from '../earth/officeStair';
 import { truckBoxes } from '../earth/trucks';
 import { spacyAir, spacyFloor, spacyHoles, spacySolids } from '../city/spacyHangar';
 import {
@@ -244,6 +245,12 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 		for (const b of shell) out.push({ box: b, layers: LAYER.STRUCTURE });
 		out.push({ box: door, layers: LAYER.STRUCTURE, garage });
 	});
+	// Its hangar (#4362), and the two jets under their cloths in it: built, and no building's, so nothing brings it down.
+	if (layout.hangar) {
+		const { walls, roof, alpha, beta } = hangarSolids(layout.hangar);
+		for (const b of [...walls, ...roof, ...alpha, ...beta])
+			out.push({ box: b, layers: LAYER.STRUCTURE });
+	}
 	// Its trucks (#2903), the same, and each one's pole: no building's, so nothing brings one down.
 	for (const t of layout.trucks ?? []) {
 		const { body, pole } = truckBoxes(t);
@@ -260,6 +267,8 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// (Its Flowers of Life are no solid, #3371: whatever comes to one pushes through, core/earth/flowerStep.)
 	// The mesa on the way into the Earth town, and the rocks that shut it (#2905).
 	out.push(...(layout.mesa?.built ?? []));
+	// The Invid hive's dome and roots (#4365): its crater is `layout.land`'s.
+	out.push(...(layout.hive?.built ?? []));
 	// Large Earth rocks and formations (#3407): boulders, mesa rocks, sandstone outcrops, rock arches.
 	for (const b of structureBoxes(placements)) out.push({ box: b, layers: LAYER.STRUCTURE });
 	// The floor's top dug out too: what the digging cut off it goes before the slabs,
@@ -278,12 +287,9 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	// layout's planters, and the street furniture among the placements.
 	for (const b of streetPropBoxes(layout.props)) out.push({ box: b, layers: LAYER.DRESSING });
 	const furniture = furnitureEntries(placements);
-	// The AC cluster on the office's roof (#3444) goes with the office too.
-	const owners = officeOwners(layout, placements);
-	for (const { box: b, placement } of furniture) {
-		const owner = placement && owners.get(placement);
-		if (owner !== undefined) ownFittings(owner, [b]);
-	}
+	// What stands in or on a building goes with it: the office's rooftop AC (#3444), a ruin's forklift (#4410).
+	for (const { box: b, placement } of furniture)
+		if (placement?.hungOn !== undefined) ownFittings(placement.hungOn, [b]);
 	out.push(...furniture);
 	for (const s of stores)
 		for (const b of storeBoxes(s))

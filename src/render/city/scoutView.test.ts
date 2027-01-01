@@ -23,7 +23,8 @@ import {
 	type ScoutModel
 } from './scoutModel';
 import { DOWN, FALL, footAt, MOODS, moodOf, moveScout, stand } from './scoutMoves';
-import { clashes, gaps, lowestOf, seated, solesOf } from './scoutParts.checks';
+import { harmOf, harmOn } from './scoutHarm';
+import { clashes, gaps, highestOf, lowestOf, seated, solesOf } from './scoutParts.checks';
 import { ACTS, BODIES, poseAt, scoutIn, strike, type Act, type BodyState } from './scoutShow';
 import { createScoutView } from './scoutView';
 
@@ -384,6 +385,20 @@ describe('an Invid Scout’s body (#2909)', () => {
 		expect(lowestOf(model, 'Shin.L')).toBeLessThan(0.15);
 		for (const side of ['L', 'R'] as const) expect(at(`Foot.${side}`).y).toBeGreaterThan(0);
 	});
+
+	it('ends up under half as high as it stood, still in one piece (#4097)', () => {
+		const top = () => highestOf(model, 'Shell');
+		pose('rounds', 0);
+		const well = top();
+		pose('hurt', 0);
+		expect(top()).toBeGreaterThan(well * 0.8);
+		pose('down', 1);
+		expect(top()).toBeLessThan(well * 0.45);
+		expect(gaps(model)).toEqual([]);
+		// The next to use this body stands as tall as ever.
+		pose('rounds', 0);
+		expect(top()).toBeCloseTo(well, 5);
+	});
 });
 
 describe('its mood (#2909)', () => {
@@ -454,6 +469,30 @@ describe('the Scouts of the town, drawn (#2909)', () => {
 		const root = scene.transformNodes.find((n) => n.name === 'Invid Scout' && n.isEnabled(false))!;
 		expect([root.position.x, root.position.z]).toEqual([1, 2]);
 		expect(auditShadows(scene)).toEqual([]);
+		view.dispose();
+	});
+
+	it('wears the damage core says it has, each its own, and is dull only once dead (#4097)', async () => {
+		const { scene, view } = await setup();
+		const hit = (id: number, left: number): Scout => ({ ...stood, id, health: { max: 6, left } });
+		const shells = () =>
+			scene.meshes.filter((m) => m.isEnabled() && m.name.endsWith('shell') && m.skeleton);
+		const frame = (scouts: Scout[], clock: number) => view.frame(scouts, 1, clock);
+		frame([hit(1, 6), hit(2, 5.5), hit(3, 2)], 0);
+		const all = shells();
+		expect(all).toHaveLength(3);
+		// One paint between them, so no more is compiled or bound than before.
+		expect(new Set(all.map((m) => m.material)).size).toBe(1);
+		const worn = all.map((m) => harmOn(m)).sort((a, b) => a.worn - b.worn);
+		expect(worn[0]!.worn).toBe(0);
+		expect(worn[1]!.worn).toBeGreaterThan(0.2);
+		expect(worn[2]!.worn).toBeGreaterThan(worn[1]!.worn + 0.3);
+		expect(worn.map((w) => w.dull)).toEqual([0, 0, 0]);
+		// Killed, it keeps it all as it lies there; a new one in its body is clean.
+		for (let clock = 0; clock <= 2000; clock += 100) frame([dead(hit(3, 0))], clock);
+		expect(harmOn(shells()[0]!)).toEqual(harmOf({ max: 6, left: 0 }, 3, 1));
+		frame([hit(4, 6)], 2100);
+		expect(harmOn(shells()[0]!)).toMatchObject({ worn: 0, dull: 0 });
 		view.dispose();
 	});
 

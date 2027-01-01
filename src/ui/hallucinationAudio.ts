@@ -1,8 +1,9 @@
 /**
  * Flowers of Life hallucination music player (#3713): plays the player's local
  * swap-in track for `earth_music_invid_hallucination` once while trapped in the
- * hallucination spell, fades it smoothly on escape into recovery, and stops
- * cleanly on death, pause, victory, End run, or restart.
+ * hallucination spell, fades it smoothly on escape into recovery, fades it as
+ * the soundtrack does when the player goes MIA (#4287), and stops cleanly on
+ * pause, victory, End run, or restart.
  *
  * No audio file ships in the repo for this slot: when no swap-in URL is set,
  * nothing is fetched or played, while the core 172 s sim clock still drives
@@ -12,13 +13,16 @@
  * never spawn duplicate tracks.
  */
 import type { HallucinationState } from '../core/earth/hallucination';
-import { clearSource } from './music';
+import { MUSIC_MIX } from '../core/audio/musicMix';
+import { clearSource, throughGain, volumeFixed } from './music';
 
 /** Fade-in time when the spell takes hold (s). */
 const FADE_IN_S = 0.6;
 /** Smooth fade-out time when the player escapes before the final beat (s). */
 const FADE_OUT_S = 2.0;
-/** Quick stop fade on death/end (s). */
+/** All the way down under a voice, or back up (#4164), as the soundtrack's own dip. */
+const DUCK_S = 0.3;
+/** Quick stop fade on the run's end (s). */
 const CUT_OUT_S = 0.35;
 /** Maximum allowed drift (s) before syncing playback position to the core spell clock. */
 const SYNC_TOLERANCE_S = 0.75;
@@ -43,18 +47,24 @@ export interface HallucinationAudioElement {
 export interface HallucinationAudioDeps {
 	readonly element?: () => HallucinationAudioElement;
 	readonly onGesture?: (retry: () => void) => void;
+	/** The page's AudioContext once it has one, for the MIA fade on iOS. */
+	readonly context?: () => AudioContext | null;
 }
 
 export interface HallucinationAudioFrame {
 	readonly state: HallucinationState | undefined;
-	/** Frame delta in seconds (for smooth volume fading only; never affects sim timing). */
-	readonly dt: number;
+	/** Frame time in milliseconds, as the sim gets it (`screenFrame().simMs`); for smooth volume fading only, never sim timing. */
+	readonly frameMs: number;
 	/** True when paused, hidden, or menus freeze the run. */
 	readonly paused: boolean;
-	/** True when MIA, Victory stamp down, or End run. */
+	/** True when Victory stamp down, or End run. */
 	readonly ended: boolean;
+	/** True while the player is MIA (#4287), whatever `ended` says. */
+	readonly mia?: boolean;
 	/** True when the player has muted Music. */
 	readonly muted: boolean;
+	/** How loud it may be under a voice (0 to 1, #4164). Absent: as loud as ever. */
+	readonly duck?: number;
 }
 
 export interface HallucinationAudio {
@@ -79,7 +89,8 @@ function nextGesture(retry: () => void) {
 
 export function createHallucinationAudio({
 	element = () => new Audio(),
-	onGesture = nextGesture
+	onGesture = nextGesture,
+	context = () => null
 }: HallucinationAudioDeps = {}): HallucinationAudio {
 	let el: HallucinationAudioElement | null = null;
 	let overrideUrl: string | null = null;
@@ -89,12 +100,30 @@ export function createHallucinationAudio({
 	let fading = false;
 	let fadeRate = 1 / FADE_OUT_S;
 	let volume = 0;
+	/** Its level under a voice now, eased (#4164): `volume` is the song's own fade. */
+	let under = 1;
+	/** How fast the MIA fade goes (volume a second), from where it began; null while not MIA. */
+	let miaRate: number | null = null;
+	/** iOS fixes an element's volume: from its first MIA fade on, the gain does the fading. */
+	let fixed = false;
+	let gain: GainNode | null = null;
+
+	function setVolume(target: HallucinationAudioElement, value: number) {
+		if (gain) gain.gain.value = value;
+		else target.volume = value;
+	}
+	function canFade(target: HallucinationAudioElement): boolean {
+		if (gain || !fixed) return true;
+		gain = throughGain(target as HTMLMediaElement, context());
+		return gain !== null;
+	}
 
 	function ensureElement(): HallucinationAudioElement {
 		if (!el) {
 			el = element();
 			el.preload = 'auto';
 			el.loop = false;
+			fixed = volumeFixed(el);
 			el.volume = 0;
 			el.addEventListener?.('error', () => {
 				if (overrideUrl !== null) handleBroken();
@@ -114,7 +143,7 @@ export function createHallucinationAudio({
 		asking = false;
 		volume = 0;
 		if (el) {
-			el.volume = 0;
+			setVolume(el, 0);
 			pauseEl();
 			el.currentTime = 0;
 		}
@@ -160,9 +189,12 @@ export function createHallucinationAudio({
 	}
 
 	return {
-		frame({ state, dt, paused, ended, muted }) {
+		frame({ state, frameMs, paused, ended, mia = false, muted, duck = 1 }) {
+			if (!mia) miaRate = null;
 			if (!overrideUrl) return 0;
-			const step = Math.max(0, Math.min(0.25, dt));
+			const step = Math.max(0, Math.min(0.25, frameMs / 1000));
+			const by = step / DUCK_S;
+			under = under + Math.max(-by, Math.min(by, duck - under));
 			const target = ensureElement();
 			target.muted = muted;
 
@@ -172,13 +204,27 @@ export function createHallucinationAudio({
 				return 0;
 			}
 
+			if (mia) {
+				// Over the soundtrack's 5 s from however loud it is; one already on its way out keeps its pace.
+				miaRate ??= fading ? fadeRate : (volume * 1000) / MUSIC_MIX.fadeMs;
+				wanted = false;
+				fading = true;
+				volume = Math.max(0, volume - step * miaRate);
+				if (volume <= 0 || target.paused || !canFade(target)) {
+					stopImmediate();
+					return 0;
+				}
+				setVolume(target, volume * under);
+				return muted ? 0 : volume;
+			}
+
 			if (ended) {
 				if (volume > 0 && !target.paused) {
 					wanted = false;
 					fading = true;
 					fadeRate = 1 / CUT_OUT_S;
 					volume = Math.max(0, volume - step * fadeRate);
-					target.volume = volume;
+					setVolume(target, volume * under);
 					if (volume <= 0) stopImmediate();
 					return muted ? 0 : volume;
 				}
@@ -195,7 +241,7 @@ export function createHallucinationAudio({
 					target.currentTime = simSec;
 				}
 				volume = Math.min(1, volume + step / FADE_IN_S);
-				target.volume = volume;
+				setVolume(target, volume * under);
 				if (target.paused && !target.ended) startPlayback();
 				return muted ? 0 : volume;
 			}
@@ -206,7 +252,7 @@ export function createHallucinationAudio({
 				fading = true;
 				fadeRate = 1 / FADE_OUT_S;
 				volume = Math.max(0, volume - step * fadeRate);
-				target.volume = volume;
+				setVolume(target, volume * under);
 				if (volume <= 0) {
 					stopImmediate();
 				}
@@ -234,7 +280,7 @@ export function createHallucinationAudio({
 			target.loop = false;
 			target.src = url;
 			target.currentTime = 0;
-			target.volume = volume;
+			setVolume(target, volume * under);
 			if (wanted && !fading) startPlayback();
 		},
 

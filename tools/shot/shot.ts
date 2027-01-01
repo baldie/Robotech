@@ -56,7 +56,13 @@ try {
 			...(args.locked ? { locked: true } : {})
 		},
 		shotDeadlineMs(scenario),
-		{ strip, hud: args.hud, ...(args.motion || scenario.motion ? { motion: true } : {}) }
+		{
+			strip,
+			hud: args.hud,
+			...(scenario.loading ? { loading: scenario.loading } : {}),
+			...(scenario.viewport ? { viewport: scenario.viewport } : {}),
+			...(args.motion || scenario.motion ? { motion: true } : {})
+		}
 	);
 } finally {
 	await browser.close();

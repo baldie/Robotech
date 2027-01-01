@@ -107,7 +107,7 @@ describe('createScene', () => {
 
 		expect(game.scene.meshes.map((mesh) => mesh.name)).toEqual(
 			expect.arrayContaining([
-				'/assets/vermillion/slice/scene.gltf',
+				'/assets/new-veritech/battloid/scene.gltf',
 				'sealed sdf1b',
 				'Breach',
 				'stars'
@@ -306,7 +306,7 @@ describe('the city biome (#244)', () => {
 		const idle = createMission();
 		for (let i = 0; i < 3; i++) game.mission.update(idle, idle, 0);
 		await new Promise((resolve) => setTimeout(resolve, 50));
-		expect(requested).toContain('/assets/vermillion/slice/scene.gltf');
+		expect(requested).toContain('/assets/new-veritech/battloid/scene.gltf');
 		expect(requested.some((url) => url.includes('/sdf1/'))).toBe(false);
 		expect(requested.some((url) => url.includes('/meltrandi/'))).toBe(false);
 		// The load bar still ends, over the one model it waited for.
@@ -336,7 +336,7 @@ describe('the battle hulls (#155 review)', () => {
 		let craftIn: () => void = () => {};
 		loader.files = (_scene, url, onParsed) => {
 			asked.push(url);
-			if (!url.includes('vermillion')) return Promise.resolve();
+			if (!url.includes('new-veritech')) return Promise.resolve();
 			parsed = () => onParsed?.({});
 			return new Promise((resolve) => (craftIn = resolve));
 		};
@@ -344,7 +344,7 @@ describe('the battle hulls (#155 review)', () => {
 		const building = createScene(engine);
 		const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 		await settle();
-		expect(asked.some((url) => url.includes('vermillion'))).toBe(true);
+		expect(asked.some((url) => url.includes('new-veritech'))).toBe(true);
 		expect(hulls()).toEqual([]);
 		parsed();
 		await settle();
@@ -488,6 +488,24 @@ describe('the backdrop at infinity (#1086, #1234)', () => {
 	});
 });
 
+describe('the player’s craft (#4342)', () => {
+	it.each([
+		['', 'new-veritech', 'vermillion'],
+		['?newveritech=off', 'vermillion', 'new-veritech']
+	])('with the link "%s" is %s, and never downloads %s as well', async (search, flown, other) => {
+		for (const biome of ['space', 'city'] as const) {
+			const requested: string[] = [];
+			loader.files = async (_scene, url) => void requested.push(url);
+			const game = await createScene(engine, undefined, { search, biome });
+			// The run's arrival in the city fetches it again, whole: the same craft.
+			await game.loadCraft('battloid', createTransformView);
+			expect(requested.filter((url) => url.includes(`/${flown}/`))).toHaveLength(2);
+			expect(requested.filter((url) => url.includes(`/${other}/`))).toEqual([]);
+			game.scene.dispose();
+		}
+	});
+});
+
 describe('the craft table (#152)', () => {
 	it('lists every craft model among the models a browser can load', () => {
 		for (const craft of Object.values(CRAFTS)) expect(LOADED_MODELS).toContain(craft.model);
@@ -495,7 +513,9 @@ describe('the craft table (#152)', () => {
 
 	it('hangs each craft model off a node turned by its alignment, and its plumes off the pivot', async () => {
 		// The intruder flies as its craft only with the battle pods off (#619).
-		const game = await createScene(engine, undefined, { search: '?pods=off' });
+		const game = await createScene(engine, undefined, {
+			search: '?pods=off&newveritech=off'
+		});
 		game.mission.update(createMission(), createMission(), 0);
 		await game.mission.loaded;
 		const check = (id: CraftId) => {
@@ -580,6 +600,37 @@ describe('the hero swapped in on the arrival (#302, #332)', () => {
 		game.scene.dispose();
 	});
 
+	it('has the muzzle where the gun will be drawn, not a frame behind a moving craft (#4386)', async () => {
+		const game = await createScene(engine);
+		loader.fill = (container, scene) => {
+			const root = new Mesh('__root__', scene);
+			const gun = new TransformNode('Transform:GUN_Bone_8', scene);
+			gun.parent = root;
+			container.meshes.push(root);
+			container.transformNodes.push(gun);
+		};
+		(await game.loadCraft('battloid', createTransformView))();
+		game.render(pose, chase, 0);
+		const drawn = { ...game.muzzle()! };
+		const { x, y, z } = pose.position;
+		expect(game.muzzle(pose.position)).toEqual(drawn);
+		const moved = game.muzzle({ x: x + 3, y, z: z + 20 })!;
+		expect(moved.x - drawn.x).toBeCloseTo(3, 4);
+		expect(moved.z - drawn.z).toBeCloseTo(20, 4);
+		// A gun drawn bigger has its muzzle that much further on (#4479).
+		const gun = game.scene.transformNodes.find((n) => /GUN_Bone/.test(n.name))!;
+		const reach = () => {
+			const at = gun.getAbsolutePosition();
+			const m = game.muzzle()!;
+			return Math.hypot(m.x - at.x, m.y - at.y, m.z - at.z);
+		};
+		const was = reach();
+		gun.scaling.setAll(1.2);
+		expect(reach()).toBeCloseTo(was * 1.2, 4);
+		expect(game.gunSize()).toBeCloseTo(1.2);
+		game.scene.dispose();
+	});
+
 	it('applies setCraftColour to yellow accents, persists across loadCraft, and keeps single player untouched (#3649)', async () => {
 		const game = await createScene(engine);
 		let yellowMat: PBRMaterial | null = null;
@@ -617,6 +668,24 @@ describe('the hero swapped in on the arrival (#302, #332)', () => {
 		game.setCraftColour(null);
 		expect(craftAccentOf(yellowMat)).toBeNull();
 		game.scene.dispose();
+	});
+});
+
+describe('the sun goes down on Earth (#4264, standard since #4344)', () => {
+	it('runs by default on Earth, off only with ?sundown=off, and never outside Earth', async () => {
+		const earth = await createScene(engine, undefined, { biome: 'earth', search: '' });
+		expect(earth.sunDown).not.toBeNull();
+		earth.scene.dispose();
+
+		const off = await createScene(engine, undefined, { biome: 'earth', search: '?sundown=off' });
+		expect(off.sunDown).toBeNull();
+		off.scene.dispose();
+
+		for (const biome of ['space', 'city'] as const) {
+			const other = await createScene(engine, undefined, { biome, search: '' });
+			expect(other.sunDown).toBeNull();
+			other.scene.dispose();
+		}
 	});
 });
 

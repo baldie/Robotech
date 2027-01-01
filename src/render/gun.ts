@@ -209,8 +209,11 @@ export interface GunView {
 	fire(shots: readonly Shot[], muzzle: Vec3 | null): void;
 	/** The intruder is down (core/combat/damage 'killed'), where it fell; `size` scales the star (1 is the intruder's). */
 	kill(at: Vec3, size?: number): void;
-	/** Every frame: advance by `dtMs` and redraw, facing `eye`; `pixel` is radians per pixel. */
-	frame(dtMs: number, eye: Vec3, pixel: number): void;
+	/**
+	 * Every frame: advance by `dtMs` and redraw, facing `eye`; `pixel` is radians per pixel.
+	 * With `muzzle`, where the barrels are now: a flash still showing goes with them (#4386).
+	 */
+	frame(dtMs: number, eye: Vec3, pixel: number, muzzle?: Vec3 | null): void;
 	/** A restart: nothing left in the air. */
 	reset(): void;
 	/**
@@ -609,7 +612,8 @@ export function createGunView(
 		kill(at, size = 1) {
 			pop(KILL, at, look.killRadius * size, look.killMs, true);
 		},
-		frame(dtMs, eye, pixel) {
+		frame(dtMs, eye, pixel, muzzle) {
+			if (muzzle) copy(flashes[MUZZLE]!.at, muzzle);
 			if (kanada) tickDrawing(clock, dtMs, reducedMotion());
 			let anyDash = false;
 			for (let i = 0; i < TRACER_SLOTS; i++) {

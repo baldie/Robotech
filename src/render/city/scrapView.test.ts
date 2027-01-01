@@ -48,6 +48,18 @@ describe('the shine (#3438)', () => {
 		expect(scene.meshes).toEqual([]);
 	});
 
+	it('is all there is of the last run’s Cyclone, whose own view draws it (#4018)', () => {
+		const scene = new Scene(new NullEngine());
+		const view = createScrapView(scene);
+		const wreck: ScrapShown = { ...car(0), part: { ...car(0).part, kind: 'cyclone', up: true } };
+		const on = () => scene.meshes.filter((m) => m.isEnabled()).map((m) => m.name);
+		view.frame([wreck], [], SHINE.crossMs / 2, EYE);
+		expect(on()).toEqual(['Scrap: shine']);
+		view.frame([{ ...wreck, shines: false }], [], SHINE.crossMs / 2, EYE);
+		expect(on()).toEqual([]);
+		view.dispose();
+	});
+
 	it('draws the baked salvage kit shell and removable good part, hiding the good part when emptied (#3444)', () => {
 		const scene = new Scene(new NullEngine());
 		const stub = (ref: ItemRef) => {

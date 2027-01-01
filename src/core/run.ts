@@ -157,7 +157,6 @@ import {
 	SLIPSTREAM,
 	type SlipstreamTuning
 } from './mission/slipstream';
-import type { LineId, MissionText } from './nudge/lines';
 import { createNudge, stepNudge, type Nudge } from './nudge/space';
 import type { YardNudge } from './nudge/yard';
 import type { IntruderAi } from './mission/tactics';
@@ -324,6 +323,13 @@ import type { BirdRules } from './earth/birdStep';
 import type { DoorSwing, SwingDoor } from './earth/swingDoors';
 import type { SwingDoorRules } from './earth/swingDoorStep';
 import type { FallenBox } from './worldStep';
+import type { Pumps, PumpsTold } from './earth/gasPumps';
+import type { HiveRun } from './earth/hive';
+import type { HiveRules } from './earth/hiveStep';
+import type { GasPumpRules } from './earth/gasPumpStep';
+import type { AlphaHangar, HangarTold } from './earth/alphaHangar';
+import type { AlphaHangarRules, HangarHold } from './earth/alphaHangarStep';
+import type { AlphaFlight, AlphaFlightTold } from './earth/alphaFlight';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
 	mineHold,
@@ -334,6 +340,7 @@ import {
 	setMine,
 	settingMine
 } from './earth/mineStep';
+import { dropMine, mineRideNow, rideHold } from './earth/mineSaddle';
 import {
 	burn,
 	createTank,
@@ -346,7 +353,7 @@ import {
 	type CellTuning
 } from './earth/cells';
 import { keptFull } from './earth/fullTank';
-import { fillHold, fillNow, gather, holdFill, type Filling } from './earth/pickupStep';
+import { caught, fillHold, fillNow, gather, holdFill, type Filling } from './earth/pickupStep';
 import { cutWatching, strikeDelayed, type CutTuning } from './beacon/cutscene';
 import type { HatchSite } from './beacon/hatch';
 import type { GlassStep } from './city/glassSim';
@@ -390,15 +397,18 @@ import {
 import type { Disc } from './earth/invidDiscs';
 import type { SoldierStep } from './earth/soldier';
 import type { Colony } from './earth/colony';
+import type { CuriousTold } from './earth/colony/attend';
 import type { ColonyRun } from './earth/colony/evidence';
 import type { Regis, REGIS_CODE, RegisSaid } from './earth/regis';
 import type { SOLDIER_CODE } from './earth/soldierStep';
 import type { TrooperStep } from './earth/trooper';
 import type { TROOPER_CODE } from './earth/trooperStep';
 import type { EnforcerStep } from './earth/enforcer';
-import { enforcerTakes } from './earth/enforcerBody';
+import { enforcerTakes, type Fell } from './earth/enforcerBody';
+import type { CRUSH_CODE } from './earth/enforcerCrush';
 import type { ENFORCER_CODE, HeavyStep } from './earth/enforcerStep';
 import type { OrderEvent, ScoutTold, Swarm } from './earth/swarm';
+import type { InvidCue } from './earth/colony/cues';
 import { acted, type InvidAct } from './earth/invidActs';
 import {
 	invidShotsOf,
@@ -408,6 +418,8 @@ import {
 } from './earth/invidWeaponEvents';
 import { noticing } from './earth/noticed';
 import type { Bled } from './earth/bleed';
+import { bodiesFall, type InvidCrash } from './earth/bodyFall';
+import { chipOf, struckTold, type InvidStruck } from './earth/invidStruck';
 import type { RoyalStep } from './earth/royal';
 import type { ROYAL_CODE } from './earth/royalStep';
 import type { SwarmMissile } from './earth/royalSwarm';
@@ -550,6 +562,8 @@ import type {
 	StreetProp
 } from './drive';
 import type { DriveFence } from './drive/fence';
+import type { Throw } from './drive/thrown';
+import { pressless } from './onfoot/tossed';
 import { fuseDelayed, type CarFire } from './drive/fuse';
 import { ruinsDelayed } from './city/ruin';
 import type { Aloft, ArmourEvent } from './drive/armourStep';
@@ -710,13 +724,15 @@ export interface RunRules {
 		readonly troopers?: typeof TROOPER_CODE;
 		/** The Enforcers' (#3426, earth/enforcerStep). Absent: none come. */
 		readonly enforcers?: typeof ENFORCER_CODE;
+		/** A killed one hurts whatever it falls on (#4461, Experimental `?enforcercrush=on`, earth/enforcerCrush). Absent: none does. */
+		readonly crush?: typeof CRUSH_CODE;
 		/** The Royal Command Battloids' (#3432, earth/royalStep). Absent: none come. */
 		readonly royals?: typeof ROYAL_CODE;
-		/** The Regis, who speaks through one of them at a time (#3916, earth/regis; Experimental `?regis=on`). Absent: she never does. */
+		/** The Regis, who speaks through one of them at a time (#3916, earth/regis). Absent: she never does. */
 		readonly regis?: typeof REGIS_CODE;
 		/** The swarm mind (#3507, earth/swarm), Directed by default on Earth (#3734), or set by `?swarm=` / tools. Absent: the pre-swarm Scouts (`?swarm=current`). */
 		readonly swarm?: Swarm;
-		/** What happens in the town, written down for them to sense (#4052, earth/colony). Tools only: absent in every game. */
+		/** What happens in the town, written down for them to sense (#4052, earth/colony). Absent but by `?colony=reference` (#4065) and in tools. */
 		readonly colony?: Colony;
 	} | null;
 	/**
@@ -727,7 +743,15 @@ export interface RunRules {
 		readonly tuning: MineTuning;
 		readonly start: readonly Vec3[];
 		readonly house: (building: number) => FallenBox | null;
+		/** One in hand drops off the back of the Cyclone (#4017, Experimental `?ridemine=on`, earth/mineSaddle). Absent: none does. */
+		readonly saddle?: true;
 	} | null;
+	/** The gas stations' pumps, which blow and bring them down (#4019, #4345, earth/gasPumpStep). Absent or null: none do. */
+	readonly pumps?: GasPumpRules | null;
+	/** The Invid hive in its crater (#4365, earth/hiveStep; Experimental `?alphahives=on`). Absent or null: none. */
+	readonly hive?: HiveRules | null;
+	/** The hangar with the Alpha Fighter in it (#4362, earth/alphaHangarStep; Experimental `?alphahives=on`). Absent or null: there is none. */
+	readonly alphaHangar?: AlphaHangarRules | null;
 	/**
 	 * The sandstorm that ends the world (#2899, core/earth/storm): its own code, as `drive`'s
 	 * is, so only a run on Earth loads it. Absent or null: none.
@@ -801,8 +825,8 @@ export interface RunRules {
 	readonly intruderAi?: IntruderAi | null;
 	/** Riding the intruder's thruster wake in the chase (#267, Options > Experimental > Slipstream). Absent or null: off. */
 	readonly slipstream?: SlipstreamTuning | null;
-	/** Mission text (#3829, core/nudge): null or absent is none. Space's, and Earth's opening's (#3830). */
-	readonly nudge?: MissionText | null;
+	/** Mission text (#3829, core/nudge): on every run (#4103), in space and in Earth's opening (#3830). Off or absent: none. */
+	readonly nudge?: boolean;
 	/**
 	 * The craft and the space intruder hit and bounce off each other (#903,
 	 * collision/ram). Absent or null: they pass through, as before.
@@ -1299,7 +1323,7 @@ export interface Run {
 	readonly fall: number;
 	/** How deep in the intruder's wake the craft rides, 0 to 1 (#267). Absent while Slipstream is off. */
 	readonly wake?: number;
-	/** Mission text (#3829, core/nudge): the line up, and what says who is lost. Absent while it is off. */
+	/** Mission text (#3829, core/nudge): the line up, and what says who is lost. Absent where there is none. */
 	readonly nudge?: Nudge | YardNudge;
 	/** The shield, the player's health (#227): read it with shieldFraction at `clock`. */
 	readonly shield: ShieldState;
@@ -1564,9 +1588,19 @@ export interface Run {
 	readonly opening?: Opening;
 	/** The Earth town's mines (#2901, earth/mines): the one in hand and those planted. Absent without their rules. */
 	readonly mines?: Mines;
+	/** What the gas stations' pumps have been through (#4019, earth/gasPumps). Absent: nothing. */
+	readonly pumps?: Pumps;
+	/** The Invid hive (#4365, earth/hive): calm, or alarmed. Absent without its rules. */
+	readonly hive?: HiveRun;
+	/** The hangar with the Alpha Fighter in it (#4362, earth/alphaHangar). Absent without its rules. */
+	readonly alphaHangar?: AlphaHangar;
+	/** The pilot's own hold at the jet in there (#4362). Absent: none. */
+	readonly hangarHold?: HangarHold;
+	/** The Alpha Fighter with this pilot in it, or coming down out of it (#4473, earth/alphaFlight). Absent: neither. */
+	readonly alphaFlight?: AlphaFlight;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
-	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules, which no game has. */
+	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules. The server's alone: no page is sent it. */
 	readonly colony?: ColonyRun;
 	/** The Regis (#3916, earth/regis): the one of them she is in, and what she says through it. Absent without her rules. */
 	readonly regis?: Regis;
@@ -1594,6 +1628,10 @@ export interface FoeFire {
 	readonly blasts: readonly Vec3[];
 	/** The other players whose parked Veritech it was fired at. Absent: none. */
 	readonly parked?: readonly PlayerId[];
+	/** Where gas pumps went up as the world moved (#4345), for everybody else near one. Absent: none did. */
+	readonly pumps?: readonly Vec3[];
+	/** Where killed Enforcers came down as the world moved (#4461), for everybody else under one. Absent: none did. */
+	readonly fell?: readonly Fell[];
 }
 
 /** A teammate's damaged Veritech (#3033), as somebody with a kit finds it. */
@@ -1670,12 +1708,14 @@ export function worldHeld(run: Run, rules: RunRules): boolean {
 /**
  * Whether the run's clock holds with its world: under the victory stamp (#447),
  * which "Go for high score" lifts, so no time spent there is play (#3204): not
- * in the score, nor to a lit fuse or an item left lying. The stamp times itself
- * (`Waves.phaseMs`). MIA and the cutscenes hold the world and run the clock on:
- * their screens, and the trams, go by it.
+ * in the score, nor to a lit fuse or an item left lying. End run's "Run over"
+ * (#1590) holds it too, so no fuse, burning car or rumbling building goes off
+ * under it (#4466). Both screens time themselves (`Waves.phaseMs`). MIA and the
+ * cutscenes hold the world and run the clock on: their screens, and the trams,
+ * go by it.
  */
 export function clockHeld(run: Run, rules: RunRules): boolean {
-	return !run.death.mia && victorious(run.waves, rules.waves);
+	return !run.death.mia && (!!run.waves?.quit || victorious(run.waves, rules.waves));
 }
 
 /** Whether the world's part of this tick is done, so this step is its player's alone (#2429). */
@@ -1872,9 +1912,15 @@ export interface RunStep {
 			readonly shut?: true;
 			/** Onto a bike (#2894): no door. */
 			readonly bike?: true;
+			/** ...with nothing in its tank (#4095). */
+			readonly dry?: true;
+			/** ...out of the air, no Use pressed (#4263, drive/saddleDrop): how fast they came down (m/s). */
+			readonly fell?: number;
 		};
+		/** The throttle tried on a dry bike (#4095): once a press, however long it is held. */
+		readonly clicked?: true;
 		readonly out?: true;
-		/** Thrown off it (#3378): it went over backward. `out` with it; no Use was pressed. */
+		/** Thrown off it (#3378, #4093): it went over backward, hit something hard, or a claw had them off. `out` with it; no Use was pressed. */
 		readonly thrown?: true;
 		/** What got out of or rolled this step is a bike (#2894): no door shuts, no tyre squeals. */
 		readonly bike?: true;
@@ -1952,8 +1998,6 @@ export interface RunStep {
 	 * the moment the HUD's target brackets fly in to the intruder. Absent: not.
 	 */
 	readonly acquired?: true;
-	/** What a line of mission text asks was done this step (#3829), with it on: the page remembers it. Absent: nothing. */
-	readonly learned?: LineId;
 	readonly parked?: {
 		readonly fired: boolean;
 		readonly hit: boolean;
@@ -1987,7 +2031,7 @@ export interface RunStep {
 	readonly hand?: { readonly dropped?: HeldKind; readonly picked?: HeldKind };
 	/**
 	 * The Cyclone's tank this step (#2897, earth/cells): a canister beginning to
-	 * pour in, and one all in (#3436); a rider refused, it being empty; run dry
+	 * pour in, and one all in (#3436); run dry
 	 * under its rider. A cell thrown (#2900), or cracked where it struck. What
 	 * flew to the pilot and is theirs (#3436), and a canister lifting off the
 	 * ground to come to them (#3457). Absent: none of it.
@@ -1995,7 +2039,6 @@ export interface RunStep {
 	readonly cells?: {
 		readonly poured?: true;
 		readonly filled?: true;
-		readonly refused?: 'empty';
 		readonly dry?: true;
 		readonly thrown?: true;
 		readonly cracked?: readonly Vec3[];
@@ -2101,6 +2144,12 @@ export interface RunStep {
 		readonly armed?: readonly Vec3[];
 		readonly blew?: readonly Vec3[];
 	};
+	/** The gas stations' pumps this step (#4019, earth/gasPumps): each blast is among `mines.blew` too. Absent: nothing. */
+	readonly pumps?: PumpsTold;
+	/** What happened at the Alpha Fighter's hangar this step (#4362, earth/alphaHangar). Absent: nothing. */
+	readonly alphaHangar?: HangarTold;
+	/** What the Alpha Fighter this pilot flies did this step (#4473, earth/alphaFlight). Absent: nothing. */
+	readonly alphaFlight?: AlphaFlightTold;
 	/**
 	 * What the Invid Scouts did this step (#2895): where feet came down, where
 	 * any just found their quarry (#3692), and where any went down. Absent: nothing.
@@ -2111,10 +2160,14 @@ export interface RunStep {
 		readonly down?: readonly Vec3[];
 		/** ...and which of `down` were an Enforcer or a Royal Command Battloid (#3956), for the ear. */
 		readonly bigDown?: readonly Vec3[];
+		/** ...and which of `down` were an Enforcer, whose blast keeps its full size (#4295). */
+		readonly enforcerDown?: readonly Vec3[];
 		/** Where any Scout began to swell its ball of thrust, to fly (#3301). */
 		readonly lifts?: readonly Vec3[];
-		/** Where any of a wave touched down out of the sky (#3431, earth/skyfall): its dust, and its thud. */
+		/** Where any of a wave touched down out of the sky (#3431, earth/skyfall), or a big one from a flight of its own (#4393): its dust, and its thud. */
 		readonly touched?: readonly Vec3[];
+		/** Whose body hit the ground, and where (#4333, earth/bodyFall): once a fall. An Enforcer's is in `heavy`. */
+		readonly crashes?: readonly InvidCrash[];
 		/** What they bled, and where (#3236, earth/bleed). */
 		readonly bled?: readonly Bled[];
 		/** A Soldier's feet (#3424, earth/soldier): slow and even, heard and never felt. */
@@ -2125,7 +2178,7 @@ export interface RunStep {
 		readonly beams?: readonly SoldierBeam[];
 		/** A Shock Trooper (#3425, #3732, earth/trooper): its footfalls on foot, ridge, swell, breaking out, digging in. */
 		readonly stomps?: readonly Vec3[];
-		/** ...where it began to swell its ball of thrust, to fly: apart from `lifts`, which a Scouts' voice replaces (#3433). */
+		/** ...where it, a Soldier or an Enforcer (#4163) began to swell its ball of thrust, to fly: apart from `lifts`, which a Scouts' voice replaces (#3433). */
 		readonly takeoffs?: readonly Vec3[];
 		readonly ridges?: readonly Vec3[];
 		readonly swells?: readonly Vec3[];
@@ -2150,12 +2203,16 @@ export interface RunStep {
 	};
 	/** What each Scout went by this step (#3507, earth/swarm), where a tool asks for it: never in play. */
 	readonly minds?: readonly ScoutTold[];
+	/** What each Invid had its mind on this step (#4059, earth/colony/attend), where a tool asks for it: never in play. */
+	readonly curious?: readonly CuriousTold[];
 	/** Leader command events issued and received this step (#3509, earth/swarm), where a tool asks for it: never in play. */
 	readonly orders?: readonly OrderEvent[];
 	/** A line of the Regis's starting through one of the Invid (#3916, earth/regis), ending, or cut short. Absent: none did. */
 	readonly regis?: readonly RegisSaid[];
 	/** What each Scout did this step (#3433, earth/invidActs), for the ear. */
 	readonly invidActs?: readonly InvidAct[];
+	/** What any Invid showed of what it noticed, as that changed (#4064, earth/colony/cues), for the ear. */
+	readonly invidCues?: readonly InvidCue[];
 	/** What every armed Invid's weapons did this step (#3747, earth/invidWeaponEvents): charges, cancels and shots. */
 	readonly invidWeapons?: readonly InvidWeaponEvent[];
 	/**
@@ -2168,6 +2225,8 @@ export interface RunStep {
 	readonly tremors?: readonly Tremor[];
 	/** What of any Invid's landed this step, but on somebody (#3418, earth/houseHarm): what it hurts of a house is by which of them it was. */
 	readonly invidHits?: readonly InvidHit[];
+	/** Every blow that hurt an Invid this step, and where on it (#4333, earth/invidStruck), for the debris off it. */
+	readonly invidStruck?: readonly InvidStruck[];
 	/**
 	 * The sandstorm turned the player round this step (#2899, core/earth/storm):
 	 * where to, and by how much. They could see nothing, and are told nothing.
@@ -2455,7 +2514,11 @@ export function createRun(
 		// ...and every truck (#2903).
 		...(rules.trucks ? { trucks: rules.trucks.code.shutTrucks(rules.trucks.at.length) } : {}),
 		// ...and every Flower of Life ripe (#3227).
-		...(rules.flowers ? { flowers: rules.flowers.code.ripeFlowers(rules.flowers.at.length) } : {}),
+		...(rules.flowers
+			? { flowers: rules.flowers.code.ripeFlowers(rules.flowers.code.podsIn(rules.flowers.at)) }
+			: {}),
+		// ...and the Alpha Fighter under its cloth (#4362).
+		...(rules.alphaHangar ? { alphaHangar: rules.alphaHangar.code.coveredHangar() } : {}),
 		// ...and every flock of birds on its first perch (#3239).
 		...(rules.birds ? { birds: rules.birds.code.flocksAtStart(rules.birds.at) } : {}),
 		// The way in open again if a run starts beyond it (#2905), a retry too.
@@ -2472,7 +2535,9 @@ export function createRun(
 	// The opening on Earth (#2913): its waves wait for the town.
 	if (rules.opening) return rules.opening.code.begun(run, rules, invidSeed);
 	// Earth's waves begun (#2906), a retry too.
-	return rules.invid?.code.begun(run, rules, invidSeed) ?? run;
+	const waves = rules.invid?.code.begun(run, rules, invidSeed) ?? run;
+	// ...and the hive's guards about it (#4365), on a visit too.
+	return rules.hive?.code.begun(waves, rules) ?? waves;
 }
 
 /**
@@ -2613,6 +2678,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	rules.ruins?.stand(run.ruins, run.clock);
 	rules.garages?.stand(run.garages, run.clock);
 	rules.mesa?.stand(run.mesa);
+	const alpha = rules.alphaHangar;
+	alpha?.flight.stand(alpha.at, run.alphaHangar);
 	// The buttons that tap and hold (#2430): no time passes for them on the deck's rails.
 	const dtMs = stepReads(run, rules).stick ? STEP_MS : 0;
 	const timed = timedInput(run.presses, input, dtMs, !!rules.useAtOnce);
@@ -2628,11 +2695,14 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// ...and the buildings take theirs, the street's blasts with it, and come down (#454).
 	const felled = rules.ruins ? rules.ruins.step(run, shot, rules) : shot;
 	// ...on a Cyclone left against one, too (#2902).
-	const fallen = rules.garages?.code.cycloneCrushed(felled, rules) ?? felled;
+	const crushed = rules.garages?.code.cycloneCrushed(felled, rules) ?? felled;
+	// ...and on its rider, who takes it with them (#4467).
+	const fallen = rules.garages?.code.cycloneWithRider(run, crushed, rules) ?? crushed;
 	// ...and last the glass, from all of it (#363).
 	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 	// What all of that sets off next (#2901).
-	const shaken = minesShaken(shattered, rules);
+	const mined = minesShaken(shattered, rules);
+	const shaken = rules.pumps?.code.pumpsStruck(mined, rules) ?? mined;
 	// The doors swing off whoever is at one (#3366), everybody standing where the step leaves them.
 	const swung = rules.swingDoors?.code.swung(run, shaken, rules) ?? shaken;
 	// A Shock Trooper under the ground feels every mine and car that went off (#3425).
@@ -2652,20 +2722,55 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		void _;
 		withWeapons = rest;
 	}
-	// ...and whether any is noticing the pilot on foot (#3468).
-	const told = missionTold(run, noticedStep(downed(run, withWeapons, rules)), rules);
+	// ...every blow that hurt one of them (#4333), and whether any is noticing the pilot on foot (#3468).
+	const told = missionTold(noticedStep(downed(run, struckTold(withWeapons), rules)), rules);
 	// ...and the tank the Dev section keeps full (#4044, debug).
-	const done = told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
-	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052, tools only).
+	const kept = told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
+	// ...and what the hands of the pilot on foot are at (#4083), and their body does for the glass and the blasts of it (#4082).
+	const done = reacts(works(kept, rules), rules);
+	// ...and last, once nothing more can happen in it, what the Invid could sense of it all (#4052).
 	return rules.scouts?.colony?.code.sealed(run, done, rules) ?? done;
 }
 
+/** `step` with the gas pumps due to (#4019) gone up. */
+const gasGoes = (step: RunStep, rules: RunRules): RunStep =>
+	rules.pumps?.code.pumpsGo(step, rules) ?? step;
+
+/** Whether the hand blaster is up: a shot not long ago. */
+const blasterUp = (blaster: Blaster | undefined, rules: RunRules): boolean =>
+	!!rules.blaster && !!rules.foot?.code.blasterOut(blaster, rules.blaster);
+
+/** `step` with what its pilot on foot has their hands at (#4083, onfoot/handJobCauses). */
+const works = (step: RunStep, rules: RunRules): RunStep =>
+	rules.foot?.code.atWork(step, rules, () => fillerBeside(step.run, rules)) ?? step;
+
+/** `step` with what its pilot on foot reacts to in it (#4082, onfoot/reactionCauses). */
+function reacts(step: RunStep, rules: RunRules): RunStep {
+	const { broken, blaster } = step.run;
+	const open = broken?.length ? brokenSet(broken) : null;
+	return rules.foot?.code.reacted(step, rules, blasterUp(blaster, rules), open) ?? step;
+}
+
+/**
+ * The others of a tick hear what went off in each other's `steps` (#4082): `foot`,
+ * flinching at it if it was close by and they had nothing else to do.
+ */
+export function flinchedAt(
+	foot: Pilot,
+	blaster: Blaster | undefined,
+	steps: readonly RunStep[],
+	rules: RunRules
+): Pilot {
+	const code = rules.foot?.code;
+	return code?.flinched(foot, code.bangsOfAll(steps), blasterUp(blaster, rules)) ?? foot;
+}
+
 /** Mission text (#3829, core/nudge): the line due now, everything having moved. A player alone in space only. */
-function missionTold(was: Run, step: RunStep, rules: RunRules): RunStep {
+function missionTold(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.nudge || !run.nudge || run.others) return step;
 	// Earth's yard (#3830) has its own.
-	if ('bike' in run.nudge) return rules.opening?.code.nudged(was, step, rules) ?? step;
+	if ('bike' in run.nudge) return rules.opening?.code.nudged(step, rules) ?? step;
 	const { mission, death, autopilot, foot } = run;
 	const nudge = stepNudge(
 		run.nudge,
@@ -2680,13 +2785,9 @@ function missionTold(was: Run, step: RunStep, rules: RunRules): RunStep {
 			ship: mission.ship,
 			clear: (from, to) => !rules.occluders || !ray(rules.occluders, from, to, 'lock')
 		},
-		STEP_MS,
-		rules.nudge
+		STEP_MS
 	);
-	const next = nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
-	// Into the ship: what "Chase the intruder" asks is done.
-	const done = was.mission.phase !== 'ended' && mission.phase === 'ended';
-	return done ? { ...next, learned: 'chase' } : next;
+	return nudge === run.nudge ? step : { ...step, run: { ...run, nudge } };
 }
 
 /**
@@ -2773,10 +2874,15 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// Every foe carries its id before anything saves a reference to it (#1540).
 	run = stampFoes(run);
 	// The run over (#1590): said once, then held as below.
-	const over = overNow(run);
-	if (over) {
+	if (overNow(run)) {
+		// With what died in its last step (#4219).
+		run = rules.invid?.code.lastCounted(run) ?? run;
+		const over = overNow(run)!;
 		const ended = { ...run, waves: { ...run.waves!, over: over.why, phaseMs: 0 } };
-		return { run: frozen(ended, input), contact: null, hit: null, over };
+		const still = frozen(ended, input);
+		// End run's clock holds from its first step (#4466); MIA's runs on.
+		const held = clockHeld(ended, rules) ? { ...still, clock: run.clock } : still;
+		return { run: held, contact: null, hit: null, over };
 	}
 	// MIA (#441), the victory stamp down (#447), or End run (#1590): the world holds still.
 	if (run.death.mia || run.waves?.quit || victorious(run.waves, rules.waves)) {
@@ -2806,6 +2912,12 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	run = healed(run, STEP_MS);
 	// In a Shock Trooper's claw, or thrown (#4073): every press is the struggle's.
 	({ run, input } = rules.scouts?.troopers?.gripped(run, input) ?? { run, input });
+	// Rolling (#4093), a press is nothing, now or once they are up.
+	const { foot: rider } = run;
+	if (rider?.tumble) {
+		const { input: quiet, tapOwed } = pressless(input, !!run.tapOwed);
+		[run, input] = [owing(run, tapOwed), quiet];
+	}
 	const was = run;
 	// An item left lying too long goes home (#924, #925).
 	const moveWorld = !worldDone(run);
@@ -2814,7 +2926,12 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const zoom = input.zoom?.();
 	const knocked = unknock(run, rules);
 	const holds = doorHolds(run, rules);
-	const moved = skidded(stepBody(knocked, input, rules, sight, holds), rules);
+	// In the Alpha Fighter (#4473), its step is the pilot's.
+	const alpha = rules.alphaHangar?.flight;
+	const jet = alpha?.inAlpha(run) ? alpha : null;
+	const moved = jet
+		? jet.flown(knocked, input, rules)
+		: skidded(stepBody(knocked, input, rules, sight, holds), rules);
 	const looks = looked({ ...moved, run: withHolds(moved.run, holds) }, input, rules, sight);
 	// The hangar's lift (#1258): its door, lights and deck, on where the machine now stands.
 	const body = rules.spacy ? spacyStep(looks, input, rules) : looks;
@@ -2861,7 +2978,9 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const fought = scavenge(
 		backblast(
 			reckon(
-				launch(handShot(fire(suited, armed, rules, sight), armed, rules, zoom), armed, rules),
+				jet
+					? jet.fires(suited, armed, rules)
+					: launch(handShot(fire(suited, armed, rules, sight), armed, rules, zoom), armed, rules),
 				rules
 			),
 			rules
@@ -2882,12 +3001,18 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const flown = rules.flowers?.code.hallucinate(brushed, rules) ?? brushed;
 	// The Scouts walk, and set off the mines they come to (#2901), which a Soldier hears (#3424).
 	const blasted = (s: RunStep) => rules.scouts?.soldiers?.blown(s) ?? s;
+	// A killed Enforcer comes down on whoever is under it (#4461).
+	const felled = (s: RunStep) => rules.scouts?.crush?.crushes(s, rules) ?? s;
+	const crushed = (s: RunStep) =>
+		rules.scouts?.crush?.crushReach(s, theirFire(run)?.fell ?? [], rules) ?? s;
 	// In the opening (#2913) they walk its rounds.
 	const stalked = !moveWorld
-		? flown
+		? crushed(rules.pumps?.code.pumpsReach(flown, theirFire(run)?.pumps ?? [], rules) ?? flown)
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
-			: blasted(minesGo(scouted(flown, rules), rules, was.clock));
+			: blasted(
+					gasGoes(minesGo(felled(scouted(hived(flown, rules), rules)), rules, was.clock), rules)
+				);
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
 		shop(advanceWaves(reported(body.run, stalked, rules), rules), input, rules),
@@ -2937,7 +3062,11 @@ const gathered = (step: RunStep, rules: RunRules): RunStep =>
 
 /** ...and its scrap (#3438, earth/scrapStep). */
 const scrapped = (step: RunStep, rules: RunRules): RunStep =>
-	rules.scrap?.code.scrapStep(step, rules) ?? step;
+	atHangarStep(rules.scrap?.code.scrapStep(step, rules) ?? step, rules);
+
+/** ...and what stirs in the Alpha Fighter's hangar (#4362, earth/alphaHangarStep). */
+const atHangarStep = (step: RunStep, rules: RunRules): RunStep =>
+	rules.alphaHangar?.code.hangarStep(rules.alphaHangar.flight.settled(step), rules) ?? step;
 
 /** The Cyclone lost this step (#2902, earth/garageStep), with its rider or without; the same step where there are no garages. */
 const bikeLost = (was: Run, step: RunStep, rules: RunRules): RunStep =>
@@ -4116,6 +4245,8 @@ export type UseOffer =
 	| 'raise'
 	// A mine in hand (#2901): a short hold plants it.
 	| 'mine'
+	// ...and off the back of the Cyclone (#4017), for as long as the Use is down.
+	| 'dropMine'
 	// A canister on the belt, or a pod in hand (#2900): a short hold throws it, with something at the pilot's feet for a tap or not.
 	| 'throw'
 	| 'pickThrow'
@@ -4128,6 +4259,15 @@ export type UseOffer =
 	// A shining part (#3438): a hold salvages it, with something at the pilot's feet for a tap or not.
 	| 'salvage'
 	| 'pickSalvage'
+	// The Alpha Fighter in its hangar (#4362): a hold pulls its cloth off, then puts scrap into it; with none, it says so.
+	| 'uncover'
+	| 'mendAlpha'
+	// ...with something at the pilot's feet for a tap (#4468).
+	| 'pickUncover'
+	| 'pickMend'
+	| 'mendShort'
+	// In the air by its hangar (#4473): held, it comes down there by itself.
+	| 'landAlpha'
 	// In a Shock Trooper's claw (#4073): pressed again and again, it breaks free.
 	| 'struggle'
 	| null;
@@ -4149,9 +4289,11 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 	// The beacon's plant (#1868): pressed on the roof and still down, timed from that press.
 	if (run.beacon?.pressed && playerModeOf(run) === 'foot' && beaconNow(run, rules) === 'plant')
 		return plantHold();
-	const salvage = rules.scrap?.code.salvageHold(run, rules);
+	const salvage =
+		rules.scrap?.code.salvageHold(run, rules) ?? rules.alphaHangar?.code.hangarHold(run, rules);
 	if (salvage) return salvage;
 	if (run.mines?.pressed && mineNow(run, rules)) return mineHoldNow();
+	if (run.mines?.saddle && mineRideNow(run, rules)) return mineHoldNow();
 	return (
 		fillHold(run, rules) ??
 		rules.decoy?.code.throwHold(run, rules) ??
@@ -4166,6 +4308,7 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
  */
 export function repairNow(run: Run, rules: RunRules): RepairOffer {
 	const fix = ownRepair(run, rules) ?? (mateToMend(run, rules) === null ? null : 'repair');
+	if (fix && rules.alphaHangar?.code.hangarOffer(run, rules)) return null;
 	return fix && rules.scrap && rules.scrap.code.salvageNow(run, rules) !== null ? null : fix;
 }
 
@@ -4400,30 +4543,46 @@ function offeredCar(
 
 /** Whether the pilot on foot stands beside the Cyclone, as getting on it asks (#2897), or within `reach` m of it. */
 export function besideBike(run: Run, rules: RunRules, reach?: number): boolean {
+	return !!bikeBeside(run, rules, reach);
+}
+
+/** The Cyclone they stand beside so, or null. */
+function bikeBeside(run: Run, rules: RunRules, reach?: number): ParkedCar | null {
 	const kit = rules.drive;
 	const { foot: pilot } = run;
-	if (!kit || !pilot?.grounded || run.drive || run.tramRide || run.death.mia) return false;
+	if (!kit || !pilot?.grounded || run.drive || run.tramRide || run.death.mia) return null;
 	const tuning = reach === undefined ? kit.tuning : { ...kit.tuning, reach };
 	// Within a reach of its own (#2900), whatever other car is nearer.
 	const isBike = (c: ParkedCar) => !!kit.tuning.classes[c.cls].bike;
 	const cars = reach === undefined ? kit.cars : kit.cars.filter(isBike);
 	const offer = offeredCar(run, rules, pilot, tuning, cars);
-	return !!offer?.runs && !!kit.tuning.classes[offer.car.cls].bike;
+	return offer?.runs && kit.tuning.classes[offer.car.cls].bike ? offer.car : null;
+}
+
+/** Where the tank of the Cyclone the pilot stands beside opens (#4083), wherever that has been left. */
+function fillerBeside(run: Run, rules: RunRules): Vec3 | null {
+	const bike = bikeBeside(run, rules);
+	if (!bike || !rules.drive) return null;
+	const { x, y, z, heading } = rules.drive.code.carNow(bike, run.cars);
+	const { up, ahead } = rules.drive.code.CYCLONE_FILLER;
+	return { x: x + Math.sin(heading) * ahead, y: y + up, z: z + Math.cos(heading) * ahead };
 }
 
 /**
  * What the Use has to do with the Cyclone's tank now (#2897, #3436): `fill`, a
- * hold pours in what the pilot carries; `empty`, they have nothing to pour and
- * it takes no rider. Null: it has nothing to say, or they are not beside it.
+ * hold pours in what the pilot carries; `empty`, they have nothing to pour.
+ * Null: it has nothing to say, or they are not beside it.
  */
 export function tankNow(run: Run, rules: RunRules): 'fill' | 'empty' | null {
 	if (fillNow(run, rules)) return 'fill';
 	return bikeDry(run, rules) ? 'empty' : null;
 }
 
-/** Whether the pilot stands beside a Cyclone with nothing in its tank: nobody gets on it. */
-const bikeDry = (run: Run, rules: RunRules): boolean =>
-	!!run.tank && !!run.cells && run.tank.level <= 0 && besideBike(run, rules);
+/** Whether there is nothing in the Cyclone's tank. */
+const tankDry = (run: Run): boolean => !!run.tank && !!run.cells && run.tank.level <= 0;
+
+/** Whether the pilot stands beside a Cyclone with nothing in its tank. */
+const bikeDry = (run: Run, rules: RunRules): boolean => tankDry(run) && besideBike(run, rules);
 
 /** The tank and the town's first cells, as a run starts with the pilot at `pilot` (#2897). */
 function cellsAtStart(
@@ -4443,30 +4602,45 @@ function cellsTurnUp(run: Run, rules: RunRules): Run {
 	const { spots, tuning } = rules.cells;
 	const fallen = rules.ruins?.fallen ?? (() => false);
 	const town = { spots, fallen, pilot: bodyAt(run), clock: run.clock };
-	return { ...run, ...stepCells(run.cells, run.hand, town, STEP_MS, tuning) };
+	// The Invid gather them for their hive (#4366), later on.
+	const pace = rules.hive?.code.cellPace(run) ?? 1;
+	return { ...run, ...stepCells(run.cells, run.hand, town, STEP_MS * pace, tuning) };
+}
+
+/** Where somebody getting off `d` would stand; on it, with no room to. */
+function besideRide(d: Drive, run: Run, rules: RunRules): Dropper {
+	const { cars, code } = rules.drive!;
+	const { world, tuning } = rules.foot!;
+	const spot = code.leaveCar(d, cars[d.id]!, code.carsWorld(world, cars, run.cars, d.id), tuning);
+	return spot ?? { position: { x: d.x, y: d.y, z: d.z }, facing: d.heading, grounded: true };
 }
 
 /**
- * The Cyclone's tank after this step (#2897): `refused`, a press to get on found
- * it empty; `told`, what was poured in (#3436); `stood`, the run before it, with
+ * The Cyclone's tank after this step (#2897): `asks`, the throttle is down;
+ * `told`, what was poured in (#3436); `stood`, the run before it, with
  * the pilot where they got on from. With the engine running it burns, and run
  * dry the bike rolls on with none.
  */
 function tankStep(
 	step: RunStep,
-	refused: boolean,
+	asks: boolean,
 	told: Filling['told'],
 	{ foot: stood }: Run,
 	rules: RunRules
 ): RunStep {
 	const kit = rules.cells;
 	if (!kit || !step.run.tank || !step.run.cells) return step;
-	if (refused) return { ...step, cells: { refused: 'empty' } };
 	if (told.poured || told.filled) return { ...step, cells: told };
 	// Both hands are for the bars: a pod goes down behind the pilot, clear of the wheels. The belt stays on them.
-	if (step.run.cells.pod && step.drive?.in && stood)
-		step = dropHeld(step, { ...stood, facing: stood.facing + Math.PI }, rules);
-	const { run } = step;
+	if (step.run.cells.pod && step.drive?.in && stood) {
+		// Down out of the air (#4263), from where they would get off it: what is under them is the bike.
+		const on = step.drive.in.fell === undefined ? null : step.run.drive;
+		const by = on ? besideRide(on, step.run, rules) : stood;
+		step = dropHeld(step, { ...by, facing: by.facing + Math.PI }, rules);
+	}
+	// Filled from elsewhere (#4095, a teammate at a truck), it runs again.
+	const run = caught(step.run);
+	if (run !== step.run) step = { ...step, run };
 	const d = run.drive;
 	const code = rules.drive?.code;
 	if (!d || !code || !run.tank || !rules.drive?.tuning.classes[d.cls].bike || !code.engineOn(d))
@@ -4475,7 +4649,9 @@ function tankStep(
 	const thirst = code.inArmour(d) ? (rules.drive?.tuning.classes[d.cls].armour?.burn ?? 1) : 1;
 	const tank = burn(run.tank, STEP_MS * thirst, kit.tuning);
 	if (tank.level > 0) return { ...step, run: { ...run, tank } };
-	return { ...step, run: { ...run, tank, drive: { ...d, dry: true } }, cells: { dry: true } };
+	// The throttle down as it dies is no new try (#4095).
+	const dry: Drive = { ...d, dry: true, ...(asks ? { dryTried: true as const } : {}) };
+	return { ...step, run: { ...run, tank, drive: dry }, cells: { dry: true } };
 }
 
 /**
@@ -4525,11 +4701,17 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !run.mode) return null;
+	const alpha = rules.alphaHangar?.flight;
+	if (alpha?.inAlpha(run)) return alpha.offer(run, rules);
 	// Held or thrown by a Shock Trooper (#4073), the Use is the way out, or nothing.
 	const caught = rules.scouts?.troopers?.caughtOffer(run);
 	if (caught !== undefined) return caught;
+	// Nor while they roll (#4093).
+	const { foot: rider } = run;
+	if (rider?.tumble) return null;
 	// In a car (#810) the Use gets out (#1383): the car's own prompt says so (`driveOffer`).
-	if (run.drive) return null;
+	// ...but for the hold that drops a mine behind it (#4017), while that runs.
+	if (run.drive) return run.mines?.saddle && mineRideNow(run, rules) ? 'dropMine' : null;
 	// The tram (#932), first as its press is: beside the waiting train, Board;
 	// riding, Get off at a stop, nothing between.
 	const tram = tramNow(run, rules);
@@ -4537,6 +4719,9 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	// A shining part (#3438), before all else a hold does.
 	const salvage = rules.scrap?.code.salvageOffer(run, rules);
 	if (salvage) return salvage;
+	// The Alpha Fighter in its hangar (#4362), the same.
+	const jet = rules.alphaHangar?.code.hangarPrompt(run, rules);
+	if (jet) return jet;
 	// Something to pour beside the Cyclone (#3436), before anything lying there: that is the tap's.
 	if (fillNow(run, rules)) return handNow(run, rules) && !rules.useAtOnce ? 'pickFill' : 'fill';
 	// Minmei's cassette (#450): beside the tape or the stereo, the one context button is its.
@@ -4562,7 +4747,8 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 		if (signal === 'plant') return 'plant';
 		if (mineNow(run, rules)) return 'mine';
 		if (boardable(run, rules)) return 'in';
-		return signal;
+		// At the Alpha Fighter with no scrap (#4437), only with nothing else to do.
+		return rules.alphaHangar?.code.hangarShort(run, rules) ? 'mendShort' : signal;
 	}
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
@@ -4590,6 +4776,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 function boardable(run: Run, rules: RunRules): boolean {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
+	if (rules.alphaHangar?.flight.boards(run, rules)) return true;
 	if (!kit || !guardian || !run.foot || !run.mode || run.noMachine) return false;
 	// Beside it and facing it (#1175).
 	return (
@@ -4631,6 +4818,7 @@ function dropHeld(step: RunStep, pilot: Dropper, rules: RunRules): RunStep {
  * ground under it) and the Battloid's, a foe let go and a car stood on the street.
  */
 export function handsEmptied(run: Run, rules: RunRules): Run {
+	run = rules.alphaHangar?.flight.left(run) ?? run;
 	const { foot, craft } = run;
 	const { position } = craft;
 	const at = foot ?? { position, facing: headingOf(craft), grounded: false };
@@ -5999,6 +6187,10 @@ export interface Hit {
 	readonly invid?: InvidKind;
 	/** On the pilot: a Scout's disc (#3895), too light to knock them back, to make them safe after it, or to mark a car or the Cyclone's armour. */
 	readonly light?: true;
+	/** On an Invid: one tick of a beam it stands in (#4333), which chips nothing off it till it kills it. */
+	readonly burns?: true;
+	/** On the pilot: it has them off the Cyclone however slow they ride (#4461, earth/enforcerCrush). */
+	readonly throws?: true;
 }
 
 /** What a hit did. */
@@ -6146,7 +6338,12 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			// Shot from out of sight, it goes to see where that came from (#1486), as any foe.
 			const alert =
 				hit.shooter && worn.events.length ? shotFrom(scout.alert, hit.shooter) : scout.alert;
-			const after: Scout = { ...scout, health: worn.health, alert };
+			const hurts = worn.health.left < scout.health.left;
+			const chips =
+				hurts && (!hit.burns || worn.health.left <= 0)
+					? [...(scout.chips ?? []), chipOf(scout, hit.at, hit.source ?? hit.shooter)]
+					: scout.chips;
+			const after: Scout = { ...scout, health: worn.health, alert, ...(chips ? { chips } : {}) };
 			return {
 				run: { ...run, scouts: run.scouts!.map((s) => (s === scout ? after : s)) },
 				events: worn.events,
@@ -6189,6 +6386,12 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 		case 'pilot': {
 			const at = bodyAt(run);
 			if (run.death.mia) return { run, events: [], at, hull: false, shield: null };
+			// In the Alpha Fighter (#4473) it takes it, and lost it leaves them on foot.
+			const alpha = rules?.alphaHangar?.flight;
+			if (alpha?.inAlpha(run)) {
+				const now = alpha.struck(run, hit.damage, rules!);
+				return { run: now, events: [], at, hull: now !== run, shield: null };
+			}
 			// Post-hit invincibility (#3739): blocks all attackers without extra damage, knockback, or timer reset.
 			if (!hit.through && pilotInvincible(run))
 				return { run, events: [], at, hull: false, shield: null };
@@ -6287,6 +6490,30 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 							drive.heading,
 							SCOUT.claw.knock.bike
 						);
+						// Riding along, a Scout's claw has them off it (#4093): the way they went, and away from it.
+						const speed = Math.hypot(drive.vx, drive.vz);
+						const off =
+							(hit.throws ||
+								(hit.invid === 'scout' &&
+									speed >= (rules.drive?.tuning.thrown?.claw ?? Infinity))) &&
+							!run.opening &&
+							thrownOff(run, run.cars, drive, { way: { x: v.vx, z: v.vz }, speed }, rules, false);
+						if (off)
+							return {
+								// What its armour had in the air flies on without them (#4449, as getting off does: #3298).
+								run: rules.drive!.code.leftAloft(run, {
+									...run,
+									pilotHurt,
+									drive: null,
+									foot: off.pilot,
+									footBefore: off.pilot,
+									cars: rules.drive!.code.withMoved(run.cars, off.car)
+								}),
+								events: [],
+								at,
+								hull: false,
+								shield: null
+							};
 						drive = { ...drive, ...v };
 						if (foot) foot = { ...foot, ...v };
 					} else if (foot && !drive) {
@@ -6298,7 +6525,9 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 							foot.facing,
 							SCOUT.claw.knock.foot
 						);
-						foot = { ...foot, ...v };
+						// They stagger the way it shoves them (#4082, onfoot/reactions).
+						const shove = Math.atan2(v.vx - foot.vx, v.vz - foot.vz);
+						foot = { ...foot, ...v, reaction: { how: 'claw', ms: 0, shove } };
 					}
 				}
 				return {
@@ -6611,6 +6840,7 @@ function pulsesOf({ run, blaster }: RunStep, rules: RunRules): Pulse[] {
 			runs: true,
 			empty: true
 		})),
+		...(rules.alphaHangar?.flight.pulses(run) ?? []),
 		...(rules.decoy?.code.loosePulses(run, rules) ?? []),
 		...(rules.flowers?.code.tornPulses(run, rules) ?? []),
 		...(blaster?.ping ? [blaster.ping] : [])
@@ -6670,7 +6900,8 @@ function regisTold(
 		wave: {
 			index: waves?.index ?? -1,
 			fighting: waves?.phase === 'fighting',
-			seed: waves?.endless?.seed ?? waves?.seed ?? 0
+			seed: waves?.endless?.seed ?? waves?.seed ?? 0,
+			...(waves?.invidReserve ? { left: waves.invidReserve.queue.length } : {})
 		},
 		quarry: {
 			at,
@@ -6684,7 +6915,19 @@ function regisTold(
 		shelter: rules.flowers?.code.shelterNow(run, rules),
 		torn: flowers?.torn
 	});
-	return { ...step, run: { ...run, regis }, ...(said.length ? { regis: said } : {}) };
+	// Her first line of all is shown (#4164), the player safe meanwhile.
+	const next = { ...run, regis, scouts: kit.regis.obeyed(run.scouts, said) };
+	const plays = playsCutScenes(rules);
+	const seen = kit.regis.shown(next, was.regis, said, kit.world, plays);
+	return { ...step, run: seen, ...(said.length ? { regis: said } : {}) };
+}
+
+/** The Invid hive (#4365, earth/hiveStep), set off or settling, before its guards move. */
+function hived(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!rules.hive || !run.hive) return step;
+	const players = [bodyAt(run), ...othersAt(run)];
+	return rules.hive.code.hiveStep(step, pulsesOf(step, rules), players, rules);
 }
 
 /**
@@ -6696,8 +6939,18 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length) return step;
 	if (run.death.mia) return regisTold(step, step, rules);
-	const quarry = { position: bodyAt(run), afoot: capsOf(run).body === 'pilot' };
+	const { foot } = run;
+	const quarry = {
+		position: bodyAt(run),
+		afoot: capsOf(run).body === 'pilot',
+		// A jump is their own, and may well be up on a roof.
+		...(foot && !run.drive && !foot.grounded && (foot.tossed || foot.tumble)
+			? { aloft: true as const }
+			: {})
+	};
 	const { world, soldiers, troopers, enforcers, royals, regis: her, swarm: trial } = rules.scouts;
+	// None of the big ones lands on one of them (#4163).
+	const players = [quarry.position, ...othersAt(run)];
 	// The one the Regis is in (#3916) stands and gestures.
 	const speaks = her && run.regis?.speaks;
 	const pulses = pulsesOf(step, rules);
@@ -6707,48 +6960,73 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const shakes =
 		troopers && run.scouts.some((s) => s.trooper) ? troopers.shakesOf(step, rules) : [];
 	// Several (#2906) look in different places: each goes by what the rest are doing now.
-	const now = [...(soldiers?.heeding(run.scouts) ?? run.scouts)];
+	// What each has its mind on, off what it sensed of the last step (#4059).
+	const minded = rules.scouts.colony?.curious?.code.attending(run, rules, rumbles, fallen);
+	const invid = minded?.scouts ?? run.scouts;
+	const keeps = rules.hive?.code;
+	const heeded = soldiers?.heeding(invid) ?? invid;
+	const now = keeps ? heeded.map((s) => (s.hive ? keeps.untold(s) : s)) : [...heeded];
+	// In the hive's own flowers, and it calm (#4365), none of them sees anybody.
+	const hidden = !!keeps?.hides(run, rules, quarry.position);
 	// The experiment (#3507) sees them all as the step began, and never `now`, which changes as each one goes.
 	const picks = trial?.code.picksOf(trial, run.scouts, world, rules.storm?.stormHides);
 	const went = now.map((s, k): SoldierStep & TrooperStep & EnforcerStep & RoyalStep => {
 		// The dust (#2899) hides the player from its eyes as it hides it from theirs; an engine it still feels.
-		const lost = !!rules.storm?.stormHides(s.position, quarry.position);
-		const taken = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.place ?? []) : []));
+		const lost = hidden || !!rules.storm?.stormHides(s.position, quarry.position);
+		// A guard of the hive's (#4365) has places and a reach of its own.
+		const guards = s.hive && keeps ? keeps : null;
+		const home = guards ? rules.hive!.world : world;
+		const feels = guards?.guardPulses(run, rules, pulses) ?? pulses;
+		const taken = now.flatMap((o, i) =>
+			i !== k && scoutUp(o) && o.hive === s.hive ? (o.mind.place ?? []) : []
+		);
 		const plants = rules.flowers?.code.plantsNow(run, rules, now, k);
 		const peeked = now.flatMap((o, i) => (i !== k && scoutUp(o) ? (o.mind.peek ?? []) : []));
-		const seen = lost ? null : quarry;
+		const seen = lost || guards?.strays(rules, quarry.position) ? null : quarry;
 		const others = now.filter((o, i) => i !== k && scoutUp(o));
 		const out =
 			// Coming down out of the sky (#3431), it has no eyes for anybody yet.
 			rules.invid?.code.comesDown(s, run, rules, now) ??
+			guards?.idles(s, run, rules, players) ??
 			her?.holds(s, speaks, now, world, rumbles) ??
 			(s.royal && royals
 				? royals.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
 				: s.enforcer && enforcers
-					? enforcers.stepOne(s, seen, world, pulses, fallen, shelter)
+					? enforcers.stepOne(s, seen, world, pulses, fallen, shelter, players)
 					: s.trooper && troopers
 						? troopers.stepOne(
 								s,
 								seen,
 								quarry.position,
-								world,
+								home,
 								shakes,
 								others,
 								fallen,
 								rumbles,
 								shelter,
-								pulses,
+								feels,
 								troopers.graspOf(run)
 							)
 						: s.kind && soldiers
-							? soldiers.stepOne(s, seen, world, step, pulses, others, fallen, rumbles, shelter)
-							: stepScout(
+							? soldiers.stepOne(
 									s,
 									seen,
 									world,
+									step,
+									pulses,
+									others,
+									fallen,
+									rumbles,
+									shelter,
+									players
+								)
+							: stepScout(
+									s,
+									seen,
+									home,
 									STEP_MS,
 									fallen,
-									pulses,
+									feels,
 									taken,
 									plants,
 									peeked,
@@ -6756,9 +7034,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 									rumbles,
 									picks?.[k],
 									shelter,
-									!!troopers
+									!!troopers,
+									minded?.heeds[k]
 								));
-		now[k] = out.scout;
+		now[k] = minded?.turned(k, out.scout) ?? out.scout;
 		return out;
 	});
 	const relayed = trial
@@ -6770,6 +7049,9 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		...{ pulses, rumbles, picks, hides: rules.storm?.stormHides }
 	});
 	const orders = relayed.orders;
+	const curious = minded?.told(next.scouts!);
+	const cues =
+		minded && rules.scouts.colony!.curious!.code.cuesOf(run.scouts, next.scouts!, run.colony!.tick);
 	const beforeHarm = next.pilotHurt?.damage ?? 0;
 	for (const w of went) {
 		if (!w.struck || next.death.mia) continue;
@@ -6784,6 +7066,24 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			rules
 		).run;
 	}
+	// Off the Cyclone by a claw (#4093): told as any way off it is.
+	const clawedOff =
+		run.drive && !next.drive && !next.death.mia
+			? {
+					drive: {
+						...step.drive,
+						...{ out: true as const, thrown: true as const, bike: true as const },
+						step: {
+							slide: 0,
+							...step.drive?.step,
+							bump: Math.max(
+								step.drive?.step?.bump ?? 0,
+								rules.drive?.tuning.thrown?.bike.bump ?? 0
+							)
+						}
+					}
+				}
+			: {};
 	const lased = soldiers?.firing(next, went, quarry, rules);
 	if (lased) next = lased.run;
 	const beams = lased?.beams ?? [];
@@ -6804,13 +7104,16 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const heaved = enforcers?.heaving(next, went, quarry, rules);
 	if (heaved) next = heaved.run;
 	const heavy = heaved?.heavy;
+	const over = bodiesFall(next, went);
+	next = over.run;
+	const { crashes } = over;
 	const invidShots = invidShotsOf(went, beams.length);
 	const fired = went.flatMap((w) => w.fires?.barrels[0] ?? []);
 	const [ridges, swells, breaks, digs] = (['ridged', 'swells', 'breaks', 'digs'] as const).map(
 		(what) => went.flatMap((w) => w[what] ?? [])
 	) as [Vec3[], Vec3[], Vec3[], Vec3[]];
 	const feet = (kind?: 'soldier' | 'shockTrooper') =>
-		went.flatMap((w) => (w.step && w.scout.kind === kind ? w.step : []));
+		went.flatMap((w) => (w.step && w.scout.kind === kind && scoutUp(w.scout) ? w.step : []));
 	const steps = feet();
 	const walks = soldiers ? feet('soldier') : [];
 	const stomps = troopers ? feet('shockTrooper') : [];
@@ -6824,23 +7127,26 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const bigDown = went.flatMap((w) =>
 		w.down && (w.scout.kind === 'enforcer' || w.scout.kind === 'royalCommand') ? [w.down] : []
 	);
+	const enforcerDown = went.flatMap((w) => (w.down && w.scout.kind === 'enforcer' ? [w.down] : []));
 	const bled = went.flatMap((w) => w.bled ?? []);
-	const rising = (kind?: 'shockTrooper') =>
+	const rising = (kind?: Scout['kind']) =>
 		went.flatMap(({ scout }, k) =>
 			scout.kind === kind && scout.flight?.phase === 'swell' && !run.scouts![k]!.flight
 				? [scout.position]
 				: []
 		);
 	const lifts = rising();
-	const takeoffs = troopers ? rising('shockTrooper') : [];
+	const takeoffs = (['shockTrooper', 'soldier', 'enforcer'] as const).flatMap(rising);
 	// Where the step leaves them, pushed apart and all, as `invidActs` tells it (#3692).
 	const spotted = went.flatMap((w, k) =>
 		w.raised === 'spotted' ? [next.scouts![k]!.position] : []
 	);
-	const touched = went.flatMap((w) => w.touched ?? []);
+	// Killed in the air, its crash is all that is heard and seen of its landing (#4167, #4333); an Enforcer's is all that is felt.
+	const goingDown = (s: Scout) => !!enforcers?.goingDown(s);
+	const touched = went.flatMap((w) => (scoutUp(w.scout) ? (w.touched ?? []) : []));
 	const tremors = [
 		...went.flatMap(({ landed, scout }): Tremor[] =>
-			landed ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
+			landed && !goingDown(scout) ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
 		),
 		...(heaved?.tremors ?? [])
 	];
@@ -6857,7 +7163,10 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	return {
 		...step,
 		run: next,
+		...clawedOff,
 		...(minds ? { minds } : {}),
+		...(curious ? { curious } : {}),
+		...(cues?.length ? { invidCues: cues } : {}),
 		...(orders ? { orders } : {}),
 		...(said.regis ? { regis: said.regis } : {}),
 		...(invidShots.length ? { invidWeapons: invidShots } : {}),
@@ -6884,16 +7193,19 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		launches.length ||
 		hums.length ||
 		warns.length ||
-		touched.length
+		touched.length ||
+		crashes.length
 			? {
 					scouts: {
 						...(steps.length ? { steps } : {}),
 						...(spotted.length ? { spotted } : {}),
 						...(down.length ? { down } : {}),
 						...(bigDown.length ? { bigDown } : {}),
+						...(enforcerDown.length ? { enforcerDown } : {}),
 						...(bled.length ? { bled } : {}),
 						...(lifts.length ? { lifts } : {}),
 						...(touched.length ? { touched } : {}),
+						...(crashes.length ? { crashes } : {}),
 						...(walks.length ? { walks } : {}),
 						...(stomps.length ? { stomps } : {}),
 						...(takeoffs.length ? { takeoffs } : {}),
@@ -7117,7 +7429,7 @@ export function raiseSpare(
  * The spare on its wheels this step (#674, spare/takeoff): held where it is
  * while the pilot is out, else the roll; the canopy swings open or shut.
  */
-function onWheels(
+export function onWheels(
 	mode: ModeState,
 	craft: FlightState,
 	wheels: Wheels,
@@ -8750,7 +9062,7 @@ const withHolds = (run: Run, holds: Run['tramHolds']): Run =>
  * The mission a step on, by where `craft` is and its shield's share; as it
  * was once another's step has moved it this tick (#2429).
  */
-function missionOn(
+export function missionOn(
 	run: Run,
 	craft: FlightState,
 	shield: number,
@@ -8847,15 +9159,29 @@ function stepBody(
 	// a tap is for what a press would do. Before every other hold.
 	// ...but a shining part's (#3438), which has the Use whatever else it could do.
 	const parts = rules.scrap?.code.salvageNow(run, rules) ?? null;
+	// ...or the Alpha Fighter's, in its hangar (#4362).
+	const jet = parts === null ? (rules.alphaHangar?.code.hangarOffer(run, rules) ?? null) : null;
 	const filling = run.cells
-		? holdFill(run, rules, { used, holding: holding && !watching, tapped, up: tap }, parts !== null)
+		? holdFill(
+				run,
+				rules,
+				{ used, holding: holding && !watching, tapped, up: tap },
+				parts !== null || !!jet
+			)
 		: null;
 	if (filling) run = filling.run;
-	const salvaging =
+	const parting =
 		parts === null && run.scrap?.at === undefined
 			? undefined
 			: rules.scrap?.code.holdSalvage(run, rules, holding && !watching, tapped);
-	if (salvaging) run = salvaging.run;
+	if (parting) run = parting.run;
+	const mending =
+		jet || run.hangarHold
+			? rules.alphaHangar?.code.holdHangar(run, rules, holding && !watching, tapped)
+			: undefined;
+	if (mending) run = mending.run;
+	/** Whichever of the two has the Use: never both. */
+	const salvaging = mending?.offered ? mending : parting;
 	const free = pressed && !watching && !filling?.offered && !salvaging?.offered;
 	/** What was armed by a press before is no hold while the pilot is at a part. */
 	const elsewhere = holding && !salvaging?.offered;
@@ -8868,6 +9194,14 @@ function stepBody(
 		!watching && !offer && !fix && !signal && !salvaging?.offered && mineNow(run, rules);
 	const mineHeld = mineHold(run, mining, pressed, holding, tap);
 	run = mineHeld.run;
+	// ...and one in hand in the Cyclone's saddle (#4017): held, it drops behind, and only a tap gets off.
+	const fromSaddle = rideHold(run, rules, {
+		pressed: used,
+		held: holding,
+		tapped,
+		down: input.exitDown?.() ?? true
+	});
+	run = fromSaddle.run;
 	// A cell in hand (#2900), the same: held, the Use throws it, so what a press would pick up waits for the tap.
 	const throwing = rules.decoy?.code.holdThrow(run, rules, free, elsewhere, tap);
 	if (throwing) run = throwing.run;
@@ -8917,7 +9251,7 @@ function stepBody(
 	// car beside the pilot is the Use's last job, after the tram, the tape, the
 	// repair, a pickup, the beacon and getting into the Veritech.
 	const carPress =
-		(used && inCar) ||
+		(inCar && (fromSaddle.offered ? fromSaddle.taps : used)) ||
 		(!inCar &&
 			!offer &&
 			!handPress &&
@@ -8929,9 +9263,6 @@ function stepBody(
 			!watching &&
 			!boardable(run, rules) &&
 			((picks && !fix) || (tapped && fix === 'repair' && !!run.noMachine)));
-	// Nobody gets on the Cyclone with nothing in its tank (#2897).
-	const dryPress = carPress && !inCar && bikeDry(run, rules);
-	const drivePress = carPress && !dryPress;
 	const firing = input.fire?.() ?? false;
 	// At a part (#3438) the feet are still and the look is free.
 	const footIntent = watching
@@ -8940,6 +9271,8 @@ function stepBody(
 			? { ...walk, forward: 0, right: 0, sprint: false, jump: false }
 			: walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
+	const alpha = rules.alphaHangar?.flight;
+	if (exitPress && alpha?.boards(run, rules)) return alpha.boarded(run, rules, read.throttle);
 	const clock = run.clock + STEP_MS;
 	const arrival = run.arrival && stepArrival(run.arrival, run.craft, STEP_MS).arrival;
 	// Only the run's own wake sets the speed bonus (#1977): a record's is dropped.
@@ -9120,7 +9453,11 @@ function stepBody(
 		const ride = rolled ? wheelHeight(rolled.step.craft.orientation) : null;
 		if (!lifted) step = keepOverFloor(craft, step, ride, guardian);
 		mode = step.mode;
-		const driven = drive(run, drivePress, footIntent, rules, (press || hold) && !watching);
+		const rode = drive(run, carPress, footIntent, rules, (press || hold) && !watching);
+		const walked = rode
+			? null
+			: foot(run, mode, step.craft, exitPress, footIntent, rules, holds, tramPress, clock);
+		const driven = rode ?? droppedOnto(run, walked!, footIntent, rules);
 		// Shoved or falling cars skid on in `skidded` once a tick, whatever this player flies (#1343, #2429, #3777).
 		const slid = driven?.cars;
 		const onFoot = driven
@@ -9131,7 +9468,7 @@ function stepBody(
 					tram: run.tramRide ?? null,
 					lift: undefined
 				}
-			: foot(run, mode, step.craft, exitPress, footIntent, rules, holds, tramPress, clock);
+			: walked!;
 		// Climbed in (#674): the spare is in their world from now on, and its
 		// brakes hold until the pilot opens the throttle past where they found it.
 		let hangar = run.hangar;
@@ -9251,7 +9588,8 @@ function stepBody(
 			onFoot.pilot && !watching && !onFoot.event?.boarded
 				? useHand(fixed, grab, picks, dropping, riding, rules)
 				: fixed;
-		if (salvaging?.told) return { ...handed2, scrap: salvaging.told };
+		if (parting?.told) return { ...handed2, scrap: parting.told };
+		if (mending?.told) return { ...handed2, ...mending.told };
 		if (mineHeld.plants && onFoot.pilot && !riding) return setMine(handed2, rules);
 		if (throwing?.throws && onFoot.pilot && !riding)
 			return rules.decoy!.code.throwCell(handed2, rules);
@@ -9272,7 +9610,9 @@ function stepBody(
 			(taped.cassette?.taken || fixed.repair?.taken || placed.beacon?.taken)
 				? { ...placed, run: owing(placed.run, true) }
 				: placed;
-		return tankStep(spent, dryPress, filling?.told ?? {}, run, rules);
+		const asks = !!rules.drive?.code.asksGas(footIntent, rules.drive.tuning);
+		const laid = fromSaddle.drops && spent.run.drive ? dropMine(spent, rules) : spent;
+		return tankStep(laid, asks, filling?.told ?? {}, run, rules);
 	}
 	let climbing = false;
 	const pilot = rules.autopilot;
@@ -9610,11 +9950,13 @@ function drive(
 	const riding = rideAlong(run, code);
 	if (riding) {
 		// The Accelerate button held since before it was the car's (#3294) does nothing until it is let go.
-		const ride = code.gasHeld(riding, !!intent?.gas, code.holdsWheels(riding.armour));
-		if (intent?.gas && ride.gasSpent) intent = { ...intent, gas: false };
+		const held = code.gasHeld(riding, !!intent?.gas, code.holdsWheels(riding.armour));
+		if (intent?.gas && held.gasSpent) intent = { ...intent, gas: false };
+		// Dry (#4095), a press of it only clicks.
+		const { drive: ride, clicked } = code.tryDry(held, code.asksGas(intent, tuning));
 		const car = kit.cars[ride.id]!;
 		// Off the street where it was parked; every car moved before it solid where it was left.
-		const world = code.carsWorld(foot.world, kit.cars, run.cars, ride.id);
+		const world = code.carsWorld(builtWorld(run, foot, rules), kit.cars, run.cars, ride.id);
 		// The Cyclone's armour (#2915): folding, its wheels are told what that wants; stood up, it walks.
 		const suit = code.moveArmour(run, ride, transform, intent, world, rules);
 		const armour = suit?.event && Object.keys(suit.event).length ? { armour: suit.event } : {};
@@ -9634,12 +9976,12 @@ function drive(
 		const stick = suit ? suit.intent : intent;
 		const bike = tuning.classes[d.cls].bike ? { bike: true as const } : {};
 		// Only once it has nearly stopped (#1344): at speed the press does nothing, and is not kept.
-		// Its tank dry (#2897), its rider is off it as soon as it has rolled to a stop.
+		// Its tank run dry (#2897), its rider is off it as soon as it has rolled to a stop.
 		// Nor up on a roof (#3299), where they could never get back to it.
 		// Jumped off at speed (#3816), the Cyclone rolls on by itself and its rider slides after it (#4042).
 		const jumps = press && jumpsOffNow(run, d, kit);
 		if (
-			(((press || d.dry) && code.slowEnoughToLeave(d)) || jumps) &&
+			(((press || d.dry === true) && code.slowEnoughToLeave(d)) || jumps) &&
 			!code.inArmour(d) &&
 			!code.perched(d, world, rules)
 		) {
@@ -9664,7 +10006,10 @@ function drive(
 		// The cars it may hit this step (#1343) are no walls to it: they give way (drive/impact).
 		const others = code.nearCars(kit.cars, run.cars, kit.condition, d, NEAR_CARS, tuning, kit.fuse);
 		const open = others.length
-			? code.carsWorld(foot.world, kit.cars, run.cars, [d.id, ...others.map((o) => o.car.id)])
+			? code.carsWorld(builtWorld(run, foot, rules), kit.cars, run.cars, [
+					d.id,
+					...others.map((o) => o.car.id)
+				])
 			: world;
 		const ran = code.stepDrive(
 			d,
@@ -9695,9 +10040,30 @@ function drive(
 		const smashed = ran.event.smashed?.length
 			? [...(run.smashed ?? []), ...ran.event.smashed.map((s) => s.id)]
 			: undefined;
+		// Into something solid, hard and head-on (#4093): its rider is thrown, and it goes down.
+		if (!run.opening && code.canThrow(d, tuning)) {
+			const how = code.crashed(d, now, ran.event, hit?.bump ?? 0, tuning.thrown);
+			const off = how && thrownOff(run, cars, now, how, rules);
+			if (off)
+				return {
+					pilot: off.pilot,
+					before: off.pilot,
+					drive: null,
+					cars: code.withMoved(cars, off.car),
+					event: { out: true, thrown: true, step, ...bike },
+					...armour,
+					...(smashed ? { smashed } : {})
+				};
+		}
 		// Pulled over backward (#3378): its rider is thrown, and it falls on its side.
 		if (tuning.wheelie && code.wentOver(now, tuning.wheelie)) {
-			const off = code.wipeout(now, car, world, pilot, foot.tuning, run.clock, tuning.wheelie);
+			const way = { x: now.vx, z: now.vz };
+			const speed = Math.hypot(way.x, way.z);
+			const off = code.canThrow(now, tuning)
+				? thrownOff(run, cars, now, { way, speed }, rules)
+				: !code.perched(now, world, rules)
+					? code.wipeout(now, car, world, pilot, foot.tuning, run.clock, tuning.wheelie)
+					: null;
 			if (off) {
 				const bump = Math.max(step.bump ?? 0, tuning.wheelie.wipeout.bump);
 				return {
@@ -9719,7 +10085,7 @@ function drive(
 			before: pilot,
 			drive: now,
 			cars,
-			event: { step, ...bike },
+			event: { step, ...bike, ...(clicked ? { clicked } : {}) },
 			...armour,
 			...(smashed ? { smashed } : {})
 		};
@@ -9727,8 +10093,24 @@ function drive(
 	if (!press || !pilot.grounded) return null;
 	const offer = offeredCar(run, rules, pilot);
 	if (!offer) return null;
+	return gotOnto(run, offer, pilot, intent, rules);
+}
+
+/** `pilot` in the saddle or the seat of `offer` from this step on: with a press, or out of the air at `fell` m/s (#4263). */
+function gotOnto(
+	run: Run,
+	offer: CarOffer,
+	pilot: Pilot,
+	intent: FootIntent | null,
+	rules: RunRules,
+	fell?: number
+): NonNullable<ReturnType<typeof drive>> {
+	const { code, tuning } = rules.drive!;
+	const got = code.boardCar(offer, run.cars, tuning, run.clock);
+	// With nothing in its tank (#4095) they are on it all the same.
+	const dry = got.seat === 'driver' && (fell === undefined ? bikeDry(run, rules) : tankDry(run));
 	const boarded = code.gasHeld(
-		code.boardCar(offer, run.cars, tuning, run.clock),
+		dry ? { ...got, dry: 'boarded' as const } : got,
 		!!intent?.gas,
 		true
 	);
@@ -9737,20 +10119,83 @@ function drive(
 		{ ...pilot, yaw: boarded.heading, facing: boarded.heading },
 		boarded,
 		code.STILL,
-		foot.tuning
+		rules.foot!.tuning
 	);
 	const event = {
 		in: {
 			runs: offer.runs,
 			seat: boarded.seat,
 			...(code.carNow(offer.car, run.cars).doorOpen ? { shut: true as const } : {}),
-			...(tuning.classes[boarded.cls].bike ? { bike: true as const } : {})
-		}
+			...(tuning.classes[boarded.cls].bike ? { bike: true as const } : {}),
+			...(dry ? { dry: true as const } : {}),
+			...(fell === undefined ? {} : { fell })
+		},
+		// The bike takes the landing on its wheels.
+		...(fell === undefined ? {} : { bike: true as const, step: { slide: 0, landed: fell } })
 	};
 	// Theirs to place from here on: no old parked record is left behind it for anyone to get into (#2427).
 	const cars =
 		boarded.drivenBy === undefined ? run.cars?.filter((c) => c.id !== boarded.id) : run.cars;
 	return { pilot: seated, before: seated, drive: boarded, cars, event };
+}
+
+/** The pilot down in the saddle of the Cyclone their fall ends on in this step (#4263, drive/saddleDrop), from `was` in the air to `now`; else null. */
+function droppedOnto(
+	run: Run,
+	{ pilot: now, event }: ReturnType<typeof foot>,
+	intent: FootIntent | null,
+	rules: RunRules
+): ReturnType<typeof drive> {
+	const kit = rules.drive;
+	const { foot: was } = run;
+	if (!kit?.tuning.saddleDrop || !rules.foot || !was || was.grounded || !now) return null;
+	if (event?.fatal || run.death.mia || run.tramRide || !flying(run.mission)) return null;
+	const { code, fall } = rules.foot;
+	// It saves nobody from a fall that kills (#1127).
+	const fell = (was.fallFrom ?? was.position.y) - now.position.y;
+	if (rules.death && code.fatalFall(fell, fall ?? null)) return null;
+	const street = streetWorld(run, rules);
+	const world = windowed(rules.ruins?.open(street, now.position) ?? street, run, rules);
+	const { cars, condition, tuning } = kit;
+	const offer = kit.code.fallsOnto(cars, run.cars, condition, was, now, tuning, world);
+	if (!offer) return null;
+	// Sat down, there is nothing left of the fall.
+	const down = { ...now };
+	delete (down as { fallFrom?: number }).fallFrom;
+	delete (down as { reaction?: unknown }).reaction;
+	return gotOnto(run, offer, down, intent, rules, -was.vy);
+}
+
+/**
+ * `run`'s rider thrown off `d` as `how` says (#4093, drive/thrown), and the bike going
+ * down; null where there is no room to come off. `moved`: the cars as this step
+ * has left them; `slides`: they have their skid still to do in this tick, before the next.
+ */
+function thrownOff(
+	run: Run,
+	moved: Run['cars'],
+	d: Drive,
+	how: Throw,
+	rules: RunRules,
+	slides = true
+): { readonly pilot: Pilot; readonly car: MovedCar } | null {
+	const kit = rules.drive;
+	const { foot } = rules;
+	const { foot: rider, clock } = run;
+	if (!kit || !foot || !rider || !kit.code.canThrow(d, kit.tuning)) return null;
+	const { code, cars, tuning } = kit;
+	const world = rules.ruins?.open(foot.world, d) ?? foot.world;
+	const perched = (at: Pick<Drive, 'x' | 'y' | 'z'>, open: FootSurroundings) =>
+		code.perched({ cls: d.cls, x: at.x, y: at.y, z: at.z }, open, rules);
+	return code.throwOff(
+		d,
+		{ world, cars, moved, slides, perched },
+		rider,
+		foot.tuning,
+		clock,
+		how,
+		tuning
+	);
 }
 
 /**
@@ -10011,7 +10456,7 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 		return kit.code.slowEnoughToLeave(run.drive) || jumpsOffNow(run, run.drive, kit)
 			? 'out'
 			: 'slow';
-	if (!pilot.grounded || pilot.tossed) return null;
+	if (!pilot.grounded || pilot.tossed || pilot.tumble) return null;
 	// The beacon's hint (`roof`) takes no press, and a pull (#3227), a throw (#2900), a fill (#3436)
 	// or a salvage (#3438, #3942) alone takes only the hold, its tap left over (#3343; `useAtOnce`
 	// has no taps, and a Veritech in reach comes first): the car may have it. A repair's tap is the
@@ -10022,11 +10467,12 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 			other === 'throw' ||
 			other === 'fill' ||
 			other === 'salvage' ||
+			other === 'uncover' ||
+			other === 'mendAlpha' ||
 			(other === 'repair' && !!run.noMachine)) &&
 		!rules.useAtOnce &&
 		!boardable(run, rules);
-	if (other && other !== 'roof' && !spare) return null;
-	if (bikeDry(run, rules)) return null;
+	if (other && other !== 'roof' && other !== 'mendShort' && !spare) return null;
 	const offer = offeredCar(run, rules, pilot);
 	return offer ? (offer.runs ? 'in' : 'dead') : null;
 }
@@ -10215,12 +10661,16 @@ function foot(
  * player moved gone from its spot and solid where it was left.
  */
 export function streetWorld(run: Run, rules: RunRules): FootSurroundings {
-	const kit = rules.foot;
-	if (!kit) return NOWHERE;
+	if (!rules.foot) return NOWHERE;
+	const world = builtWorld(run, rules.foot, rules);
 	return rules.drive && run.cars?.length
-		? rules.drive.code.carsWorld(kit.world, rules.drive.cars, run.cars)
-		: kit.world;
+		? rules.drive.code.carsWorld(world, rules.drive.cars, run.cars)
+		: world;
 }
+
+/** The world on foot without its cars, the Alpha Fighter where somebody left it (#4473). */
+const builtWorld = (run: Run, kit: NonNullable<RunRules['foot']>, rules: RunRules) =>
+	rules.alphaHangar?.flight.aroundIt(run, kit.world) ?? kit.world;
 
 /** `world` with the run's broken windows open to go through (#2896), where the rules have it so. */
 export function windowed(world: FootSurroundings, run: Run, rules: RunRules): FootSurroundings {
@@ -10249,6 +10699,7 @@ function handShot(was: RunStep, input: RunInput, rules: RunRules, zoom?: CameraZ
 		!run.tramRide &&
 		!run.lift &&
 		!pilot.tossed &&
+		!pilot.tumble &&
 		!run.death.mia &&
 		!pilot.radar?.on &&
 		!hallucinationDisarms(run.hallucination) &&
@@ -10424,7 +10875,7 @@ function settleLying(step: RunStep, rules: RunRules): RunStep {
 	const t = rules.hand?.tuning;
 	const dropped = hand.dropped.map((d) => {
 		// A cell still where the town laid it (#2897) lies on the open ground.
-		if (d.item.kind === 'cell' && d.item.spot !== undefined) return d;
+		if (d.item.kind === 'cell' && (d.item.spot ?? d.item.hive) !== undefined) return d;
 		const at = settled(d.at, world, t, still);
 		return at === d.at ? d : { ...d, at };
 	});

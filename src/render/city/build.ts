@@ -292,16 +292,11 @@ export function buildCity(
 	// farDoorView): the frame is drawn here, the opening left for them.
 	const opens = new Set(storeyOpenings(layout).map((o) => `${o.onto.index}:${o.out}`));
 	layout.bridges.forEach((b, i) =>
-		owned(
-			(b.x0 + b.x1) / 2,
-			(b.z0 + b.z1) / 2,
-			owners ? owners.against(b, b.y, 1.5) : NONE,
-			(g) => {
-				bridge(g, b);
-				for (const d of doors)
-					if (d.bridge === i) bridgeDoor(g, d, !opens.has(`${d.bridge}:${d.out}`));
-			}
-		)
+		owned((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, owners ? owners.bridge(b) : NONE, (g) => {
+			bridge(g, b);
+			for (const d of doors)
+				if (d.bridge === i) bridgeDoor(g, d, !opens.has(`${d.bridge}:${d.out}`));
+		})
 	);
 	if (layout.highway) highway(tile, layout.highway);
 	// The doors are in the ship's walls: none where the place has no walls (#2808).

@@ -74,8 +74,9 @@ describe('the pilot on foot (#222)', () => {
 		// Set down facing +x, the look along +z: running forward swings it to the look.
 		const start = { ...createPilot({ x: 0, y: 0, z: 0 }, Math.PI / 2), yaw: 0 };
 		expect(go(start, run(0, 1), 1).pilot.facing).toBeCloseTo(0, 3);
-		// Standing still, it stays as it was.
-		expect(go(start, STAND_STILL, 1).pilot.facing).toBeCloseTo(Math.PI / 2, 6);
+		// Standing still, a look the neck can reach leaves it as it was (#4080: ./footPoses.test for one it can't).
+		const near = { ...start, yaw: Math.PI / 2 - 0.8 };
+		expect(go(near, STAND_STILL, 1).pilot.facing).toBeCloseTo(Math.PI / 2, 6);
 	});
 
 	it('with ?strafe=off, turns the body to the way it runs, as before', () => {

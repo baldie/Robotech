@@ -28,10 +28,12 @@ import { isOff, soldierPose, type SoldierStage } from '../earth/soldierPose';
 import { isRoyalStage, royalPose, type RoyalStage } from '../earth/royalPose';
 import { isTrooperOff, trooperPose, type TrooperStage } from '../earth/trooperPose';
 import { enforcerPose, isEnforcerStage, type EnforcerStage } from '../earth/enforcerPose';
-import { bunchPose, isBunch, isBunchLevel, type BunchStage } from '../earth/bunchPose';
+import { bunchPose, isAfoot, isBunch, isBunchLevel, type BunchStage } from '../earth/bunchPose';
 import { isRegisStage, regisPose, type RegisStage } from '../earth/regisPose';
 import { isSwarmStage, swarmPose, type SwarmStage } from '../earth/swarmPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
+import { isLastWreck, type LastWreck } from '../earth/lastWreck';
+import { hangarPose, isHangarState, type HangarStage } from '../earth/alphaHangarPose';
 import { isScrapStage, scrapPose, type ScrapStage } from '../earth/scrapPose';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
@@ -51,7 +53,6 @@ import {
 	type Run,
 	type RunRules
 } from '../run';
-import { isLineId, type LineId } from '../nudge/lines';
 import { furthestHangar } from '../spare/spare';
 import { createLift } from '../spacy/lift';
 
@@ -118,6 +119,8 @@ export type StartStage =
 	| { readonly kind: 'flower'; readonly patch: number; readonly tornMs: number | null }
 	/** `?shotscrap=<kind>[:<state>]` (#3438, earth/scrapPose). */
 	| ScrapStage
+	/** `?shothangar=<state>` (#4362, earth/alphaHangarPose). */
+	| HangarStage
 	/** `?shotpeek=<house>:<side>` (#3237): the Earth town's Scout just come to that side of that house, to peek in. */
 	| PeekStage
 	/** `?shotbleed=<x>:<z>:<yaw>` (#3236): the Earth town's Scouts one badly hurt there, and one dead beside it. */
@@ -296,8 +299,8 @@ export interface RunStart {
 	readonly carried?: Carried;
 	/** The opening on Earth has been played this visit (#2913): the run starts where it ends. Absent: it plays, where there is one. */
 	readonly opened?: true;
-	/** The lines of mission text this device has done what they ask of (#3829, core/nudge/told). Absent: none. */
-	readonly told?: readonly LineId[];
+	/** What the run before left in the Earth town (#4018, earth/lastWreck). Absent: nothing. */
+	readonly wreck?: LastWreck;
 }
 
 /**
@@ -324,8 +327,8 @@ export function startRun(rules: RunRules, start: RunStart): Run {
 	}
 	// The opening (#2913) keeps it for the waves in town.
 	if (carried && run.opening) run = { ...run, opening: { ...run.opening, carried } };
-	if (start.told && run.nudge) run = { ...run, nudge: { ...run.nudge, told: start.told } };
 	if (start.opened) run = rules.opening?.code.skipped(run, rules) ?? run;
+	if (start.wreck) run = rules.scrap?.code.layWreck(run, rules, start.wreck) ?? run;
 	for (const stage of start.stages) run = staged(run, rules, stage);
 	return run;
 }
@@ -362,6 +365,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return atTruckBack(r, rules, stage.truck);
 		case 'scrap':
 			return scrapPose(r, rules, stage);
+		case 'hangar':
+			return hangarPose(r, rules, stage);
 		case 'flower':
 			return atFlower(r, rules, stage.patch, stage.tornMs);
 		case 'peek':
@@ -677,6 +682,8 @@ function isStage(x: unknown): x is StartStage {
 			return isFinite(x['truck']);
 		case 'scrap':
 			return isScrapStage(x);
+		case 'hangar':
+			return isHangarState(x['state']);
 		case 'flower':
 			return isFinite(x['patch']) && (x['tornMs'] === null || isFinite(x['tornMs']));
 		case 'peek':
@@ -684,7 +691,12 @@ function isStage(x: unknown): x is StartStage {
 		case 'bleed':
 			return isFinite(x['x']) && isFinite(x['z']) && isFinite(x['yaw']);
 		case 'bunch':
-			return isBunch(x['count']) && (x['level'] === undefined || isBunchLevel(x['level']));
+			return (
+				isBunch(x['count']) &&
+				(x['level'] === undefined || isBunchLevel(x['level'])) &&
+				(x['claw'] === undefined || x['claw'] === true) &&
+				(x['afoot'] === undefined || isAfoot(x['afoot']))
+			);
 		case 'soldier':
 			return isOff(x['off']);
 		case 'trooper':
@@ -778,7 +790,7 @@ export function isRunStart(x: unknown): x is RunStart {
 		(x['meters'] === undefined || isMeters(x['meters'])) &&
 		(x['carried'] === undefined || isCarried(x['carried'])) &&
 		(x['opened'] === undefined || x['opened'] === true) &&
-		(x['told'] === undefined || (Array.isArray(x['told']) && x['told'].every(isLineId))) &&
+		(x['wreck'] === undefined || isLastWreck(x['wreck'])) &&
 		Array.isArray(x['stages']) &&
 		x['stages'].every(isStage)
 	);

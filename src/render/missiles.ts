@@ -21,6 +21,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '../core/math';
 import { MISSILE_SLOTS, type MissileState } from '../core/missile/missile';
 import { WORLD_GROUP } from './groups';
+import { createCircus } from './missileCircus';
 
 /** The look, in one place (taste: colour-lighting, ship-and-log). Metres and ms. */
 export const MISSILE_LOOK = {
@@ -121,6 +122,8 @@ export interface MissileView {
 	 * flying), drawn `alpha` of the way from their last step to this one,
 	 * advance by `dtMs`, and redraw facing `eye`; `pixel` is radians a pixel.
 	 * `size`: against the Veritech's own, for something smaller's (the Cyclone's, #2915).
+	 * `circus`: drawn curling round one another on their way (#4088, ./missileCircus),
+	 * given where the foe of an id is; absent, just where core has them.
 	 */
 	frame(
 		state: MissileState | null,
@@ -128,7 +131,8 @@ export interface MissileView {
 		dtMs: number,
 		eye: Vec3,
 		pixel: number,
-		size?: number
+		size?: number,
+		circus?: ((id: number) => Vec3 | null) | null
 	): void;
 	/** A restart: nothing left in the air. */
 	reset(): void;
@@ -215,6 +219,7 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 	/** The view's own clock, ms: the smoke ages on it. */
 	let clock = 0;
 	let scale = 1;
+	const curls = createCircus();
 
 	// Scratch, reused every frame.
 	const tip = { x: 0, y: 0, z: 0 };
@@ -365,7 +370,7 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 	}
 
 	return {
-		frame(state, alpha, dtMs, eye, pixel, size = 1) {
+		frame(state, alpha, dtMs, eye, pixel, size = 1, circus = null) {
 			clock += dtMs;
 			scale = size;
 			let anyStar = false;
@@ -382,6 +387,7 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 					tip.x = m.before.x + (m.position.x - m.before.x) * alpha;
 					tip.y = m.before.y + (m.position.y - m.before.y) * alpha;
 					tip.z = m.before.z + (m.position.z - m.before.z) * alpha;
+					if (circus) curls.bend(tip, i, m, alpha, dtMs, m.homing ? circus(m.on) : null);
 					lay(trail);
 					head = drawStar(
 						i,

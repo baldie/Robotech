@@ -1,11 +1,12 @@
 /**
  * MIA silences the world (#637): when the MIA screen appears (core/death,
  * ui/hud/mia), every environmental sound fades out, and the next run brings
- * it back. The radar, the car alarms, the city's bed, Minmei's song, the
- * foes, the guns and impacts, glass, collapse, trees and the SDF-1's alarm all
- * play through the two contexts' masters (ui/engineAudio, ui/shieldAudio),
- * which the hush takes down with the mute. The killing blow's own explosion
- * plays past it: it is the MIA's sound. The soundtrack is not the world's.
+ * it back. The radar, the car alarms, the city's bed, the foes, the guns and
+ * impacts, glass, collapse, trees and the SDF-1's alarm all play
+ * through the two contexts' masters (ui/engineAudio, ui/shieldAudio), which
+ * the hush takes down with the mute. The killing blow's own explosion plays
+ * past it: it is the MIA's sound. Music is not the world's: the soundtrack,
+ * Minmei's song and the hallucination's each fade out over five seconds (#4287).
  *
  * Standard; `?miahush=off` is the kill switch.
  */

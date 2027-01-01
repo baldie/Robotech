@@ -18,26 +18,26 @@
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Pilot } from '../onfoot/pilot';
-import { TOSSED, type Tossed } from '../onfoot/tossed';
+import { pressless, TOSSED, type Tossed } from '../onfoot/tossed';
 import type { PlayerId } from '../players/id';
 import { applyHit, pilotInvincible, type Run, type RunInput, type RunRules } from '../run';
-import { scoutUp, type Scout } from './scout';
+import { scoutUp, TROOPER_EYE, TROOPER_SCALE, type Scout } from './scout';
 import type { TrooperMind } from './trooper';
 
 export const GRAB = {
 	/** It takes hold of somebody whose middle is this near its own (m), and no more than this above or below its feet. */
-	reach: 4.6,
-	high: 1.6,
+	reach: 5.6 * TROOPER_SCALE,
+	high: 2.1 * TROOPER_SCALE,
 	/** ...no further round from the way it faces than this (radians). */
 	arc: 0.6,
 	/** Nearer than this (m) it walks in for it, to `stand` from them, for no longer than `closeMs`. */
 	lunge: 10,
-	stand: 3.4,
+	stand: 4.2 * TROOPER_SCALE,
 	closeMs: 3500,
 	/** Its claw comes up this long before it closes (ms): the time there is to run. */
 	raiseMs: 550,
 	/** Where it holds them, their soles from its feet (m): to its left, ahead, up. */
-	hold: { side: 1.1, ahead: 1.75, up: 2.6 },
+	hold: { side: 1.5 * TROOPER_SCALE, ahead: 2.05 * TROOPER_SCALE, up: 3.8 * TROOPER_SCALE },
 	/** They have this long to break free (ms): this many presses, and it squeezes back this share of them a second. */
 	windowMs: 3000,
 	presses: 7,
@@ -125,6 +125,14 @@ export function letGo(own: TrooperMind, restMs: number = GRAB.restMs): TrooperMi
 	return { ...rest, grabRestMs: restMs, fireRestMs };
 }
 
+/** Taken hold of in the middle of a roll (#4093), it is over. */
+function withoutTumble(foot: Pilot): Pilot {
+	if (!foot.tumble) return foot;
+	const { tumble: _, ...rest } = foot;
+	void _;
+	return rest;
+}
+
 /** What it goes by to take hold of somebody. */
 interface Reaching {
 	/** Whether it sees them, on ground of its own, with nothing else to do. */
@@ -163,7 +171,7 @@ export function stepGrab(
 	const chest = grasp && { ...grasp.at, y: grasp.at.y + 1.1 };
 	/** From its own eye to them, and from there up to its claw. */
 	const open = () =>
-		clear({ ...s.position, y: s.position.y + 3.5 }, chest!) && clear(chest!, holdAt(s));
+		clear({ ...s.position, y: s.position.y + TROOPER_EYE }, chest!) && clear(chest!, holdAt(s));
 	switch (was?.phase) {
 		case 'throw':
 			return ms < GRAB.throw.ms ? { grab: { ...was, ms } } : { restMs: GRAB.restMs };
@@ -229,11 +237,7 @@ export function gripped(
 	const { foot } = run;
 	const holder = holderOf(run);
 	if (!foot || run.drive || run.death.mia || (!holder && !foot.tossed)) return null;
-	const pressed = input.exit?.() ?? false;
-	const tap = input.exitTap?.() ?? false;
-	const held = input.exitHeld?.() ?? false;
-	// The last press's release is still to come, and is nothing's (#1564): owed till it does.
-	const tapOwed = (pressed || !!run.tapOwed) && !tap && !held;
+	const { pressed, tapOwed, input: quiet } = pressless(input, !!run.tapOwed);
 	let { scouts } = run;
 	let tossed: Tossed | undefined = foot.tossed;
 	let thrown: Partial<Pilot> = {};
@@ -265,34 +269,11 @@ export function gripped(
 	const next: { -readonly [K in keyof Run]: Run[K] } = {
 		...spared(run, Math.max(safeMs, 2 * STEP_MS)),
 		...(scouts ? { scouts } : {}),
-		foot: { ...foot, ...thrown, ...(tossed ? { tossed } : {}) },
+		foot: { ...withoutTumble(foot), ...thrown, ...(tossed ? { tossed } : {}) },
 		tapOwed
 	};
 	if (!tapOwed) delete next.tapOwed;
-	const nothing = (read?: () => boolean) => () => {
-		read?.();
-		return false;
-	};
-	return {
-		run: next,
-		input: {
-			...input,
-			exit: () => false,
-			exitTap: () => false,
-			exitHeld: () => false,
-			fire: () => false,
-			transform: nothing(input.transform),
-			hold: nothing(input.hold),
-			battloid: nothing(input.battloid),
-			missile: nothing(input.missile),
-			shoot: nothing(input.shoot),
-			drop: nothing(input.drop),
-			buy: (item) => {
-				input.buy?.(item);
-				return false;
-			}
-		}
-	};
+	return { run: next, input: quiet };
 }
 
 /**

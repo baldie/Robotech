@@ -920,6 +920,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'earth/crates.ts#leftCrates': 'earth/crates.test.ts',
 	// What was left for its scrap (#3438, #3444): clear of all that stands, before no window, in reach on foot.
 	'earth/scrapLeft.ts#leftScrap': 'earth/scrap.checks.ts',
+	// The Invid hive's crater (#4365): among the ruins, off the streets, the houses and all that is laid there.
+	'earth/hive.ts#placeHive': 'earth/hive.test.ts',
 	'earth/alphaWreck.ts#alphaPlacement': 'earth/salvageProps.test.ts',
 	'earth/officeStair.ts#officeAcPlacement': 'earth/salvageProps.test.ts',
 	// The barricades (#3270): clear of all that stands, each with a way round.
@@ -1027,8 +1029,6 @@ export const NOT_PLACERS: Readonly<Record<string, string>> = {
 	'city/treeSpots.ts#unplantedTree': 'says which trees dressCity leaves out; places none',
 	'city/alleys.ts#alleyOwners':
 		'maps each alley piece already placed to its building (#3775): reads, places nothing',
-	'earth/officeStair.ts#officeOwners':
-		'maps the AC cluster already placed to its office (#3444): reads, places nothing',
 	'continue/continue.ts#carriedOf':
 		'the score a won run carries to the next level (#2907): reads, places nothing',
 	'hand/hand.ts#carriedHere':

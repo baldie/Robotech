@@ -1,3 +1,23 @@
+This model is two makers' work: IronBob's body, with BrunoJavierLorenzaLE3's
+two shoulder guns (#4289).
+
+THE BODY
+
+Model Information:
+* title:	not confirmed (the download's folder is named "invid-trooper-wip")
+* source:	Cults design 583490, https://cults3d.com/:583490
+* author:	IronBob
+
+Model License:
+* license type:	CC-BY (Creative Commons Attribution; its version is not known)
+* requirements:	Author must be credited.
+
+This is a modified version (#4289): turned from a 3D-printing file into a game
+model, slimmed down, its feet cut short inside, painted, made to move and given
+the guns below by tools/assets/blender/shock_trooper.py.
+
+THE TWO SHOULDER GUNS
+
 Model Information:
 * title:	Invid Shocktrooper / Trooper, articulate (Robotech)
 * source:	Cults, https://cults3d.com (the maker's page is not known)
@@ -7,9 +27,9 @@ Model License:
 * license type:	MIT (https://cults3d.com/en/licenses/#mit)
 * requirements:	The copyright line and the text below travel with every copy.
 
-This is a modified version (#3246): turned from the 15 parts of a 3D-printing file
-into a game model, put together, slimmed down, painted and made to move by
-tools/assets/blender/shock_trooper.py.
+This is a modified version (#3246, #4289): the gun and its mount, two of the 15
+parts of a 3D-printing file, resized, slimmed down, painted and put on the body
+above by tools/assets/blender/shock_trooper.py.
 
 MIT License
 

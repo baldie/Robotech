@@ -8,8 +8,8 @@
 import { SIDEWALK } from '../city/layout';
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
-import { softGround } from './softGround';
 import { TROOPER, trooperAt } from './trooper';
+import { trooperSoft } from './trooperGround';
 
 export interface TrooperStage {
 	readonly kind: 'trooper';
@@ -30,7 +30,7 @@ export function trooperPose(run: Run, rules: RunRules, { off }: TrooperStage): R
 	if (!kit?.troopers) return run;
 	if (off <= 10) return upClose(run, rules, off);
 	const { layout, world } = kit.world;
-	const soft = softGround(layout, world);
+	const soft = trooperSoft({ layout, world });
 	const [main] = layout.streets;
 	const edge = main!.width / 2 + SIDEWALK - 1;
 	// The first yard along the main street with an open lawn before them, and one to come from.

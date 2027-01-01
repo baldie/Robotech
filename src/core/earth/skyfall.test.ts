@@ -21,7 +21,7 @@ import { tremorShake } from './tremors';
 import { invidCount } from './waveCounts';
 
 const third = skyRules(5, '&wave=3');
-const crowd = skyRules(5, '&wave=8&bigger=waves');
+const crowd = skyRules(5, '&wave=5&bigger=waves');
 const up = (run: Run) => (run.scouts ?? []).filter(scoutUp);
 const spots = (run: Run) => (run.cars ?? []).map(({ x, z }) => ({ x, z }));
 
@@ -97,7 +97,7 @@ describe('a wave out of the sky (#3431)', () => {
 			}
 		});
 		expect(left).toBe(0);
-		expect(downs).toHaveLength(invidCount(7));
+		expect(downs).toHaveLength(invidCount(4));
 		downs.forEach((d, i) => {
 			expect(d.at).toBeGreaterThan(20);
 			expect(openSand(crowd, spots(d.run), d), JSON.stringify([d.x, d.z])).toBe(true);
@@ -112,7 +112,7 @@ describe('a wave out of the sky (#3431)', () => {
 		// Out on the sand, right between the two bunches, an Invid dying of their shots included.
 		const at = { x: 150, z: 200 };
 		const { downs } = untilDown(skyRun(crowd, at), crowd);
-		expect(downs).toHaveLength(invidCount(7));
+		expect(downs).toHaveLength(invidCount(4));
 		for (const d of downs) {
 			const s = d.run.scouts!.find((o) => o.id === d.id)!;
 			expect(s.alert).toEqual(createAlert());
@@ -161,13 +161,13 @@ describe('a wave out of the sky (#3431)', () => {
 	});
 
 	it('drops an Enforcer shot dead on its way down, shakes the ground on impact, and clears drop (#3773)', () => {
-		const tenth = skyRules(5, '&wave=10&bigger=waves');
-		const mid = play(skyRun(tenth), 25, tenth);
-		const low = play(mid, 12, tenth);
+		const sixth = skyRules(5, '&wave=6&bigger=waves');
+		const mid = play(skyRun(sixth), 25, sixth);
+		const low = play(mid, 12, sixth);
 		const enforcerIn = (run: Run): Scout => run.scouts!.find((o) => o.kind === 'enforcer')!;
 
 		// Tough: a chip does not bring it down.
-		const chipped = play(kill(mid, tenth, enforcerIn(mid).id, 0.25), 0.1, tenth);
+		const chipped = play(kill(mid, sixth, enforcerIn(mid).id, 0.25), 0.1, sixth);
 		expect(scoutUp(enforcerIn(chipped))).toBe(true);
 		expect(inSky(enforcerIn(chipped))).toBe(true);
 
@@ -178,17 +178,17 @@ describe('a wave out of the sky (#3431)', () => {
 			const e = enforcerIn(start);
 			expect(inSky(e), label).toBe(true);
 			expect(e.position.y, label).toBeGreaterThan(minY);
-			const landTremors: {
-				readonly at: { x: number; y: number; z: number };
-				readonly speed: number;
-			}[] = [];
+			// Its body hitting the ground stands for the landing, once (#4167).
+			const crashes: { readonly x: number; readonly y: number; readonly z: number }[] = [];
+			const landTremors: number[] = [];
 			const stepTremors: number[] = [];
 			const heavySteps: number[] = [];
 			const touched: { x: number; y: number; z: number }[] = [];
-			const end = play(kill(start, tenth, e.id, e.health.max), 10, tenth, (step) => {
+			const end = play(kill(start, sixth, e.id, e.health.max), 10, sixth, (step) => {
 				for (const t of step.tremors ?? []) {
 					if (t.who !== 'enforcer') continue;
-					if (t.kind === 'land') landTremors.push({ at: t.at, speed: t.speed });
+					if (t.kind === 'land') landTremors.push(step.run.clock);
+					if (t.kind === 'crash') crashes.push(t.at);
 					if (t.kind === 'step') stepTremors.push(step.run.clock);
 				}
 				if (step.scouts?.heavy?.steps?.length) heavySteps.push(step.run.clock);
@@ -200,17 +200,16 @@ describe('a wave out of the sky (#3431)', () => {
 			expect(end.waves!.kills, label).toBe(1);
 			expect(still.position.y, label).toBeLessThan(2);
 			expect(still.flight ?? still.drop, label).toBeUndefined();
-			expect(landTremors, label).toHaveLength(1);
+			expect(crashes, label).toHaveLength(1);
+			const [at] = crashes;
 			expect(
-				tremorShake(
-					{ ...landTremors[0]!.at, z: landTremors[0]!.at.z - 50 },
-					{ kind: 'land', who: 'enforcer', ...landTremors[0]! }
-				),
+				tremorShake({ ...at!, z: at!.z - 50 }, { kind: 'crash', who: 'enforcer', at: at! }),
 				label
 			).toBeGreaterThan(0);
+			expect(landTremors, label).toEqual([]);
 			expect(stepTremors, label).toEqual([]);
 			expect(heavySteps, label).toEqual([]);
-			expect(touched, label).toHaveLength(1);
+			expect(touched, label).toEqual([]);
 		}
 	});
 
@@ -227,13 +226,15 @@ describe('a wave out of the sky (#3431)', () => {
 		const chief = up(run).find((s) => s.kind === 'soldier')!;
 		expect(inSky(chief)).toBe(true);
 		expect(up(run).some((s) => !s.kind && apart(s.position, chief.position) < 25)).toBe(true);
-		const { run: down } = untilDown({ ...run, scouts: [chief] }, crowd);
+		const { downs } = untilDown({ ...run, scouts: [chief] }, crowd);
+		const down = downs[0]!.run;
 		const landed = play(down, 1, crowd).scouts![0]!;
 		expect(landed.flight).toBeUndefined();
-		const later = play(down, 30, crowd).scouts![0]!;
+		// Before it has rested enough to fly (#4163).
+		const later = play(down, 18, crowd).scouts![0]!;
 		expect(later.speed).toBeCloseTo(1.5, 1);
 		const out = (s: Scout) => outwards(s.position.x, s.position.z);
-		expect(out(landed) - out(later)).toBeGreaterThan(35);
+		expect(out(landed) - out(later)).toBeGreaterThan(20);
 	});
 
 	it('is lights first, then shapes: no body till well on the way down, and all of them before they land', () => {
@@ -309,8 +310,8 @@ describe('a wave out of the sky (#3431)', () => {
 			return after.waves!.phase === 'won' ? endlessRun(after) : after;
 		};
 		run = fellHouse(clearToQuiet(run), rules, 2);
-		// Reach the lull before wave 19 (index 18), which spawns Scouts, Soldier, Shock Troopers, Enforcer and Royals.
-		while (run.waves!.index < 17) {
+		// Reach the lull before wave 11 (index 10), which spawns Scouts, Soldier, Shock Troopers, Enforcer and Royals.
+		while (run.waves!.index < 9) {
 			const fighting = stepRun(
 				stepRun(run, hands({ ready: () => true }), rules).run,
 				hands(),
@@ -318,7 +319,7 @@ describe('a wave out of the sky (#3431)', () => {
 			).run;
 			run = clearToQuiet(fighting);
 		}
-		expect(run.waves).toMatchObject({ index: 17, phase: 'quiet' });
+		expect(run.waves).toMatchObject({ index: 9, phase: 'quiet' });
 		openGroundOf(world.layout, world.world, fallen);
 		soldierGround(world.layout, world.world, fallen);
 		enforcerGround(world.layout, world.world, fallen);
@@ -328,7 +329,7 @@ describe('a wave out of the sky (#3431)', () => {
 			const r1 = stepRun(run, hands({ ready: () => true }), rules).run;
 			return stepRun(r1, hands(), rules).run;
 		});
-		expect(spawned.waves).toMatchObject({ index: 18, phase: 'fighting' });
+		expect(spawned.waves).toMatchObject({ index: 10, phase: 'fighting' });
 		const kinds = new Set(up(spawned).map((s) => s.kind ?? 'scout'));
 		expect(kinds).toEqual(
 			new Set(['scout', 'soldier', 'shockTrooper', 'enforcer', 'royalCommand'])

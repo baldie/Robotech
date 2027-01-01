@@ -27,19 +27,22 @@ import { roofDressing, type RoofMemory } from '../city/roofs';
 import type { SpawnPose } from '../sdf1';
 import type { Locale } from '../world/locale';
 import { COVER, greenAt, RINGS, townLand } from './land';
+import { atHangar, hangarApron, hangarPlan, layHangar } from './alphaHangar';
 import { layAlphaWreck } from './alphaWreck';
 import { atOfficeStair, pickOffice } from './officeStair';
 import { BLOCKS, downtownOf, homeZonesOf, lanesOf, layHomes } from './homeBlocks';
 import { layRuins } from './ruinBlocks';
 import { layYards } from './yards';
 import { LEFT } from './leftStreets';
-import { layFlowers } from './flowers';
+import { layFlowers, PATCH } from './flowers';
+import { atGarage } from './garage';
+import { atHive, hiveFlowersOff, hiveRects, layHive, placeHive } from './hive';
 import { atMesa, fromMesa, pickMesaStart, YARD_START } from './mesa';
 import { layMesa } from './mesaWorld';
 import { openingStart } from './opening';
 import { OPEN_GROUND } from './openGround';
 import { STORM } from './storm';
-import { layStops } from './trucks';
+import { atTruck, layStops } from './trucks';
 import { chaseStart } from './invidWaves';
 
 /** The ground reaches this far past where the storm is drawn standing (m), so sand meets its foot. */
@@ -445,12 +448,14 @@ function propsOf(
 	return out;
 }
 
-/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there, or with the `opening` (#2913). `flowers` false: no Flower of Life in it (#3227); `barricades` false: none in its streets (#3270). */
+/** The town for `seed`: the same seed, the same town. `yard`: with the yard beyond the mesa (#2905), for a run that starts there, or with the `opening` (#2913). `flowers` false: no Flower of Life in it (#3227); `barricades` false: none in its streets (#3270). `wholeGas`: its gas stations stand whole (#4019), for pumps that blow. `alphaHives`: with the Alpha Fighter's hangar (#4362). With it, the Invid hive in its crater too (#4365). */
 export function townLayout(
 	seed: number,
 	yard: boolean | 'opening' = false,
 	flowers = true,
-	barricades = true
+	barricades = true,
+	wholeGas = false,
+	alphaHives = false
 ): CityLayout {
 	const rnd = seeded((seed ^ 0x2889ea27) >>> 0);
 	const plan = streetsOf(rnd);
@@ -466,7 +471,12 @@ export function townLayout(
 	const { buildings: withOffice, officeStair } = pickOffice(seed, residential, roads);
 	// Standing ruins further out (#3405): appended after the houses so house indices stay intact,
 	// and laid before props, land, garages, trucks, flowers and yards so all keep clear of them.
-	const ruins = layRuins(seed, plan.main, plan.sides, roads, withOffice);
+	// The hive (#4365) before them, so that they fill in round its crater.
+	const start = townSpawn().position;
+	const lots = withOffice.map((b) => b.lot);
+	const crater = alphaHives ? placeHive(seed, [...roads, ...lots], start) : null;
+	const laid = crater && layHive(seed, crater, [...roads, ...lots]);
+	const ruins = layRuins(seed, plan.main, plan.sides, roads, withOffice, wholeGas, laid?.hive);
 	const buildings = [...withOffice, ...ruins];
 	const memory: RoofMemory = [];
 	const roofs = buildings
@@ -477,15 +487,35 @@ export function townLayout(
 				: roofDressing(seed, i, b, EARTH_TOWN.castTop, memory, PALETTE.length)
 		)
 		.filter((p) => ROOF_KINDS.has(p.kind));
-	const left = propsOf(seed, rnd, streets, buildings).filter(
-		(p) => !atOfficeStair(officeStair, p.x, p.z, 1.5)
-	);
 	const houses = buildings.map((b) => b.lot);
-	const occupied = [...houses, officeStair.rect];
-	const land = townLand(seed, EARTH_TOWN.ground, roads, occupied, left).filter(
+	const hiveGround = laid ? hiveRects(laid.hive) : [];
+	// The hangar with the Alpha Fighter in it (#4362): off all that is built, and everything from here on off it.
+	const hangar = alphaHives
+		? layHangar({
+				seed,
+				streets,
+				roads,
+				built: [...houses, officeStair.rect, ...hiveGround]
+			})
+		: undefined;
+	const left = propsOf(seed, rnd, streets, buildings).filter(
+		(p) =>
+			!atOfficeStair(officeStair, p.x, p.z, 1.5) &&
+			!atHangar(hangar, p.x, p.z, 1.5) &&
+			// Nothing of the town's stands in the crater, but what is up on a roof.
+			!atHive(laid?.hive, p.x, p.z, 2)
+	);
+	const built = [
+		...houses,
+		officeStair.rect,
+		...(hangar ? [hangarPlan(hangar), hangarApron(hangar)] : [])
+	];
+	const occupied = [...built, ...hiveGround];
+	const ground = townLand(seed, EARTH_TOWN.ground, roads, occupied, left).filter(
 		// No dune in the mesa, nor before its mouth (#2905).
 		({ kind, box: { center: c, half } }) => kind !== 'dune' || !atMesa(c.x, c.z, half.x)
 	);
+	const land = laid ? [...ground, ...laid.land] : ground;
 	const town = {
 		streets,
 		roads,
@@ -493,11 +523,19 @@ export function townLayout(
 		props: left,
 		land,
 		pavement: SIDEWALK,
-		start: townSpawn().position
+		start
 	};
 	// Last of all (#2902, #2903, #3435), off everything else in it: three shared stops (garage + truck + kit), and the flowers (#3227) off them.
 	const { garages, trucks } = layStops(town);
-	const grown = layFlowers({ ...town, seed, garages, trucks });
+	const own = layFlowers({ ...town, seed, garages, trucks });
+	// The hive's after the town's own, which keep their places in `Flowers.torn`.
+	const wild = laid
+		? hiveFlowersOff(laid, [...roads, ...built]).filter(
+				(p) =>
+					!atGarage(garages, p.x, p.z, PATCH.spread) && !atTruck(trucks, p.x, p.z, PATCH.spread)
+			)
+		: [];
+	const grown = [...own, ...wild];
 	const base: CityLayout = {
 		seed,
 		streets,
@@ -508,9 +546,11 @@ export function townLayout(
 		garages,
 		trucks,
 		officeStair,
+		...(hangar ? { hangar } : {}),
 		...(flowers ? { flowers: grown } : {}),
 		...(barricades ? { barricades: true as const } : {}),
 		mesa: layMesa(!!yard, yard === 'opening'),
+		...(laid ? { hive: laid.hive } : {}),
 		bridges: [],
 		signs: [],
 		// The type wants one; the locale says there is none, and nothing draws it.

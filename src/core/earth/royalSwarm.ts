@@ -12,7 +12,7 @@
 import { add, dot, length, scale, sub, type Vec3 } from '../math';
 
 export const SWARM = {
-	/** How many. */
+	/** How many, Corg's and Sera's (./royal `Hue.missiles`). */
 	count: 10,
 	/** m/s off the rail, and flat out; and how fast it gets there (m/s²). */
 	leaves: 16,
@@ -61,6 +61,7 @@ export function launched(
 		from,
 		at,
 		heading,
+		of = SWARM.count,
 		close
 	}: {
 		readonly id: string;
@@ -68,13 +69,15 @@ export function launched(
 		readonly from: Vec3;
 		readonly at: Vec3;
 		readonly heading: number;
+		/** How many there are in the swarm. */
+		readonly of?: number;
 		/** At a wall, and not at somebody. */
 		readonly close?: true;
 	},
 	by: number
 ): SwarmMissile {
 	// Fanned from its left to its right, every other one a little steeper.
-	const yaw = heading + (close ? SWARM.close : SWARM.fan) * ((2 * nth) / (SWARM.count - 1) - 1);
+	const yaw = heading + (close ? SWARM.close : SWARM.fan) * ((2 * nth) / (of - 1) - 1);
 	const up = SWARM.up + (nth % 2 ? 0.2 : 0);
 	const flat = Math.cos(up);
 	return {

@@ -107,6 +107,23 @@ describe("the other players' Veritech behind the join's card (#3010)", () => {
 	});
 });
 
+describe('which craft the others fly (#4342)', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it.each([
+		['', 'new-veritech'],
+		['?world=abc', 'new-veritech'],
+		['?newveritech=off', 'vermillion']
+	])(
+		'with the link "%s" is %s, in its light form, and the only one fetched',
+		async (search, id) => {
+			vi.stubGlobal('location', { search });
+			await settles(loadRemoteCraft(scene).warmed);
+			expect(fetched).toEqual([`/assets/${id}/battloid-lite/scene.gltf`]);
+		}
+	);
+});
+
 describe('the join waits for it (#3010)', () => {
 	const main = readFileSync('src/main.ts', 'utf8');
 	const join = main.slice(

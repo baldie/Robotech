@@ -30,9 +30,9 @@ const firstHand = (a: Fact, b: Fact): number =>
 
 /** One occurrence of all the reports of it: the most any of them says, each way it is sensed. */
 function merged(facts: readonly Fact[]): Fact {
+	if (facts.length === 1) return facts[0]!;
 	const ranked = [...facts].sort(firstHand);
-	const [first, ...rest] = ranked;
-	if (!rest.length) return first!;
+	const [first] = ranked;
 	const channels: Partial<Record<Channel, Payload>> = {};
 	for (const c of CHANNELS) {
 		const all = ranked.flatMap((f) => f.channels[c] ?? []);
@@ -89,28 +89,39 @@ function occurrencesOf(facts: readonly Fact[], tick: number): Occurrence[] {
 
 const byId = ({ id: a }: Occurrence, { id: b }: Occurrence): number =>
 	a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-const strongest = ({ cue }: Occurrence) =>
-	Math.max(0, ...Object.values(cue.channels).map((p) => p.strength));
+/** One of them and how strong it is, worked out once for all it is held up against. */
+interface Held<T extends Occurrence = Occurrence> {
+	readonly o: T;
+	readonly strong: number;
+}
+const held = <T extends Occurrence>(o: T): Held<T> => ({
+	o,
+	strong: Math.max(0, ...Object.values(o.cue.channels).map((p) => p.strength))
+});
 /** What is kept first: what can hurt, then the stronger. */
-const matters = (a: Occurrence, b: Occurrence): number =>
-	Number(b.danger) - Number(a.danger) || strongest(b) - strongest(a);
+const matters = (a: Held, b: Held): number =>
+	Number(b.o.danger) - Number(a.o.danger) || b.strong - a.strong;
 /** ...then the newer, then the lower id. */
-const newest = (a: Occurrence, b: Occurrence): number =>
-	matters(a, b) || b.onset - a.onset || byId(a, b);
+const newest = (a: Held, b: Held): number =>
+	matters(a, b) || b.o.onset - a.o.onset || byId(a.o, b.o);
 /**
  * ...but of two patches alike, the one there longest: were it the newer, an emitter put out
  * by another would be back next tick as the newest of all, and so on round for ever.
  */
-const oldest = (a: Occurrence, b: Occurrence): number => matters(a, b) || byId(a, b);
+const oldest = (a: Held, b: Held): number => matters(a, b) || byId(a.o, b.o);
 
 /** The `room` of `all` to keep, by id; the rest are counted in `dropped`. */
 function kept<T extends Occurrence>(
 	all: readonly T[],
 	room: number,
-	order: (a: T, b: T) => number,
+	order: (a: Held, b: Held) => number,
 	dropped: Partial<Record<Source, number>>
 ): readonly T[] {
-	const ranked = [...all].sort(order);
+	if (all.length <= room) return [...all].sort(byId);
+	const ranked = all
+		.map(held)
+		.sort(order)
+		.map(({ o }) => o);
 	for (const { source } of ranked.slice(room)) dropped[source] = (dropped[source] ?? 0) + 1;
 	return ranked.slice(0, room).sort(byId);
 }

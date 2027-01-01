@@ -46,10 +46,13 @@ export function wrongs(w: ScoutWorld, steps: readonly Watched[]): string[] {
 	let lights: number[] = [];
 	for (const { scout, lit, begins, ms } of steps) {
 		const { position: p, before, heading, enforcer } = scout;
-		const house = housed(w, p);
-		if (house !== undefined)
+		// Flying (#4163), it is over them, and quicker.
+		const flies = scout.flight?.phase === 'air';
+		const house = housed(w, p, flies ? 0 : 3);
+		const top = (k: number) => Math.max(...w.layout.buildings[k]!.parts.map((b) => b.y1));
+		if (house !== undefined && !(flies && p.y > top(house)))
 			wrong.push(`in house ${house} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
-		if (Math.hypot(p.x - before.position.x, p.z - before.position.z) > 0.12)
+		if (Math.hypot(p.x - before.position.x, p.z - before.position.z) > (flies ? 0.16 : 0.12))
 			wrong.push(`a leap at ${ms}`);
 		if (lit) lights = lit === 1 ? [ms] : [...lights, ms];
 		if (begins) {

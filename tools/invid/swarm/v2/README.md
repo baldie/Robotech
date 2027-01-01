@@ -20,6 +20,7 @@ on a new town: its `summary.digest` and `summary.final` are to be those of the b
 | `encounter.ts` | A `Job`: a v1 `SwarmCase` with `runCase`'s own options, a full trace if asked, and the scorecard's events. Plain data in and out. v2 cases go in as they are |
 | `scene.ts` | `Scenes.run`, `runCase` in every way, on a kept town |
 | `batch.ts` | `runBatch(jobs, { workers, dir, audit, … })`: the workers, bounds, checkpoints |
+| `trial.job.ts` | A colony case as a job for `batch.ts` (#4067) |
 | `budget.ts` | `estimate(plan, pace)`: whether a search fits its time |
 | `bench.ts` | The measurements below |
 
@@ -93,3 +94,5 @@ and 3 control arms, is 1,980 encounters: 0.81 h at four workers, of 1.7 h once 1
 kept back. It fits, at 12 generations an hour, with room for up to 18 encounters a vector and
 town. The pace is today's Scouts: measure again once the v2 senses are in, and plan from that.
 A size nobody has measured is refused, not guessed.
+
+Measured so with the v2 senses ([`pilot.md`](pilot.md), #4297): a generation of 342 runs takes 391 s, and the least search 1.09 h.

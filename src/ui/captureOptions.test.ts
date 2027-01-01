@@ -12,7 +12,7 @@ import {
 	type BootedOptions
 } from './captureOptions';
 
-const entry = { about: '', issue: 1 };
+const entry = { about: '', issue: 1, tag: 'sim' as const };
 const registry = [
 	toggle({ ...entry, param: 'hotwire', label: 'Hot-wire cars', on: 'on' }),
 	choice({
@@ -109,7 +109,7 @@ describe('the switches of decided toggles (#3020, #3021, #3598, #3734, #3745)', 
 		expect(line({ link, registry: EXPERIMENTS })).toBe(
 			'in the link: mpchat=off, crouch=off, feetsteer=off, meterbg=black, wingsweep=off, birds=off, invidbleed=off, bootdrop=off, brakeslide=off, skid=off, wheelie=off, bigger=off, swarm=current'
 		);
-		for (const word of ['waves', 'soldier', 'trooper', 'enforcer', 'pink', 'green'])
+		for (const word of ['waves', 'soldier', 'trooper', 'enforcer', 'pink', 'green', 'black'])
 			expect(line({ link: `?bigger=${word}`, registry: EXPERIMENTS })).toBe(
 				`in the link: bigger=${word}`
 			);

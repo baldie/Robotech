@@ -8,7 +8,7 @@ import { POSES } from '../city.ts';
  * Bump it when a scene, its words, its keys or the way it is timed changes:
  * nights only compare within one, and a new one picks a new old build.
  */
-export const SET_VERSION = 1;
+export const SET_VERSION = 2;
 
 /** Fresh loads of the page a scene gets from each build. */
 export const LOADS = 3;
@@ -40,7 +40,7 @@ const still = (name: string, about: string, old?: true): Scene => {
 	return { name, about, query: words.filter(Boolean).join('&'), ...(old ? { old } : {}) };
 };
 
-/** The first frames compile every shader and stream the place in. */
+/** The first frames after the loading card opens: what is near streams in. */
 const WARM: Part = { frames: 40 };
 const EARTH = 'biome=earth&cityseed=5&intro=0&saddlegun=off&death=off';
 

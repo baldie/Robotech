@@ -13,7 +13,7 @@ import { skyOf } from './scoutFly';
 import { kill, play, skyRules, skyRun } from './skyfall.checks';
 
 const KINDS = ['scout', 'soldier', 'shockTrooper'] as const;
-const crowd = skyRules(5, '&wave=8&bigger=waves');
+const crowd = skyRules(5, '&wave=5&bigger=waves');
 const high = play(skyRun(crowd), 24, crowd);
 const falling = (s: Scout) => !scoutUp(s) && (s.flight?.phase === 'air' || !!s.drop);
 
@@ -57,12 +57,12 @@ describe('an Invid shot out of the sky (#3545)', () => {
 	});
 
 	it('lies in one pool, where it lands: an enforcer (#3773)', () => {
-		const tenth = skyRules(5, '&wave=10&bigger=waves');
-		const aloft = play(skyRun(tenth), 25, tenth);
+		const sixth = skyRules(5, '&wave=6&bigger=waves');
+		const aloft = play(skyRun(sixth), 25, sixth);
 		const e = aloft.scouts!.find((o) => o.kind === 'enforcer')!;
 		expect(inSky(e)).toBe(true);
 		expect(e.position.y).toBeGreaterThan(30);
-		const { end, pools, splashes } = bledIn(kill(aloft, tenth, e.id, e.health.max), tenth, 8);
+		const { end, pools, splashes } = bledIn(kill(aloft, sixth, e.id, e.health.max), sixth, 8);
 		expect(still(end, e.id).y).toBeLessThan(2);
 		expect(pools).toHaveLength(1);
 		expect(pools[0]).toMatchObject({ at: still(end, e.id), early: false });
