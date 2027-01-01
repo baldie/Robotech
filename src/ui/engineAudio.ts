@@ -13,6 +13,7 @@ import whooshAac from '../../assets/audio/sfx/whoosh.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
 import {
 	AMBIENCE_FADE_IN_S,
+	AMBIENCE_FADE_OUT_S,
 	AMBIENCE_GAIN,
 	AMBIENCE_LOWPASS_HZ,
 	pickAmbienceLevel,
@@ -55,6 +56,8 @@ export interface EngineAudio extends Sfx {
 	 * shut down, the note spooling to silence rather than to idle; default on.
 	 */
 	update(target: number, dtMs: number, lit?: boolean): void;
+	/** Every frame: whether the distant battle ambience loop should sound (#4395); default on. */
+	ambience(on: boolean): void;
 	/** Every frame: the intruder's flight sound (core/audio/intruder intruderVoice). */
 	intruder(voice: IntruderVoice): void;
 	/** Every frame in a shared world (#3034): the other players' engines that are heard, each by its seat. */
@@ -340,6 +343,7 @@ const silent: EngineAudio = {
 	resume() {},
 	setMuted() {},
 	update() {},
+	ambience() {},
 	intruder() {},
 	mates() {},
 	catapult() {},
@@ -534,6 +538,9 @@ export function createEngineAudio(
 	/** The engines running (#730): 1 lit, 0 shut down, eased as thrust is. */
 	let running = 1;
 	let ran = NaN;
+	/** The distant battle ambience (#4395): fades silent on wave endings and back in on resume. */
+	let ambienceOn = true;
+	let ambienceReady = false;
 	let muted = false;
 	/** MIA (#637): the master is down, with the mute. */
 	let hushed = false;
@@ -690,11 +697,14 @@ export function createEngineAudio(
 				if (layer === JET) jetLoop = buffer;
 				// Found, not switched on: the battle fades up as the launch begins.
 				if (layer === AMBIENCE) {
-					ambience.gain.setTargetAtTime(
-						AMBIENCE_GAIN * (ambienceLevel ?? 0),
-						c.currentTime,
-						AMBIENCE_FADE_IN_S / 3
-					);
+					ambienceReady = true;
+					if (ambienceOn) {
+						ambience.gain.setTargetAtTime(
+							AMBIENCE_GAIN * (ambienceLevel ?? 0),
+							c.currentTime,
+							AMBIENCE_FADE_IN_S / 3
+						);
+					}
 				}
 				apply(0);
 				voiced = null;
@@ -976,6 +986,20 @@ export function createEngineAudio(
 			running = stepThrust(running, on, dtMs, SPOOL_SECONDS);
 			if (Math.abs(running - on) < SETTLED) running = on;
 			if (!(Math.abs(thrust - applied) < SETTLED) || running !== ran) apply(GLIDE);
+		},
+		ambience(value) {
+			if (value === ambienceOn) return;
+			ambienceOn = value;
+			if (!ctx || !graph || ambienceLevel === null) return;
+			if (!ambienceOn) {
+				graph.ambience.gain.setTargetAtTime(0, ctx.currentTime, AMBIENCE_FADE_OUT_S / 3);
+			} else if (ambienceReady) {
+				graph.ambience.gain.setTargetAtTime(
+					AMBIENCE_GAIN * ambienceLevel,
+					ctx.currentTime,
+					AMBIENCE_FADE_IN_S / 3
+				);
+			}
 		},
 		intruder(next) {
 			voice = next;

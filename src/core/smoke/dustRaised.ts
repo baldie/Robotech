@@ -10,7 +10,7 @@
  * Dry ground is sand and bare earth. The town has no water and no rain; grass and
  * paving raise none.
  */
-import type { CityLayout } from '../city/layout';
+import { streetPavedAt, type CityLayout } from '../city/layout';
 import { inArmour, standsArmoured } from '../drive/armour';
 import { CYCLONE_SIZE } from '../drive/cyclone';
 import type { Drive, MovedCar } from '../drive/drive';
@@ -39,7 +39,12 @@ export const raisedAt = (who: keyof typeof DUST_RAISED.speed, speed: number): nu
 export function onStreet(layout: Pick<CityLayout, 'streets'>, { x, z }: Vec3): boolean {
 	return layout.streets.some((s) => {
 		const [along, across] = s.axis === 'x' ? [x, z] : [z, x];
-		return Math.abs(across - s.at) < s.width / 2 && along > s.from && along < s.to;
+		return (
+			Math.abs(across - s.at) < s.width / 2 &&
+			along > s.from &&
+			along < s.to &&
+			streetPavedAt(s, along)
+		);
 	});
 }
 

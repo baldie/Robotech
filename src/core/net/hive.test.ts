@@ -134,7 +134,8 @@ describe('the Invid hive (#4365)', () => {
 			ON.flowers!.code.shelterNow(calm, ON)?.(calm.scouts![0]!.position, calm.foot!.position)
 		).toBe(true);
 
-		const set = { at: { x: h.x, y: 0, z: h.z }, ms: 0, quietMs: 0 };
+		// Set off where they are, as a shot of theirs would.
+		const set = { at: flowerAt(flower), ms: 0, quietMs: 0 };
 		const found = steps({ ...hid, hive: { alarm: set } }, [[s(3), STILL]], ON).at(-1)!.run;
 		expect(found.scouts![0]!.alert.state).toBe('spotted');
 		const shelter = ON.flowers!.code.shelterNow(found, ON);

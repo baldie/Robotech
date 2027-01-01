@@ -26,6 +26,7 @@ import type { Box } from '../collision/proxy';
 import { LAYER } from '../world/layers';
 import type { WorldBox } from '../world/world';
 import { PATCH, stalksOf, type Patch } from './flowers';
+import { hangarQuarter } from './alphaHangar';
 import { HIVE_REACH } from './hiveRing';
 import { outwards, type Mound } from './land';
 import { atMesa } from './mesa';
@@ -52,6 +53,8 @@ export const HIVE = {
 	strewnOut: 24,
 	/** How far out of the middle of town it stands (m, land `outwards`): among the ruins, past the streets and short of the sand. */
 	out: [225, 300],
+	/** ...and how far along it (m, x): where ruins stand on both sides of it (./ruinBlocks `RUIN_BOUNDS`), never out past the last of them. */
+	along: [-320, 270],
 	/** No nearer than this to where a run starts (m), nor to the way the chase comes in. */
 	start: 220,
 	/** Two more things keep this clear of the crater's foot (m). */
@@ -141,9 +144,12 @@ const offRect = (r: Rect, { x, z }: Spot) =>
  */
 export function placeHive(seed: number, off: readonly Rect[], start: Spot): Spot | null {
 	const rnd = seeded((seed ^ 0x4365_a1) >>> 0);
+	const between = (from: number, to: number) => from + (to - from) * rnd();
 	for (let k = 0; k < 6000; k++) {
-		const at = { x: (rnd() * 2 - 1) * 400, z: (rnd() * 2 - 1) * HIVE.out[1] };
+		const at = { x: between(HIVE.along[0], HIVE.along[1]), z: (rnd() * 2 - 1) * HIVE.out[1] };
 		const out = outwards(at.x, at.z);
+		// On the other side of the main street from the hangar (#4362): never near it.
+		if (at.z * hangarQuarter(seed).z > 0) continue;
 		if (out < HIVE.out[0] || out > HIVE.out[1]) continue;
 		// The chase comes in from the west, along the main street.
 		if (at.x < 0 && Math.abs(at.z) < HIVE.reach + 90) continue;
@@ -367,4 +373,12 @@ function flowersOf(at: Spot, gaps: readonly number[], rnd: () => number): Patch[
 		left--;
 	}
 	return out;
+}
+
+/** `laid`'s flowers, less any strewn outside its crater and its ways in that would grow through `off`: what was built there since. */
+export function hiveFlowersOff({ hive, flowers }: LaidHive, off: readonly Rect[]): Patch[] {
+	const own = hiveRects(hive);
+	return flowers.filter(
+		(p) => own.some((r) => offRect(r, p) === 0) || off.every((r) => offRect(r, p) >= PATCH.spread)
+	);
 }

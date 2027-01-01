@@ -10,6 +10,7 @@
 import { SIDEWALK, type CityLayout } from '../city/layout';
 import type { World } from '../world/world';
 import { atFlowers } from './flowers';
+import { atHangar } from './alphaHangar';
 import { atGarage } from './garage';
 import { landSurface, landTop } from './land';
 import { atMesa } from './mesa';
@@ -67,6 +68,7 @@ export function softGround(
 		!lots.at(x, z).some((l) => x > l.x0 && x < l.x1 && z > l.z0 && z < l.z1) &&
 		!atGarage(layout.garages, x, z, CLEAR) &&
 		!atTruck(layout.trucks, x, z, CLEAR) &&
+		!atHangar(layout.hangar, x, z, CLEAR) &&
 		!atFlowers(layout.flowers, x, z, CLEAR) &&
 		!atMesa(x, z, CLEAR) &&
 		!atYard(x, z) &&

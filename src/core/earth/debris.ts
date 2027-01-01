@@ -27,6 +27,7 @@ import type { Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { atFlowers } from './flowers';
 import { atHive, HIVE } from './hive';
+import { atHangar } from './alphaHangar';
 import { atGarage } from './garage';
 import { outwards, RINGS, type Mound } from './land';
 import { atMesa } from './mesa';
@@ -155,6 +156,7 @@ function roomIn(layout: CityLayout, things: readonly Thing[]): (s: Site) => bool
 				}) &&
 				!atTruck(layout.trucks, x, z, by) &&
 				!atGarage(layout.garages, x, z, by) &&
+				!atHangar(layout.hangar, x, z, by) &&
 				!atFlowers(flowers, x, z, by) &&
 				!atMesa(x, z, by)
 			);

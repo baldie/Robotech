@@ -9,10 +9,12 @@ import { placePilot } from '../onfoot/placePilot';
 import { code, driving, hands } from '../players/hands.checks';
 import { stepRun, type Run } from '../run';
 import { groundTop } from '../city/ground';
+import type { Rect } from '../city/layout';
 import { riding } from './armourSkid.checks';
 import { atHive, fromHive, HIVE, type Hive } from './hive';
 import { landTop, outwards, RINGS } from './land';
-import { FLOWERS, type Patch } from './flowers';
+import { FLOWERS, PATCH, type Patch } from './flowers';
+import { toRect } from './garage';
 import { dataOf, townOf } from './scout.checks';
 import { townSpawn } from './town';
 
@@ -75,6 +77,22 @@ export function checkHive(seed: number): void {
 			.map((m) => ({ what: m.kind as string, ...m.box.center }))
 	];
 	expect(things.filter(inside).map((t) => t.what)).toEqual([]);
+
+	// No flower of its own grows through a house or up a road, and the hangar is nowhere near.
+	for (const p of layout.flowers!.filter((f) => f.kind === 'hive')) {
+		const near = (r: Rect) => toRect(r, p.x, p.z) < PATCH.spread * 0.9;
+		expect(
+			layout.buildings.some((b) => near(b.lot)),
+			`seed ${seed}: a flower in a house`
+		).toBe(false);
+		for (const s of layout.streets) {
+			const [along, across] = s.axis === 'x' ? [p.x, p.z] : [p.z, p.x];
+			const on = along > s.from && along < s.to && Math.abs(across - s.at) < s.width / 2;
+			expect(on, `seed ${seed}: a flower on a street`).toBe(false);
+		}
+	}
+	expect(layout.hangar, `seed ${seed} has a hangar`).toBeDefined();
+	expect(fromHive(hive, layout.hangar!), `seed ${seed}: the hangar`).toBeGreaterThan(350);
 
 	// Every way in: flowers from outside the crater up to the dome, near enough one to the
 	// next to be hidden all along, on the flat, with nothing in the way.

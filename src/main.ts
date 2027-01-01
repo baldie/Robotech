@@ -139,6 +139,7 @@ import { floorUnder, ROYAL_SIZE } from './core/earth/scout';
 import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
 import { hasWreck, keepWreck, waitingWreck } from './core/earth/lastWreck';
+import { pickShotHangar } from './core/earth/alphaHangarPose';
 import { pickShotScrap } from './core/earth/scrapPose';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
@@ -604,6 +605,7 @@ import {
 } from './core/camera/shotCam';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { gunPodArmed, gunPodSoundOn } from './core/audio/playerGun';
+import { engineSoundLit, waveSoundEnded } from './core/audio/playerEngine';
 import { listenerOf } from './core/audio/listener';
 import { landsOn, pickMuffle } from './core/audio/muffle';
 import { HOME_BLAST, isTimber, ruinSounds, timberHit, timberStrikes } from './core/audio/timber';
@@ -2363,6 +2365,9 @@ function chaseStages(): StartStage[] {
 		// `?shotscrap=<kind>[:<state>]` (#3438, capture only; `sim`): before a part of that kind.
 		const part = pickShotScrap(search);
 		if (part) lost.push(part);
+		// `?shothangar=<state>` (#4362, capture only; `sim`): at the Alpha Fighter's hangar.
+		const jet = pickShotHangar(search);
+		if (jet) lost.push(jet);
 		// `?shotpeek=<house>:<side>` (#3237, capture only; `sim`): a Scout just come to look in there.
 		const peek = pickShotPeek(search);
 		if (peek) lost.push(peek);
@@ -4690,6 +4695,8 @@ const keyedButtons = {
 	exit: document.querySelector<HTMLButtonElement>('#exit'),
 	drive: document.querySelector<HTMLButtonElement>('#drive')
 };
+/** What the Alpha Fighter's repair still asks for (#4362), for its prompt. */
+const mendPriceNow = () => rules.alphaHangar?.code.hangarOfferPrice(run.alphaHangar) ?? null;
 /**
  * The Use prompt (#920), each frame in the new scheme: the glyph, what a press
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
@@ -4707,7 +4714,7 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null, 
 	// ...and a Shock Trooper's claw's (#4073).
 	const mash = run.mode?.grip?.fill ?? rules.scouts?.troopers?.struggleOf(run) ?? null;
 	if (chips) return chipFrame(offer, drive, device, fill, mash);
-	const view = useView(offer, device, held, fill, mash);
+	const view = useView(offer, device, held, fill, mash, mendPriceNow());
 	repairRadial.show(view);
 	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
 	repairRadialEl?.classList.toggle('corner', !!view && cornerOffer(offer));
@@ -4727,7 +4734,8 @@ function chipFrame(
 	mash: number | null
 ) {
 	const held = useHeld();
-	centreChips = useChips(offer, drive, device, held, fill, mash, !!drive && offersBike(run, rules));
+	const bike = !!drive && offersBike(run, rules);
+	centreChips = useChips(offer, drive, device, held, fill, mash, bike, mendPriceNow());
 	const touch = input.device === 'touch';
 	const views = [centreChips[0], centreChips[1]];
 	[repairRadial, useHold].forEach((radial, i) => {
@@ -6727,7 +6735,9 @@ engine.runRenderLoop(() => {
 		// Their names on the enlarged map (#3004): on foot, never in a car.
 		!run.drive,
 		// Salvage still to take (#4098), on Earth.
-		pilotNow ? (rules.scrap?.code.salvageOnRadar(run, rules) ?? []) : []
+		pilotNow ? (rules.scrap?.code.salvageOnRadar(run, rules) ?? []) : [],
+		// The Alpha Fighter's hangar (#4362), once its cloth is off.
+		pilotNow ? (rules.alphaHangar?.code.hangarOnRadar(run, rules) ?? null) : null
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -6976,9 +6986,12 @@ engine.runRenderLoop(() => {
 	const thrust = runThrust(run, input.throttle, wake);
 	// The spare waiting for its pilot is dark and silent (#730, `?sparethrust=on` lets it idle).
 	const enginesLit = engineLit(run, spareTuning);
-	engineSound.update(thrust, dt, enginesLit && !craftGone);
+	// Wave endings silence the jet and distant battle, leaving space's flight through the doors lit (#4395).
+	const waveEnded = waveSoundEnded(run, rules);
+	engineSound.update(thrust, dt, engineSoundLit(run, rules, { enginesLit, craftGone }));
+	engineSound.ambience(!waveEnded);
 	// Boost's ignition and the battle's distant fire (#310).
-	engineSound.film.frame(run.boost, dt);
+	engineSound.film.frame(run.boost && !waveEnded, dt, !waveEnded);
 	// The gun pod (#220): ready in Guardian or Battloid on its legs, and in
 	// Fighter folded (#547). The pad's trigger is the walker's gun then (in
 	// Fighter it stays the throttle, and B fires), its button shows, and the
@@ -7260,13 +7273,18 @@ engine.runRenderLoop(() => {
 	}
 	// The other players' (#3034), each from where they are.
 	if (sharedWorld) {
-		const heard = hearMates(mateSound, performance.now(), mateHeard, hearer);
-		mateSound = heard.state;
-		mateHeard.length = 0;
-		if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
-		for (const { at, gain, pan } of heard.feet) pilotStep(at, undefined, false, { gain, pan });
-		const theirs = mpTabs?.drawn ?? [];
-		engineSound.mates(mateEngines.step(theirs, hearer, isLowPower() ? 1 : undefined));
+		if (audioEnded) {
+			mateHeard.length = 0;
+			engineSound.mates([]);
+		} else {
+			const heard = hearMates(mateSound, performance.now(), mateHeard, hearer);
+			mateSound = heard.state;
+			mateHeard.length = 0;
+			if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+			for (const { at, gain, pan } of heard.feet) pilotStep(at, undefined, false, { gain, pan });
+			const theirs = mpTabs?.drawn ?? [];
+			engineSound.mates(mateEngines.step(theirs, hearer, isLowPower() ? 1 : undefined));
+		}
 	}
 	// Ship hits outside (#743): in the city, the arrival over, the run on and the
 	// pilot alive; held while a building rumbles or comes down (#581).
@@ -7755,6 +7773,8 @@ engine.runRenderLoop(() => {
 			cityHere()?.ruins?.health(stairBuilding).stage === 'fallen'
 		);
 	cityHere()?.gasStations?.frame(eyeNow);
+	// The hangar with the Alpha Fighter in it (#4362, Experimental).
+	cityHere()?.alphaHangar?.frame(run.alphaHangar, run.hangarHold, fxClock, eyeNow);
 	// The Earth town's garages (#2902, #3435), their opening sound played by earthDoorAudio (#3460),
 	// and their roadside repair kits (racks, carried in fist, and lying dropped).
 	const garageRepair = run.repair;

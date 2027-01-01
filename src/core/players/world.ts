@@ -113,6 +113,8 @@ export const OWNER = {
 	mines: 'player',
 	pumps: 'world',
 	hive: 'world',
+	alphaHangar: 'world',
+	hangarHold: 'player',
 	cars: 'split',
 	intro: 'player',
 	roll: 'player',
