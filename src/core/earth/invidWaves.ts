@@ -37,8 +37,8 @@ import { royalAt, type RoyalHue } from './royal';
 import { SCOUT, scoutAt, scoutUp, withEdge, type Scout, type ScoutWorld } from './scout';
 import { comesDown, fromSky, sandIn, SKYFALL } from './skyfall';
 import { soldierAt, type Bigger } from './soldier';
-import { softGround } from './softGround';
-import { trooperAt } from './trooper';
+import { TROOPER, trooperAt } from './trooper';
+import { trooperSoft } from './trooperGround';
 import { enforcerAt } from './enforcer';
 import {
 	EARTH_WAVES,
@@ -172,12 +172,12 @@ function guests(
 
 /** The nearest soft ground (#3425) to `p` with room for one to lie under. */
 function softBy(world: ScoutWorld, p: { readonly x: number; readonly z: number }) {
-	const soft = softGround(world.layout, world.world);
+	const soft = trooperSoft(world);
 	for (let off = 0; off < 120; off += 3)
 		for (let k = 0; k < 16; k++) {
 			const a = (k / 16) * 2 * Math.PI;
 			const at = { x: p.x + Math.sin(a) * off, z: p.z + Math.cos(a) * off };
-			if (soft.at(at, 1.5)) return at;
+			if (soft.at(at, TROOPER.room)) return at;
 		}
 	return p;
 }

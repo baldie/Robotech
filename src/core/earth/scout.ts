@@ -194,8 +194,29 @@ export const SCOUT = {
 
 /** A Soldier's body (#3424, ./soldier), metres: 1.26 wide, 2.28 high, 0.8 deep. */
 export const SOLDIER_SIZE = { x: 1.26, y: 2.28, z: 0.8 } as const;
-/** A Shock Trooper's body (#3425, ./trooper), metres, its guns and its arms and all. */
-export const TROOPER_SIZE = { x: 3.4, y: 4.8, z: 2.8 } as const;
+/**
+ * How tall a Shock Trooper is to the top of its guns, metres (#4289): the one number to change to
+ * make it bigger or smaller. Its body, its reach, its stride, how deep it lies and what it can
+ * get through all go by it, drawn and played. Bigger than canon's 4.8 on purpose (Canon.md).
+ */
+export const TROOPER_TALL = 6.4;
+/** ...and how many times as big as its model was made and everything else of it was measured. */
+export const TROOPER_SCALE = TROOPER_TALL / 6.4;
+/** A Shock Trooper's body (#3425, ./trooper), metres, its guns and its arms, but not the spike its shell ends in. */
+export const TROOPER_SIZE = {
+	x: 4.3 * TROOPER_SCALE,
+	y: TROOPER_TALL,
+	z: 3.8 * TROOPER_SCALE
+} as const;
+/** ...how high its eye is over its feet (m). */
+export const TROOPER_EYE = 4.6 * TROOPER_SCALE;
+/** ...what it can get through, over and under (./openGround), and how much further from the rest it keeps than a Scout does (m). */
+export const TROOPER_GROUND = {
+	body: 2.4 * TROOPER_SCALE,
+	climb: 2.8 * TROOPER_SCALE,
+	head: TROOPER_TALL + 0.2
+} as const;
+export const TROOPER_ELBOW = 0.45 * TROOPER_SCALE;
 /** A Royal Command Battloid's (#3432, ./royal), metres: its body and its arms, not the edges of its shields. */
 export const ROYAL_SIZE = { x: 5, y: 8.75, z: 3.4 } as const;
 /** Told to leave a cracked cell alone (#3424), it feels none this near the spot (m). */
@@ -1790,11 +1811,14 @@ export function scoutsApart(
 			const b = scouts[j]!;
 			const d = apart(a.position, b.position);
 			// Out from under an Enforcer's feet (#3426).
-			const least = a.enforcer || b.enforcer ? giant : one;
+			const elbows = ((a.trooper ? 1 : 0) + (b.trooper ? 1 : 0)) * TROOPER_ELBOW;
+			const least = a.enforcer || b.enforcer ? giant : one + elbows;
 			if (!scoutUp(b) || b.flight?.sky || buried(b) || d >= least || indoors(a) || indoors(b))
 				continue;
 			// One clear over the other (#3301).
-			if (Math.abs(a.position.y - b.position.y) >= SCOUT.size.y) continue;
+			const lower = a.position.y < b.position.y ? a : b;
+			const tall = lower.trooper ? TROOPER_SIZE.y : SCOUT.size.y;
+			if (Math.abs(a.position.y - b.position.y) >= tall) continue;
 			any = true;
 			// On one spot, each goes its own way.
 			const turn = a.id * 2.4;
@@ -1809,13 +1833,16 @@ export function scoutsApart(
 		}
 	});
 	if (!any) return scouts;
-	const sky = skyOf(w.layout, w.world, fallen);
+	const scoutSky = skyOf(w.layout, w.world, fallen);
 	return scouts.map((s, k) => {
 		const { x, z } = by[k]!;
 		const d = Math.hypot(x, z);
 		if (d < 1e-9) return s;
 		const f = Math.min(1, (give * dtMs) / 1000 / d);
 		const to = { x: s.position.x + x * f, z: s.position.z + z * f };
+		const sky = s.trooper
+			? skyOf(w.layout, w.world, fallen, TROOPER_GROUND.body, TROOPER_GROUND)
+			: scoutSky;
 		// In the air (#3301), not into what is beside it.
 		if (s.flight?.phase === 'air')
 			// Nor out from over where it has let go to drop (#3421).

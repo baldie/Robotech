@@ -151,6 +151,15 @@ const LAMP_STAND_INS: readonly StandInRule[] = [
 /** Metres out to which the rooftop plant's boxes are drawn (#1215), on a desktop. */
 export const PLANT_FAR = 500;
 
+/**
+ * The Earth town's trees in leaf (#4294): a copy half as fine across the street, then the pack's own
+ * model, 204 to 310 triangles, out to where it was drawn whole (#3407). It casts their shadow too.
+ */
+const LEAFY_STAND_INS: readonly StandInRule[] = [
+	{ suffix: '.mid', reach: 120 },
+	{ suffix: '.far', reach: 480 }
+];
+
 /** Stand-ins by item, ahead of their kit's. */
 const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>> = {
 	'megaprops/lamp': LAMP_STAND_INS,
@@ -178,7 +187,14 @@ const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>>
 	'roofplant/pipe-2': [{ suffix: '.far', reach: PLANT_FAR }],
 	'roofplant/ventilator': [{ suffix: '.far', reach: PLANT_FAR }],
 	'roofplant/transformer': [{ suffix: '.far', reach: PLANT_FAR }],
-	'roofplant/cabinet': [{ suffix: '.far', reach: PLANT_FAR }]
+	'roofplant/cabinet': [{ suffix: '.far', reach: PLANT_FAR }],
+	'nature/oak-a': LEAFY_STAND_INS,
+	'nature/oak-b': LEAFY_STAND_INS,
+	'nature/oak-c': LEAFY_STAND_INS,
+	'nature/birch-a': LEAFY_STAND_INS,
+	'nature/birch-b': LEAFY_STAND_INS,
+	'nature/dead-tree': [{ suffix: '.far', reach: 480 }],
+	'nature/dead-desert-tree': [{ suffix: '.far', reach: 420 }]
 };
 
 /** One stand-in drawn for an item: from `near` metres (where the one before fades) out to `reach`. */
@@ -276,14 +292,15 @@ const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
 	'checkposts/floodlight': 80,
 	'checkposts/gate': 60,
 	'checkposts/sign': 60,
-	// Earth town's trees, boulders and desert landmarks (#3407): hold their silhouettes across rings.
-	'nature/oak-a': 480,
-	'nature/oak-b': 480,
-	'nature/oak-c': 480,
-	'nature/birch-a': 480,
-	'nature/birch-b': 480,
-	'nature/dead-tree': 480,
-	'nature/dead-desert-tree': 420,
+	// Earth town's trees (#4294): finer near the eye, then their coarser copies (ITEM_STAND_INS).
+	'nature/oak-a': 45,
+	'nature/oak-b': 45,
+	'nature/oak-c': 45,
+	'nature/birch-a': 45,
+	'nature/birch-b': 45,
+	'nature/dead-tree': 45,
+	'nature/dead-desert-tree': 45,
+	// Earth town's other tall plants, boulders and desert landmarks (#3407): hold their silhouettes across rings.
 	'nature/joshua-tree': 360,
 	'nature/saguaro-a': 400,
 	'nature/saguaro-b': 420,

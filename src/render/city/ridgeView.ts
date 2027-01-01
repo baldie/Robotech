@@ -33,8 +33,8 @@ export const RIDGE = {
 	/** One is pushed up every this far (m). */
 	every: { desktop: 0.8, lowPower: 1.2 },
 	/** How far out one reaches, and how tall it stands over the grass (m), each give or take a third. */
-	wide: 1.05,
-	tall: 0.8,
+	wide: 1.35,
+	tall: 1,
 	/** It comes up in, stands for, and sinks back in (ms). */
 	riseMs: 110,
 	standMs: 2400,

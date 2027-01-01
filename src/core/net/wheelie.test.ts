@@ -5,6 +5,7 @@ import { citySim } from '../city/simCity';
 import {
 	BOOT_DROP,
 	BRAKE_SLIDE,
+	ARM_BLADE,
 	DRIVE,
 	SKID,
 	THROWN,
@@ -77,7 +78,8 @@ describe('the Cyclone’s wheelie in a run (#3235)', () => {
 			skid: SKID,
 			bootDrop: BOOT_DROP,
 			slide: BRAKE_SLIDE,
-			thrown: THROWN
+			thrown: THROWN,
+			blade: ARM_BLADE
 		});
 		expect(rulesFor('&wheelie=off').drive!.tuning).not.toHaveProperty('wheelie');
 		expect(EXPERIMENTS.find((e) => e.param === 'wheelie')).toBeUndefined();

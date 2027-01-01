@@ -58,6 +58,16 @@ function firing(p: { x: number; z: number }, aim: Vec3, id = 50): Scout {
 	const enforcer: EnforcerMind = { ...FRESH, phase: 'beam', aim, line };
 	return { ...s, enforcer };
 }
+/** The pilot at the wheel of a car, stood at `p`. */
+function driving(p: Vec3): Run {
+	const kit = rules.drive!;
+	const car = kit.cars.find((c) => !kit.tuning.classes[c.cls].bike)!;
+	const run = begin(rules);
+	const boarded = kit.code.boardCar({ car, runs: true }, run.cars, kit.tuning);
+	const drive = { ...boarded, ...p, heading: 0 };
+	const foot = kit.code.seatedPilot(run.foot!, drive, kit.code.STILL, rules.foot!.tuning);
+	return { ...run, foot, footBefore: foot, drive };
+}
 const HOUSE = layout.buildings.findIndex((b) => !b.prefab && b.parts[0]!.y1 === 4);
 const plan = footprintOf(layout.buildings[HOUSE]!);
 const mid = { x: (plan.x0 + plan.x1) / 2, z: (plan.z0 + plan.z1) / 2 };
@@ -182,14 +192,7 @@ describe('what its beam does (#3426)', () => {
 	});
 
 	it('takes the armour, or a car somebody drives, a hit at a time, not all of it at once', () => {
-		const kit = rules.drive!;
-		const car = kit.cars.find((c) => !kit.tuning.classes[c.cls].bike)!;
-		const run = begin(rules);
-		const boarded = kit.code.boardCar({ car, runs: true }, run.cars, kit.tuning);
-		const drive = { ...boarded, x: 0, y: 0, z: 0, heading: 0 };
-		const foot = kit.code.seatedPilot(run.foot!, drive, kit.code.STILL, rules.foot!.tuning);
-		const driven: Run = { ...run, foot, footBefore: foot, drive };
-		for (const at0 of [armoured(rules, 0, 0, 0), driven]) {
+		for (const at0 of [armoured(rules, 0, 0, 0), driving(at(0, 0))]) {
 			const whole = at0.drive!.health;
 			const { steps } = play({ ...at0, scouts: [firing({ x: 45, z: 0 }, at(0, 0))] }, 1);
 			const lost = (s: number) => whole - steps[Math.round(s * 60)]!.run.drive!.health;
@@ -198,6 +201,38 @@ describe('what its beam does (#3426)', () => {
 			expect(lost(0.9), at0.drive!.cls).toBe(2);
 		}
 	});
+});
+
+describe('the beam that is drawn, when it hits them in front of a house (#4308)', () => {
+	/** Two metres out from the front wall, the beam on its way into it. */
+	const out = at(mid.x, plan.z0 - 2);
+	const one = () => firing({ x: mid.x, z: plan.z0 - 25 }, out);
+	/** How far into the house the line the view draws goes, past the face of the wall (m). */
+	const past = (run: Run) => run.scouts!.find(isOne)!.enforcer!.line!.to.z - plan.z0;
+	const onWall = (run: Run) => expect(Math.abs(past(run))).toBeLessThan(0.3);
+
+	it('would go on into the house, if nothing stopped it', () => {
+		expect(one().enforcer!.line!.to.z - plan.z0).toBeGreaterThan(1);
+	});
+
+	it('ends on the wall as it puts down the pilot, and a second after', () => {
+		let { run } = play(met(out, [one()]), 1);
+		expect(run.death.mia).not.toBeNull();
+		onWall(run);
+		for (let t = 0; t < 60; t++) run = stepRun(run, STILL, rules).run;
+		onWall(run);
+	});
+
+	it.each(['car', 'armour'] as const)(
+		'ends on the wall at every step, each hit on the %s too',
+		(what) => {
+			const on = what === 'car' ? driving(out) : armoured(rules, out.x, out.z, 0);
+			const { steps } = play({ ...on, scouts: [one()] }, 1);
+			const health = [on, ...steps.map((s) => s.run)].map((r) => r.drive!.health);
+			expect(health.filter((h, k) => k > 0 && h < health[k - 1]!).length).toBe(2);
+			for (const s of steps) onWall(s.run);
+		}
+	);
 });
 
 describe('beating it (#3426)', () => {

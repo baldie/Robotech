@@ -67,6 +67,19 @@ export default {
 		'',
 		{ hud: true, device: 'phone' }
 	),
+	'preview-shock-trooper-size': show(
+		trooper,
+		'The player in the Cyclone armour and the Shock Trooper side by side, for size (#4289)',
+		'&shotdrive=whole&previewat=stand,0&previewon=4.8,4.6',
+		{
+			steps: [
+				{ frame: 6, down: ['KeyX'] },
+				{ frame: 9, up: ['KeyX'] }
+			],
+			frame: 130,
+			camera: 'pilot,13,96,-6'
+		}
+	),
 	'preview-trooper': show('trooper', 'The plain Trooper, no guns, in the Earth town (#3246)'),
 	'preview-shock-trooper-six': show(
 		trooper,

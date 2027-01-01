@@ -48,6 +48,7 @@ import {
 	rectShape,
 	shapeRect,
 	STANDS,
+	type Bulk,
 	type OpenGround,
 	type Reach,
 	type Shape,
@@ -218,8 +219,11 @@ function makeSky(
 	world: World,
 	ground: OpenGround,
 	down: ReadonlySet<number>,
-	body: number
+	body: number,
+	by: Bulk
 ): Sky {
+	/** On a roof it keeps so much further than a Scout from the edge and what stands there (m). */
+	const wider = by.body - OPEN_GROUND.body;
 	const boxes = world.boxes.filter((e) => !isGone(world, e));
 	const solids: Filed[] = [];
 	for (const e of boxes) {
@@ -247,7 +251,8 @@ function makeSky(
 				(made = roofFloor(
 					boxes.filter((e) => e.building === id && !!(e.layers & LAYER.BUILDING)).map((e) => e.box),
 					onRoofs[id] ?? [],
-					!!layout.buildings[id]?.prefab
+					!!layout.buildings[id]?.prefab,
+					wider
 				))
 			);
 		return made;
@@ -328,7 +333,8 @@ function roofFloor(
 	parts: readonly World['boxes'][number]['box'][],
 	standing: readonly Standing[],
 	/** A pre-built home (#2912): its roof is the slants either side of its ridge, and nothing under a hole. */
-	home = false
+	home = false,
+	wider = 0
 ): Roof | null {
 	const topOf = (b: (typeof parts)[number]) => b.center.y + b.half.y;
 	const highest = (of: typeof parts) => [...of].sort((a, b) => topOf(b) - topOf(a))[0];
@@ -364,8 +370,9 @@ function roofFloor(
 			z0: Math.min(...rects.map((r) => r.z0)),
 			z1: Math.max(...rects.map((r) => r.z1))
 		},
-		-ROOF.edge
+		-ROOF.edge - wider
 	);
+	const body = ROOF.body + wider;
 	// Past every slant, over a hole in them or a corner, it is as the nearest one's edge.
 	const surface = (x: number, z: number) => {
 		let near = Infinity;
@@ -386,8 +393,8 @@ function roofFloor(
 					...[-feet, 0, feet].flatMap((dx) => [-feet, 0, feet].map((dz) => surface(x + dx, z + dz)))
 				)
 		: surface;
-	const floor = openFloor({ bounds, body: ROOF.body, standing, height });
-	const wide = standing.map((s) => rectShape(grown(s, ROOF.body)));
+	const floor = openFloor({ bounds, body, standing, height });
+	const wide = standing.map((s) => rectShape(grown(s, body)));
 	const stands = (p: Spot) =>
 		p.x >= bounds.x0 &&
 		p.x <= bounds.x1 &&
@@ -420,15 +427,17 @@ export function skyOf(
 	world: World,
 	fallen: (building: number) => boolean = () => false,
 	/** How far off what stands its middle keeps (m): a Scout's, or a bigger one's (#3432). */
-	body: number = OPEN_GROUND.body
+	body: number = OPEN_GROUND.body,
+	/** Whose ground and roofs it gets about on (#4289): a Scout's, unless it says. */
+	by: Bulk = OPEN_GROUND
 ): Sky {
-	const ground = openGroundOf(layout, world, fallen);
+	const ground = openGroundOf(layout, world, fallen, by);
 	let skies = made.get(ground);
 	if (!skies) made.set(ground, (skies = new Map()));
 	let sky = skies.get(body);
 	if (!sky) {
 		const down = new Set(layout.buildings.flatMap((_, k) => (fallen(k) ? [k] : [])));
-		skies.set(body, (sky = makeSky(layout, world, ground, down, body)));
+		skies.set(body, (sky = makeSky(layout, world, ground, down, body, by)));
 	}
 	return sky;
 }

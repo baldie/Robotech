@@ -23,7 +23,7 @@ const held = (
 
 export default {
 	'earth-regis-soldier': held('A Soldier 25 m off', 'soldier', 25, 1.4, 5, 45),
-	'earth-regis-trooper': held('A Shock Trooper 25 m off', 'trooper', 25, 2.8, 10),
+	'earth-regis-trooper': held('A Shock Trooper 25 m off', 'trooper', 25, 3.7, 13),
 	'earth-regis-enforcer': held('An Enforcer 35 m off', 'enforcer', 35, 5.4, 20),
 	'earth-regis-scout': held('A Scout 20 m off', 'scout', 20, 1.5, 6.5),
 	'earth-regis-eye': {

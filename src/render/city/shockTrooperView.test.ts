@@ -5,11 +5,12 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { discsFrom } from '../../core/earth/invidDiscs';
-import { scoutAt, type Scout } from '../../core/earth/scout';
+import { scoutAt, TROOPER_SCALE, type Scout } from '../../core/earth/scout';
 import { townOf } from '../../core/earth/scout.checks';
 import { barrelsAt, TROOPER, trooperAt, type TrooperMind } from '../../core/earth/trooper';
 import { holdAt } from '../../core/earth/trooperGrab';
 import { trooperCount } from '../../core/earth/waveCounts';
+import { STEP_MS } from '../../core/loop';
 import { auditShadows } from '../shadowPolicy';
 import { barrelsOf } from './barrels';
 import { clashes, gaps } from './modelParts.checks';
@@ -20,6 +21,7 @@ import { loadShockTrooper, SHOCK_TROOPER_URL } from './shockTrooperModel';
 import { strike } from './shockTrooperMoves';
 import { trooperMeetings, trooperPiece } from './shockTrooperParts.checks';
 import { createShockTrooperView } from './shockTrooperView';
+import { feetUnder, footPlaces, tread } from './trooperFeet';
 
 const { world } = townOf(5);
 const SITS: TrooperLiving = {
@@ -36,6 +38,18 @@ const one = (mind: Partial<TrooperMind> = {}): Scout => {
 	const s = trooperAt(world, { x: 0, z: 420 }, 0, 3);
 	return { ...s, trooper: { ...s.trooper!, ...mind } };
 };
+
+/** Its feet, `steps` strides into a walk straight ahead at a chase. */
+function walked(steps: number) {
+	const { stride, walk } = TROOPER;
+	const by = (walk.chase * STEP_MS) / 1000;
+	const at = (z: number) => ({ x: 0, z, heading: 0 });
+	const feet = feetUnder(at(0));
+	let z = 0;
+	for (; z < steps * stride; z += by)
+		tread(feet, at(z - by), at(z), { steps: z / stride, stride, speed: walk.chase }, STEP_MS);
+	return footPlaces(feet, at(z - by), TROOPER_SCALE);
+}
 
 describe('the Shock Trooper’s body in a fight (#3425)', () => {
 	let scene: Scene;
@@ -55,7 +69,7 @@ describe('the Shock Trooper’s body in a fight (#3425)', () => {
 	it.each([
 		['breaks out', (k: number) => ({ out: k })],
 		['digs in', (k: number) => ({ out: 1 - k, climbs: false })],
-		['walks', (k: number) => ({ walk: 1, steps: k * 2 })],
+		['walks', (k: number) => ({ walk: 1, steps: 40 + k * 2, feet: walked(40 + k * 2) })],
 		['flies', (k: number) => ({ air: k })],
 		['brings its guns down', (k: number) => ({ aim: k, look: 0.4 * k })],
 		['fires', (k: number) => ({ aim: 1, kick: 1 - k, lit: k })],
@@ -80,7 +94,7 @@ describe('the Shock Trooper’s body in a fight (#3425)', () => {
 			expect(clashes(t.model.meshes, meetings, trooperPiece)).toEqual([]);
 			expect(gaps(t.model.meshes, meetings, trooperPiece)).toEqual([]);
 		}
-		// Between its three claws, their chest, whichever way it faces: as drawn, not as the file has it.
+		// By the ends of its three claws, not at their roots in the shell, their chest, whichever way it faces: as drawn, not as the file has it.
 		for (const heading of [0, 0.7, Math.PI]) {
 			t.model.root.rotation.y = heading;
 			hold({ grip: 1 });
@@ -89,7 +103,7 @@ describe('the Shock Trooper’s body in a fight (#3425)', () => {
 			expect(at.length).toBeGreaterThan(2);
 			const mid = (k: 'x' | 'y' | 'z') => at.reduce((sum, v) => sum + v[k], 0) / at.length;
 			const soles = holdAt({ position: { x: 0, y: 0, z: 0 }, heading });
-			expect(Math.hypot(mid('x') - soles.x, mid('z') - soles.z), `${heading}`).toBeLessThan(0.35);
+			expect(Math.hypot(mid('x') - soles.x, mid('z') - soles.z), `${heading}`).toBeLessThan(0.65);
 			expect(mid('y') - soles.y).toBeGreaterThan(1.1);
 			expect(mid('y') - soles.y).toBeLessThan(1.6);
 		}

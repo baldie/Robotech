@@ -2125,6 +2125,8 @@ export interface RunStep {
 		readonly down?: readonly Vec3[];
 		/** ...and which of `down` were an Enforcer or a Royal Command Battloid (#3956), for the ear. */
 		readonly bigDown?: readonly Vec3[];
+		/** ...and which of `down` were an Enforcer, whose blast keeps its full size (#4295). */
+		readonly enforcerDown?: readonly Vec3[];
 		/** Where any Scout began to swell its ball of thrust, to fly (#3301). */
 		readonly lifts?: readonly Vec3[];
 		/** Where any of a wave touched down out of the sky (#3431, earth/skyfall): its dust, and its thud. */
@@ -6990,6 +6992,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const bigDown = went.flatMap((w) =>
 		w.down && (w.scout.kind === 'enforcer' || w.scout.kind === 'royalCommand') ? [w.down] : []
 	);
+	const enforcerDown = went.flatMap((w) => (w.down && w.scout.kind === 'enforcer' ? [w.down] : []));
 	const bled = went.flatMap((w) => w.bled ?? []);
 	const rising = (kind?: Scout['kind']) =>
 		went.flatMap(({ scout }, k) =>
@@ -7062,6 +7065,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						...(spotted.length ? { spotted } : {}),
 						...(down.length ? { down } : {}),
 						...(bigDown.length ? { bigDown } : {}),
+						...(enforcerDown.length ? { enforcerDown } : {}),
 						...(bled.length ? { bled } : {}),
 						...(lifts.length ? { lifts } : {}),
 						...(touched.length ? { touched } : {}),

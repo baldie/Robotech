@@ -65,7 +65,7 @@ describe('eyes', () => {
 		// who, eye (m up), range, cone, all round inside
 		['Scout', scout, 1.7, 70, 60, 3.5],
 		['Soldier', soldier, 2.05, 95, 60, 4],
-		['Shock Trooper, up', trooper, 3.5, 60, 65, 5],
+		['Shock Trooper, up', trooper, 4.6, 60, 65, 5],
 		['Enforcer', enforcer, 7.5, 100, 50, null],
 		['pink Royal', pink, 7.4, 150, 75, 9],
 		['green Royal', green, 7.4, 80, 55, 7]
@@ -96,7 +96,7 @@ describe('eyes', () => {
 		const ducks: Scout = { ...soldier, soldier: { ...soldier.soldier!, duck: 1 } };
 		for (const s of [scout, soldier, ducks, trooper, climbing, enforcer, pink])
 			ways(s, cue(ahead(20), one('sight')), place);
-		expect(from.map((y) => Number(y.toFixed(3)))).toEqual([1.7, 2.05, 1.75, 3.5, 2.5, 7.5, 7.4]);
+		expect(from.map((y) => Number(y.toFixed(3)))).toEqual([1.7, 2.05, 1.75, 4.6, 3.6, 7.5, 7.4]);
 		// Range is by the line of sight, height and all.
 		expect(ways(scout, cue(ahead(60, 40), one('sight')))).toEqual([]);
 	});
@@ -200,7 +200,7 @@ describe('the ground', () => {
 	it('is nothing to it up on its feet, and it has no sense at all as it digs in', () => {
 		expect(ways(trooper, cue(ahead(10), blast))).toEqual(['sight', 'flash', 'pulse']);
 		expect(ways(phase('climb', 1), cue(ahead(10), blast))).toEqual(['sight', 'flash']);
-		for (const s of [phase('climb', 3.6), phase('dig', 1)]) expect(acuityOf(s)).toBeNull();
+		for (const s of [phase('climb', 4.7), phase('dig', 1)]) expect(acuityOf(s)).toBeNull();
 	});
 
 	it('is not shaken from the air, but is by what is as wide as it is high', () => {

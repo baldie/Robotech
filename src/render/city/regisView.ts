@@ -17,7 +17,7 @@ import { noShadow } from '../shadowPolicy';
 const LOOK = {
 	/** Over its head, and across, by whose head it is (m): a Scout rears up under it. */
 	over: { scout: 1, soldier: 0.35, shockTrooper: 0.35, enforcer: 0.35 },
-	wide: { scout: 1.1, soldier: 0.8, shockTrooper: 1.7, enforcer: 2.8 },
+	wide: { scout: 1.1, soldier: 0.8, shockTrooper: 2.2, enforcer: 2.8 },
 	/** How thick, of how wide. */
 	thick: 0.07,
 	colour: [0.8, 0.62, 1],

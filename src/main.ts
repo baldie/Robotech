@@ -320,6 +320,7 @@ import type { GlassKit } from './render/city/glassView';
 import { wireWindowGlint } from './render/city/windowGlint.wire';
 import { wireScrap } from './render/city/scrap.wire';
 import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
+import { lensNear } from './core/camera/lens';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
@@ -2191,7 +2192,7 @@ let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0)
 /**
  * An intruder down at `at` (#220, #221): the kill's star and its explosion, and
  * with the big boom (#797) the fireball, its smoke and the shake. `size` scales
- * the visible star and fireball (BOOM_SIZE.invid for an Invid, #3693).
+ * the visible star and fireball (BOOM_SIZE.invid for an Enforcer, invidSmall for any other Invid, #3693, #4295).
  */
 function intruderDown(at: Vec3, voiced = false, size: number = BOOM_SIZE.kill) {
 	gunView.kill(at, size);
@@ -3971,8 +3972,8 @@ function windowShot(alpha: number) {
 	const v = windowCutView(run.windowCut, run.clock + alpha * STEP_MS);
 	return v ? shotView(v.eye, { x: v.target.x, y: v.target.y - 4, z: v.target.z }) : null;
 }
-/** The near plane the punch-in cut set (#1483), or null: the lens's own. */
-let windowNear: number | null = null;
+/** The near plane the lens was last given (core/camera/lens). */
+let lensAt: number = CAMERA_NEAR;
 // Window dolls (#1483): their glints and the doll in the fist, each frame (render/city/windowGlint.wire).
 const windowGlint = wireWindowGlint({
 	scene: game.scene,
@@ -5770,7 +5771,10 @@ engine.runRenderLoop(() => {
 					{ ...at, y: at.y + 1 },
 					!!voiced?.some((a) => a.what === 'down' && length(sub(a.at, at)) < 0.01) ||
 						big.some((b) => length(sub(b, at)) < 0.01),
-					BOOM_SIZE.invid
+					// The Enforcer's blast keeps its size; every other Invid's is smaller (#4295).
+					step.scouts.enforcerDown?.some((e) => length(sub(e, at)) < 0.01)
+						? BOOM_SIZE.invid
+						: BOOM_SIZE.invidSmall
 				);
 			if (step.scouts.bled) marks.bleed(step.scouts.bled);
 		}
@@ -6602,13 +6606,15 @@ engine.runRenderLoop(() => {
 		if ((document.body.dataset['collapseShot'] ?? '') !== said)
 			document.body.dataset['collapseShot'] = said;
 	}
-	// The punch-in cut (#1483) is shot in a room: a near plane to suit, the lens's own after.
-	// ...as is the opening's look at the engine (#2913).
-	const wantNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : (openingEye?.near ?? null);
-	if (wantNear !== windowNear) {
-		const cam = game.scene.activeCamera;
-		if (cam) cam.minZ = wantNear ?? CAMERA_NEAR;
-		windowNear = wantNear;
+	// The punch-in cut (#1483) is shot in a room: a near plane to suit, as is the opening's look at the
+	// engine (#2913). Otherwise the pilot's on foot, or the machine's (#4331).
+	const shotNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : (openingEye?.near ?? null);
+	const near = lensNear(shotNear, !!footFrame);
+	const cam = game.scene.activeCamera;
+	// Only as it changes: a debug viewer (the kit's, a room's) has its own.
+	if (cam && near !== lensAt) {
+		cam.minZ = near;
+		lensAt = near;
 	}
 	cutPlaying = cutEye !== null && ended === null;
 	if (!cutPlaying) cutSkip = false;

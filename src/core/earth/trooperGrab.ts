@@ -21,23 +21,23 @@ import type { Pilot } from '../onfoot/pilot';
 import { pressless, TOSSED, type Tossed } from '../onfoot/tossed';
 import type { PlayerId } from '../players/id';
 import { applyHit, pilotInvincible, type Run, type RunInput, type RunRules } from '../run';
-import { scoutUp, type Scout } from './scout';
+import { scoutUp, TROOPER_EYE, TROOPER_SCALE, type Scout } from './scout';
 import type { TrooperMind } from './trooper';
 
 export const GRAB = {
 	/** It takes hold of somebody whose middle is this near its own (m), and no more than this above or below its feet. */
-	reach: 4.6,
-	high: 1.6,
+	reach: 5.6 * TROOPER_SCALE,
+	high: 2.1 * TROOPER_SCALE,
 	/** ...no further round from the way it faces than this (radians). */
 	arc: 0.6,
 	/** Nearer than this (m) it walks in for it, to `stand` from them, for no longer than `closeMs`. */
 	lunge: 10,
-	stand: 3.4,
+	stand: 4.2 * TROOPER_SCALE,
 	closeMs: 3500,
 	/** Its claw comes up this long before it closes (ms): the time there is to run. */
 	raiseMs: 550,
 	/** Where it holds them, their soles from its feet (m): to its left, ahead, up. */
-	hold: { side: 1.1, ahead: 1.75, up: 2.6 },
+	hold: { side: 1.5 * TROOPER_SCALE, ahead: 2.05 * TROOPER_SCALE, up: 3.8 * TROOPER_SCALE },
 	/** They have this long to break free (ms): this many presses, and it squeezes back this share of them a second. */
 	windowMs: 3000,
 	presses: 7,
@@ -171,7 +171,7 @@ export function stepGrab(
 	const chest = grasp && { ...grasp.at, y: grasp.at.y + 1.1 };
 	/** From its own eye to them, and from there up to its claw. */
 	const open = () =>
-		clear({ ...s.position, y: s.position.y + 3.5 }, chest!) && clear(chest!, holdAt(s));
+		clear({ ...s.position, y: s.position.y + TROOPER_EYE }, chest!) && clear(chest!, holdAt(s));
 	switch (was?.phase) {
 		case 'throw':
 			return ms < GRAB.throw.ms ? { grab: { ...was, ms } } : { restMs: GRAB.restMs };

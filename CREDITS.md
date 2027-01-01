@@ -10,7 +10,7 @@ Most of the 3D models here are **CC Attribution (CC-BY)**: free to use, author
 must be credited. Eleven are not. The large Zentraedi warships, the three
 other riders in Cyclone armour and the white and red Battloid are **CC-BY-NC-SA**: credited,
 never used commercially, and changed copies shared under the same licence. Lunk's truck is **CC-BY-SA**: credited, and changed
-copies shared under the same licence. The Invid Shock Trooper, the Invid
+copies shared under the same licence. The Invid Shock Trooper's guns, the Invid
 Enforcer, the Invid Soldier and the Alpha Fighter are **MIT**: their copyright line and licence text,
 both below, travel with every copy. The Royal Command Battloid is used **with its
 maker's permission**, given for this game only: anyone else should ask the maker.
@@ -209,15 +209,23 @@ The files here and in the game are a **modified version** of that 3D-printing
 file: put together, its two guns removed, painted, slimmed down and made to
 move.
 
-### Invid Shock Trooper and Trooper (#3246)
+### Invid Shock Trooper and Trooper (#4289, #3246)
 
-`assets/source/invid-shock-trooper` — MIT (https://cults3d.com/en/licenses/#mit)
+`assets/source/invid-shock-trooper` — the body: CC Attribution (CC-BY), its version not known
+
+> Cults design 583490 (https://cults3d.com/:583490) by IronBob. The maker's title for it is not confirmed; the download's folder is named "invid-trooper-wip".
+
+The files here and in the game are a **modified version** of that 3D-printing
+file: slimmed down, its feet cut short inside, painted, made to move, and
+given the two shoulder guns below.
+
+`assets/source/invid-shock-trooper` — the two shoulder guns: MIT (https://cults3d.com/en/licenses/#mit)
 
 > "Invid Shocktrooper / Trooper, articulate (Robotech)" by BrunoJavierLorenzaLE3, from Cults (https://cults3d.com)
 
-The files here and in the game are a **modified version** of that 3D-printing
-file: turned from a printer's kit of 15 parts into a game model, put together,
-slimmed down, painted and made to move.
+The guns here and in the game are a **modified version** of two of that
+3D-printing file's 15 parts: resized, slimmed down, painted and put on the body
+above.
 
 > MIT License
 >

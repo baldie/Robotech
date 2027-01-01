@@ -3,7 +3,8 @@
  * Earth town's main street, an Enforcer that far down it. `?shotenforcer=<m>,house`: a
  * house between them, which it saw them go behind; `,back`: right behind it; `,crowd`:
  * the rest of its wave round it, for timing (#3418); `,dune`: out on the sand, its beam
- * coming down on the side of a dune behind them (#4290). Standard on Earth (`#3745`); `?bigger=off` turns it off.
+ * coming down on the side of a dune behind them (#4290); `,down`: killed where it stands,
+ * for its defeat blast (#4295). Standard on Earth (`#3745`); `?bigger=off` turns it off.
  */
 import { footprintOf } from '../city/ruin';
 import type { Vec3 } from '../math';
@@ -20,7 +21,7 @@ const UP = -Math.PI / 2;
 /** A house it shows over the roof of (m). */
 const LOW = 7;
 
-const WHERE = ['street', 'house', 'back', 'crowd', 'dune'] as const;
+const WHERE = ['street', 'house', 'back', 'crowd', 'dune', 'down'] as const;
 export interface EnforcerStage {
 	readonly kind: 'enforcer';
 	readonly off: number;
@@ -76,7 +77,11 @@ export function enforcerPose(run: Run, rules: RunRules, { off, where }: Enforcer
 	}
 	if (where !== 'house') {
 		const back = where === 'back';
-		return set({ x: 0, y: 0, z: 0 }, UP, { x: -off, z: 0 }, back ? UP : -UP, !back);
+		const staged = set({ x: 0, y: 0, z: 0 }, UP, { x: -off, z: 0 }, back ? UP : -UP, !back);
+		if (where !== 'down') return staged;
+		// Nothing left of it: the run's first step puts it down.
+		const dead = (s: Scout): Scout => ({ ...s, health: { ...s.health, left: 0 } });
+		return { ...staged, scouts: staged.scouts!.map(dead) };
 	}
 	// The first low house with a road before it that its beam meets on the way to somebody a few steps behind.
 	for (const [k, b] of world.layout.buildings.entries()) {
