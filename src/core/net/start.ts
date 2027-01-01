@@ -33,6 +33,7 @@ import { isRegisStage, regisPose, type RegisStage } from '../earth/regisPose';
 import { isSwarmStage, swarmPose, type SwarmStage } from '../earth/swarmPose';
 import { peekPose, type PeekStage } from '../earth/peekPose';
 import { isLastWreck, type LastWreck } from '../earth/lastWreck';
+import { hangarPose, isHangarState, type HangarStage } from '../earth/alphaHangarPose';
 import { isScrapStage, scrapPose, type ScrapStage } from '../earth/scrapPose';
 import { repairPose, type RepairPoseKind } from '../depot/pose';
 import { length, sub } from '../math';
@@ -118,6 +119,8 @@ export type StartStage =
 	| { readonly kind: 'flower'; readonly patch: number; readonly tornMs: number | null }
 	/** `?shotscrap=<kind>[:<state>]` (#3438, earth/scrapPose). */
 	| ScrapStage
+	/** `?shothangar=<state>` (#4362, earth/alphaHangarPose). */
+	| HangarStage
 	/** `?shotpeek=<house>:<side>` (#3237): the Earth town's Scout just come to that side of that house, to peek in. */
 	| PeekStage
 	/** `?shotbleed=<x>:<z>:<yaw>` (#3236): the Earth town's Scouts one badly hurt there, and one dead beside it. */
@@ -362,6 +365,8 @@ function staged(r: Run, rules: RunRules, stage: StartStage): Run {
 			return atTruckBack(r, rules, stage.truck);
 		case 'scrap':
 			return scrapPose(r, rules, stage);
+		case 'hangar':
+			return hangarPose(r, rules, stage);
 		case 'flower':
 			return atFlower(r, rules, stage.patch, stage.tornMs);
 		case 'peek':
@@ -677,6 +682,8 @@ function isStage(x: unknown): x is StartStage {
 			return isFinite(x['truck']);
 		case 'scrap':
 			return isScrapStage(x);
+		case 'hangar':
+			return isHangarState(x['state']);
 		case 'flower':
 			return isFinite(x['patch']) && (x['tornMs'] === null || isFinite(x['tornMs']));
 		case 'peek':

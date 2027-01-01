@@ -40,7 +40,9 @@ export const FLIGHT_MARK: Readonly<Partial<Record<RadarKind, ShopMarkKind | null
 	cassette: 'disc',
 	stereo: 'stereo',
 	beacon: 'beacon',
-	spare: null
+	spare: null,
+	// On Earth alone (#4362), which has no cockpit.
+	alpha: null
 };
 
 export const SHOP_MARK_KINDS: readonly ShopMarkKind[] = ['disc', 'stereo', 'beacon'];

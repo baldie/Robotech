@@ -32,6 +32,7 @@ import { itemSize, type ItemRef } from '../city/kits';
 import { SIDEWALK, type Building, type CityLayout, type Part, type Rect } from '../city/layout';
 import { placeRect } from '../city/prefabs';
 import { builtOn } from '../city/ruin';
+import { hangarApron, hangarPlan } from './alphaHangar';
 import { atAlphaWreck } from './alphaWreck';
 import { atFlowers } from './flowers';
 import { garageApron, garagePlan, moundRect, toRect, within } from './garage';
@@ -356,7 +357,8 @@ export function layEarthNature(
 	// What `atGarage` and `atTruck` keep clear, worked out once.
 	const stops: Rect[] = [
 		...(layout.garages ?? []).flatMap((g) => [garagePlan(g), garageApron(g)]),
-		...(layout.trucks ?? []).flatMap((t) => [truckPlan(t), truckApron(t)])
+		...(layout.trucks ?? []).flatMap((t) => [truckPlan(t), truckApron(t)]),
+		...(layout.hangar ? [hangarPlan(layout.hangar), hangarApron(layout.hangar)] : [])
 	];
 	const atStop = (x: number, z: number, by: number) => stops.some((q) => within(q, x, z, by));
 	const mounds = (layout.land ?? []).filter((m) => m.kind !== 'dune').map(moundRect);

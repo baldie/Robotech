@@ -325,6 +325,8 @@ import type { SwingDoorRules } from './earth/swingDoorStep';
 import type { FallenBox } from './worldStep';
 import type { Pumps, PumpsTold } from './earth/gasPumps';
 import type { GasPumpRules } from './earth/gasPumpStep';
+import type { AlphaHangar, HangarTold } from './earth/alphaHangar';
+import type { AlphaHangarRules, HangarHold } from './earth/alphaHangarStep';
 import { type Mines, type MineTuning } from './earth/mines';
 import {
 	mineHold,
@@ -740,6 +742,8 @@ export interface RunRules {
 	} | null;
 	/** The gas stations' pumps, which blow and bring them down (#4019, #4345, earth/gasPumpStep). Absent or null: none do. */
 	readonly pumps?: GasPumpRules | null;
+	/** The hangar with the Alpha Fighter in it (#4362, earth/alphaHangarStep; Experimental `?alphahives=on`). Absent or null: there is none. */
+	readonly alphaHangar?: AlphaHangarRules | null;
 	/**
 	 * The sandstorm that ends the world (#2899, core/earth/storm): its own code, as `drive`'s
 	 * is, so only a run on Earth loads it. Absent or null: none.
@@ -1578,6 +1582,10 @@ export interface Run {
 	readonly mines?: Mines;
 	/** What the gas stations' pumps have been through (#4019, earth/gasPumps). Absent: nothing. */
 	readonly pumps?: Pumps;
+	/** The hangar with the Alpha Fighter in it (#4362, earth/alphaHangar). Absent without its rules. */
+	readonly alphaHangar?: AlphaHangar;
+	/** The pilot's own hold at the jet in there (#4362). Absent: none. */
+	readonly hangarHold?: HangarHold;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
 	readonly scouts?: readonly Scout[];
 	/** What has happened that they could sense (#4052, earth/colony). Absent without its rules. The server's alone: no page is sent it. */
@@ -2122,6 +2130,8 @@ export interface RunStep {
 	};
 	/** The gas stations' pumps this step (#4019, earth/gasPumps): each blast is among `mines.blew` too. Absent: nothing. */
 	readonly pumps?: PumpsTold;
+	/** What happened at the Alpha Fighter's hangar this step (#4362, earth/alphaHangar). Absent: nothing. */
+	readonly alphaHangar?: HangarTold;
 	/**
 	 * What the Invid Scouts did this step (#2895): where feet came down, where
 	 * any just found their quarry (#3692), and where any went down. Absent: nothing.
@@ -2487,6 +2497,8 @@ export function createRun(
 		...(rules.trucks ? { trucks: rules.trucks.code.shutTrucks(rules.trucks.at.length) } : {}),
 		// ...and every Flower of Life ripe (#3227).
 		...(rules.flowers ? { flowers: rules.flowers.code.ripeFlowers(rules.flowers.at.length) } : {}),
+		// ...and the Alpha Fighter under its cloth (#4362).
+		...(rules.alphaHangar ? { alphaHangar: rules.alphaHangar.code.coveredHangar() } : {}),
 		// ...and every flock of birds on its first perch (#3239).
 		...(rules.birds ? { birds: rules.birds.code.flocksAtStart(rules.birds.at) } : {}),
 		// The way in open again if a run starts beyond it (#2905), a retry too.
@@ -3008,7 +3020,11 @@ const gathered = (step: RunStep, rules: RunRules): RunStep =>
 
 /** ...and its scrap (#3438, earth/scrapStep). */
 const scrapped = (step: RunStep, rules: RunRules): RunStep =>
-	rules.scrap?.code.scrapStep(step, rules) ?? step;
+	atHangarStep(rules.scrap?.code.scrapStep(step, rules) ?? step, rules);
+
+/** ...and what stirs in the Alpha Fighter's hangar (#4362, earth/alphaHangarStep). */
+const atHangarStep = (step: RunStep, rules: RunRules): RunStep =>
+	rules.alphaHangar?.code.hangarStep(step, rules) ?? step;
 
 /** The Cyclone lost this step (#2902, earth/garageStep), with its rider or without; the same step where there are no garages. */
 const bikeLost = (was: Run, step: RunStep, rules: RunRules): RunStep =>
@@ -4201,6 +4217,10 @@ export type UseOffer =
 	// A shining part (#3438): a hold salvages it, with something at the pilot's feet for a tap or not.
 	| 'salvage'
 	| 'pickSalvage'
+	// The Alpha Fighter in its hangar (#4362): a hold pulls its cloth off, then puts scrap into it; with none, it says so.
+	| 'uncover'
+	| 'mendAlpha'
+	| 'mendShort'
 	// In a Shock Trooper's claw (#4073): pressed again and again, it breaks free.
 	| 'struggle'
 	| null;
@@ -4222,7 +4242,8 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
 	// The beacon's plant (#1868): pressed on the roof and still down, timed from that press.
 	if (run.beacon?.pressed && playerModeOf(run) === 'foot' && beaconNow(run, rules) === 'plant')
 		return plantHold();
-	const salvage = rules.scrap?.code.salvageHold(run, rules);
+	const salvage =
+		rules.scrap?.code.salvageHold(run, rules) ?? rules.alphaHangar?.code.hangarHold(run, rules);
 	if (salvage) return salvage;
 	if (run.mines?.pressed && mineNow(run, rules)) return mineHoldNow();
 	if (run.mines?.saddle && mineRideNow(run, rules)) return mineHoldNow();
@@ -4240,6 +4261,7 @@ export function activeHold(run: Run, rules: RunRules): Hold | null {
  */
 export function repairNow(run: Run, rules: RunRules): RepairOffer {
 	const fix = ownRepair(run, rules) ?? (mateToMend(run, rules) === null ? null : 'repair');
+	if (fix && rules.alphaHangar?.code.hangarOffer(run, rules)) return null;
 	return fix && rules.scrap && rules.scrap.code.salvageNow(run, rules) !== null ? null : fix;
 }
 
@@ -4646,6 +4668,9 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	// A shining part (#3438), before all else a hold does.
 	const salvage = rules.scrap?.code.salvageOffer(run, rules);
 	if (salvage) return salvage;
+	// The Alpha Fighter in its hangar (#4362), the same.
+	const jet = rules.alphaHangar?.code.hangarOffer(run, rules);
+	if (jet) return jet;
 	// Something to pour beside the Cyclone (#3436), before anything lying there: that is the tap's.
 	if (fillNow(run, rules)) return handNow(run, rules) && !rules.useAtOnce ? 'pickFill' : 'fill';
 	// Minmei's cassette (#450): beside the tape or the stereo, the one context button is its.
@@ -9049,15 +9074,29 @@ function stepBody(
 	// a tap is for what a press would do. Before every other hold.
 	// ...but a shining part's (#3438), which has the Use whatever else it could do.
 	const parts = rules.scrap?.code.salvageNow(run, rules) ?? null;
+	// ...or the Alpha Fighter's, in its hangar (#4362).
+	const jet = parts === null ? (rules.alphaHangar?.code.hangarOffer(run, rules) ?? null) : null;
 	const filling = run.cells
-		? holdFill(run, rules, { used, holding: holding && !watching, tapped, up: tap }, parts !== null)
+		? holdFill(
+				run,
+				rules,
+				{ used, holding: holding && !watching, tapped, up: tap },
+				parts !== null || !!jet
+			)
 		: null;
 	if (filling) run = filling.run;
-	const salvaging =
+	const parting =
 		parts === null && run.scrap?.at === undefined
 			? undefined
 			: rules.scrap?.code.holdSalvage(run, rules, holding && !watching, tapped);
-	if (salvaging) run = salvaging.run;
+	if (parting) run = parting.run;
+	const mending =
+		jet || run.hangarHold
+			? rules.alphaHangar?.code.holdHangar(run, rules, holding && !watching, tapped)
+			: undefined;
+	if (mending) run = mending.run;
+	/** Whichever of the two has the Use: never both. */
+	const salvaging = mending?.offered ? mending : parting;
 	const free = pressed && !watching && !filling?.offered && !salvaging?.offered;
 	/** What was armed by a press before is no hold while the pilot is at a part. */
 	const elsewhere = holding && !salvaging?.offered;
@@ -9462,7 +9501,8 @@ function stepBody(
 			onFoot.pilot && !watching && !onFoot.event?.boarded
 				? useHand(fixed, grab, picks, dropping, riding, rules)
 				: fixed;
-		if (salvaging?.told) return { ...handed2, scrap: salvaging.told };
+		if (parting?.told) return { ...handed2, scrap: parting.told };
+		if (mending?.told) return { ...handed2, ...mending.told };
 		if (mineHeld.plants && onFoot.pilot && !riding) return setMine(handed2, rules);
 		if (throwing?.throws && onFoot.pilot && !riding)
 			return rules.decoy!.code.throwCell(handed2, rules);
@@ -10325,10 +10365,12 @@ export function driveOffer(run: Run, rules: RunRules): 'in' | 'dead' | 'out' | '
 			other === 'throw' ||
 			other === 'fill' ||
 			other === 'salvage' ||
+			other === 'uncover' ||
+			other === 'mendAlpha' ||
 			(other === 'repair' && !!run.noMachine)) &&
 		!rules.useAtOnce &&
 		!boardable(run, rules);
-	if (other && other !== 'roof' && !spare) return null;
+	if (other && other !== 'roof' && other !== 'mendShort' && !spare) return null;
 	const offer = offeredCar(run, rules, pilot);
 	return offer ? (offer.runs ? 'in' : 'dead') : null;
 }

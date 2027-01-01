@@ -64,6 +64,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// A shining part (#3438).
 	salvage: 'Hold: salvage',
 	pickSalvage: 'Hold: salvage',
+	uncover: 'Hold: pull the cloth',
+	mendAlpha: 'Hold: repair',
+	mendShort: 'Needs scrap',
 	// In a Shock Trooper's claw (#4073).
 	struggle: 'Press repeatedly to break free'
 };
