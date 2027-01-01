@@ -18,9 +18,9 @@ import {
 	type ColonyScene
 } from '../../../../src/core/earth/colonyPose';
 import { REFERENCE } from '../../../../src/core/earth/instincts';
-import { openGroundOf, type Spot } from '../../../../src/core/earth/openGround';
+import { openGroundOf, STANDS, type Spot } from '../../../../src/core/earth/openGround';
 import { herless } from '../../../../src/core/earth/regis';
-import { scoutUp } from '../../../../src/core/earth/scout';
+import { SCOUT, scoutUp, type Scout } from '../../../../src/core/earth/scout';
 import { pickSwarm, SWARM_TABLE } from '../../../../src/core/earth/swarmOption';
 import { invidCount } from '../../../../src/core/earth/waveCounts';
 import {
@@ -29,6 +29,7 @@ import {
 	experimentSearch,
 	loadExperiments
 } from '../../../../src/core/experiments';
+import { CAMERA_FOV } from '../../../../src/core/sdf1';
 import { stepGuardian } from '../../../../src/core/guardian/guardian';
 import { gunAim } from '../../../../src/core/guardian/view';
 import { buildCityRules } from '../../../../src/core/net/cityRules';
@@ -40,10 +41,11 @@ import { createLoopback, createNetClient } from '../../../../src/core/net/transp
 import { viewOf } from '../../../../src/core/net/view';
 import * as onFoot from '../../../../src/core/onfoot';
 import type { FootIntent } from '../../../../src/core/onfoot/pilot';
-import { SHOULDER } from '../../../../src/core/onfoot/camera';
+import { footCamera, footReach, SHOULDER } from '../../../../src/core/onfoot/camera';
 import { hands } from '../../../../src/core/players/hands.checks';
 import { createWorld, SOLO } from '../../../../src/core/players/world';
 import { stepRun, type Run, type RunInput, type RunRules } from '../../../../src/core/run';
+import { clear } from '../../../../src/core/world/occlusion';
 import { BLIND_SPECTATOR, playsOf, SIDES } from '../../../../src/render/invidPoses/blind';
 import { links, playLinkOf, playLinks } from '../colony.play';
 import { recorder } from '../colony.trace';
@@ -276,6 +278,40 @@ describe('short play comparison links and v2 handoff index (#4070)', () => {
 		return { rules, run };
 	}
 
+	/**
+	 * How much of `s` the player sees from the shoulder camera, 0..1: of its middle and its corners, those
+	 * in the picture (a phone held upright has the narrowest) with nothing solid before them. Solid is all
+	 * that stands in the town, cars, crates and posts too, where the game's own sight lines pass those.
+	 */
+	function inView(run: Run, rules: RunRules, s: Scout): number {
+		const { tuning, world } = rules.foot!;
+		const { x, y, z } = run.foot!.position;
+		const { reach, up } = footReach(tuning);
+		const near = world.near(x, z, Math.max(5, reach), y - 1, y + Math.max(tuning.height + 4, up));
+		const { eye } = footCamera(run.foot!, null, 0, tuning, near, world.doorways?.(x, z));
+		const { occluders } = rules.scouts!.world.sight;
+		const all = { stop: STANDS, pass: 0 };
+		const solid = { ...occluders, masks: { ...occluders.masks, enemySight: all } };
+		const [wide, high, long] = [SCOUT.size.x / 2, SCOUT.size.y, SCOUT.size.z / 2].map(
+			(d) => d * 0.9
+		);
+		const [c, n] = [Math.cos(s.heading), Math.sin(s.heading)];
+		const points = [
+			[0, 0.5, 0],
+			...[-1, 1].flatMap((i) => [-1, 1].flatMap((k) => [0.2, 1].map((j) => [i, j, k])))
+		].map(([i, j, k]) => ({
+			x: s.position.x + i! * wide! * c + k! * long! * n,
+			y: s.position.y + j! * high!,
+			z: s.position.z - i! * wide! * n + k! * long! * c
+		}));
+		const shown = points.filter((p) => {
+			const off = Math.atan2(p.x - eye.x, p.z - eye.z) - run.foot!.yaw;
+			const framed = Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < CAMERA_FOV / 2;
+			return framed && clear(solid, eye, p, 'enemySight');
+		});
+		return shown.length / points.length;
+	}
+
 	/** A scene played by `input`, and what whoever watches it would see of its Scouts. */
 	function watch(
 		scene: ColonyScene,
@@ -289,6 +325,8 @@ describe('short play comparison links and v2 handoff index (#4070)', () => {
 		let run: Run = pitch === undefined ? first : { ...first, foot: { ...first.foot!, pitch } };
 		/** The tick each first did something about a thing it noticed. */
 		const reacted = new Map<number, number>();
+		/** The least the player saw of each while it was at that, of all its moments. */
+		const shown = new Map<number, number>();
 		const where: Spot[][] = [];
 		let alerted: number | null = null;
 		let [broke, strikes, sensed] = [0, 0, 0];
@@ -300,7 +338,10 @@ describe('short play comparison links and v2 handoff index (#4070)', () => {
 			if (step.blaster?.shot?.lands === 'world') strikes++;
 			for (const s of run.scouts!) {
 				sensed += s.senses?.length ?? 0;
-				if (s.attention?.doing && !reacted.has(s.id)) reacted.set(s.id, t);
+				if (s.attention?.doing) {
+					if (!reacted.has(s.id)) reacted.set(s.id, t);
+					shown.set(s.id, Math.min(shown.get(s.id) ?? 1, inView(run, rules, s)));
+				}
 				// Seeing the pilot is enough: curiosity gives way to that at once (colony/attend `holdOf`).
 				if (s.alert.state !== 'unaware' || s.alert.sees) alerted ??= t;
 			}
@@ -311,7 +352,7 @@ describe('short play comparison links and v2 handoff index (#4070)', () => {
 			(trace?.happened ?? [])
 				.filter((h) => h.key.startsWith(key))
 				.flatMap((h) => trace!.senses.filter((r) => r.of === h.id && r.sensed)).length;
-		return { run, alerted, reacted, where, broke, strikes, sensed, toldOf };
+		return { run, alerted, reacted, shown, where, broke, strikes, sensed, toldOf };
 	}
 	/** The furthest any Scout is from where it is in the other run, at one and the same time (m). */
 	const parted = (a: readonly Spot[][], b: readonly Spot[][]) =>
@@ -321,6 +362,8 @@ describe('short play comparison links and v2 handoff index (#4070)', () => {
 	const fireAt = (at: number) => (t: number) => hands({ shoot: () => t === at });
 	/** How long after the cue nobody may have found the pilot: time to watch all of the reaction. */
 	const WATCHED = 480;
+	/** In plain view while it moves about: no more than a lamp post or the like before some of it. */
+	const PLAIN = 0.75;
 
 	it.each(COLONY_SCENES)(
 		'%s: stages cleanly on open ground, identically for Directed C and opt-in reference',
@@ -365,6 +408,18 @@ describe('short play comparison links and v2 handoff index (#4070)', () => {
 				expect(broke > 0, `${arm}: glass`).toBe(scene === 'glass');
 				expect(strikes, `${arm}: strikes`).toBe(1);
 			}
+			// Before the player's own eyes, from first to last: they were once all behind a garage (#4432's second review).
+			const { rules, run } = beginScene(scene, true, count);
+			for (const s of run.scouts!) expect(inView(run, rules, s), `${s.id} at first`).toBe(1);
+			for (const [id, least] of ref.shown) expect(least, `${id} at it`).toBeGreaterThan(PLAIN);
+			// ...and with something to see from there: a turned head is not much at that distance.
+			const from = ref.where[at]!;
+			const moved = from.filter((p, k) =>
+				ref.where
+					.slice(at, at + 150)
+					.some((now) => Math.hypot(now[k]!.x - p.x, now[k]!.z - p.z) > 1.5)
+			);
+			expect(moved.length, 'seen to move').toBeGreaterThanOrEqual(3);
 			expect(ref.toldOf('hand:muzzle')).toBe(0);
 			expect(ref.toldOf(scene === 'glass' ? 'pane:' : 'hand:strike')).toBeGreaterThanOrEqual(5);
 			const when = [...ref.reacted.values()];
@@ -400,6 +455,7 @@ describe('short play comparison links and v2 handoff index (#4070)', () => {
 		expect(ref!.toldOf('mine:')).toBeGreaterThan(0);
 		expect(Math.min(...ref!.reacted.values())).toBeGreaterThanOrEqual(72);
 		expect(ref!.alerted).toBeNull();
+		for (const [id, least] of ref!.shown) expect(least, `${id} at it`).toBeGreaterThan(PLAIN);
 		expect(parted(ref!.where, dir!.where)).toBeGreaterThan(3);
 		expect(dir!.alerted).toBeNull();
 		expect(dir!.sensed + dir!.reacted.size).toBe(0);

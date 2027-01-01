@@ -5,8 +5,8 @@
  *
  * | Scene | What is there |
  * |---|---|
- * | `glass` | Concealed pilot aimed at a ground-floor window the Scouts stand looking about before; fire breaks the pane without revealing the shooter |
- * | `impact` | Concealed pilot aimed at a bare wall the Scouts stand looking about before; fire lands a near-impact strike (`hand:strike`) |
+ * | `glass` | Too far off for the Scouts to see, aimed at a ground-floor window they stand looking about by, in plain view; fire breaks the pane without revealing the shooter |
+ * | `impact` | The same at a bare wall; fire lands a near-impact strike (`hand:strike`) |
  * | `blast` | Wide main street; a mine ahead blows at 1.2 s in view of the Scouts, with a second mine in hand to plant |
  * | `trail` | On the Cyclone on dry sand, its tank dry, rolling north at speed; Scouts come in off the sand to the dust it leaves |
  * | `soldier` | Reuses `swarmPose`'s Soldier loss street (`?bigger=waves`): four blaster shots fell the Soldier |
@@ -53,50 +53,51 @@ interface Scene {
 }
 
 const SCENES: Readonly<Record<ColonyOnlyScene, Scene>> = {
-	// Town 5's window 0.0.1.148.22 at (-266, 1.85, -17). Nobody has a sight of the pilot, or feels the shot (BLASTER.ping).
+	// Town 5's window 12.0.1.297.22 at (236, 1.75, 72.1). The Scouts stand in the open in the player's view, and only
+	// distance hides the pilot: over 70 m is past their sight of one on foot, and past the shot's flash and ping (BLASTER.ping).
 	glass: {
 		stand: true,
-		pilot: { x: -241.3, z: 7.7, yaw: -2.3762, pitch: -0.0023 },
-		lookAt: { x: -266, z: -17 },
+		pilot: { x: 276, z: 140, yaw: 3.6652, pitch: -0.0023 },
+		lookAt: { x: 236, z: 72.12 },
 		scouts: [
-			[-262, -26],
-			[-256, -22],
-			[-261, -33],
-			[-256, -28],
-			[-264, -36],
-			[-235, -33],
-			[-264, -46],
-			[-232, -37],
-			[-260, -40],
-			[-264, -30],
-			[-265, -51],
-			[-265, -56],
-			[-258, -36],
-			[-230, -33],
-			[-265, -41]
+			[240, 72],
+			[244, 68],
+			[240, 64],
+			[248, 64],
+			[252, 68],
+			[244, 60],
+			[256, 64],
+			[252, 60],
+			[240, 56],
+			[260, 60],
+			[248, 56],
+			[256, 56],
+			[244, 52],
+			[252, 52],
+			[248, 48]
 		]
 	},
-	// Town 5's building 3, bare wall at (-249, 1.8, 14.9), the pilot down the far side of the block from them.
+	// The same of bare wall, at (116, 1.75, -109.8).
 	impact: {
 		stand: true,
-		pilot: { x: -269.8, z: -37.1, yaw: 0.368, pitch: -0.0023 },
-		lookAt: { x: -249, z: 14.9 },
+		pilot: { x: 84, z: -180, yaw: 0.4189, pitch: -0.0023 },
+		lookAt: { x: 116, z: -109.8 },
 		scouts: [
-			[-255, 25],
-			[-258, 9],
-			[-259, 22],
-			[-261, 14],
-			[-253, 21],
-			[-266, 8],
-			[-260, -1],
-			[-257, 16],
-			[-254, 30],
-			[-265, 23],
-			[-262, 32],
-			[-261, 27],
-			[-266, 16],
-			[-250, 32],
-			[-257, 35]
+			[112, -108],
+			[108, -104],
+			[100, -104],
+			[112, -100],
+			[104, -100],
+			[96, -100],
+			[108, -96],
+			[100, -96],
+			[92, -96],
+			[104, -92],
+			[112, -92],
+			[96, -92],
+			[108, -88],
+			[100, -88],
+			[116, -88]
 		]
 	},
 	// Wide main street: pilot 92 m west (> 70 m Scout sight) with a front-row view and a spare mine in hand.

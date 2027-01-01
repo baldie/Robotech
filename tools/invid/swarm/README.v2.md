@@ -75,8 +75,8 @@ quiet or failed action to try beside the trigger.
 
 | Cue | What to do (and quiet / failed check) | Directed C (default) | Hand-set colony (`?colony=reference`) |
 |---|---|---|---|
-| **Glass** | Out of sight of the Scouts, already aimed at a window they stand looking about before. Stay put and click Fire within a minute, when you are ready: under the colony they turn to the glass, and those close to it then draw back; none comes for you. *Quiet check:* fire into open sky, or not at all: no reaction. | `?biome=earth&intro=0&cityseed=5&shotcolony=glass:5` | `?biome=earth&intro=0&cityseed=5&shotcolony=glass:5&colony=reference` |
-| **Near-impact** | The same round a corner from a bare wall (no glass). Stay put and click Fire within a minute to land a wall strike (`hand:strike`): they look to the mark, or draw back from it. *Quiet check:* shoot over the roofline into empty sky: no impact, no reaction. | `?biome=earth&intro=0&cityseed=5&shotcolony=impact:5` | `?biome=earth&intro=0&cityseed=5&shotcolony=impact:5&colony=reference` |
+| **Glass** | In the open, over 70 m from the Scouts: too far for them to see you, and all of them in your view. Already aimed at a window they stand looking about by. Stay put and click Fire within a minute, when you are ready: under the colony they turn to the glass, and those close to it then draw back; none comes for you. *Quiet check:* fire into open sky, or not at all: no reaction. | `?biome=earth&intro=0&cityseed=5&shotcolony=glass:5` | `?biome=earth&intro=0&cityseed=5&shotcolony=glass:5&colony=reference` |
+| **Near-impact** | The same with a bare wall (no glass). Stay put and click Fire within a minute to land a wall strike (`hand:strike`): they look to the mark, or draw back from it. *Quiet check:* shoot over the roofline into empty sky: no impact, no reaction. | `?biome=earth&intro=0&cityseed=5&shotcolony=impact:5` | `?biome=earth&intro=0&cityseed=5&shotcolony=impact:5&colony=reference` |
 | **Blast** | Main street, safe distance behind Scouts; an armed mine ahead blows at 1.2 s (facing Scouts react; back-turned Scouts stay deaf/quiet). You also hold a spare mine (`E` hold to plant). | `?biome=earth&intro=0&cityseed=5&shotcolony=blast:5` | `?biome=earth&intro=0&cityseed=5&shotcolony=blast:5&colony=reference` |
 | **Trail** | On the Cyclone on dry sand, its tank dry, already rolling north. Keep off the keys, look back over your right shoulder: Scouts come in off the sand, and under the colony they pull up at the dust you left, then carry on; nobody follows the bike. *Failed check:* brake to a stop (`S`): they see you, and go for you instead of the dust. | `?biome=earth&intro=0&cityseed=5&shotcolony=trail:5` | `?biome=earth&intro=0&cityseed=5&shotcolony=trail:5&colony=reference` |
 | **Soldier loss** | Soldier 24 m down the street with 5 Scouts (`?bigger=waves`). Four blaster shots fell the Soldier; watch the `lost` pause, look-around and return to own senses. (Also `?shotswarm=soldier:5`.) | `?biome=earth&intro=0&cityseed=5&bigger=waves&shotcolony=soldier:5` | `?biome=earth&intro=0&cityseed=5&bigger=waves&shotcolony=soldier:5&colony=reference` |
@@ -86,11 +86,14 @@ What is staged, so that each pair compares the cue and nothing else (`src/core/e
 
 - **Glass, near-impact:** the Scouts stand looking about them for a minute, as at the end of a round,
   then go on their rounds and may find you. There are no rooftop birds: a shot sends them up, and the
-  Scouts look at those too. Move from where you start and they may see you.
+  Scouts look at those too. Only distance hides you (they see 70 m, and feel a shot at 30 m): walk nearer
+  and they will see you.
 - **Trail:** the tank is dry because a running engine is felt for 260 m and the older path answers
   that first. A bike ridden up under power is chased in both modes, and never shows curiosity.
 - Held by [`v2/verify.test.ts`](v2/verify.test.ts): fired at once, at 2 s and at 15 s, nobody is alerted
-  for 8 s after, the Scouts react under the colony, and not at all under Directed C.
+  for 8 s after, the Scouts react under the colony, and not at all under Directed C. Glass, near-impact
+  and blast also check the player's own camera: every Scout is in the picture, with no wall, car, crate or
+  post before more than a corner of it, for all of its reaction.
 
 ### 3. Observation checklist (for spectator runs and play links)
 
