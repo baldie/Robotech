@@ -77,6 +77,13 @@ picture, the label nor the link says it.
 | `fall` | One of theirs is brought down before two that look that way and one that does not | 8 s |
 | `order` | A Soldier calls the Scouts and sends them down the street, and falls | 8 s |
 | `cell` | A cell cracks. They have always gone to one, so this is a control: say so if you can tell the sides apart | 25 s |
+| `seen` | Five minutes with nobody there; a mine goes off in plain view of one Scout at 20, 80, 140 and 200 s (#4070) | 5 min |
+| `mixed` | Five minutes with nobody there; random-spot blast, cell and torn plant (mostly occluded blasts; #4070) | 5 min |
+| `quiet` | Five minutes with nobody there and nothing happening: quiet control (#4070) | 5 min |
+
+Short playable comparison links (`?shotcolony=<glass|impact|blast|trail|soldier|decoy>:5`, printed by
+`npx tsx tools/invid/swarm/colony.play.ts --play-links`) and the full v2 handoff index live in
+[`README.v2.md`](README.v2.md).
 
 1. Open `x`, then `y`, each from its start. Watch without sound.
 2. For each write down: what drew their attention, whether it spread, whether it faded, and which

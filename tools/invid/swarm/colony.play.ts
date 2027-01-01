@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
+import { COLONY_SCENES, type ColonyScene } from '../../../src/core/earth/colonyPose';
 import { STEP_MS } from '../../../src/core/loop';
 import type { Run, RunRules } from '../../../src/core/run';
 import { BLIND, playsOf, SIDES } from '../../../src/render/invidPoses/blind';
@@ -95,6 +96,20 @@ export const links = (town = usual()): readonly string[] => [
 	)
 ];
 
+/** Short play link for one of the six colony comparison scenes (#4070), on town 5 by default. */
+export const playLinkOf = (scene: ColonyScene, colony: boolean, scouts = 5, town = 5): string => {
+	const led = scene === 'soldier' ? '&bigger=waves' : '';
+	const mode = colony ? '&colony=reference' : '';
+	return `?biome=earth&intro=0&cityseed=${town}${led}&shotcolony=${scene}:${scouts}${mode}`;
+};
+
+/** All six short play comparison pairs (Directed C default vs `?colony=reference`). */
+export const playLinks = (town = 5, scouts = 5): readonly string[] =>
+	COLONY_SCENES.flatMap((scene) => [
+		playLinkOf(scene, false, scouts, town),
+		playLinkOf(scene, true, scouts, town)
+	]);
+
 /** What each blind link plays: for after both sides have been watched. */
 export const key = (town = usual()): readonly string[] =>
 	BLIND.flatMap((script) =>
@@ -106,7 +121,7 @@ function main(args: readonly string[]) {
 	const flags = new Set<string>();
 	for (let k = 0; k < args.length; k++) {
 		const name = args[k]!;
-		if (['--links', '--key', '--twice'].includes(name)) flags.add(name);
+		if (['--links', '--play-links', '--key', '--twice'].includes(name)) flags.add(name);
 		else if (!['--case', '--arms', '--seconds', '--town'].includes(name))
 			throw new Error(`What is ${name}?`);
 		else if (args[k + 1] === undefined) throw new Error(`${name} wants a value`);
@@ -119,6 +134,10 @@ function main(args: readonly string[]) {
 		return n;
 	};
 	const town = number('--town', undefined);
+	if (flags.has('--play-links')) {
+		for (const line of playLinks(town)) console.log(line);
+		return;
+	}
 	if (flags.has('--links') || flags.has('--key')) {
 		for (const line of flags.has('--links') ? links(town) : key(town)) console.log(line);
 		return;

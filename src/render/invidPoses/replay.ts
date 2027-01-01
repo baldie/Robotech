@@ -14,6 +14,7 @@ import { shapesOf } from '../../core/earth/arrivals';
 import { pickShotRoyal } from '../../core/earth/royalPose';
 import { pickShotSky } from '../../core/earth/skyPose';
 import { pickShotSoldier } from '../../core/earth/soldierPose';
+import { pickShotColony } from '../../core/earth/colonyPose';
 import { pickShotSwarm } from '../../core/earth/swarmPose';
 import { pickShotTrooper } from '../../core/earth/trooperPose';
 import { stepGuardian } from '../../core/guardian/guardian';
@@ -31,6 +32,7 @@ import type { PoseMoment, PoseTape } from './poseTape';
 /** Each stage by its word in `replay:<stage>:<args>`: core's own reading of the args, and the usual ones. */
 const STAGES = {
 	swarm: { pick: pickShotSwarm, usual: 'lure:5', high: SCOUT.size.y },
+	colony: { pick: pickShotColony, usual: 'blast:5', high: SCOUT.size.y },
 	soldier: { pick: pickShotSoldier, usual: '24', high: SOLDIER_SIZE.y },
 	trooper: { pick: pickShotTrooper, usual: '20', high: TROOPER_SIZE.y },
 	enforcer: { pick: pickShotEnforcer, usual: '40', high: ENFORCER.size.y },

@@ -1,16 +1,17 @@
 // The colony's arms (#4065): the game's own setting in the runner, each ablation one thing less, the same twice, and Directed as it was.
 import { describe, expect, it } from 'vitest';
 import { pickColony } from '../../../src/core/earth/colonyOption';
+import { COLONY_SCENES, pickShotColony } from '../../../src/core/earth/colonyPose';
 import type { Producer } from '../../../src/core/earth/colony/producers';
 import { buildCityRules } from '../../../src/core/net/cityRules';
 import { cityRulesData } from '../../../src/core/net/rules';
 import { code } from '../../../src/core/players/hands.checks';
 import type { RunRules } from '../../../src/core/run';
-import { playsOf } from '../../../src/render/invidPoses/blind';
+import { BLIND, playsOf, SIDES } from '../../../src/render/invidPoses/blind';
 import { colonyShow } from '../../../src/render/invidPoses/colonyReplay';
 import { pickInvidPose } from '../../../src/render/invidPoses/poseLink';
 import { ARM_NAMES, armRules, type ColonyArm } from './colony.arms';
-import { key, links, playArm } from './colony.play';
+import { key, links, playArm, playLinks } from './colony.play';
 import { make, mindedRules, rulesFor, runCase } from './runner';
 import { faultsOf, type SwarmCase } from './cases';
 
@@ -134,13 +135,22 @@ describe('the arms side by side', () => {
 		for (const what of shows) if (what) expect(colonyShow(what), what).not.toBeNull();
 		// A blind link does not say what it plays.
 		const blind = all.filter((l) => l.includes('blind'));
-		expect(blind.length).toBe(8);
+		expect(blind.length).toBe(BLIND.length * SIDES.length);
 		for (const l of blind) expect(l).not.toMatch(/colony|swarm|directed|reference/);
 		// And there is one to play each way.
 		expect(all.filter((l) => !pickInvidPose(l)).map(pickColony)).toEqual([null, 'reference']);
 		const said = key(7);
-		expect(said).toHaveLength(8);
+		expect(said).toHaveLength(BLIND.length * SIDES.length);
 		expect(said.join('\n')).toContain(`blast x ${playsOf(7, 'blast', 'x')}`);
+		expect(said.join('\n')).toContain(`seen x ${playsOf(7, 'seen', 'x')}`);
+		// Six paired short play comparison links (Directed C vs hand-set colony reference).
+		const shortPlay = playLinks(5);
+		expect(shortPlay).toHaveLength(COLONY_SCENES.length * 2);
+		for (const l of shortPlay) expect(pickShotColony(l), l).not.toBeNull();
+		expect(shortPlay.filter((l) => pickColony(l) === null)).toHaveLength(COLONY_SCENES.length);
+		expect(shortPlay.filter((l) => pickColony(l) === 'reference')).toHaveLength(
+			COLONY_SCENES.length
+		);
 	});
 
 	it('knows every arm by name', () => {

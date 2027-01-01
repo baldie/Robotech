@@ -28,6 +28,7 @@ apart from the game.
 | **Pilot** | [`v2/pilot.md`](v2/pilot.md), `v2/pilot.*` | What each weight changes, the gates before the second study may be locked, and the lock (#4297); [`v2/pilot.first.md`](v2/pilot.first.md) is the first, a no go (#4067) |
 | **Colony search** | [`../../colony-search/README.md`](../../colony-search/README.md), `../../colony-search/*` | Second-study evolutionary search and validation (#4068): one challenger rejected, nothing exported |
 | **Colony eval** | [`v2/final.md`](v2/final.md), `v2/final.{ts,report.ts,worker.ts,test.ts}`, [`v2/final.results.json`](v2/final.results.json) | Frozen readiness gate, development-only diagnosis with 2×2 social × orders crossing, chains, over-cap stress probes, and split-script rehearsal (#4069) |
+| **Colony v2 handoff** | [`README.v2.md`](README.v2.md), [`v2/verify.test.ts`](v2/verify.test.ts), [`colonyPose.ts`](../../../src/core/earth/colonyPose.ts) | v2 index beside this README: mode labels, version hashes, drift/budget summary, blind 5-minute spectator runs, 6 short play links, checklist and exact replay commands (#4070) |
 
 ## Runner commands
 
