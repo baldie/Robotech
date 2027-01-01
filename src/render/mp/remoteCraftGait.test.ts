@@ -242,7 +242,7 @@ describe("another player's Battloid and Guardian walking gait (#3646)", () => {
 		const planted = g.step(
 			mechPose(61, 0, speed, 0, { form: 'guardian', progress: 1, stand: 0, park: 1 })
 		);
-		expect(planted).toEqual({ right: 0, left: 0, bob: 0 });
+		expect(planted).toEqual({ right: 0, left: 0, bob: 0, planted: 1 });
 	});
 
 	it('stops walking while hopping (air), dashing (boost), or crouching, and resumes on landing', () => {
