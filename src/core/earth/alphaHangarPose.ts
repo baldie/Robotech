@@ -3,11 +3,13 @@
  * hangar with the Alpha Fighter in it, with 40 scrap on them. `street`: out on the
  * street before it; `door`: in its doorway; `cloth`: at the jet, covered; `reveal`:
  * the cloth just coming off; `bare`, `mend1`, `mend2`, `ready`: uncovered, each
- * stage of the repair done; `beta`: before the bigger shape behind it.
+ * stage of the repair done; `short`: uncovered, with no scrap on them, the Cyclone
+ * parked beside them and a canister for it on their belt (#4437); `beta`: before the bigger shape behind it.
  */
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
 import { ALPHA_HANGAR } from './alphaHangar';
+import { CELLS } from './cells';
 import { spotFrom } from './garage';
 
 const STATES = [
@@ -19,6 +21,7 @@ const STATES = [
 	'mend1',
 	'mend2',
 	'ready',
+	'short',
 	'beta'
 ] as const;
 export type HangarState = (typeof STATES)[number];
@@ -40,9 +43,26 @@ const DONE: Partial<Record<HangarState, number>> = {
 	bare: 0,
 	mend1: 1,
 	mend2: 2,
-	ready: 3
+	ready: 3,
+	short: 0
 };
 const LONG_AGO = 60_000;
+
+/** The Cyclone parked by the jet's nose, half a tank in it, and a canister on the pilot. */
+function bikeBy(run: Run, rules: RunRules): Partial<Run> {
+	const drive = rules.drive;
+	const bike = drive?.cars.find((c) => drive.tuning.classes[c.cls].bike);
+	const at = rules.alphaHangar?.at;
+	if (!drive || !bike || !at || !run.tank || !run.cells) return {};
+	const { x, z } = spotFrom(at, 1.3, ALPHA_HANGAR.alpha + 5.5);
+	const { health } = drive.tuning.classes[bike.cls];
+	const stood = { id: bike.id, x, y: 0, z, heading: at.yaw, health, dead: false };
+	return {
+		cars: [...(run.cars ?? []).filter((c) => c.id !== bike.id), stood],
+		tank: { ...run.tank, level: run.tank.max / 2 },
+		cells: { ...run.cells, belt: CELLS.cell, whole: CELLS.cell }
+	};
+}
 
 export function hangarPose(run: Run, rules: RunRules, { state }: HangarStage): Run {
 	const kit = rules.alphaHangar;
@@ -58,7 +78,8 @@ export function hangarPose(run: Run, rules: RunRules, { state }: HangarStage): R
 	const posed: Run = {
 		...run,
 		alphaHangar,
-		...(run.scrap ? { scrap: { ...run.scrap, have: 40 } } : {})
+		...(run.scrap ? { scrap: { ...run.scrap, have: state === 'short' ? 0 : 40 } } : {}),
+		...(state === 'short' ? bikeBy(run, rules) : {})
 	};
 	const spot =
 		state === 'street'

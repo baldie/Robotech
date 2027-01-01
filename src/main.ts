@@ -1237,7 +1237,7 @@ const frameCapture = perf
 				mountPerfCapture({
 					probe: perf,
 					booted: bootedOptions,
-					scenario: () => `play, biome=${biome}`,
+					scenario: () => `play, biome=${placeNow()}`,
 					renderSize: () => ({ width: engine.getRenderWidth(), height: engine.getRenderHeight() }),
 					renderer: () => engine.getGlInfo().renderer,
 					gpuTimer: () =>
@@ -6370,6 +6370,7 @@ engine.runRenderLoop(() => {
 	worldCover.frame(covers);
 	// How long the player waits for a place (#3864): over once nothing covers it and the run moves.
 	if (timings.live) {
+		timings.live.covered = worldCover.on;
 		const cardUp = cardHolds(covers.card);
 		timings.live.frame({
 			title: covers.title,

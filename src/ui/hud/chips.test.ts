@@ -105,6 +105,13 @@ describe('the Alpha Fighter’s repair (#4362)', () => {
 			expect(word('mendShort', 3)).toMatchObject({ label: 'Needs 3 scrap', ring: false });
 		}
 	});
+
+	it('with no scrap, the bike beside it still says Get on (#4437)', () => {
+		for (const drive of ['in', 'dead'] as const) {
+			const chips = useChips('mendShort', drive, 'touch', false, 0, null, true, 8);
+			expect(chips).toMatchObject([{ word: 'Get on', role: 'press', dim: false }]);
+		}
+	});
 });
 
 describe('Transform’s chips: tap and hold on one key (#1480)', () => {
