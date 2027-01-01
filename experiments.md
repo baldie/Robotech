@@ -1458,7 +1458,7 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 
 ### E62, update — the salvo's shadow shader, fixed (#4416)
 
-- **Status:** open until merged · **Commit:** `052b06230` against `050a532fd`
+- **Status:** open until merged (PR #4421) · **Commit:** `052b06230` against `050a532fd`
 - **Hypothesis:** Babylon's `ShaderMaterial` adds `VERTEXCOLOR` for any mesh with colours, so one coloured triangle on `City shadow hull` (`warmShader`) makes that shader behind the card and covers every coloured caster to come.
 - **Rejection criterion (on #4416 first):** a shader built after the card in any changed load, the frame no shorter in any pair, or a changed picture.
 - **Before / after, 4 pairs, no profiler:** links 1 1 1 1 -> 0 0 0 0; frame 247 28 32 30 28 -> 24 28 23 24 ms; p50 19.2 19.1 18.8 18.8 -> 19.5 19.4 19.1 19.0 (level); p95 33.8 28.3 31.5 26.3 -> 31.6 28.1 31.0 28.0 (level). Shaders behind the card 72 and 72.

@@ -1,7 +1,7 @@
 {
-  "run": "mach-20261231T2251Z",
-  "started": "2026-12-31T22:51:40Z",
-  "ended": "2027-01-01T00:06:09Z",
-  "commit": "8afa18a12",
-  "outcome": "E61: PR #4329 stops the New Veritech building shaders as it changes form (5 -> 0 in play, longest frame 132-142 -> 50-55 ms, 4 of 4 cloud pairs); waits on CI. E60: PR #4324, the sunset and the gas station blast timed, none a problem on cloud CPU. E62: the armour's first-salvo shader traced to the Cyclone missile panels."
+  "run": "mach-20270101T0851Z",
+  "started": "2027-01-01T08:51:33.007Z",
+  "ended": "2027-01-01T09:19:04Z",
+  "commit": "052b06230",
+  "outcome": "E62: PR #4421, the armour's first salvo builds no shader in play (1 -> 0 in 4 of 4, that frame 28-32 -> 23-28 ms). E64: the freezes reported on David's PC were the loading card, recorder fixed in PR #4420 (#4417); slow city (#4327) not reproduced, his PC was building. E63: PR #4414 and #4379 timed, no cost found. E65: new lead, the window dolls' shader on a plain city start."
 }
