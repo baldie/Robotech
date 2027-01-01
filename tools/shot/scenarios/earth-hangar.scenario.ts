@@ -137,6 +137,12 @@ export default {
 	}),
 	'earth-alpha-fullflown': at('fullflown', 'The big level of all three, in the air (#4368)', {
 		hud: true,
-		frame: 20
-	})
+		frame: 60,
+		camera: 'craft,16,~150,-12'
+	}),
+	'earth-alpha-guns-phone': at(
+		'guns',
+		'At its guns on a phone, enough stored: Get in, Upgrade guns (#4368)',
+		{ hud: true, device: 'phone' }
+	)
 } satisfies Record<string, Scenario>;
