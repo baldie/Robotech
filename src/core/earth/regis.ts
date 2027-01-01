@@ -25,9 +25,12 @@
  * - **Cut short** (`stops`): shot down, thrown off its feet, or its house coming down.
  *   Shot down, she is gone for longer.
  *
- * What she says tells the Invid nothing and orders nothing (constitution section 6: smart,
- * not psychic): where she looks is where one of hers saw it happen, and she speaks to a
- * player only while one of hers has them, or looks for them.
+ * - **"Rise from below!"** (#4338) is the one order she gives (`obeyed`): as a Shock Trooper
+ *   starts to come up she says it, and every other under the ground comes up with it.
+ *
+ * What else she says orders nothing, and none of it tells the Invid anything (constitution
+ * section 6: smart, not psychic): where she looks is where one of hers saw it happen, and
+ * she speaks to a player only while one of hers has them, or looks for them.
  *
  * One record for everybody in the world (`Run.regis`), stepped once a tick with the
  * Invid; its picks are drawn from the run's own wave seed. Sound and looks read the
@@ -46,11 +49,19 @@ import { shakenBy, type Rumble } from './houseHarm';
 import type { Spot } from './openGround';
 import { shown, type RegisShot } from './regisShot';
 import { cueOf, MOMENTS, type RegisMoment, type RegisTone, type RegisWords } from './regisLines';
-import { bleeding, limps, scoutUp, type Scout, type ScoutStep, type ScoutWorld } from './scout';
+import {
+	bleeding,
+	buried,
+	limps,
+	scoutUp,
+	type Scout,
+	type ScoutStep,
+	type ScoutWorld
+} from './scout';
 import { scoutFiring } from './scoutDiscs';
 import { SOLDIER } from './soldier';
 import type { InvidKind } from './tremors';
-import { TROOPER } from './trooper';
+import { toldToRise, TROOPER } from './trooper';
 import { invidCount } from './waveCounts';
 
 export const REGIS = {
@@ -207,8 +218,12 @@ export function chosen(
 	invid: readonly Scout[],
 	ears: readonly Vec3[],
 	rumbles: readonly Rumble[] = [],
-	/** `to`: the one she speaks to, through another if there is one. `keep`: the one she is in, if it will do. `any`: whatever it is in the middle of. */
-	{ to, keep, any }: { readonly to?: number; readonly keep?: number; readonly any?: boolean } = {}
+	/** `to`: the ones she speaks to, through another if there is one. `keep`: the one she is in, if it will do. `any`: whatever it is in the middle of. */
+	{
+		to,
+		keep,
+		any
+	}: { readonly to?: readonly number[]; readonly keep?: number; readonly any?: boolean } = {}
 ): Scout | null {
 	const heard = invid.filter(
 		(s) =>
@@ -216,7 +231,7 @@ export function chosen(
 			s.kind !== 'royalCommand' &&
 			ears.some((ear) => apart(ear, s.position) <= REGIS.reach)
 	);
-	const rest = heard.filter((s) => s.id !== to);
+	const rest = heard.filter((s) => !to?.includes(s.id));
 	const near = rest.length ? rest : heard;
 	const soldiers = near.filter((s) => s.kind === 'soldier');
 	const heavies = near.filter((s) => s.kind && s.kind !== 'soldier');
@@ -375,9 +390,10 @@ function happened(h: RegisHears): Happened[] {
 
 	const winds = began((s) => s.enforcer?.phase === 'lights');
 	if (winds) say('enforcer', winds.enforcer?.aim ?? winds.alert.at, winds.id);
+	// Of its own accord, and not at her word (#4338).
 	const rises = now.find((s) => {
-		const from = was.find((o) => o.id === s.id)?.trooper?.phase;
-		return s.trooper?.phase === 'climb' && (from === 'under' || from === 'swell') && scoutUp(s);
+		const from = was.find((o) => o.id === s.id)?.trooper;
+		return s.trooper?.phase === 'swell' && from?.phase === 'under' && !from.ordered && scoutUp(s);
 	});
 	if (rises) say('trooper', rises.position, rises.id);
 	const green = began((s) => s.royal?.hue === 'green' && strikes(s));
@@ -486,13 +502,16 @@ export function spoken(
 		const others = her.waits.filter((w) => w.moment !== it.moment);
 		her = { ...her, waits: [...others, { ...it, ms: 0, sort, which }] };
 	};
+	/** Told to rise, all those under the ground are spoken to, and none is there to speak through. */
+	const below = (moment: RegisMoment) =>
+		moment === 'trooper' ? now.filter((s) => s.trooper && buried(s)).map((s) => s.id) : [];
 	/** The most pressing of `waits` she has a line for, and one to say it through. */
 	const ready = (waits: readonly Waiting[], keep?: number) => {
 		const inTurn = [...waits].sort((a, b) => MOMENTS.indexOf(b.moment) - MOMENTS.indexOf(a.moment));
 		for (const it of inTurn) {
 			const { to, lines } = cueOf(it.moment);
 			const s = chosen(it, now, ears, rumbles, {
-				...(to && it.whom !== undefined ? { to: it.whom } : {}),
+				...(to && it.whom !== undefined ? { to: [it.whom, ...below(it.moment)] } : {}),
 				...(keep === undefined ? {} : { keep }),
 				// Nobody is left for it to go for.
 				any: it.moment === 'fallen'
@@ -602,5 +621,9 @@ export function spoken(
 	return { regis: her, said };
 }
 
+/** `scouts` once she has `said` that: told to rise, every Shock Trooper under the ground does (#4338). */
+export const obeyed = (scouts: readonly Scout[], said: readonly RegisSaid[]): readonly Scout[] =>
+	said.some((s) => s.kind === 'starts' && s.moment === 'trooper') ? scouts.map(toldToRise) : scouts;
+
 /** What `RunRules.scouts.regis` brings with it, with the switch on. */
-export const REGIS_CODE = { holds, spoken, shown } as const;
+export const REGIS_CODE = { holds, spoken, obeyed, shown } as const;

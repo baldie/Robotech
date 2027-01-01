@@ -81,6 +81,8 @@ interface Row extends Ticks {
 
 /** The hull's part of the shield's row (#1823), and the row's words while it shows. */
 const HULL_ROW = { label: 'Hull', name: 'Hull and shield' } as const;
+/** ...with no shield behind it, the Cyclone's (#4335): the row's name says whose hull it is. */
+const CYCLONE_HULL_NAME = 'Cyclone hull';
 
 /** The Cyclone's tank on Earth (#2897): a row of its own, there only with a tank. */
 const TANK_LABEL = 'Protoculture';
@@ -216,12 +218,14 @@ export function createMeterBars(
 			if (tag) r.row.dataset['hull'] = tag;
 			else delete r.row.dataset['hull'];
 		}
+		const bare = show && r.max === 0;
 		const said = show ? `${lit}/${hull.max}:${litTicks(shield)}/${r.max}` : '';
 		if (said === hullSaid) return;
 		hullSaid = said;
 		r.label.textContent = show ? HULL_ROW.label : 'Shld';
-		r.row.setAttribute('aria-label', show ? HULL_ROW.name : 'Shield');
-		if (show)
+		r.row.setAttribute('aria-label', show ? (bare ? CYCLONE_HULL_NAME : HULL_ROW.name) : 'Shield');
+		if (bare) r.row.setAttribute('aria-valuetext', `Hull ${lit} of ${hull.max}`);
+		else if (show)
 			r.row.setAttribute(
 				'aria-valuetext',
 				`Hull ${lit} of ${hull.max}, shield ${litTicks(shield)} of ${r.max}`
@@ -261,7 +265,14 @@ export function createMeterBars(
 			if (tankRow) for (const { row } of rows.values()) row.hidden = !bars;
 			if (!bars) return;
 			const held = now() < heldUntil;
-			for (const { key } of METER_ROWS) draw(rows.get(key)!, bars[key], held);
+			for (const { key } of METER_ROWS) {
+				const r = rows.get(key)!;
+				draw(r, bars[key], held);
+				// A bar of nothing (the motorcycle's missiles and gun, #4335) shows no row; the
+				// shield's carries the hull.
+				const none = r.max === 0 && !(key === 'shield' && bars.hull);
+				if (r.row.hidden !== none) r.row.hidden = none;
+			}
 			drawHull(bars.hull, bars.shield);
 			const bay = rows.get('missiles')!;
 			if (bay.row.dataset['bay'] !== bars.bay) {

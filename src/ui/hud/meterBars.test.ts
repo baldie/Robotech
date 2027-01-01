@@ -322,3 +322,28 @@ describe("the Cyclone's tank on Earth (#2897)", () => {
 		expect(row?.dataset['refused']).toBeUndefined();
 	});
 });
+
+describe("the Cyclone's hull row (#4335)", () => {
+	const bike = (hull: number): MeterBars => ({
+		missiles: { level: 0, max: 0 },
+		bay: 'salvo',
+		shield: { level: 0, max: 0 },
+		hull: { level: hull, max: 3 },
+		gun: { level: 0, max: 0 }
+	});
+	it('shows only the hull, named for the Cyclone, and follows its damage', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		hud.update(bike(3));
+		const shown = () => root.children.filter((r) => !r.hidden).map((r) => r.dataset['meter']);
+		expect(shown()).toEqual(['shield']);
+		const row = root.children.find((r) => r.dataset['meter'] === 'shield')!;
+		expect(row.children[0]!.textContent).toBe('Hull');
+		expect(row.attrs['aria-label']).toBe('Cyclone hull');
+		expect(row.attrs['aria-valuetext']).toBe('Hull 3 of 3');
+		hud.update(bike(1));
+		expect(row.dataset['hull']).toBe('last');
+		expect(row.attrs['aria-valuetext']).toBe('Hull 1 of 3');
+	});
+});
