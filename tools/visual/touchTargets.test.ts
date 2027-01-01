@@ -45,6 +45,16 @@ describe(`the phone button check's cases (#4311, ${MIN_TARGET} px, ${MIN_GAP} px
 		);
 	});
 
+	it("says the game's own words", () => {
+		const hud = (file: string) =>
+			readFileSync(resolve(import.meta.dirname, '../../src', file), 'utf8');
+		// Read, not imported: these files use the DOM, whose types tools have not.
+		expect(hud('ui/hud/storeHud.ts')).toContain("SHUT_HINT = 'Come back between waves.'");
+		expect(TOP_TEXT.shut[1]).toContain('Come back between waves.');
+		expect(hud('ui/hud/barrageAlert.ts')).toContain('Destroid barrage landing');
+		expect(hud('core/earth/cells.ts')).toContain(`'${TOP_TEXT.tank[1]}'`);
+	});
+
 	it('shows only real buttons of the page, in a page with no game script', () => {
 		const html = readFileSync(resolve(import.meta.dirname, '../../index.html'), 'utf8');
 		for (const m of MOMENTS) {

@@ -9,7 +9,6 @@ import { extname, join, normalize, resolve } from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { devices } from 'playwright';
 import { HOW, LINES } from '../../src/core/nudge/lines.ts';
-import { SHUT_HINT } from '../../src/ui/hud/storeHud.ts';
 import {
 	MIN_GAP,
 	TOUCH_CONTROLS,
@@ -121,7 +120,7 @@ export const TOP_TEXT = {
 		'economy',
 		'<div class="countdown"><p class="clock">Next wave 0:45</p><button class="chip ready"><span class="say">Ready</span></button></div>'
 	],
-	shut: ['economy', `<p class="shut">${SHUT_HINT}</p>`],
+	shut: ['economy', '<p class="shut">Come back between waves.</p>'],
 	barrage: [
 		'barrage-alert',
 		'<strong>Destroid barrage landing</strong><span class="arrow">↑</span>'
