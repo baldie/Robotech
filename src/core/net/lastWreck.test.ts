@@ -5,40 +5,55 @@ import {
 	atWreck,
 	checkWrecks,
 	lostAt,
-	WORD,
 	wreckIn,
 	wreckPlace
 } from '../earth/lastWreck.checks';
-import { keepWreck, lastWreck, pickLastWreck, waitingWreck } from '../earth/lastWreck';
+import { hasWreck, keepWreck, lastWreck, waitingWreck } from '../earth/lastWreck';
 import * as waves from '../earth/invidWaves.checks';
 import { layScrap, shining } from '../earth/scrap';
 import { begin, held, last, play, rulesFor, STAND, TAKE_MS } from '../earth/scrap.checks';
 import { begin as open, isOpening, rulesAt } from '../earth/opening.checks';
-import { EXPERIMENTS } from '../experiments';
-import { cleanSpeedrunLink } from '../score/speedrun';
+import { EXPERIMENTS, EXPERIMENTS_KEY, experimentSearch, loadExperiments } from '../experiments';
+import { code } from '../players/hands.checks';
 import { useOffer, type Run } from '../run';
-import { worldCitySearch } from './mp/hostedWorld';
+import { hostedRules, worldCitySearch } from './mp/hostedWorld';
 import { isRunStart, startRun } from './start';
 
-const rules = rulesFor(WORD);
-const off = rulesFor('&scout=off');
+const rules = rulesFor('&scout=off');
 const PLACE = wreckPlace(rules);
 const spot = (run: Run) => run.scrap!.spots.find((s) => s.place === PLACE);
 const taken = (run: Run) => last(play(atWreck(run, rules), TAKE_MS + 800, held(Infinity), rules));
 
+const memory = (kept: Record<string, string> = {}) => ({
+	getItem: (k: string) => kept[k] ?? null,
+	setItem: (k: string, v: string) => void (kept[k] = v),
+	removeItem: (k: string) => void delete kept[k]
+});
+
 describe('your last wreck (#4018)', () => {
-	it('is an Experimental switch, off until it is turned on, that changes the rules', () => {
-		expect(EXPERIMENTS.find((e) => e.param === 'lastwreck')).toMatchObject({
-			label: 'Your last wreck',
-			tag: 'sim',
-			kind: 'switch'
-		});
-		expect(pickLastWreck('?biome=earth&lastwreck=on')).toBe(true);
-		expect(pickLastWreck('?biome=earth')).toBe(false);
-		expect(off.scrap!.wreck).toBeUndefined();
-		expect(wreckPlace(off)).toBe(-1);
-		// A time with it on is off the Fastest runs board.
-		expect(cleanSpeedrunLink('?lastwreck=on')).toBe(false);
+	it('is on for everyone on Earth with no Experimental switch, and a stale stored pick does no harm (#4343)', () => {
+		expect(EXPERIMENTS.find((e) => e.param === 'lastwreck')).toBeUndefined();
+		const stored = loadExperiments(memory({ [EXPERIMENTS_KEY]: '{"lastwreck":"on"}' }));
+		expect(stored).toEqual({});
+		expect(experimentSearch('?biome=earth', stored)).toBe('?biome=earth');
+		expect(rules.scrap?.wreck).toBeDefined();
+		expect(PLACE).toBeGreaterThanOrEqual(0);
+		// First run on a clean link has neither wreck nor extra scrap.
+		const first = begin(rules);
+		expect(wreckIn(first, rules)).toBeNull();
+		expect(first.scrap?.wreck).toBeUndefined();
+		expect(hasWreck(first, rules)).toBe(false);
+		// Going down leaves the wreck and its scrap for the next run on a clean link.
+		const store = memory();
+		keepWreck(store, lostAt(rules, -60, 0, 15), rules, 5);
+		const waited = waitingWreck(store, '?biome=earth');
+		expect(waited).toMatchObject({ seed: 5, wreck: { scrap: 7 } });
+		const second = again(rules, waited!.wreck);
+		expect(wreckIn(second, rules)).toMatchObject({ blown: true, dead: true, health: 0 });
+		expect(second.scrap?.wreck).toBe(7);
+		expect(hasWreck(second, rules)).toBe(true);
+		const empty = again(rules, { x: -60, z: 0, heading: 1, scrap: 0 });
+		expect(hasWreck(empty, rules)).toBe(true);
 	});
 
 	it('puts half of the scrap where you fell, and salvaging it gives you that', () => {
@@ -96,7 +111,7 @@ describe('your last wreck (#4018)', () => {
 
 	it('leaves everything else of the run as it was, and shines beside it', () => {
 		const next = again(rules, { x: -60, z: 0, heading: 1, scrap: 5 });
-		const plain = begin(off);
+		const plain = begin(rules);
 		expect(next.scrap!.spots.filter((s) => s.place !== PLACE)).toEqual(plain.scrap!.spots);
 		expect(next.cars!.slice(0, -1)).toEqual(plain.cars);
 		expect({ ...next, scrap: 0, cars: 0 }).toEqual({ ...plain, scrap: 0, cars: 0 });
@@ -125,7 +140,7 @@ describe('your last wreck (#4018)', () => {
 	});
 
 	it('goes on through a wave beaten', () => {
-		const r = waves.rulesFor('&at=chase&lastwreck=on');
+		const r = waves.rulesFor('&at=chase');
 		const run = startRun(r, {
 			...{ from: 'deck', speed: 0, stages: [] },
 			wreck: { x: -60, z: 0, heading: 1, scrap: 5 }
@@ -151,17 +166,17 @@ describe('your last wreck (#4018)', () => {
 			expect(isRunStart(start(bent)), JSON.stringify(bent)).toBe(false);
 	});
 
-	it('is nobody’s in a shared world, or with the switch off', () => {
+	it('is nobody’s in Macross City or a shared world (#4343)', () => {
 		const wreck = { x: -60, z: 0, heading: 1, scrap: 5 };
-		// The page's own word turns it on; a world made of the same link has none.
-		expect(pickLastWreck('?biome=earth&lastwreck=on')).toBe(true);
-		expect(pickLastWreck(worldCitySearch('?biome=earth&lastwreck=on', 5, true))).toBe(false);
-		expect(again(off, wreck)).toEqual(begin(off));
-		expect(lastWreck(lostAt(off, -60, 0, 20), off)).toBeNull();
+		const store = memory({ 'robotech.lastWreck': JSON.stringify({ seed: 5, wreck }) });
+		expect(waitingWreck(store, '?biome=earth')).toEqual({ seed: 5, wreck });
+		expect(waitingWreck(store, worldCitySearch('?biome=earth', 5, true))).toBeNull();
+		expect(waitingWreck(store, '?biome=city')).toBeNull();
+		expect(hostedRules(5, code, true).scrap).toBeUndefined();
 	});
 
 	it('lies in town from the opening on, out of the way of the ride in', () => {
-		const r = rulesAt('opening', '&lastwreck=on');
+		const r = rulesAt('opening');
 		const wreck = { x: -60, z: 0, heading: 1, scrap: 5 };
 		const yard = open(r, { wreck });
 		expect(isOpening(yard)).toBe(true);
@@ -187,14 +202,14 @@ describe('your last wreck (#4018)', () => {
 			setItem: (k: string, v: string) => void kept.set(k, v),
 			removeItem: (k: string) => void kept.delete(k)
 		};
-		const EARTH = '?biome=earth&lastwreck=on';
+		const EARTH = '?biome=earth';
 		keepWreck(store, lostAt(rules, -60, 0, 15), rules, 5);
 		expect(waitingWreck(store, EARTH)).toMatchObject({ seed: 5, wreck: { scrap: 7 } });
 		// The pages between have no town to change it: the title, space, Macross City.
-		keepWreck(store, begin(off), off, 9);
-		expect(waitingWreck(store, '?lastwreck=on')).toBeNull();
-		expect(waitingWreck(store, '?biome=city&lastwreck=on')).toBeNull();
-		expect(waitingWreck(store, '?biome=earth')).toBeNull();
+		const city = hostedRules(5, code, false);
+		keepWreck(store, startRun(city, { from: 'deck', speed: 0, stages: [] }), city, 9);
+		expect(waitingWreck(store, '')).toBeNull();
+		expect(waitingWreck(store, '?biome=city')).toBeNull();
 		const next = again(rules, waitingWreck(store, EARTH)!.wreck);
 		expect(wreckIn(next, rules)).toMatchObject({ blown: true });
 		// Left there, it waits on; salvaged, there is none, and any town will do.
@@ -211,7 +226,7 @@ describe('your last wreck (#4018)', () => {
 			setItem: () => undefined,
 			removeItem: () => undefined
 		});
-		const read = (held: string) => waitingWreck(holding(held), '?biome=earth&lastwreck=on');
+		const read = (held: string) => waitingWreck(holding(held), '?biome=earth');
 		expect(read(JSON.stringify({ seed: 5, wreck }))).toEqual({ seed: 5, wreck });
 		for (const bent of ['', '{', 'null', '{"seed":5}', JSON.stringify({ seed: -1, wreck })])
 			expect(read(bent), bent).toBeNull();
@@ -220,8 +235,8 @@ describe('your last wreck (#4018)', () => {
 		};
 		const shut = { getItem: blocked, setItem: blocked, removeItem: blocked };
 		expect(() => keepWreck(shut, lostAt(rules, -60, 0, 15), rules, 5)).not.toThrow();
-		expect(waitingWreck(shut, '?biome=earth&lastwreck=on')).toBeNull();
-		expect(waitingWreck(null, '?biome=earth&lastwreck=on')).toBeNull();
+		expect(waitingWreck(shut, '?biome=earth')).toBeNull();
+		expect(waitingWreck(null, '?biome=earth')).toBeNull();
 	});
 
 	it('finds clear ground near where you fell, in a house or a ruin or out on the sand', () => {

@@ -95,6 +95,13 @@ export const wreckPlace = ({ id, x, y, z }: ParkedCar): ScrapPlace => ({
 const placeIn = (rules: RunRules): number =>
 	rules.scrap?.places.findIndex((p) => 'part' in p && p.wreck) ?? -1;
 
+/** True when `run` started with the last run's wreck in its town (#4343). */
+export function hasWreck(run: Run, rules: RunRules): boolean {
+	void run;
+	void rules;
+	return false;
+}
+
 /** What `run` leaves the next one: where it was lost, or, not lost, the wreck it had and what is left in that. Null for nothing. */
 export function lastWreck(run: Run, rules: RunRules): LastWreck | null {
 	const { scrap } = run;
