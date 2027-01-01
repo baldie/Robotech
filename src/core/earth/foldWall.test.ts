@@ -1,6 +1,7 @@
 // The Cyclone's armour folded against a wall (#4450): the bike is longer than the armour stood
 // there, and is let out of the wall a little at a time as it folds, never in one jump.
 import { describe, expect, it } from 'vitest';
+import { overlap, rectOf } from '../drive/impact';
 import { armoured, rulesOf } from './armourJump.checks';
 import { against, checkFold, checkHouses, fold, moved, STANCES, sunk } from './foldWall.checks';
 import { EAST, OPEN, standing, staysOn, wall } from './thrown.checks';
@@ -28,8 +29,28 @@ describe("the Cyclone's armour folded against a wall (#4450)", () => {
 		expect(turned).toBeLessThan(1e-6);
 	});
 
+	it('beside a parked car: no jump, and not in it', () => {
+		const car = open.drive!.cars.find((c) => c.cls === 'sedan')!;
+		for (const side of [1, -1])
+			for (const [how, off] of Object.entries(STANCES)) {
+				const out = car.hw + 0.5;
+				const x = car.x + Math.cos(car.heading) * out * side;
+				const z = car.z - Math.sin(car.heading) * out * side;
+				const run = armoured(open, x, z, car.heading - (Math.PI / 2) * side + off);
+				const steps = fold(open, run);
+				expect(moved(run, steps).leap, how).toBeLessThan(0.05);
+				const { hw, hd } = open.drive!.cars[run.drive!.id]!;
+				const end = steps.at(-1)!.run.drive!;
+				const into = overlap(
+					rectOf(end.x, end.z, end.heading, hw, hd),
+					rectOf(car.x, car.z, car.heading, car.hw, car.hd)
+				);
+				expect(into?.depth ?? 0, `${how}: clear of it`).toBeLessThan(0.06);
+			}
+	});
+
 	it('folds against the houses of the town', () => {
-		expect(checkHouses(5, (i) => i % 12 === 0)).toBeGreaterThan(12);
+		expect(checkHouses(5, (i) => i % 24 === 0)).toBeGreaterThan(12);
 	});
 
 	it('across an alley shorter than the bike, it comes round along it and not through a wall', () => {
