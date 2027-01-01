@@ -82,6 +82,9 @@ export const earthFile = (path: string): string => path.replace(/(\.json)?$/, '.
 /** Fastest runs board's file (#3750), beside the city's. */
 export const speedFile = (path: string): string => path.replace(/(\.json)?$/, '.speed$1');
 
+/** ...and the eight-wave runs' (#4358), a file of their own: the three-wave times stay in theirs, untouched. */
+export const speed8File = (path: string): string => path.replace(/(\.json)?$/, '.speed8$1');
+
 export type PostResult =
 	| { readonly entry: BoardEntry; readonly rank: number | null; readonly view: BoardView }
 	| { readonly refused: PostRefusal };

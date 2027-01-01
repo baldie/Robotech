@@ -58,7 +58,7 @@ export const LINK_SWITCHES = list(`
 	brakeslide breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm
 	carblast carrypose cassette cassettebeat ceilingdust cityair cityink citylights cityseed climb
 	collapseshot contact corners crashtest crouch deadends deadradio death deckdetail depot
-	depotbeacon depotfall depotmast destroidcut discshow door doorsfx doorspace drive earth earthres
+	depotbeacon depotfall depotmast destroidcut discshow door doorsfx doorspace drive earth earthres earthwaves
 	elevators enddoors enemy engine entry explosions facefire fallback fardoors feetsteer fighterbox fightergun
 	fighterkeys film firesound flank floor flowers foeburn foeglass foepath foeshields foesound foot footjets footshake
 	footwork fps fullmsg gear glass glassfix glaughop glyphs grapple gravity guardian gunbrass gunfx gunstance

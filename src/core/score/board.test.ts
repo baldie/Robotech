@@ -6,8 +6,11 @@ import { DOORS } from '../arrival/doors';
 import { TIERS } from '../combat/damage';
 import {
 	EARTH_WAVES,
+	THREE_WAVES,
 	enforcerCount,
+	greenCount,
 	invidCount,
+	pinkCount,
 	soldierCount,
 	trooperCount
 } from '../earth/waveCounts';
@@ -17,6 +20,7 @@ import {
 	BOARD,
 	boardView,
 	CHECKS,
+	fullRun,
 	isScorePost,
 	killsMost,
 	listPath,
@@ -113,77 +117,55 @@ describe('the relay refuses a run the game cannot make (#1589, light anti-cheat)
 		expect(postRefusal(run(3, 1), 'city')).toBe('kills');
 	});
 
-	it("counts the Soldiers of Earth's waves (#3424) as no Scouts: one in the fourth, and no more", () => {
+	it("counts Earth's bigger Invid (#3424, #3425, #3426, #3432) as no Scouts, each from the wave it comes in (#4358)", () => {
 		const city = LINEUP.flat().length;
-		const run = (others: number, wave: number) =>
-			post({ kills: 12, scouts: 12 - others, worth: 12 * TIERS.grunt, wave });
-		expect(postRefusal(run(city + 1, 4), 'earth')).toBeNull();
-		expect(postRefusal(run(city + 1, 3), 'earth')).toBe('kills');
-		expect(postRefusal(run(city + 2, 4), 'earth')).toBe('kills');
+		// A Soldier, two Shock Troopers, three, an Enforcer, the pink one, both: added up.
+		const upTo = [0, 0, 1, 3, 6, 7, 8, 10];
+		upTo.forEach((others, k) => {
+			const wave = k + 1;
+			const kills = killsMost(wave, 'earth');
+			const at = (bigger: number) =>
+				postRefusal(
+					post({
+						kills,
+						scouts: kills - city - bigger,
+						worth: kills * TIERS.grunt,
+						wave,
+						ms: 9_000_000
+					}),
+					'earth'
+				);
+			expect(at(others), `wave ${wave}`).toBeNull();
+			expect(at(others + 1), `wave ${wave}, one more`).toBe('kills');
+		});
 	});
 
-	it("counts the Shock Troopers of Earth's waves (#3425) as no Scouts either: two in the eighth beside two Soldiers", () => {
-		const city = LINEUP.flat().length;
-		// Three Soldiers in waves 4 to 6, two Shock Troopers alone in the seventh, two of each in the eighth.
-		const bigger = 3 + 2 + 4;
-		const run = (others: number, wave: number) =>
-			post({ kills: 30, scouts: 30 - others, worth: 30 * TIERS.grunt, wave, ms: 1_200_000 });
-		expect(postRefusal(run(city + bigger, 8), 'earth')).toBeNull();
-		expect(postRefusal(run(city + bigger + 1, 8), 'earth')).toBe('kills');
-	});
-
-	it("counts the Enforcer of Earth's waves (#3426) as no Scout either: one in the tenth, with Scouts alone", () => {
-		const city = LINEUP.flat().length;
-		// Nine to the end of the eighth, one Soldier or two and two Shock Troopers in the ninth, and it.
-		const upTo = (wave: number) =>
-			Array.from({ length: wave }, (_, k) => soldierCount(k) + trooperCount(k)).reduce(
-				(a, b) => a + b
-			);
-		const run = (others: number, wave: number) =>
-			post({ kills: 40, scouts: 40 - others, worth: 40 * TIERS.grunt, wave, ms: 1_200_000 });
-		expect(postRefusal(run(city + upTo(9) + 1, 10), 'earth')).toBeNull();
-		expect(postRefusal(run(city + upTo(9) + 2, 10), 'earth')).toBe('kills');
-	});
-
-	it('accepts the heaviest non-Royal wave (wave 11: Soldiers, Shock Troopers, and Enforcer together) at its exact limits, and refuses one over (#3414)', () => {
+	it('accepts the first endless wave (wave 9: Soldiers, Shock Troopers and Enforcer together) at its exact limits, and refuses one over (#3414, #4358)', () => {
+		expect([soldierCount(8), trooperCount(8), enforcerCount(8)]).toEqual([2, 3, 1]);
 		const city = LINEUP.flat().length;
 		const bigger = Array.from(
-			{ length: 11 },
-			(_, k) => soldierCount(k) + trooperCount(k) + enforcerCount(k)
+			{ length: 9 },
+			(_, k) => soldierCount(k) + trooperCount(k) + enforcerCount(k) + pinkCount(k) + greenCount(k)
 		).reduce((a, b) => a + b);
-		const total = killsMost(11, 'earth');
+		const total = killsMost(9, 'earth');
 		const scouts = total - city - bigger;
 		const worth =
 			city * TIERS.grunt +
 			scouts * TIERS.grunt +
 			Array.from(
-				{ length: 11 },
+				{ length: 9 },
 				(_, k) =>
 					soldierCount(k) * TIERS.grunt +
 					trooperCount(k) * 2 * TIERS.grunt +
-					enforcerCount(k) * TIERS.leader
+					enforcerCount(k) * TIERS.leader +
+					(pinkCount(k) + greenCount(k)) * 5 * TIERS.grunt
 			).reduce((a, b) => a + b);
-		const full = post({ kills: total, scouts, worth, wave: 11, ms: total * 5_000 });
+		const full = post({ kills: total, scouts, worth, wave: 9, ms: total * 5_000 });
 		expect(postRefusal(full, 'earth')).toBeNull();
 		expect(postRefusal({ ...full, scouts: scouts - 1 }, 'earth')).toBe('kills');
 		expect(postRefusal({ ...full, kills: total + 1, worth: worth + TIERS.grunt }, 'earth')).toBe(
 			'kills'
 		);
-	});
-
-	it("counts the pink Royal Command Battloid of Earth's thirteenth wave (#3432) as no Scout, and the only one there", () => {
-		const city = LINEUP.flat().length;
-		const kills = 100;
-		const run = (others: number, wave: number) =>
-			post({ kills, scouts: kills - others, worth: kills * TIERS.grunt, wave, ms: 9_000_000 });
-		const most = (wave: number) => {
-			let n = 0;
-			while (postRefusal(run(city + n + 1, wave), 'earth') === null) n++;
-			return n;
-		};
-		expect(most(13) - most(12)).toBe(1);
-		// ...and the green one in the sixteenth.
-		expect(most(16) - most(15)).toBe(1);
 	});
 
 	it('accepts a finished 3-wave Earth run and an endless Earth run past the cap, including tougher hulls (#3411)', () => {
@@ -324,8 +306,8 @@ describe("the board's address (#1589)", () => {
 describe('Fastest runs board (#3750)', () => {
 	const fullKills =
 		LINEUP.flat().length +
-		Array.from({ length: EARTH_WAVES }, (_, i) => invidCount(i)).reduce((a, b) => a + b, 0);
-	const earthScouts = Array.from({ length: EARTH_WAVES }, (_, i) => invidCount(i)).reduce(
+		Array.from({ length: THREE_WAVES }, (_, i) => invidCount(i)).reduce((a, b) => a + b, 0);
+	const earthScouts = Array.from({ length: THREE_WAVES }, (_, i) => invidCount(i)).reduce(
 		(a, b) => a + b,
 		0
 	);
@@ -388,14 +370,14 @@ describe('Fastest runs board (#3750)', () => {
 			(WAVES.lineup.length - 1) * (WAVES.rumbleMs + Math.min(RAID.blastMs, DOORS.openMs)) +
 			WAVES.victoryMs +
 			fullKills * CHECKS.msPerKill;
-		expect(speedLeastMs()).toBe(expectedLeast);
+		expect(speedLeastMs('speed')).toBe(expectedLeast);
 
 		const honest = post({
 			kills: fullKills,
 			scouts: earthScouts,
 			worth: fullKills * TIERS.grunt,
 			ms: expectedLeast,
-			wave: EARTH_WAVES
+			wave: THREE_WAVES
 		});
 		expect(postRefusal(honest, 'speed')).toBeNull();
 		expect(postRefusal({ ...honest, ms: expectedLeast - 1 }, 'speed')).toBe('pace');
@@ -425,5 +407,59 @@ describe('Fastest runs board (#3750)', () => {
 		expect(projectedRank(210_000, view)).toBe(3);
 		expect(projectedRank(250_000, view)).toBe(4);
 		expect(projectedRank(250_000, null)).toBeNull();
+	});
+});
+
+describe('Fastest runs of eight waves (#4358)', () => {
+	const city = LINEUP.flat().length;
+	const honest = post({
+		kills: city + 74,
+		scouts: 64,
+		worth: 900,
+		ms: 1_500_000,
+		wave: 8
+	});
+
+	it('takes a run of all eight waves: every Invid of them, no fewer and no more, and never in less than it must take', () => {
+		expect(EARTH_WAVES).toBe(8);
+		expect(fullRun('speed8')).toEqual({ kills: city + 74, scouts: 64, wave: 8 });
+		expect(postRefusal(honest, 'speed8')).toBeNull();
+		const least = speedLeastMs('speed8');
+		expect(least - speedLeastMs('speed')).toBe((74 - 13) * CHECKS.msPerKill);
+		expect(postRefusal({ ...honest, ms: least }, 'speed8')).toBeNull();
+		expect(postRefusal({ ...honest, ms: least - 1 }, 'speed8')).toBe('pace');
+		expect(postRefusal({ ...honest, kills: honest.kills - 1 }, 'speed8')).toBe('kills');
+		expect(postRefusal({ ...honest, scouts: 65 }, 'speed8')).toBe('kills');
+		expect(postRefusal({ ...honest, wave: 9 }, 'speed8')).toBe('wave');
+	});
+
+	it('keeps the two kinds apart: neither board takes the other’s run, and the three-wave rules are as they were', () => {
+		const old = post({
+			kills: city + 13,
+			scouts: 13,
+			worth: (city + 13) * TIERS.grunt,
+			ms: 240_000,
+			wave: 3
+		});
+		expect(fullRun('speed')).toEqual({ kills: city + 13, scouts: 13, wave: 3 });
+		expect(postRefusal(old, 'speed')).toBeNull();
+		expect(postRefusal(old, 'speed8')).toBe('wave');
+		expect(postRefusal(honest, 'speed')).toBe('wave');
+		expect(listPath('speed8')).toBe('/speed8');
+		expect(listPath('speed')).toBe('/speed');
+	});
+
+	it('ranks by time as the three-wave board does', () => {
+		const slow = entry(90_000, { ms: 1_800_000, wave: 8 });
+		const fast = entry(60_000, { ms: 1_500_000, wave: 8 });
+		const { entries, rank } = rankOnBoard([slow], fast, 'speed8');
+		expect(rank).toBe(1);
+		expect(entries.map((e) => e.id)).toEqual([fast.id, slow.id]);
+		const full = Array.from({ length: BOARD.keep }, (_, i) =>
+			entry(1000, { ms: 1_500_000 + i * 1000, wave: 8 })
+		);
+		expect(boardView(full, 'speed8').floor).toBe(1_599_000);
+		expect(makesBoard(1_598_000, boardView(full, 'speed8'), 'speed8')).toBe(true);
+		expect(makesBoard(1_600_000, boardView(full, 'speed8'), 'speed8')).toBe(false);
 	});
 });

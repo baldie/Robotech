@@ -14,16 +14,11 @@ const SUN = 'shotcam=-80:4:3,14,-38,2';
 
 export default {
 	'earth-sundown-1': light('Wave 1, the afternoon as it is (#4264)', STREET),
-	'earth-sundown-2': light('Wave 2, in gold light (#4264)', `wave=2&${STREET}`),
-	'earth-sundown-3': light('Wave 3, at sunset (#4264)', `wave=3&${STREET}`),
-	'earth-sundown-3-sun': light('...looking into the sun (#4264)', `wave=3&${SUN}`),
-	'earth-sundown-3-phone': light('...on a phone (#4264)', `wave=3&${STREET}`, {
+	'earth-sundown-2': light('Wave 4, in gold light (#4264, #4358)', `wave=4&${STREET}`),
+	'earth-sundown-3': light('Wave 7, at sunset (#4264, #4358)', `wave=7&${STREET}`),
+	'earth-sundown-3-sun': light('...looking into the sun (#4264)', `wave=7&${SUN}`),
+	'earth-sundown-3-phone': light('...on a phone (#4264)', `wave=7&${STREET}`, {
 		device: 'phone-landscape'
 	}),
-	'earth-sundown-lull': light(
-		'Halfway through the lull after wave 1, the sun on its way down (#4264)',
-		`wave=lull&${STREET}`,
-		{ frame: 230, frameMs: 100 }
-	),
-	'earth-sundown-4': light('Wave 4, endless: back up to gold (#4264)', `wave=4&${STREET}`)
+	'earth-sundown-4': light('Wave 9, endless: back up to gold (#4264, #4358)', `wave=9&${STREET}`)
 } satisfies Record<string, Scenario>;

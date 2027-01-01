@@ -69,9 +69,10 @@ function openedInSpace(next: string | null = null) {
 	const refocus = vi.fn();
 	const again = vi.fn();
 	const onward = vi.fn();
+	const strip = vi.fn();
 	const waves = wireWaves({
 		hud: hud as unknown as HTMLElement,
-		waveHud: { update() {} } as Parameters<typeof wireWaves>[0]['waveHud'],
+		waveHud: { update: strip } as Parameters<typeof wireWaves>[0]['waveHud'],
 		run: () => run,
 		rules: () => rules,
 		device: () => 'mouse',
@@ -84,6 +85,8 @@ function openedInSpace(next: string | null = null) {
 		input: { pressBuy, pressReady, storeCursor: () => 0, setStock() {} }
 	});
 	return {
+		/** What the strip of wave pips was last told. */
+		strip: () => strip.mock.lastCall?.[0],
 		spaceEconomy: rules.economy ?? null,
 		pressBuy,
 		pressReady,
@@ -204,6 +207,22 @@ describe('the lull between waves on Earth (#2906)', () => {
 		expect(fight.scouts).toHaveLength(invidCount(2));
 		page.show(fight, third);
 		expect(page.clock()).toBeNull();
+	});
+
+	it('has a pip for each wave there is to beat: eight on Earth, three with the word for them, three in the city (#4358)', () => {
+		const page = openedInSpace();
+		const pips = (search: string) => {
+			const data = cityRulesData(search, { seed: 5, lowPower: false, arrival: false });
+			const sim = citySim(search, 5, { lowPower: false, graze: data.graze });
+			const rules = buildCityRules(data, code, { sim });
+			page.show(startRun(rules, { from: 'deck', speed: 0, stages: [] }), rules);
+			return page.strip().count as number;
+		};
+		const earth = '?biome=earth&cityseed=5&at=chase';
+		expect([pips(earth), pips(`${earth}&earthwaves=3`)]).toEqual([8, 3]);
+		const city = stood('chase', '', () => []);
+		page.show({ ...city.run, waves: { ...city.run.waves!, phase: 'fighting' } }, city.rules);
+		expect(page.strip().count).toBe(3);
 	});
 
 	it('hides the next-wave countdown on the HUD through a prolonged chase until the opening Scout is defeated (#3597)', () => {

@@ -21,7 +21,7 @@ import { tremorShake } from './tremors';
 import { invidCount } from './waveCounts';
 
 const third = skyRules(5, '&wave=3');
-const crowd = skyRules(5, '&wave=8&bigger=waves');
+const crowd = skyRules(5, '&wave=5&bigger=waves');
 const up = (run: Run) => (run.scouts ?? []).filter(scoutUp);
 const spots = (run: Run) => (run.cars ?? []).map(({ x, z }) => ({ x, z }));
 
@@ -97,7 +97,7 @@ describe('a wave out of the sky (#3431)', () => {
 			}
 		});
 		expect(left).toBe(0);
-		expect(downs).toHaveLength(invidCount(7));
+		expect(downs).toHaveLength(invidCount(4));
 		downs.forEach((d, i) => {
 			expect(d.at).toBeGreaterThan(20);
 			expect(openSand(crowd, spots(d.run), d), JSON.stringify([d.x, d.z])).toBe(true);
@@ -112,7 +112,7 @@ describe('a wave out of the sky (#3431)', () => {
 		// Out on the sand, right between the two bunches, an Invid dying of their shots included.
 		const at = { x: 150, z: 200 };
 		const { downs } = untilDown(skyRun(crowd, at), crowd);
-		expect(downs).toHaveLength(invidCount(7));
+		expect(downs).toHaveLength(invidCount(4));
 		for (const d of downs) {
 			const s = d.run.scouts!.find((o) => o.id === d.id)!;
 			expect(s.alert).toEqual(createAlert());
@@ -161,13 +161,13 @@ describe('a wave out of the sky (#3431)', () => {
 	});
 
 	it('drops an Enforcer shot dead on its way down, shakes the ground on impact, and clears drop (#3773)', () => {
-		const tenth = skyRules(5, '&wave=10&bigger=waves');
-		const mid = play(skyRun(tenth), 25, tenth);
-		const low = play(mid, 12, tenth);
+		const sixth = skyRules(5, '&wave=6&bigger=waves');
+		const mid = play(skyRun(sixth), 25, sixth);
+		const low = play(mid, 12, sixth);
 		const enforcerIn = (run: Run): Scout => run.scouts!.find((o) => o.kind === 'enforcer')!;
 
 		// Tough: a chip does not bring it down.
-		const chipped = play(kill(mid, tenth, enforcerIn(mid).id, 0.25), 0.1, tenth);
+		const chipped = play(kill(mid, sixth, enforcerIn(mid).id, 0.25), 0.1, sixth);
 		expect(scoutUp(enforcerIn(chipped))).toBe(true);
 		expect(inSky(enforcerIn(chipped))).toBe(true);
 
@@ -184,7 +184,7 @@ describe('a wave out of the sky (#3431)', () => {
 			const stepTremors: number[] = [];
 			const heavySteps: number[] = [];
 			const touched: { x: number; y: number; z: number }[] = [];
-			const end = play(kill(start, tenth, e.id, e.health.max), 10, tenth, (step) => {
+			const end = play(kill(start, sixth, e.id, e.health.max), 10, sixth, (step) => {
 				for (const t of step.tremors ?? []) {
 					if (t.who !== 'enforcer') continue;
 					if (t.kind === 'land') landTremors.push(step.run.clock);
@@ -310,8 +310,8 @@ describe('a wave out of the sky (#3431)', () => {
 			return after.waves!.phase === 'won' ? endlessRun(after) : after;
 		};
 		run = fellHouse(clearToQuiet(run), rules, 2);
-		// Reach the lull before wave 19 (index 18), which spawns Scouts, Soldier, Shock Troopers, Enforcer and Royals.
-		while (run.waves!.index < 17) {
+		// Reach the lull before wave 11 (index 10), which spawns Scouts, Soldier, Shock Troopers, Enforcer and Royals.
+		while (run.waves!.index < 9) {
 			const fighting = stepRun(
 				stepRun(run, hands({ ready: () => true }), rules).run,
 				hands(),
@@ -319,7 +319,7 @@ describe('a wave out of the sky (#3431)', () => {
 			).run;
 			run = clearToQuiet(fighting);
 		}
-		expect(run.waves).toMatchObject({ index: 17, phase: 'quiet' });
+		expect(run.waves).toMatchObject({ index: 9, phase: 'quiet' });
 		openGroundOf(world.layout, world.world, fallen);
 		soldierGround(world.layout, world.world, fallen);
 		enforcerGround(world.layout, world.world, fallen);
@@ -329,7 +329,7 @@ describe('a wave out of the sky (#3431)', () => {
 			const r1 = stepRun(run, hands({ ready: () => true }), rules).run;
 			return stepRun(r1, hands(), rules).run;
 		});
-		expect(spawned.waves).toMatchObject({ index: 18, phase: 'fighting' });
+		expect(spawned.waves).toMatchObject({ index: 10, phase: 'fighting' });
 		const kinds = new Set(up(spawned).map((s) => s.kind ?? 'scout'));
 		expect(kinds).toEqual(
 			new Set(['scout', 'soldier', 'shockTrooper', 'enforcer', 'royalCommand'])

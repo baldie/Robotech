@@ -14,7 +14,7 @@ const WALK = (SKYFALL.out - RINGS.sand[0]) / SOLDIER.walk;
 it.each(Array.from({ length: 9 }, (_, k) => k + 1))(
 	'lands the biggest wave on open sand in town %i, and all of it gets in',
 	(seed) => {
-		const rules = skyRules(seed, '&wave=20&death=off');
+		const rules = skyRules(seed, '&wave=19&death=off');
 		// (Nobody dies of them: a pilot down early would leave the last of them unwatched.)
 		// In town, at the end of a street, or out on the sand.
 		const spot = [
@@ -24,7 +24,7 @@ it.each(Array.from({ length: 9 }, (_, k) => k + 1))(
 		][seed % 3]!;
 		const { downs, left, run } = untilDown(skyRun(rules, spot, seed), rules);
 		expect(left).toBe(0);
-		expect(downs).toHaveLength(invidCount(19));
+		expect(downs).toHaveLength(invidCount(18));
 		downs.forEach((d, i) => {
 			const cars = (d.run.cars ?? []).map(({ x, z }) => ({ x, z }));
 			expect(openSand(rules, cars, d), JSON.stringify([d.x, d.z])).toBe(true);
