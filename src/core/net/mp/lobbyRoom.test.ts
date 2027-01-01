@@ -4,7 +4,8 @@
  * a world that is lost goes back to its lobby with everybody in it.
  */
 import { describe, expect, it } from 'vitest';
-import type { Run } from '../../run';
+import { seatOf } from '../../players/world';
+import { lostOver, type Run } from '../../run';
 import { createMpClient, type MpClient } from './client';
 import { createManualClock } from './clock';
 import { SEAT_COLOURS } from './colour';
@@ -396,6 +397,16 @@ describe('everybody is down (#4494)', () => {
 			['Lisa', GREEN],
 			['Max', RED]
 		]);
+	});
+
+	it('whoever comes in as it is lost, its end not heard, has the score from the world itself', () => {
+		const { made } = lostRoom();
+		const world = made[0]!.world!;
+		const end = seatOf(world, Object.keys(world.players)[0]!);
+		const scored = { ...end, waves: { ...end.waves!, kills: 2, worth: 12 } };
+		expect(lostOver(scored)).toMatchObject({ why: 'mia', kills: 2, worth: 12, wave: 1 });
+		expect(lostOver(scored)!.score).toBeGreaterThan(2000);
+		expect(lostOver(gunner(0))).toBeNull();
 	});
 
 	it('started again it is a new world at wave 1, with nobody missing from the last', () => {

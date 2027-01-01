@@ -2323,6 +2323,11 @@ export function wonOver(run: Run): RunOver | null {
 	};
 }
 
+/** The score of a shared world that is lost (#4494). */
+export function lostOver(_run: Run): RunOver | null {
+	return null;
+}
+
 /** How the run ends this step (#1590), if it does: a death, or End run. */
 function overNow(run: Run): (RunOver & { readonly why: 'mia' | 'quit' }) | null {
 	const w = run.waves;
