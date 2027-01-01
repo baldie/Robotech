@@ -115,6 +115,7 @@ export const OWNER = {
 	hive: 'world',
 	alphaHangar: 'world',
 	hangarHold: 'player',
+	haul: 'player',
 	alphaFlight: 'player',
 	cars: 'split',
 	intro: 'player',

@@ -22,6 +22,7 @@ import {
 	type HangarTold
 } from './alphaHangar';
 import type { ALPHA_FLIGHT_CODE } from './alphaFlightStep';
+import { partNow } from './alphaPileStep';
 import { withCells } from './cells';
 import { spotFrom } from './garage';
 import type { ScrapTold } from './scrapStep';
@@ -231,5 +232,6 @@ export const ALPHA_HANGAR_CODE = {
 	holdHangar,
 	hangarStep,
 	hangarOnRadar,
-	hangarAtHand
+	hangarAtHand,
+	partNow
 } as const;

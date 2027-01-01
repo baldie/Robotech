@@ -1596,6 +1596,8 @@ export interface Run {
 	readonly alphaHangar?: AlphaHangar;
 	/** The pilot's own hold at the jet in there (#4362). Absent: none. */
 	readonly hangarHold?: HangarHold;
+	/** The pilot has been out of that hangar since what they carry last joined the pile there (#4368, earth/alphaPileStep). Absent: not yet. */
+	readonly haul?: true;
 	/** The Alpha Fighter with this pilot in it, or coming down out of it (#4473, earth/alphaFlight). Absent: neither. */
 	readonly alphaFlight?: AlphaFlight;
 	/** The Earth town's Invid Scouts (#2895, core/earth/scout), up or down. Absent: none. */
