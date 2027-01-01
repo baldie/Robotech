@@ -2507,19 +2507,19 @@
 		"id": "nature",
 		"source": "assets/private/eh98/EarthNature/",
 		"private": true,
-		"sourceHash": "dbbfeb632ea2edff",
-		"configHash": "bdcedbf19de2b7c5",
+		"sourceHash": "98b71addccd30dba",
+		"configHash": "b168010466151002",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 557,
-		"sourceTriangles": 8862,
-		"triangles": 8862,
-		"primitives": 38,
+		"sourceTriangles": 31913,
+		"triangles": 31913,
+		"primitives": 50,
 		"items": [
 			{
 				"id": "oak-a",
-				"triangles": 264,
+				"triangles": 2494,
 				"size": [
 					5.447,
 					6.38,
@@ -2528,7 +2528,7 @@
 			},
 			{
 				"id": "oak-b",
-				"triangles": 218,
+				"triangles": 2143,
 				"size": [
 					4.984,
 					5.294,
@@ -2537,7 +2537,7 @@
 			},
 			{
 				"id": "oak-c",
-				"triangles": 310,
+				"triangles": 3000,
 				"size": [
 					6.598,
 					8.167,
@@ -2546,7 +2546,7 @@
 			},
 			{
 				"id": "birch-a",
-				"triangles": 204,
+				"triangles": 3185,
 				"size": [
 					3.141,
 					8.165,
@@ -2555,7 +2555,7 @@
 			},
 			{
 				"id": "birch-b",
-				"triangles": 204,
+				"triangles": 3130,
 				"size": [
 					2.586,
 					7.065,
@@ -2564,7 +2564,7 @@
 			},
 			{
 				"id": "dead-tree",
-				"triangles": 602,
+				"triangles": 1512,
 				"size": [
 					6.025,
 					7.522,
@@ -2573,7 +2573,7 @@
 			},
 			{
 				"id": "dead-desert-tree",
-				"triangles": 602,
+				"triangles": 1512,
 				"size": [
 					3.931,
 					5.278,
@@ -2857,6 +2857,114 @@
 					0.519,
 					0.439,
 					0.276
+				]
+			},
+			{
+				"id": "oak-a.mid",
+				"triangles": 1132,
+				"size": [
+					5.447,
+					6.38,
+					5.426
+				]
+			},
+			{
+				"id": "oak-a.far",
+				"triangles": 264,
+				"size": [
+					5.447,
+					6.38,
+					5.426
+				]
+			},
+			{
+				"id": "oak-b.mid",
+				"triangles": 968,
+				"size": [
+					4.984,
+					5.294,
+					3.675
+				]
+			},
+			{
+				"id": "oak-b.far",
+				"triangles": 218,
+				"size": [
+					4.984,
+					5.294,
+					3.675
+				]
+			},
+			{
+				"id": "oak-c.mid",
+				"triangles": 1332,
+				"size": [
+					6.598,
+					8.167,
+					7.256
+				]
+			},
+			{
+				"id": "oak-c.far",
+				"triangles": 310,
+				"size": [
+					6.598,
+					8.167,
+					7.256
+				]
+			},
+			{
+				"id": "birch-a.mid",
+				"triangles": 1321,
+				"size": [
+					3.141,
+					8.165,
+					3.043
+				]
+			},
+			{
+				"id": "birch-a.far",
+				"triangles": 204,
+				"size": [
+					3.141,
+					8.165,
+					3.043
+				]
+			},
+			{
+				"id": "birch-b.mid",
+				"triangles": 1322,
+				"size": [
+					2.586,
+					7.065,
+					2.441
+				]
+			},
+			{
+				"id": "birch-b.far",
+				"triangles": 204,
+				"size": [
+					2.586,
+					7.065,
+					2.441
+				]
+			},
+			{
+				"id": "dead-tree.far",
+				"triangles": 602,
+				"size": [
+					6.025,
+					7.522,
+					5.168
+				]
+			},
+			{
+				"id": "dead-desert-tree.far",
+				"triangles": 602,
+				"size": [
+					3.931,
+					5.278,
+					3.339
 				]
 			}
 		],

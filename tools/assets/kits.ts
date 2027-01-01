@@ -51,7 +51,7 @@ import {
 	type KitId
 } from '../../src/core/city/kits';
 import { HOME_IDS, YARD_IDS } from '../../src/core/earth/homePlans';
-import { NATURE_IDS } from '../../src/core/earth/naturePlans';
+import { NATURE_COPY_IDS, NATURE_IDS } from '../../src/core/earth/naturePlans';
 import { RUIN_IDS } from '../../src/core/earth/ruinPlans';
 import { SALVAGE_ITEMS } from '../../src/core/earth/salvageKit';
 import type { Slot } from '../../src/core/city/slots';
@@ -2428,7 +2428,7 @@ Model License:
 		},
 		scale: 1,
 		origin: 'pack',
-		items: NATURE_IDS.map((id): KitItem => ({ id, file: `${id}.glb` })),
+		items: [...NATURE_IDS, ...NATURE_COPY_IDS].map((id): KitItem => ({ id, file: `${id}.glb` })),
 		maxTextureSize: 64,
 		// The script's own colours, as they are.
 		pastel: 0,

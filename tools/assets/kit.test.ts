@@ -223,13 +223,14 @@ describe('the prop kits (#318)', () => {
 			);
 	});
 
-	it("ship the Earth town's homes in 500 KB (#2912), ruins in 100 KB (#3405) and nature in 100 KB (#3407), fetched only there", () => {
+	it("ship the Earth town's homes in 500 KB (#2912), ruins in 100 KB (#3405) and nature in 150 KB (#3407, #4294), fetched only there", () => {
 		const size = (id: KitId) => statSync(join(SEALED_OUT, id, SEALED_FILE)).size;
 		expect(size('homes') + size('yards'), 'homes + yards').toBeLessThan(500_000);
 		expect(size('homes') / 19, 'a home').toBeLessThan(25_000);
 		expect(size('ruins'), 'standing ruins').toBeLessThan(100_000);
-		expect(size('nature'), 'earth nature').toBeLessThan(100_000);
-		expect(TOWN_KITS.reduce((n, id) => n + size(id), 0)).toBeLessThan(700_000);
+		// 100 KB, and 700 KB for them all, until its trees were remodelled finer (#4294): 88 KB of leaves and bark.
+		expect(size('nature'), 'earth nature').toBeLessThan(150_000);
+		expect(TOWN_KITS.reduce((n, id) => n + size(id), 0)).toBeLessThan(750_000);
 	});
 
 	it('ship the pickups small (#539): 180 KB for them all (the beacon, #927, too), one texture and a few hundred triangles each', () => {
