@@ -17,6 +17,7 @@ import { groundTop } from '../city/ground';
 import { GAS_PUMPS, pickGasPumps } from '../earth/gasPumps';
 import { GAS_PUMP_CODE, gasStations } from '../earth/gasPumpStep';
 import { MINE, mineSpots, pickShotMines } from '../earth/mines';
+import { pickMineRide } from '../earth/mineSaddle';
 import {
 	INVID_WAVE_CODE,
 	INVID_WAVES,
@@ -477,7 +478,9 @@ function cityRulesOf(data: CityRulesData, code: GuardianCode | null, built: City
 					tuning: MINE,
 					// Bought at the trucks (#2903): only a capture's lie at the start.
 					start: pickShotMines(search) ? mineSpots(sim.spawn) : [],
-					house: (id: number) => fallenBox(sim.layout, id)
+					house: (id: number) => fallenBox(sim.layout, id),
+					// Dropped off the back of the Cyclone (#4017, Experimental `?ridemine=on`): off, only planted on foot.
+					...(pickMineRide(search) ? { saddle: true as const } : {})
 				}
 			}
 		: rules;

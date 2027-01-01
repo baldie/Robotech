@@ -152,6 +152,7 @@ import { pickShotEnforcer } from './core/earth/enforcerPose';
 import { pickShotRoyal } from './core/earth/royalPose';
 import { pickShotPeek } from './core/earth/peekPose';
 import { mineArmed } from './core/earth/mines';
+import { mineRideNow } from './core/earth/mineSaddle';
 import { CELLS, emptyWords } from './core/earth/cells';
 import { loadFullTank, saveFullTank } from './core/earth/fullTank';
 import { armourSalvoOf, truckLevel } from './core/earth/trucks';
@@ -7034,8 +7035,10 @@ engine.runRenderLoop(() => {
 	);
 	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
 	// Input prompts (#1480): getting in is centred with the other context actions; getting out stays here.
+	// Off the ground there is no getting off, but the button stays for the mine its hold drops (#4017).
+	const offers = drive === 'slow' && mineRideNow(run, rules) ? 'out' : drive;
 	driveButton.show(
-		chips && (drive === 'in' || drive === 'dead') ? null : drive,
+		chips && (offers === 'in' || offers === 'dead') ? null : offers,
 		!!drive && offersBike(run, rules)
 	);
 	input.setArmed(armed || armourArmed, caps.input.map === 'flight');

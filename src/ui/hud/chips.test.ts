@@ -132,6 +132,14 @@ describe('a chip under the finger or the mouse (#1480)', () => {
 		expect(chipActions('pressHold', 'up')).toEqual(['holdOff']);
 	});
 
+	it('a mine’s drop off the Cyclone (#4017) is the plant’s, in its own word', () => {
+		const [plant] = useChips('mine', null, 'touch', true, 0.4);
+		for (const drive of ['out', 'slow'] as const)
+			expect(useChips('dropMine', drive, 'touch', true, 0.4)).toEqual([
+				{ ...plant, word: 'Drop mine' }
+			]);
+	});
+
 	it('the throw’s chip (#2900) is the plant’s; with something at the pilot’s feet a tap’s is over it', () => {
 		const [alone] = useChips('throw', null, 'touch', false, 0.4);
 		expect(alone).toMatchObject({ word: 'Throw', hold: true, fill: 0.4, role: 'pressHold' });

@@ -73,6 +73,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	raise: 'Get out · Hold: Raise lift',
 	// A mine in hand (#2901): the beacon's short hold.
 	mine: 'Hold: Plant mine',
+	// ...and off the back of the Cyclone (#4017).
+	dropMine: 'Hold: Drop mine',
 	// A canister to throw (#2900), the same; a tap picks up what lies at the pilot's feet.
 	throw: 'Hold: Throw',
 	pickThrow: 'Pick up · Hold: Throw',
@@ -129,6 +131,7 @@ export const holdOffer = (offer: ExitOffer) =>
 	offer === 'raise' ||
 	offer === 'plant' ||
 	offer === 'mine' ||
+	offer === 'dropMine' ||
 	offer === 'throw' ||
 	offer === 'pickThrow' ||
 	offer === 'pull' ||
