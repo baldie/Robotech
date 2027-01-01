@@ -482,7 +482,7 @@ function dead(
 	const gone = house !== undefined && !!fallen?.(house);
 	const dropping = was.drop !== undefined;
 	if (was.fell && !dropping && !gone) return { scout: was };
-	const { drop, ...rest } = unKnocked(was);
+	const { drop, ...rest } = unKnocked(unflown(was));
 	const still: Scout = { ...rest, before, speed: 0, soldier: FRESH, fell: true as const };
 	const first = was.fell ? {} : { down: here };
 	if (drop === 0 || (!dropping && !gone)) return { ...bleeding(was, still, w, dtMs), ...first };
