@@ -1,0 +1,3573 @@
+{
+	"search": {
+		"lock": "cb5e6d91a08f3a04",
+		"revision": "729f5aeb4ad26ca4299e19ab04fc3218b344a8eb",
+		"code": "e905d7d2338afff97f3b9b7c639070cf654e4b388c3e718daddc3e65b5587424",
+		"node": "v22.24.0",
+		"plan": {
+			"seeds": [4068, 8604],
+			"generations": 5,
+			"vectors": 8,
+			"elites": 2,
+			"parents": 3,
+			"step": 0.35,
+			"cool": 0.8,
+			"from": [0, 6],
+			"towns": 2,
+			"runoff": [16, 24],
+			"wallMs": 7200000,
+			"replay": [1, 3]
+		},
+		"spentMs": 5585111,
+		"sittings": 2,
+		"clocks": [
+			{ "of": "s0g0", "ms": 426609, "runs": 342 },
+			{ "of": "s1g0", "ms": 194235, "runs": 342 },
+			{ "of": "s0g1", "ms": 463604, "runs": 342 },
+			{ "of": "s1g1", "ms": 446918, "runs": 342 },
+			{ "of": "s0g2", "ms": 417582, "runs": 342 },
+			{ "of": "s1g2", "ms": 411489, "runs": 342 },
+			{ "of": "s0g3", "ms": 419708, "runs": 342 },
+			{ "of": "s1g3", "ms": 462800, "runs": 342 },
+			{ "of": "s0g4", "ms": 451064, "runs": 342 },
+			{ "of": "s1g4", "ms": 424900, "runs": 342 },
+			{ "of": "replay", "ms": 437703, "runs": 342 },
+			{ "of": "runoff", "ms": 756137, "runs": 608 }
+		],
+		"stop": null,
+		"novel": [27, 27],
+		"runs": 4370,
+		"searches": [
+			{
+				"seed": 4068,
+				"generations": [
+					{
+						"generation": 0,
+						"towns": ["development-01", "development-02"],
+						"duplicates": 0,
+						"stagings": "81d4561a6a6fb85a",
+						"chances": {
+							"notice": 4,
+							"relay": 4,
+							"falseAlarm": 4,
+							"watch": 14,
+							"reach": 4,
+							"leaderless": 8
+						},
+						"directed": {
+							"score": 0.2589,
+							"axes": {
+								"responsive": 0,
+								"collective": 0,
+								"adaptive": 0.5,
+								"plausible": 0.7944,
+								"competent": 0
+							}
+						},
+						"ranked": [
+							{
+								"key": "50f83bcf245f",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.8587,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7944,
+									"competent": 0.9993
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0.0833,
+									"escaped": -0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0502
+								},
+								"digest": "d72a6d360aea09fd",
+								"why": [],
+								"vector": [
+									0.9872, 1, 0.3, 1.2542, 0.3227, 0.3, 0.8135, 0.6, 0.5734, 0.8174, 0.2344
+								],
+								"choices": 120,
+								"bySight": 20,
+								"chose": { "glance": 57, "withdraw": 5, "carry on": 40, "inspect": 18 }
+							},
+							{
+								"key": "2f9173336d51",
+								"how": "reference",
+								"born": 0,
+								"from": null,
+								"score": 0.8087,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7944,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0.0833,
+									"escaped": -0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0502
+								},
+								"digest": "d10e4e262132469c",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+								"choices": 108,
+								"bySight": 16,
+								"chose": { "glance": 47, "withdraw": 13, "inspect": 16, "carry on": 32 }
+							},
+							{
+								"key": "3791bea334a5",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.8087,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7944,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0.0833,
+									"escaped": -0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0502
+								},
+								"digest": "bababd84ffc434ab",
+								"why": [],
+								"vector": [0.9303, 1, 0.3, 1.5, 0.35, 0.2379, 0.9753, 0.6, 0.1226, 0.9768, 0.347],
+								"choices": 111,
+								"bySight": 16,
+								"chose": { "glance": 50, "withdraw": 13, "inspect": 16, "carry on": 32 }
+							},
+							{
+								"key": "d75aa6a8c04c",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.8087,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7944,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0.0833,
+									"escaped": -0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0502
+								},
+								"digest": "2fc0f0518b5ccaf1",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.15, 0.35, 0.0024, 1, 0.6, 0.2034, 0.8, 0.2433],
+								"choices": 109,
+								"bySight": 16,
+								"chose": { "glance": 48, "carry on": 43, "inspect": 16, "withdraw": 2 }
+							},
+							{
+								"key": "9b6b29f814e1",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.8087,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7944,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.0417,
+									"escaped": -0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0502
+								},
+								"digest": "29c20ad9ebd62245",
+								"why": [],
+								"vector": [
+									0.997, 0.8891, 0.2086, 1.5545, 0.387, 0.3343, 1, 0.6, 0.35, 0.9902, 0.4487
+								],
+								"choices": 110,
+								"bySight": 16,
+								"chose": { "glance": 49, "withdraw": 11, "carry on": 44, "inspect": 6 }
+							},
+							{
+								"key": "7e6a62ff39d8",
+								"how": "random",
+								"born": 0,
+								"from": null,
+								"score": 0.7255,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.8333,
+									"plausible": 0.7944,
+									"competent": 0.4996
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.0417,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": -0.0128
+								},
+								"digest": "ef8a61bb493f041d",
+								"why": [],
+								"vector": [
+									0.8042, 0.4968, 0.5834, 0.2251, 0.098, 1.5801, 0.1986, 0.2475, 0.211, 1.7985,
+									1.3034
+								],
+								"choices": 120,
+								"bySight": 14,
+								"chose": { "glance": 60, "carry on": 57, "inspect": 2, "withdraw": 1 }
+							},
+							{
+								"key": "2aa5411afd8e",
+								"how": "random",
+								"born": 0,
+								"from": null,
+								"score": 0.3588,
+								"axes": {
+									"responsive": 0,
+									"collective": 0,
+									"adaptive": 0.5,
+									"plausible": 0.7944,
+									"competent": 0.4996
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.0417,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": -0.0128
+								},
+								"digest": "3e27da77ee0d77e3",
+								"why": [],
+								"vector": [
+									0.5606, 0.5587, 0.8727, 1.8278, 0.5778, 0.8611, 0.1916, 0.6729, 0.7979, 0.4388,
+									1.0168
+								],
+								"choices": 74,
+								"bySight": 5,
+								"chose": { "carry on": 43, "withdraw": 15, "glance": 16 }
+							},
+							{
+								"key": "1318e4b4bb0d",
+								"how": "random",
+								"born": 0,
+								"from": null,
+								"score": 0.2589,
+								"axes": {
+									"responsive": 0,
+									"collective": 0,
+									"adaptive": 0.5,
+									"plausible": 0.7944,
+									"competent": 0
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": -0.0128
+								},
+								"digest": "04123b09484ee945",
+								"why": [],
+								"vector": [
+									0.1177, 0.0383, 0.5232, 0.8312, 0.7917, 0.7965, 0.7279, 0.4598, 0.0625, 1.53,
+									1.637
+								],
+								"choices": 53,
+								"bySight": 1,
+								"chose": { "carry on": 52, "withdraw": 1 }
+							}
+						]
+					},
+					{
+						"generation": 1,
+						"towns": ["development-03", "development-04"],
+						"duplicates": 0,
+						"stagings": "c9ac378be5722100",
+						"chances": {
+							"notice": 4,
+							"relay": 4,
+							"falseAlarm": 4,
+							"watch": 14,
+							"reach": 4,
+							"leaderless": 8
+						},
+						"directed": {
+							"score": 0.2631,
+							"axes": {
+								"responsive": 0,
+								"collective": 0,
+								"adaptive": 0.5,
+								"plausible": 0.8156,
+								"competent": 0
+							}
+						},
+						"ranked": [
+							{
+								"key": "50f83bcf245f",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.8631,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.8156,
+									"competent": 0.9997
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "2206db6cbb745fa1",
+								"why": [],
+								"vector": [
+									0.9872, 1, 0.3, 1.2542, 0.3227, 0.3, 0.8135, 0.6, 0.5734, 0.8174, 0.2344
+								],
+								"choices": 111,
+								"bySight": 18,
+								"chose": { "glance": 53, "withdraw": 5, "carry on": 37, "inspect": 16 }
+							},
+							{
+								"key": "8da7aaef7656",
+								"how": "mutation",
+								"born": 1,
+								"from": "3791bea334a5",
+								"score": 0.8406,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.8967,
+									"plausible": 0.8069,
+									"competent": 0.9996
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "c741d06e30cc7c9b",
+								"why": [],
+								"vector": [
+									0.9672, 1, 0.124, 1.4241, 0.2822, 0.2379, 0.9753, 0.5249, 0.1226, 0.9768, 0.5285
+								],
+								"choices": 108,
+								"bySight": 18,
+								"chose": { "glance": 51, "inspect": 18, "withdraw": 14, "carry on": 25 }
+							},
+							{
+								"key": "b51ff19211d9",
+								"how": "mutation",
+								"born": 1,
+								"from": "3791bea334a5",
+								"score": 0.7844,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.865,
+									"plausible": 0.8069,
+									"competent": 0.75
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "2a8ec0db7da6dcb5",
+								"why": [],
+								"vector": [
+									0.8532, 1, 0.4307, 1.5, 0.2198, 0.2379, 0.9753, 0.5246, 0.1058, 0.9768, 0.347
+								],
+								"choices": 111,
+								"bySight": 16,
+								"chose": { "glance": 52, "withdraw": 30, "carry on": 24, "inspect": 5 }
+							},
+							{
+								"key": "72efd856c201",
+								"how": "mutation",
+								"born": 1,
+								"from": "50f83bcf245f",
+								"score": 0.7631,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.8156,
+									"competent": 0.5
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "b5c09c000484670a",
+								"why": [],
+								"vector": [
+									0.9872, 0.8129, 0.3, 1.5033, 0.3227, 0.3, 0.8916, 0.6, 0.4348, 0.8174, 0.3513
+								],
+								"choices": 108,
+								"bySight": 17,
+								"chose": { "glance": 50, "withdraw": 24, "carry on": 32, "inspect": 2 }
+							},
+							{
+								"key": "3791bea334a5",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.7614,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.8069,
+									"competent": 0.5
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "96763a2326725f0b",
+								"why": [],
+								"vector": [0.9303, 1, 0.3, 1.5, 0.35, 0.2379, 0.9753, 0.6, 0.1226, 0.9768, 0.347],
+								"choices": 104,
+								"bySight": 16,
+								"chose": { "glance": 47, "withdraw": 16, "carry on": 32, "inspect": 9 }
+							},
+							{
+								"key": "f0f0e1140d3c",
+								"how": "mutation",
+								"born": 1,
+								"from": "3791bea334a5",
+								"score": 0.7614,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.25,
+									"adaptive": 1,
+									"plausible": 0.8069,
+									"competent": 0.75
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "1aa189992d235065",
+								"why": [],
+								"vector": [
+									0.889, 1, 0.1921, 1.5743, 0.4369, 0.5118, 0.9138, 0.6, 0.1226, 0.6843, 0.3075
+								],
+								"choices": 81,
+								"bySight": 16,
+								"chose": { "glance": 24, "inspect": 19, "carry on": 35, "withdraw": 3 }
+							},
+							{
+								"key": "2f9173336d51",
+								"how": "reference",
+								"born": 0,
+								"from": null,
+								"score": 0.7381,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.8156,
+									"competent": 0.5
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "93c24d469d06750c",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+								"choices": 100,
+								"bySight": 15,
+								"chose": { "glance": 43, "withdraw": 16, "carry on": 32, "inspect": 9 }
+							},
+							{
+								"key": "8f4f9cc626f3",
+								"how": "mutation",
+								"born": 1,
+								"from": "2f9173336d51",
+								"score": 0.7364,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.8069,
+									"competent": 0.5
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "402ef550bfa28c55",
+								"why": [],
+								"vector": [
+									0.9, 0.9464, 0.4366, 1.0914, 0.35, 0.621, 0.9257, 0.5886, 0.1555, 0.907, 0.5422
+								],
+								"choices": 103,
+								"bySight": 15,
+								"chose": { "glance": 47, "carry on": 51, "inspect": 5 }
+							}
+						]
+					},
+					{
+						"generation": 2,
+						"towns": ["development-05", "development-06"],
+						"duplicates": 0,
+						"stagings": "cc9d5167191898a3",
+						"chances": {
+							"notice": 4,
+							"relay": 4,
+							"falseAlarm": 4,
+							"watch": 14,
+							"reach": 4,
+							"leaderless": 8
+						},
+						"directed": {
+							"score": 0.2596,
+							"axes": {
+								"responsive": 0,
+								"collective": 0,
+								"adaptive": 0.5,
+								"plausible": 0.798,
+								"competent": 0
+							}
+						},
+						"ranked": [
+							{
+								"key": "ce92bcb7acfe",
+								"how": "mutation",
+								"born": 2,
+								"from": "50f83bcf245f",
+								"score": 0.8596,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.798,
+									"competent": 1
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0034
+								},
+								"digest": "f025c25da4e0f1df",
+								"why": [],
+								"vector": [
+									0.8461, 1, 0.3, 1.2542, 0.3227, 0.3, 0.8135, 0.6, 0.6252, 0.8174, 0.3446
+								],
+								"choices": 93,
+								"bySight": 26,
+								"chose": { "glance": 31, "withdraw": 4, "carry on": 34, "inspect": 24 }
+							},
+							{
+								"key": "50f83bcf245f",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.8596,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.798,
+									"competent": 0.9999
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0011
+								},
+								"digest": "0afc5755ffe43cdb",
+								"why": [],
+								"vector": [
+									0.9872, 1, 0.3, 1.2542, 0.3227, 0.3, 0.8135, 0.6, 0.5734, 0.8174, 0.2344
+								],
+								"choices": 119,
+								"bySight": 20,
+								"chose": { "glance": 57, "withdraw": 4, "carry on": 41, "inspect": 17 }
+							},
+							{
+								"key": "ebf7316edfa0",
+								"how": "mutation",
+								"born": 2,
+								"from": "50f83bcf245f",
+								"score": 0.8595,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.798,
+									"competent": 0.9996
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0011
+								},
+								"digest": "9451dd08e5c0ee18",
+								"why": [],
+								"vector": [
+									0.9872, 1, 0.2086, 1.2542, 0.3227, 0.3, 0.9275, 0.6221, 0.5734, 0.8174, 0.2344
+								],
+								"choices": 117,
+								"bySight": 18,
+								"chose": { "glance": 56, "withdraw": 4, "carry on": 39, "inspect": 18 }
+							},
+							{
+								"key": "8da7aaef7656",
+								"how": "mutation",
+								"born": 1,
+								"from": "3791bea334a5",
+								"score": 0.8389,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.8967,
+									"plausible": 0.798,
+									"competent": 0.9996
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0018
+								},
+								"digest": "c062fe9751ff3a99",
+								"why": [],
+								"vector": [
+									0.9672, 1, 0.124, 1.4241, 0.2822, 0.2379, 0.9753, 0.5249, 0.1226, 0.9768, 0.5285
+								],
+								"choices": 113,
+								"bySight": 22,
+								"chose": { "glance": 52, "withdraw": 14, "inspect": 20, "carry on": 27 }
+							},
+							{
+								"key": "2f9173336d51",
+								"how": "reference",
+								"born": 0,
+								"from": null,
+								"score": 0.7846,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.798,
+									"competent": 0.7499
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0018
+								},
+								"digest": "929094d80ddf6bd3",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+								"choices": 107,
+								"bySight": 20,
+								"chose": { "glance": 45, "withdraw": 16, "carry on": 33, "inspect": 13 }
+							},
+							{
+								"key": "258f15f35c62",
+								"how": "mutation",
+								"born": 2,
+								"from": "b51ff19211d9",
+								"score": 0.7826,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.865,
+									"plausible": 0.798,
+									"competent": 0.7499
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0018
+								},
+								"digest": "b9a887df14aa9a2d",
+								"why": [],
+								"vector": [
+									0.8073, 1, 0.4307, 1.5, 0.2198, 0.2379, 0.9753, 0.5246, 0.1058, 0.9223, 0.5079
+								],
+								"choices": 113,
+								"bySight": 23,
+								"chose": { "glance": 51, "withdraw": 25, "inspect": 13, "carry on": 24 }
+							},
+							{
+								"key": "72f2eb887d83",
+								"how": "mutation",
+								"born": 2,
+								"from": "b51ff19211d9",
+								"score": 0.7826,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.865,
+									"plausible": 0.798,
+									"competent": 0.7499
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": -0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.072
+								},
+								"digest": "889d2439c3966cc6",
+								"why": [],
+								"vector": [
+									0.861, 0.9033, 0.4, 1.5, 0.2198, 0.3035, 0.9006, 0.6521, 0.1058, 0.9768, 0.3397
+								],
+								"choices": 121,
+								"bySight": 19,
+								"chose": { "glance": 58, "withdraw": 33, "carry on": 24, "inspect": 6 }
+							},
+							{
+								"key": "e2126ce21e32",
+								"how": "mutation",
+								"born": 2,
+								"from": "50f83bcf245f",
+								"score": 0.7596,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.25,
+									"adaptive": 1,
+									"plausible": 0.798,
+									"competent": 0.7499
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0018
+								},
+								"digest": "851377847deb15c5",
+								"why": [],
+								"vector": [
+									0.8838, 0.8917, 0.2003, 1.3038, 0.4019, 0.5027, 0.7266, 0.6, 0.7091, 0.8174,
+									0.3565
+								],
+								"choices": 103,
+								"bySight": 23,
+								"chose": { "glance": 41, "carry on": 48, "inspect": 12, "withdraw": 2 }
+							}
+						]
+					},
+					{
+						"generation": 3,
+						"towns": ["development-07", "development-08"],
+						"duplicates": 0,
+						"stagings": "90d5880e7a549e43",
+						"chances": {
+							"notice": 4,
+							"relay": 4,
+							"falseAlarm": 4,
+							"watch": 14,
+							"reach": 4,
+							"leaderless": 8
+						},
+						"directed": {
+							"score": 0.2577,
+							"axes": {
+								"responsive": 0,
+								"collective": 0,
+								"adaptive": 0.5,
+								"plausible": 0.7883,
+								"competent": 0
+							}
+						},
+						"ranked": [
+							{
+								"key": "2f9173336d51",
+								"how": "reference",
+								"born": 0,
+								"from": null,
+								"score": 0.8575,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.9993
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "fc2fabc5fb18dfe9",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+								"choices": 106,
+								"bySight": 24,
+								"chose": { "glance": 43, "withdraw": 18, "carry on": 31, "inspect": 14 }
+							},
+							{
+								"key": "3553ca0b2096",
+								"how": "mutation",
+								"born": 3,
+								"from": "ebf7316edfa0",
+								"score": 0.8575,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.9993
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "083016563fe2bf05",
+								"why": [],
+								"vector": [
+									0.8914, 0.938, 0.2086, 1.2542, 0.3379, 0.3621, 0.9275, 0.7291, 0.4199, 0.8174,
+									0.1633
+								],
+								"choices": 109,
+								"bySight": 33,
+								"chose": { "glance": 46, "inspect": 20, "carry on": 38, "withdraw": 5 }
+							},
+							{
+								"key": "7b5d6fde6992",
+								"how": "mutation",
+								"born": 3,
+								"from": "ebf7316edfa0",
+								"score": 0.8575,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.9993
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "d740b27ba34a3da8",
+								"why": [],
+								"vector": [
+									0.9869, 0.999, 0.1554, 1.2542, 0.3525, 0.3883, 0.9275, 0.6455, 0.5838, 0.8174,
+									0.2583
+								],
+								"choices": 116,
+								"bySight": 29,
+								"chose": { "glance": 53, "inspect": 21, "carry on": 42 }
+							},
+							{
+								"key": "50f83bcf245f",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.8575,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.9993
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.125,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "011ed8f68f4f96bc",
+								"why": [],
+								"vector": [
+									0.9872, 1, 0.3, 1.2542, 0.3227, 0.3, 0.8135, 0.6, 0.5734, 0.8174, 0.2344
+								],
+								"choices": 121,
+								"bySight": 22,
+								"chose": { "glance": 58, "withdraw": 4, "carry on": 41, "inspect": 18 }
+							},
+							{
+								"key": "ce92bcb7acfe",
+								"how": "mutation",
+								"born": 2,
+								"from": "50f83bcf245f",
+								"score": 0.8575,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.9993
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.125,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "ea80d61e709bf97c",
+								"why": [],
+								"vector": [
+									0.8461, 1, 0.3, 1.2542, 0.3227, 0.3, 0.8135, 0.6, 0.6252, 0.8174, 0.3446
+								],
+								"choices": 93,
+								"bySight": 26,
+								"chose": { "glance": 30, "inspect": 25, "carry on": 33, "withdraw": 5 }
+							},
+							{
+								"key": "4eb2b2cda238",
+								"how": "mutation",
+								"born": 3,
+								"from": "50f83bcf245f",
+								"score": 0.8337,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.8809,
+									"plausible": 0.7883,
+									"competent": 0.9991
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "be473b12359bb9cd",
+								"why": [],
+								"vector": [
+									0.9835, 1, 0.1729, 1.1163, 0.2462, 0.5284, 0.932, 0.6272, 0.5483, 0.9899, 0.0149
+								],
+								"choices": 118,
+								"bySight": 30,
+								"chose": { "glance": 56, "inspect": 20, "carry on": 37, "withdraw": 5 }
+							},
+							{
+								"key": "8ce4186ceed2",
+								"how": "mutation",
+								"born": 3,
+								"from": "ce92bcb7acfe",
+								"score": 0.7576,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.4995
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.125,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "222e745254d725ba",
+								"why": [],
+								"vector": [
+									0.7811, 0.9091, 0.3164, 1.2601, 0.3227, 0.3, 0.8135, 0.6785, 0.6252, 0.8126,
+									0.1151
+								],
+								"choices": 99,
+								"bySight": 20,
+								"chose": { "glance": 38, "withdraw": 9, "carry on": 39, "inspect": 13 }
+							},
+							{
+								"key": "ebd0a3241dad",
+								"how": "mutation",
+								"born": 3,
+								"from": "50f83bcf245f",
+								"score": 0.7076,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.25,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.4995
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.125,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "49dbfcfc3669993f",
+								"why": [],
+								"vector": [
+									0.9504, 0.9687, 0.3546, 1.3121, 0.4615, 0.1395, 0.8135, 0.6711, 0.598, 1.0955,
+									0.2344
+								],
+								"choices": 105,
+								"bySight": 16,
+								"chose": { "glance": 44, "carry on": 55, "inspect": 4, "withdraw": 2 }
+							}
+						]
+					},
+					{
+						"generation": 4,
+						"towns": ["development-09", "development-10"],
+						"duplicates": 0,
+						"stagings": "afe18312ed8d55fc",
+						"chances": {
+							"notice": 4,
+							"relay": 4,
+							"falseAlarm": 4,
+							"watch": 14,
+							"reach": 4,
+							"leaderless": 8
+						},
+						"directed": {
+							"score": 0.259,
+							"axes": {
+								"responsive": 0,
+								"collective": 0,
+								"adaptive": 0.5,
+								"plausible": 0.7949,
+								"competent": 0
+							}
+						},
+						"ranked": [
+							{
+								"key": "d1bf26747d86",
+								"how": "mutation",
+								"born": 4,
+								"from": "3553ca0b2096",
+								"score": 0.7838,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.0417,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0.003
+								},
+								"digest": "4630196a7b644312",
+								"why": [],
+								"vector": [
+									0.8914, 0.9145, 0.1842, 1.2542, 0.3379, 0.4947, 0.9275, 0.6357, 0.5287, 0.8174,
+									0.1024
+								],
+								"choices": 113,
+								"bySight": 32,
+								"chose": { "glance": 48, "inspect": 18, "carry on": 44, "withdraw": 3 }
+							},
+							{
+								"key": "2f9173336d51",
+								"how": "reference",
+								"born": 0,
+								"from": null,
+								"score": 0.7838,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.003
+								},
+								"digest": "8f6e2ae728f52b3e",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+								"choices": 108,
+								"bySight": 22,
+								"chose": { "glance": 43, "withdraw": 13, "inspect": 15, "carry on": 37 }
+							},
+							{
+								"key": "7b5d6fde6992",
+								"how": "mutation",
+								"born": 3,
+								"from": "ebf7316edfa0",
+								"score": 0.7838,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.003
+								},
+								"digest": "9509ef441a0dbdc1",
+								"why": [],
+								"vector": [
+									0.9869, 0.999, 0.1554, 1.2542, 0.3525, 0.3883, 0.9275, 0.6455, 0.5838, 0.8174,
+									0.2583
+								],
+								"choices": 116,
+								"bySight": 27,
+								"chose": { "glance": 51, "inspect": 21, "carry on": 43, "withdraw": 1 }
+							},
+							{
+								"key": "2ff2708c7391",
+								"how": "mutation",
+								"born": 4,
+								"from": "7b5d6fde6992",
+								"score": 0.7838,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.001
+								},
+								"digest": "3dcceb279999e708",
+								"why": [],
+								"vector": [
+									0.9697, 0.8704, 0.1429, 1.2542, 0.3525, 0.2969, 0.9275, 0.6629, 0.5838, 0.7167,
+									0.2583
+								],
+								"choices": 121,
+								"bySight": 22,
+								"chose": { "glance": 56, "carry on": 49, "inspect": 15, "withdraw": 1 }
+							},
+							{
+								"key": "3553ca0b2096",
+								"how": "mutation",
+								"born": 3,
+								"from": "ebf7316edfa0",
+								"score": 0.7838,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.0417,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0.003
+								},
+								"digest": "c91c91c3cbe61e5e",
+								"why": [],
+								"vector": [
+									0.8914, 0.938, 0.2086, 1.2542, 0.3379, 0.3621, 0.9275, 0.7291, 0.4199, 0.8174,
+									0.1633
+								],
+								"choices": 111,
+								"bySight": 32,
+								"chose": { "glance": 46, "inspect": 18, "carry on": 44, "withdraw": 3 }
+							},
+							{
+								"key": "a3b9831606d4",
+								"how": "mutation",
+								"born": 4,
+								"from": "3553ca0b2096",
+								"score": 0.7838,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.0417,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0.003
+								},
+								"digest": "a554adf80d839900",
+								"why": [],
+								"vector": [
+									0.8914, 0.938, 0.2086, 1.1933, 0.3244, 0.3621, 0.9354, 0.6728, 0.4401, 0.7578,
+									0.1633
+								],
+								"choices": 114,
+								"bySight": 27,
+								"chose": { "glance": 49, "inspect": 18, "carry on": 46, "withdraw": 1 }
+							},
+							{
+								"key": "a7160c13fd42",
+								"how": "mutation",
+								"born": 4,
+								"from": "3553ca0b2096",
+								"score": 0.7838,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.0417,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0.003
+								},
+								"digest": "3679b2a29b77dce2",
+								"why": [],
+								"vector": [
+									0.8914, 0.938, 0.2086, 1.0913, 0.3379, 0.4214, 0.9275, 0.7447, 0.4199, 1.0279,
+									0.1633
+								],
+								"choices": 112,
+								"bySight": 27,
+								"chose": { "glance": 47, "inspect": 18, "carry on": 46, "withdraw": 1 }
+							},
+							{
+								"key": "decd8fc7e74e",
+								"how": "mutation",
+								"born": 4,
+								"from": "2f9173336d51",
+								"score": 0.7339,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.4996
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0068
+								},
+								"digest": "8235200c10455902",
+								"why": [],
+								"vector": [
+									0.9, 0.9019, 0.3634, 1.5, 0.35, 0.3, 0.9618, 0.5934, 0.3085, 0.8471, 0.5501
+								],
+								"choices": 111,
+								"bySight": 17,
+								"chose": { "glance": 48, "withdraw": 22, "carry on": 39, "inspect": 2 }
+							}
+						]
+					}
+				]
+			},
+			{
+				"seed": 8604,
+				"generations": [
+					{
+						"generation": 0,
+						"towns": ["development-07", "development-08"],
+						"duplicates": 0,
+						"stagings": "90d5880e7a549e43",
+						"chances": {
+							"notice": 4,
+							"relay": 4,
+							"falseAlarm": 4,
+							"watch": 14,
+							"reach": 4,
+							"leaderless": 8
+						},
+						"directed": {
+							"score": 0.2577,
+							"axes": {
+								"responsive": 0,
+								"collective": 0,
+								"adaptive": 0.5,
+								"plausible": 0.7883,
+								"competent": 0
+							}
+						},
+						"ranked": [
+							{
+								"key": "2f9173336d51",
+								"how": "reference",
+								"born": 0,
+								"from": null,
+								"score": 0.8575,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.9993
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "fc2fabc5fb18dfe9",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+								"choices": 106,
+								"bySight": 24,
+								"chose": { "glance": 43, "withdraw": 18, "carry on": 31, "inspect": 14 }
+							},
+							{
+								"key": "83d3241bcf51",
+								"how": "random",
+								"born": 0,
+								"from": null,
+								"score": 0.8241,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.8333,
+									"plausible": 0.7883,
+									"competent": 0.9989
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.125,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "e3e3a21807a4bd12",
+								"why": [],
+								"vector": [
+									0.2402, 0.379, 0.0004, 1.1194, 0.1328, 0.4268, 0.5078, 0.8641, 0.9971, 1.9001,
+									0.8105
+								],
+								"choices": 65,
+								"bySight": 12,
+								"chose": { "withdraw": 32, "inspect": 21, "glance": 6, "carry on": 6 }
+							},
+							{
+								"key": "2517a5d0b15e",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.7576,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.4995
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "5d2165f756a7723f",
+								"why": [],
+								"vector": [
+									0.9324, 0.6707, 0.3632, 1.2118, 0.35, 0.3, 0.9182, 0.6162, 0.3064, 0.7543, 0.3
+								],
+								"choices": 111,
+								"bySight": 16,
+								"chose": { "glance": 51, "carry on": 52, "withdraw": 8 }
+							},
+							{
+								"key": "319db9b3156a",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.7576,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.4995
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "9d5b7f39fe03f089",
+								"why": [],
+								"vector": [0.9657, 1, 0.3824, 0.9166, 0.35, 0.3, 1, 0.5254, 0.35, 0.4922, 0.2847],
+								"choices": 117,
+								"bySight": 17,
+								"chose": { "glance": 56, "carry on": 47, "inspect": 14 }
+							},
+							{
+								"key": "89c254dc844b",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.7576,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.4995
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.125,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "86360c0ddd57eba9",
+								"why": [],
+								"vector": [0.9, 1, 0.452, 1.5, 0.35, 0.4671, 0.8593, 0.7874, 0.35, 1.3568, 0.3603],
+								"choices": 105,
+								"bySight": 20,
+								"chose": { "glance": 44, "withdraw": 21, "carry on": 33, "inspect": 7 }
+							},
+							{
+								"key": "3969422abae4",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.7076,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.25,
+									"adaptive": 1,
+									"plausible": 0.7883,
+									"competent": 0.4995
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "7b468880a3fa9f62",
+								"why": [],
+								"vector": [
+									0.887, 0.9324, 0.3, 1.5, 0.4081, 0.5094, 0.944, 0.6117, 0.2563, 0.434, 0.1005
+								],
+								"choices": 99,
+								"bySight": 20,
+								"chose": { "glance": 38, "inspect": 9, "carry on": 44, "withdraw": 8 }
+							},
+							{
+								"key": "8787968bc49a",
+								"how": "random",
+								"born": 0,
+								"from": null,
+								"score": 0.4826,
+								"axes": {
+									"responsive": 0.5,
+									"collective": 0,
+									"adaptive": 0.625,
+									"plausible": 0.7883,
+									"competent": 0.4994
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.125,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "50122b844ea69ba9",
+								"why": [],
+								"vector": [
+									0.0583, 0.6045, 0.3928, 0.2625, 0.1861, 0.3885, 0.6205, 0.9535, 0.977, 0.5756,
+									1.39
+								],
+								"choices": 60,
+								"bySight": 12,
+								"chose": { "carry on": 33, "inspect": 26, "withdraw": 1 }
+							},
+							{
+								"key": "0f884c149a94",
+								"how": "random",
+								"born": 0,
+								"from": null,
+								"score": 0.2577,
+								"axes": {
+									"responsive": 0,
+									"collective": 0,
+									"adaptive": 0.5,
+									"plausible": 0.7883,
+									"competent": 0
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.125,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "7d42a296bf3864b3",
+								"why": [],
+								"vector": [
+									0.0017, 0.4534, 0.3059, 0.5249, 0.7304, 0.8345, 0.2844, 0.0852, 0.7173, 1.0897,
+									0.5084
+								],
+								"choices": 52,
+								"bySight": 0,
+								"chose": { "carry on": 51, "inspect": 1 }
+							}
+						]
+					},
+					{
+						"generation": 1,
+						"towns": ["development-09", "development-10"],
+						"duplicates": 0,
+						"stagings": "afe18312ed8d55fc",
+						"chances": {
+							"notice": 4,
+							"relay": 4,
+							"falseAlarm": 4,
+							"watch": 14,
+							"reach": 4,
+							"leaderless": 8
+						},
+						"directed": {
+							"score": 0.259,
+							"axes": {
+								"responsive": 0,
+								"collective": 0,
+								"adaptive": 0.5,
+								"plausible": 0.7949,
+								"competent": 0
+							}
+						},
+						"ranked": [
+							{
+								"key": "c538151f43c4",
+								"how": "mutation",
+								"born": 1,
+								"from": "2f9173336d51",
+								"score": 0.7838,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": -0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0612
+								},
+								"digest": "71563620c23ba3a3",
+								"why": [],
+								"vector": [0.9379, 1, 0.3, 1.8617, 0.35, 0.3, 1, 0.5006, 0.35, 0.8, 0.3],
+								"choices": 103,
+								"bySight": 21,
+								"chose": { "withdraw": 31, "glance": 36, "carry on": 32, "inspect": 4 }
+							},
+							{
+								"key": "2f9173336d51",
+								"how": "reference",
+								"born": 0,
+								"from": null,
+								"score": 0.7838,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.7493
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.003
+								},
+								"digest": "8f6e2ae728f52b3e",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+								"choices": 108,
+								"bySight": 22,
+								"chose": { "glance": 43, "withdraw": 13, "inspect": 15, "carry on": 37 }
+							},
+							{
+								"key": "ec43b3bcf953",
+								"how": "mutation",
+								"born": 1,
+								"from": "83d3241bcf51",
+								"score": 0.7589,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.25,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.7495
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0001
+								},
+								"digest": "f9af96b4fc8582c1",
+								"why": [],
+								"vector": [
+									0.2402, 0.3663, 0.0402, 0.6545, 0.1328, 0.4268, 0.3688, 0.7979, 0.9971, 1.9001,
+									0.8105
+								],
+								"choices": 72,
+								"bySight": 9,
+								"chose": { "withdraw": 16, "inspect": 27, "carry on": 21, "glance": 8 }
+							},
+							{
+								"key": "83d3241bcf51",
+								"how": "random",
+								"born": 0,
+								"from": null,
+								"score": 0.7505,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 0.8333,
+									"plausible": 0.7949,
+									"competent": 0.7495
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": -0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0612
+								},
+								"digest": "1a48f4f58058058a",
+								"why": [],
+								"vector": [
+									0.2402, 0.379, 0.0004, 1.1194, 0.1328, 0.4268, 0.5078, 0.8641, 0.9971, 1.9001,
+									0.8105
+								],
+								"choices": 73,
+								"bySight": 15,
+								"chose": { "withdraw": 32, "inspect": 20, "glance": 8, "carry on": 13 }
+							},
+							{
+								"key": "e3f62a2f064f",
+								"how": "mutation",
+								"born": 1,
+								"from": "2517a5d0b15e",
+								"score": 0.7339,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.4996
+								},
+								"guards": {
+									"damaged": -0.125,
+									"severity": -0.0417,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": -0.0006
+								},
+								"digest": "d0c03b3d0ddff9ee",
+								"why": [],
+								"vector": [
+									0.9851, 0.8279, 0.4947, 1.2118, 0.4398, 0.3, 0.9533, 0.6162, 0.3064, 0.7543,
+									0.0456
+								],
+								"choices": 108,
+								"bySight": 14,
+								"chose": { "glance": 46, "carry on": 59, "inspect": 1, "withdraw": 2 }
+							},
+							{
+								"key": "2517a5d0b15e",
+								"how": "mutation",
+								"born": 0,
+								"from": "2f9173336d51",
+								"score": 0.7339,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.4996
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0013
+								},
+								"digest": "8833e26876459819",
+								"why": [],
+								"vector": [
+									0.9324, 0.6707, 0.3632, 1.2118, 0.35, 0.3, 0.9182, 0.6162, 0.3064, 0.7543, 0.3
+								],
+								"choices": 112,
+								"bySight": 14,
+								"chose": { "glance": 50, "carry on": 54, "withdraw": 8 }
+							},
+							{
+								"key": "996e4807574b",
+								"how": "mutation",
+								"born": 1,
+								"from": "2517a5d0b15e",
+								"score": 0.7339,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.7949,
+									"competent": 0.4996
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0013
+								},
+								"digest": "84aea940931d5a23",
+								"why": [],
+								"vector": [
+									0.9324, 0.7317, 0.368, 1.2118, 0.35, 0.1686, 0.8041, 0.6162, 0.3064, 0.8866, 0.3
+								],
+								"choices": 112,
+								"bySight": 14,
+								"chose": { "glance": 50, "carry on": 54, "withdraw": 8 }
+							},
+							{
+								"key": "3f4e30d78029",
+								"how": "mutation",
+								"born": 1,
+								"from": "83d3241bcf51",
+								"score": 0.6506,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 0.8333,
+									"plausible": 0.7949,
+									"competent": 0.2498
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": -0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0612
+								},
+								"digest": "ce5d06bb0ae19a6e",
+								"why": [],
+								"vector": [
+									0.0214, 0.5037, 0.045, 1.1194, 0.1311, 0.4268, 0.6646, 0.7447, 0.8066, 1.9001,
+									0.7987
+								],
+								"choices": 67,
+								"bySight": 17,
+								"chose": { "withdraw": 32, "inspect": 22, "carry on": 13 }
+							}
+						]
+					},
+					{
+						"generation": 2,
+						"towns": ["development-11", "development-12"],
+						"duplicates": 0,
+						"stagings": "30f528a87e73a266",
+						"chances": {
+							"notice": 4,
+							"relay": 4,
+							"falseAlarm": 4,
+							"watch": 14,
+							"reach": 4,
+							"leaderless": 8
+						},
+						"directed": {
+							"score": 0.2625,
+							"axes": {
+								"responsive": 0,
+								"collective": 0,
+								"adaptive": 0.5,
+								"plausible": 0.8127,
+								"competent": 0
+							}
+						},
+						"ranked": [
+							{
+								"key": "2f9173336d51",
+								"how": "reference",
+								"born": 0,
+								"from": null,
+								"score": 0.8624,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.8127,
+									"competent": 0.9995
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0005
+								},
+								"digest": "04875390d7340437",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+								"choices": 104,
+								"bySight": 19,
+								"chose": { "glance": 41, "withdraw": 18, "carry on": 32, "inspect": 13 }
+							},
+							{
+								"key": "c538151f43c4",
+								"how": "mutation",
+								"born": 1,
+								"from": "2f9173336d51",
+								"score": 0.8624,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.8127,
+									"competent": 0.9995
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0001
+								},
+								"digest": "a755b7243c9d9d4e",
+								"why": [],
+								"vector": [0.9379, 1, 0.3, 1.8617, 0.35, 0.3, 1, 0.5006, 0.35, 0.8, 0.3],
+								"choices": 95,
+								"bySight": 18,
+								"chose": { "withdraw": 30, "glance": 32, "carry on": 28, "inspect": 5 }
+							},
+							{
+								"key": "070f9f1b2106",
+								"how": "mutation",
+								"born": 2,
+								"from": "ec43b3bcf953",
+								"score": 0.829,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.8333,
+									"plausible": 0.8127,
+									"competent": 0.9992
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0001
+								},
+								"digest": "5be6483f852c2fea",
+								"why": [],
+								"vector": [
+									0.2402, 0.3604, 0.1177, 0.6545, 0.0108, 0.4268, 0.2253, 0.8516, 0.9052, 1.9275,
+									0.8105
+								],
+								"choices": 75,
+								"bySight": 15,
+								"chose": { "withdraw": 34, "glance": 15, "carry on": 13, "inspect": 13 }
+							},
+							{
+								"key": "ec43b3bcf953",
+								"how": "mutation",
+								"born": 1,
+								"from": "83d3241bcf51",
+								"score": 0.8124,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.25,
+									"adaptive": 1,
+									"plausible": 0.8127,
+									"competent": 0.9992
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0005
+								},
+								"digest": "3fcd568df20e38e5",
+								"why": [],
+								"vector": [
+									0.2402, 0.3663, 0.0402, 0.6545, 0.1328, 0.4268, 0.3688, 0.7979, 0.9971, 1.9001,
+									0.8105
+								],
+								"choices": 67,
+								"bySight": 8,
+								"chose": { "withdraw": 14, "inspect": 27, "carry on": 20, "glance": 6 }
+							},
+							{
+								"key": "c6ad5e1ab84e",
+								"how": "mutation",
+								"born": 2,
+								"from": "c538151f43c4",
+								"score": 0.7625,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.8127,
+									"competent": 0.4997
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0001
+								},
+								"digest": "deb8a7d326972a27",
+								"why": [],
+								"vector": [0.9396, 0.938, 0.3, 1.82, 0.35, 0.3003, 0.8788, 0.5006, 0.35, 0.8, 0.3],
+								"choices": 93,
+								"bySight": 17,
+								"chose": { "withdraw": 30, "glance": 31, "carry on": 30, "inspect": 2 }
+							},
+							{
+								"key": "81c0ca0368c1",
+								"how": "mutation",
+								"born": 2,
+								"from": "c538151f43c4",
+								"score": 0.7625,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.8127,
+									"competent": 0.4997
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0001
+								},
+								"digest": "fb4124317ac21374",
+								"why": [],
+								"vector": [
+									0.9379, 0.9674, 0.3, 1.8214, 0.35, 0.4046, 0.8936, 0.5006, 0.3784, 0.6305, 0.4611
+								],
+								"choices": 93,
+								"bySight": 17,
+								"chose": { "withdraw": 30, "glance": 31, "carry on": 30, "inspect": 2 }
+							},
+							{
+								"key": "c4233b7f2957",
+								"how": "mutation",
+								"born": 2,
+								"from": "ec43b3bcf953",
+								"score": 0.4873,
+								"axes": {
+									"responsive": 0,
+									"collective": 0,
+									"adaptive": 0.625,
+									"plausible": 0.8127,
+									"competent": 0.9986
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0005
+								},
+								"digest": "ec2c777174a0ffa8",
+								"why": [],
+								"vector": [
+									0.2402, 0.3663, 0.0483, 0.6545, 0.2323, 0.4268, 0.3337, 0.7979, 0.9433, 1.7956,
+									0.8105
+								],
+								"choices": 64,
+								"bySight": 6,
+								"chose": { "carry on": 34, "inspect": 17, "glance": 6, "withdraw": 7 }
+							},
+							{
+								"key": "53553f4f2eaf",
+								"how": "mutation",
+								"born": 2,
+								"from": "ec43b3bcf953",
+								"score": 0.3624,
+								"axes": {
+									"responsive": 0,
+									"collective": 0,
+									"adaptive": 0.5,
+									"plausible": 0.8127,
+									"competent": 0.4991
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0001
+								},
+								"digest": "d28cdf62a242007c",
+								"why": [],
+								"vector": [
+									0.325, 0.342, 0.1478, 0.7999, 0.25, 0.4344, 0.3473, 0.8152, 0.9427, 1.7524, 0.8393
+								],
+								"choices": 75,
+								"bySight": 7,
+								"chose": { "carry on": 46, "withdraw": 12, "glance": 16, "inspect": 1 }
+							}
+						]
+					},
+					{
+						"generation": 3,
+						"towns": ["development-13", "development-14"],
+						"duplicates": 0,
+						"stagings": "6e226bbb8e082499",
+						"chances": {
+							"notice": 4,
+							"relay": 4,
+							"falseAlarm": 4,
+							"watch": 14,
+							"reach": 4,
+							"leaderless": 8
+						},
+						"directed": {
+							"score": 0.2607,
+							"axes": {
+								"responsive": 0,
+								"collective": 0,
+								"adaptive": 0.5,
+								"plausible": 0.8037,
+								"competent": 0
+							}
+						},
+						"ranked": [
+							{
+								"key": "e84b8f9f26fd",
+								"how": "mutation",
+								"born": 3,
+								"from": "c538151f43c4",
+								"score": 0.844,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.9167,
+									"plausible": 0.8037,
+									"competent": 0.9998
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": -0.125,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0.0377
+								},
+								"digest": "c8dd450ef67bd770",
+								"why": [],
+								"vector": [
+									0.9379, 1, 0.3028, 1.9713, 0.287, 0.0982, 0.9854, 0.5199, 0.35, 0.8864, 0.3832
+								],
+								"choices": 87,
+								"bySight": 19,
+								"chose": { "withdraw": 34, "glance": 25, "carry on": 23, "inspect": 5 }
+							},
+							{
+								"key": "f57733f60d1f",
+								"how": "mutation",
+								"born": 3,
+								"from": "2f9173336d51",
+								"score": 0.8357,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.8037,
+									"competent": 0.9998
+								},
+								"guards": {
+									"damaged": 0.125,
+									"severity": 0.0417,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0057
+								},
+								"digest": "1f6be4ac602dc7ef",
+								"why": [],
+								"vector": [0.9, 1, 0.2149, 1.529, 0.3844, 0.2998, 0.8388, 0.7331, 0.35, 0.8, 0.3],
+								"choices": 96,
+								"bySight": 18,
+								"chose": { "glance": 36, "inspect": 18, "carry on": 36, "withdraw": 6 }
+							},
+							{
+								"key": "070f9f1b2106",
+								"how": "mutation",
+								"born": 2,
+								"from": "ec43b3bcf953",
+								"score": 0.8273,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.8333,
+									"plausible": 0.8037,
+									"competent": 0.9996
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": -0.0417,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": -0.0284
+								},
+								"digest": "2c7a4f2858aea875",
+								"why": [],
+								"vector": [
+									0.2402, 0.3604, 0.1177, 0.6545, 0.0108, 0.4268, 0.2253, 0.8516, 0.9052, 1.9275,
+									0.8105
+								],
+								"choices": 71,
+								"bySight": 15,
+								"chose": { "withdraw": 33, "inspect": 14, "glance": 12, "carry on": 12 }
+							},
+							{
+								"key": "dd555901c914",
+								"how": "mutation",
+								"born": 3,
+								"from": "070f9f1b2106",
+								"score": 0.8268,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.8333,
+									"plausible": 0.8037,
+									"competent": 0.997
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": -0.0417,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": -0.0284
+								},
+								"digest": "007f24146e74f7e9",
+								"why": [],
+								"vector": [
+									0.2402, 0.3197, 0.1211, 0.7428, 0.0196, 0.4268, 0.2504, 0.8516, 0.9245, 1.8795,
+									0.8105
+								],
+								"choices": 81,
+								"bySight": 20,
+								"chose": { "withdraw": 36, "inspect": 12, "glance": 19, "carry on": 14 }
+							},
+							{
+								"key": "c538151f43c4",
+								"how": "mutation",
+								"born": 1,
+								"from": "2f9173336d51",
+								"score": 0.8107,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.8037,
+									"competent": 0.7498
+								},
+								"guards": {
+									"damaged": 0.125,
+									"severity": 0.0833,
+									"escaped": -0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0.0377
+								},
+								"digest": "1eb43cac18ac06f9",
+								"why": [],
+								"vector": [0.9379, 1, 0.3, 1.8617, 0.35, 0.3, 1, 0.5006, 0.35, 0.8, 0.3],
+								"choices": 99,
+								"bySight": 16,
+								"chose": { "withdraw": 27, "glance": 40, "carry on": 27, "inspect": 5 }
+							},
+							{
+								"key": "4335dc0dfd0a",
+								"how": "mutation",
+								"born": 3,
+								"from": "070f9f1b2106",
+								"score": 0.8023,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 0.8333,
+									"plausible": 0.8037,
+									"competent": 0.9996
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": -0.0417,
+									"escaped": 0,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": -0.0284
+								},
+								"digest": "1c6f426088604788",
+								"why": [],
+								"vector": [
+									0.1986, 0.3604, 0.1554, 0.6545, 0.0769, 0.4268, 0.2253, 0.8516, 0.8092, 1.9275,
+									0.8505
+								],
+								"choices": 70,
+								"bySight": 14,
+								"chose": { "withdraw": 33, "inspect": 14, "glance": 11, "carry on": 12 }
+							},
+							{
+								"key": "2f9173336d51",
+								"how": "reference",
+								"born": 0,
+								"from": null,
+								"score": 0.7857,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.375,
+									"adaptive": 1,
+									"plausible": 0.8037,
+									"competent": 0.7498
+								},
+								"guards": {
+									"damaged": 0.125,
+									"severity": 0.0833,
+									"escaped": 0,
+									"contact": 0.125,
+									"casualties": 0,
+									"duration": 0.0081
+								},
+								"digest": "2f1836705ff1a3e6",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+								"choices": 103,
+								"bySight": 15,
+								"chose": { "glance": 45, "withdraw": 13, "carry on": 31, "inspect": 14 }
+							},
+							{
+								"key": "28f6b58c89ea",
+								"how": "mutation",
+								"born": 3,
+								"from": "c538151f43c4",
+								"score": 0.7274,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.8333,
+									"plausible": 0.8037,
+									"competent": 0.5
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": -0.0417,
+									"escaped": -0.125,
+									"contact": -0.125,
+									"casualties": 0,
+									"duration": 0.0377
+								},
+								"digest": "cce412941ef660ee",
+								"why": [],
+								"vector": [
+									0.9312, 0.9371, 0.4506, 1.9625, 0.2745, 0.2941, 0.9284, 0.5006, 0.35, 0.8, 0.0765
+								],
+								"choices": 85,
+								"bySight": 19,
+								"chose": { "withdraw": 35, "glance": 24, "carry on": 26 }
+							}
+						]
+					},
+					{
+						"generation": 4,
+						"towns": ["development-15", "development-16"],
+						"duplicates": 0,
+						"stagings": "f0f1e01e431f9f5a",
+						"chances": {
+							"notice": 4,
+							"relay": 4,
+							"falseAlarm": 4,
+							"watch": 14,
+							"reach": 4,
+							"leaderless": 8
+						},
+						"directed": {
+							"score": 0.2632,
+							"axes": {
+								"responsive": 0,
+								"collective": 0,
+								"adaptive": 0.5,
+								"plausible": 0.8161,
+								"competent": 0
+							}
+						},
+						"ranked": [
+							{
+								"key": "f141174e904f",
+								"how": "mutation",
+								"born": 4,
+								"from": "f57733f60d1f",
+								"score": 0.8631,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 1,
+									"plausible": 0.8161,
+									"competent": 0.9994
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0859
+								},
+								"digest": "c56e709dbcc33f8f",
+								"why": [],
+								"vector": [0.9, 1, 0.1586, 1.487, 0.316, 0.2998, 0.8388, 0.7331, 0.35, 0.6248, 0.3],
+								"choices": 93,
+								"bySight": 24,
+								"chose": { "glance": 31, "inspect": 27, "carry on": 27, "withdraw": 8 }
+							},
+							{
+								"key": "3463f1db3c9e",
+								"how": "mutation",
+								"born": 4,
+								"from": "e84b8f9f26fd",
+								"score": 0.8528,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.9483,
+									"plausible": 0.8161,
+									"competent": 0.9998
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.083
+								},
+								"digest": "78925d022b10c7f5",
+								"why": [],
+								"vector": [
+									0.9975, 0.9779, 0.3236, 1.7544, 0.302, 0.1171, 0.919, 0.5199, 0.3627, 0.7679,
+									0.3832
+								],
+								"choices": 115,
+								"bySight": 17,
+								"chose": { "glance": 54, "withdraw": 31, "carry on": 23, "inspect": 7 }
+							},
+							{
+								"key": "e84b8f9f26fd",
+								"how": "mutation",
+								"born": 3,
+								"from": "c538151f43c4",
+								"score": 0.8465,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.9167,
+									"plausible": 0.8161,
+									"competent": 0.9998
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.083
+								},
+								"digest": "a67df71d810a1d11",
+								"why": [],
+								"vector": [
+									0.9379, 1, 0.3028, 1.9713, 0.287, 0.0982, 0.9854, 0.5199, 0.35, 0.8864, 0.3832
+								],
+								"choices": 90,
+								"bySight": 22,
+								"chose": { "withdraw": 36, "glance": 28, "carry on": 21, "inspect": 5 }
+							},
+							{
+								"key": "956670ea40cc",
+								"how": "mutation",
+								"born": 4,
+								"from": "070f9f1b2106",
+								"score": 0.8297,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.5,
+									"adaptive": 0.8333,
+									"plausible": 0.8161,
+									"competent": 0.9992
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0859
+								},
+								"digest": "a8b40a671bd51669",
+								"why": [],
+								"vector": [
+									0.2402, 0.4038, 0.1177, 0.6545, 0.0504, 0.4198, 0.2253, 0.8516, 0.9052, 1.9275,
+									0.9488
+								],
+								"choices": 73,
+								"bySight": 19,
+								"chose": { "withdraw": 21, "inspect": 29, "glance": 12, "carry on": 11 }
+							},
+							{
+								"key": "2f9173336d51",
+								"how": "reference",
+								"born": 0,
+								"from": null,
+								"score": 0.8132,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.25,
+									"adaptive": 1,
+									"plausible": 0.8161,
+									"competent": 1
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "24f86103ab2c3fd0",
+								"why": [],
+								"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+								"choices": 107,
+								"bySight": 21,
+								"chose": { "glance": 45, "withdraw": 14, "carry on": 33, "inspect": 15 }
+							},
+							{
+								"key": "f57733f60d1f",
+								"how": "mutation",
+								"born": 3,
+								"from": "2f9173336d51",
+								"score": 0.8132,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.25,
+									"adaptive": 1,
+									"plausible": 0.8161,
+									"competent": 0.9998
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0859
+								},
+								"digest": "aeb21ea10c56586e",
+								"why": [],
+								"vector": [0.9, 1, 0.2149, 1.529, 0.3844, 0.2998, 0.8388, 0.7331, 0.35, 0.8, 0.3],
+								"choices": 95,
+								"bySight": 27,
+								"chose": { "glance": 32, "inspect": 23, "carry on": 35, "withdraw": 5 }
+							},
+							{
+								"key": "3c85fb670de5",
+								"how": "mutation",
+								"born": 4,
+								"from": "f57733f60d1f",
+								"score": 0.8132,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.25,
+									"adaptive": 1,
+									"plausible": 0.8161,
+									"competent": 0.9998
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0.125,
+									"contact": 0,
+									"casualties": 0,
+									"duration": -0.0859
+								},
+								"digest": "5afbe7d26fdaf4c5",
+								"why": [],
+								"vector": [
+									0.9, 1, 0.2067, 1.3553, 0.3901, 0.2998, 0.8092, 0.6815, 0.35, 0.7612, 0.3
+								],
+								"choices": 91,
+								"bySight": 27,
+								"chose": { "glance": 28, "inspect": 26, "carry on": 34, "withdraw": 3 }
+							},
+							{
+								"key": "fbb657186ed4",
+								"how": "mutation",
+								"born": 4,
+								"from": "070f9f1b2106",
+								"score": 0.8131,
+								"axes": {
+									"responsive": 1,
+									"collective": 0.25,
+									"adaptive": 1,
+									"plausible": 0.8161,
+									"competent": 0.9994
+								},
+								"guards": {
+									"damaged": 0,
+									"severity": 0,
+									"escaped": 0,
+									"contact": 0,
+									"casualties": 0,
+									"duration": 0
+								},
+								"digest": "a5b3680c75696182",
+								"why": [],
+								"vector": [
+									0.2402, 0.3604, 0.1177, 0.6637, 0.1293, 0.4468, 0.2253, 0.8516, 0.9052, 1.9275,
+									0.8105
+								],
+								"choices": 69,
+								"bySight": 16,
+								"chose": { "withdraw": 23, "inspect": 18, "glance": 10, "carry on": 18 }
+							}
+						]
+					}
+				]
+			}
+		],
+		"replay": { "search": 1, "generation": 3, "same": true, "runs": 342, "differ": [] },
+		"runoff": {
+			"towns": [
+				"development-17",
+				"development-18",
+				"development-19",
+				"development-20",
+				"development-21",
+				"development-22",
+				"development-23",
+				"development-24"
+			],
+			"pick": "f141174e904f",
+			"barred": { "f141174e904f": [], "d1bf26747d86": [] },
+			"runs": 608,
+			"directed": {
+				"score": 0.2612,
+				"axes": {
+					"responsive": 0,
+					"collective": 0,
+					"adaptive": 0.5,
+					"plausible": 0.8061,
+					"competent": 0
+				}
+			},
+			"ranked": [
+				{
+					"key": "f141174e904f",
+					"how": "mutation",
+					"born": 4,
+					"from": "f57733f60d1f",
+					"score": 0.861,
+					"axes": {
+						"responsive": 1,
+						"collective": 0.5,
+						"adaptive": 1,
+						"plausible": 0.8061,
+						"competent": 0.9991
+					},
+					"guards": {
+						"damaged": 0.0313,
+						"severity": -0.0104,
+						"escaped": 0,
+						"contact": 0,
+						"casualties": 0,
+						"duration": 0
+					},
+					"digest": "36c1f5c920e1ec10",
+					"why": [],
+					"vector": [0.9, 1, 0.1586, 1.487, 0.316, 0.2998, 0.8388, 0.7331, 0.35, 0.6248, 0.3],
+					"choices": 379,
+					"bySight": 79,
+					"chose": { "glance": 137, "inspect": 88, "carry on": 108, "withdraw": 46 },
+					"artifact": "41ff57f2084673d76bea8ded59bbb287fdc8960a0166970fdaed6bdd7611d929",
+					"less": {
+						"directed": {
+							"composite": {
+								"mean": 0.5998192129305555,
+								"low": 0.599646681590161,
+								"high": 0.59999174427095,
+								"towns": 8
+							},
+							"responsive": { "mean": 1, "low": 1, "high": 1, "towns": 8 },
+							"collective": { "mean": 0.5, "low": 0.5, "high": 0.5, "towns": 8 },
+							"adaptive": { "mean": 0.5, "low": 0.5, "high": 0.5, "towns": 8 },
+							"plausible": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"competent": {
+								"mean": 0.9990960646527778,
+								"low": 0.998233407950805,
+								"high": 0.9999587213547506,
+								"towns": 8
+							},
+							"damaged": {
+								"mean": 0.03125,
+								"low": -0.10271645483554961,
+								"high": 0.16521645483554961,
+								"towns": 8
+							},
+							"severity": {
+								"mean": -0.010416666666666671,
+								"low": -0.09726680576319495,
+								"high": 0.07643347242986161,
+								"towns": 8
+							},
+							"escaped": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"contact": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"casualties": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"duration": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+						},
+						"hand": {
+							"composite": {
+								"mean": 0.03740092590277781,
+								"low": 0.0003391025037831827,
+								"high": 0.07446274930177244,
+								"towns": 8
+							},
+							"responsive": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"collective": {
+								"mean": 0.0625,
+								"low": -0.034265995701522875,
+								"high": 0.1592659957015229,
+								"towns": 8
+							},
+							"adaptive": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"plausible": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"competent": {
+								"mean": 0.12450462951388891,
+								"low": -0.0690489809761724,
+								"high": 0.3180582400039502,
+								"towns": 8
+							},
+							"damaged": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"severity": {
+								"mean": -0.020833333333333336,
+								"low": -0.07010416666666666,
+								"high": 0.02843749999999999,
+								"towns": 8
+							},
+							"escaped": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"contact": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"casualties": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"duration": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+						}
+					}
+				},
+				{
+					"key": "d1bf26747d86",
+					"how": "mutation",
+					"born": 4,
+					"from": "3553ca0b2096",
+					"score": 0.8486,
+					"axes": {
+						"responsive": 1,
+						"collective": 0.4375,
+						"adaptive": 1,
+						"plausible": 0.8061,
+						"competent": 0.9996
+					},
+					"guards": {
+						"damaged": 0.0313,
+						"severity": 0.0104,
+						"escaped": 0,
+						"contact": 0,
+						"casualties": 0,
+						"duration": 0
+					},
+					"digest": "3a415d24de443add",
+					"why": [],
+					"vector": [
+						0.8914, 0.9145, 0.1842, 1.2542, 0.3379, 0.4947, 0.9275, 0.6357, 0.5287, 0.8174, 0.1024
+					],
+					"choices": 444,
+					"bySight": 101,
+					"chose": { "glance": 199, "inspect": 64, "carry on": 159, "withdraw": 22 },
+					"artifact": "c9d95547a87511c3a8c6b59e1a75aac150e2e83b3a22a7470a86f180349b8613",
+					"less": {
+						"directed": {
+							"composite": {
+								"mean": 0.5874166666666667,
+								"low": 0.5680909943869407,
+								"high": 0.6067423389463927,
+								"towns": 8
+							},
+							"responsive": { "mean": 1, "low": 1, "high": 1, "towns": 8 },
+							"collective": {
+								"mean": 0.4375,
+								"low": 0.3407340042984771,
+								"high": 0.5342659957015229,
+								"towns": 8
+							},
+							"adaptive": { "mean": 0.5, "low": 0.5, "high": 0.5, "towns": 8 },
+							"plausible": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"competent": {
+								"mean": 0.9995833333333334,
+								"low": 0.9987684333421378,
+								"high": 1.000398233324529,
+								"towns": 8
+							},
+							"damaged": {
+								"mean": 0.03125,
+								"low": -0.10271645483554961,
+								"high": 0.16521645483554961,
+								"towns": 8
+							},
+							"severity": {
+								"mean": 0.010416666666666664,
+								"low": -0.1040026541951665,
+								"high": 0.12483598752849984,
+								"towns": 8
+							},
+							"escaped": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"contact": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"casualties": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"duration": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+						},
+						"hand": {
+							"composite": {
+								"mean": 0.0249983796388889,
+								"low": -0.013705510016427745,
+								"high": 0.06370226929420555,
+								"towns": 8
+							},
+							"responsive": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"collective": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"adaptive": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"plausible": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"competent": {
+								"mean": 0.12499189819444445,
+								"low": -0.0685275500821387,
+								"high": 0.31851134647102763,
+								"towns": 8
+							},
+							"damaged": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"severity": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"escaped": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"contact": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"casualties": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"duration": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+						}
+					}
+				},
+				{
+					"key": "2f9173336d51",
+					"how": "reference",
+					"born": 0,
+					"from": null,
+					"score": 0.8236,
+					"axes": {
+						"responsive": 1,
+						"collective": 0.4375,
+						"adaptive": 1,
+						"plausible": 0.8061,
+						"competent": 0.8746
+					},
+					"guards": {
+						"damaged": 0.0313,
+						"severity": 0.0104,
+						"escaped": 0,
+						"contact": 0,
+						"casualties": 0,
+						"duration": 0
+					},
+					"digest": "18f033a5548dcc61",
+					"why": [],
+					"vector": [0.9, 1, 0.3, 1.5, 0.35, 0.3, 1, 0.6, 0.35, 0.8, 0.3],
+					"choices": 417,
+					"bySight": 80,
+					"chose": { "glance": 174, "withdraw": 61, "carry on": 135, "inspect": 47 },
+					"artifact": "0079472c3e3001f7fb07f6f857c25a64e3dcc72d92537d81adaf9797767caa33",
+					"less": {
+						"directed": {
+							"composite": {
+								"mean": 0.5624182870277777,
+								"low": 0.5254177493561315,
+								"high": 0.599418824699424,
+								"towns": 8
+							},
+							"responsive": { "mean": 1, "low": 1, "high": 1, "towns": 8 },
+							"collective": {
+								"mean": 0.4375,
+								"low": 0.3407340042984771,
+								"high": 0.5342659957015229,
+								"towns": 8
+							},
+							"adaptive": { "mean": 0.5, "low": 0.5, "high": 0.5, "towns": 8 },
+							"plausible": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"competent": {
+								"mean": 0.8745914351388889,
+								"low": 0.6812686828127721,
+								"high": 1.0679141874650058,
+								"towns": 8
+							},
+							"damaged": {
+								"mean": 0.03125,
+								"low": -0.10271645483554961,
+								"high": 0.16521645483554961,
+								"towns": 8
+							},
+							"severity": {
+								"mean": 0.010416666666666664,
+								"low": -0.1040026541951665,
+								"high": 0.12483598752849984,
+								"towns": 8
+							},
+							"escaped": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"contact": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"casualties": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"duration": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+						},
+						"hand": {
+							"composite": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"responsive": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"collective": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"adaptive": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"plausible": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"competent": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"damaged": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"severity": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"escaped": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"contact": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"casualties": { "mean": 0, "low": 0, "high": 0, "towns": 8 },
+							"duration": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+						}
+					}
+				}
+			]
+		}
+	},
+	"validation": {
+		"key": "f141174e904f",
+		"artifact": "41ff57f2084673d76bea8ded59bbb287fdc8960a0166970fdaed6bdd7611d929",
+		"lock": "cb5e6d91a08f3a04",
+		"weights": {
+			"table": {
+				"schema": "invid-scout-instincts",
+				"version": 2,
+				"id": "v2-f141174e904f",
+				"weights": {
+					"contact": 0.8388,
+					"protoculture": 0.95,
+					"evidence": 0.7331,
+					"tending": 0.35,
+					"crowd": 0.6248,
+					"alignment": 0.3
+				}
+			},
+			"curious": {
+				"schema": "invid-scout-curiosity",
+				"version": 1,
+				"id": "v2-f141174e904f",
+				"weights": {
+					"glance": 0.9,
+					"probe": 1,
+					"stretch": 0.1586,
+					"alarm": 1.487,
+					"habit": 0.316,
+					"company": 0.2998
+				}
+			}
+		},
+		"minutes": 39.3,
+		"runs": 1368,
+		"towns": [
+			"v2-validation-01",
+			"v2-validation-02",
+			"v2-validation-03",
+			"v2-validation-04",
+			"v2-validation-05",
+			"v2-validation-06",
+			"v2-validation-07",
+			"v2-validation-08"
+		],
+		"verdicts": {
+			"overall": {
+				"contrast": "overall",
+				"split": "validation",
+				"outcome": "rejected",
+				"why": [
+					"candidate v2-validation-01/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-02/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-02/bait/play/n16l1: fail of 12 at 3516.667: leak",
+					"candidate v2-validation-03/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-04/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-04/bait/play/n16l1: fail of 3 at 4266.667: leak",
+					"candidate v2-validation-05/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-06/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-06/bait/play/n16l1: fail of 1 at 3516.667: leak",
+					"candidate v2-validation-07/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-08/bait/play/n1l0: fail of 1 at 1016.667: leak"
+				],
+				"cause": false,
+				"planned": 912,
+				"missing": 0,
+				"gain": {
+					"control": 0.2625937161648141,
+					"treatment": 0.833398291767589,
+					"delta": {
+						"mean": 0.5708045756027749,
+						"low": 0.5609888291774737,
+						"high": 0.580620322028076,
+						"towns": 8
+					}
+				},
+				"axes": {
+					"responsive": {
+						"control": 0,
+						"treatment": 1,
+						"delta": { "mean": 1, "low": 1, "high": 1, "towns": 8 }
+					},
+					"collective": {
+						"control": 0,
+						"treatment": 0.5,
+						"delta": { "mean": 0.5, "low": 0.5, "high": 0.5, "towns": 8 }
+					},
+					"adaptive": {
+						"control": 0.5,
+						"treatment": 0.8755739324120223,
+						"delta": {
+							"mean": 0.3755739324120222,
+							"low": 0.3755739324120222,
+							"high": 0.3755739324120222,
+							"towns": 8
+						}
+					},
+					"plausible": {
+						"control": 0.8129685808240702,
+						"treatment": 0.8129685808240702,
+						"delta": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+					},
+					"competent": {
+						"control": 0,
+						"treatment": 0.9784489456018519,
+						"delta": {
+							"mean": 0.9784489456018519,
+							"low": 0.9293702134753467,
+							"high": 1.027527677728357,
+							"towns": 8
+						}
+					}
+				},
+				"guards": {
+					"damaged": {
+						"control": 0.7083333333333334,
+						"treatment": 0.7187500000000001,
+						"delta": {
+							"mean": 0.010416666666666671,
+							"low": -0.01421875000000001,
+							"high": 0.03505208333333335,
+							"towns": 8
+						}
+					},
+					"severity": {
+						"control": 0.7083333333333334,
+						"treatment": 0.7187500000000001,
+						"delta": {
+							"mean": 0.010416666666666671,
+							"low": -0.01421875000000001,
+							"high": 0.03505208333333335,
+							"towns": 8
+						}
+					},
+					"escaped": {
+						"control": 0.10416666666666667,
+						"treatment": 0.10416666666666667,
+						"delta": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+					},
+					"contact": {
+						"control": 0.7916666666666666,
+						"treatment": 0.8229166666666666,
+						"delta": {
+							"mean": 0.03125,
+							"low": -0.020593192671401778,
+							"high": 0.08309319267140178,
+							"towns": 8
+						}
+					},
+					"casualties": {
+						"control": 0,
+						"treatment": 0,
+						"delta": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+					},
+					"duration": {
+						"control": 0.9581635802083333,
+						"treatment": 0.9587557871527778,
+						"delta": {
+							"mean": 0.0005922069444444511,
+							"low": -0.0006351761685097932,
+							"high": 0.0018195900573986954,
+							"towns": 8
+						}
+					}
+				},
+				"sizes": [
+					{
+						"total": 1,
+						"gain": {
+							"mean": 0.9102961546342445,
+							"low": 0.8610253213009111,
+							"high": 0.9595669879675779,
+							"towns": 8
+						}
+					},
+					{ "total": 3, "gain": { "mean": 0.25, "low": 0.25, "high": 0.25, "towns": 8 } },
+					{
+						"total": 5,
+						"gain": {
+							"mean": 0.5729323861951365,
+							"low": 0.5728784984760866,
+							"high": 0.5729862739141864,
+							"towns": 8
+						}
+					},
+					{ "total": 10, "gain": { "mean": 0.5, "low": 0.5, "high": 0.5, "towns": 8 } },
+					{
+						"total": 16,
+						"gain": {
+							"mean": 0.7158031177786431,
+							"low": 0.7155125354372973,
+							"high": 0.716093700119989,
+							"towns": 8
+						}
+					}
+				]
+			},
+			"handset": {
+				"contrast": "handset",
+				"split": "validation",
+				"outcome": "rejected",
+				"why": [
+					"reference v2-validation-01/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"reference v2-validation-02/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"reference v2-validation-02/bait/play/n16l1: fail of 12 at 3516.667: leak",
+					"reference v2-validation-03/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"reference v2-validation-04/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"reference v2-validation-04/bait/play/n16l1: fail of 3 at 4266.667: leak",
+					"reference v2-validation-05/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"reference v2-validation-06/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"reference v2-validation-06/bait/play/n16l1: fail of 1 at 3516.667: leak",
+					"reference v2-validation-07/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"reference v2-validation-08/bait/play/n1l0: fail of 1 at 1016.667: leak"
+				],
+				"cause": false,
+				"planned": 912,
+				"missing": 0,
+				"gain": {
+					"control": 0.2625937161648141,
+					"treatment": 0.735596708669285,
+					"delta": {
+						"mean": 0.47300299250447086,
+						"low": 0.42591647552459405,
+						"high": 0.5200895094843477,
+						"towns": 8
+					}
+				},
+				"axes": {
+					"responsive": {
+						"control": 0,
+						"treatment": 1,
+						"delta": { "mean": 1, "low": 1, "high": 1, "towns": 8 }
+					},
+					"collective": {
+						"control": 0,
+						"treatment": 0.34375,
+						"delta": {
+							"mean": 0.34375,
+							"low": 0.2355623278504712,
+							"high": 0.4519376721495288,
+							"towns": 8
+						}
+					},
+					"adaptive": {
+						"control": 0.5,
+						"treatment": 0.8966942319513667,
+						"delta": {
+							"mean": 0.39669423195136666,
+							"low": 0.39669423195136666,
+							"high": 0.39669423195136666,
+							"towns": 8
+						}
+					},
+					"plausible": {
+						"control": 0.8129685808240702,
+						"treatment": 0.8129685808240702,
+						"delta": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+					},
+					"competent": {
+						"control": 0,
+						"treatment": 0.6245707305709877,
+						"delta": {
+							"mean": 0.6245707305709877,
+							"low": 0.4310224094294407,
+							"high": 0.8181190517125346,
+							"towns": 8
+						}
+					}
+				},
+				"guards": {
+					"damaged": {
+						"control": 0.7083333333333334,
+						"treatment": 0.7291666666666667,
+						"delta": {
+							"mean": 0.02083333333333333,
+							"low": -0.02843749999999999,
+							"high": 0.07010416666666665,
+							"towns": 8
+						}
+					},
+					"severity": {
+						"control": 0.7083333333333334,
+						"treatment": 0.7152777777777779,
+						"delta": {
+							"mean": 0.0069444444444444475,
+							"low": -0.00947916666666667,
+							"high": 0.023368055555555566,
+							"towns": 8
+						}
+					},
+					"escaped": {
+						"control": 0.10416666666666667,
+						"treatment": 0.11458333333333333,
+						"delta": {
+							"mean": 0.010416666666666666,
+							"low": -0.014218749999999997,
+							"high": 0.03505208333333333,
+							"towns": 8
+						}
+					},
+					"contact": {
+						"control": 0.7916666666666666,
+						"treatment": 0.8229166666666666,
+						"delta": {
+							"mean": 0.03125,
+							"low": -0.020593192671401778,
+							"high": 0.08309319267140178,
+							"towns": 8
+						}
+					},
+					"casualties": {
+						"control": 0,
+						"treatment": 0,
+						"delta": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+					},
+					"duration": {
+						"control": 0.9581635802083333,
+						"treatment": 0.9526311728009259,
+						"delta": {
+							"mean": -0.005532407407407389,
+							"low": -0.02099695058692041,
+							"high": 0.00993213577210563,
+							"towns": 8
+						}
+					}
+				},
+				"sizes": [
+					{
+						"total": 1,
+						"gain": {
+							"mean": 0.8061294879675778,
+							"low": 0.7416188241665626,
+							"high": 0.870640151768593,
+							"towns": 8
+						}
+					},
+					{
+						"total": 3,
+						"gain": {
+							"mean": 0.171875,
+							"low": 0.1177811639252356,
+							"high": 0.2259688360747644,
+							"towns": 8
+						}
+					},
+					{
+						"total": 5,
+						"gain": {
+							"mean": 0.47306569827916223,
+							"low": 0.42598321496917335,
+							"high": 0.5201481815891511,
+							"towns": 8
+						}
+					},
+					{
+						"total": 10,
+						"gain": {
+							"mean": 0.34375,
+							"low": 0.2355623278504712,
+							"high": 0.4519376721495288,
+							"towns": 8
+						}
+					},
+					{
+						"total": 16,
+						"gain": {
+							"mean": 0.5910680410549713,
+							"low": 0.5321903389593008,
+							"high": 0.6499457431506419,
+							"towns": 8
+						}
+					}
+				]
+			},
+			"learning": {
+				"contrast": "learning",
+				"split": "validation",
+				"outcome": "rejected",
+				"why": [
+					"candidate v2-validation-01/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-02/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-02/bait/play/n16l1: fail of 12 at 3516.667: leak",
+					"candidate v2-validation-03/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-04/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-04/bait/play/n16l1: fail of 3 at 4266.667: leak",
+					"candidate v2-validation-05/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-06/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-06/bait/play/n16l1: fail of 1 at 3516.667: leak",
+					"candidate v2-validation-07/bait/play/n1l0: fail of 1 at 1016.667: leak",
+					"candidate v2-validation-08/bait/play/n1l0: fail of 1 at 1016.667: leak"
+				],
+				"cause": true,
+				"planned": 912,
+				"missing": 0,
+				"gain": {
+					"control": 0.735596708669285,
+					"treatment": 0.833398291767589,
+					"delta": {
+						"mean": 0.09780158309830396,
+						"low": 0.052857516574855934,
+						"high": 0.14274564962175199,
+						"towns": 8
+					}
+				},
+				"axes": {
+					"responsive": {
+						"control": 1,
+						"treatment": 1,
+						"delta": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+					},
+					"collective": {
+						"control": 0.34375,
+						"treatment": 0.5,
+						"delta": {
+							"mean": 0.15625,
+							"low": 0.04806232785047121,
+							"high": 0.2644376721495288,
+							"towns": 8
+						}
+					},
+					"adaptive": {
+						"control": 0.8966942319513667,
+						"treatment": 0.8755739324120223,
+						"delta": {
+							"mean": -0.021120299539344467,
+							"low": -0.021120299539344467,
+							"high": -0.021120299539344467,
+							"towns": 8
+						}
+					},
+					"plausible": {
+						"control": 0.8129685808240702,
+						"treatment": 0.8129685808240702,
+						"delta": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+					},
+					"competent": {
+						"control": 0.6245707305709877,
+						"treatment": 0.9784489456018519,
+						"delta": {
+							"mean": 0.35387821503086425,
+							"low": 0.16494817772758025,
+							"high": 0.5428082523341482,
+							"towns": 8
+						}
+					}
+				},
+				"guards": {
+					"damaged": {
+						"control": 0.7291666666666667,
+						"treatment": 0.7187500000000001,
+						"delta": {
+							"mean": -0.010416666666666657,
+							"low": -0.0350520833333333,
+							"high": 0.014218749999999988,
+							"towns": 8
+						}
+					},
+					"severity": {
+						"control": 0.7152777777777779,
+						"treatment": 0.7187500000000001,
+						"delta": {
+							"mean": 0.0034722222222222238,
+							"low": -0.004739583333333335,
+							"high": 0.011684027777777783,
+							"towns": 8
+						}
+					},
+					"escaped": {
+						"control": 0.11458333333333333,
+						"treatment": 0.10416666666666667,
+						"delta": {
+							"mean": -0.010416666666666666,
+							"low": -0.03505208333333333,
+							"high": 0.014218749999999997,
+							"towns": 8
+						}
+					},
+					"contact": {
+						"control": 0.8229166666666666,
+						"treatment": 0.8229166666666666,
+						"delta": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+					},
+					"casualties": {
+						"control": 0,
+						"treatment": 0,
+						"delta": { "mean": 0, "low": 0, "high": 0, "towns": 8 }
+					},
+					"duration": {
+						"control": 0.9526311728009259,
+						"treatment": 0.9587557871527778,
+						"delta": {
+							"mean": 0.00612461435185184,
+							"low": -0.009208635879127569,
+							"high": 0.02145786458283125,
+							"towns": 8
+						}
+					}
+				},
+				"sizes": [
+					{
+						"total": 1,
+						"gain": {
+							"mean": 0.10416666666666664,
+							"low": 0.03204155190031413,
+							"high": 0.17629178143301916,
+							"towns": 8
+						}
+					},
+					{
+						"total": 3,
+						"gain": {
+							"mean": 0.078125,
+							"low": 0.024031163925235605,
+							"high": 0.1322188360747644,
+							"towns": 8
+						}
+					},
+					{
+						"total": 5,
+						"gain": {
+							"mean": 0.09986668791597442,
+							"low": 0.0527946033760987,
+							"high": 0.14693877245585013,
+							"towns": 8
+						}
+					},
+					{
+						"total": 10,
+						"gain": {
+							"mean": 0.15625,
+							"low": 0.04806232785047121,
+							"high": 0.2644376721495288,
+							"towns": 8
+						}
+					},
+					{
+						"total": 16,
+						"gain": {
+							"mean": 0.12473507672367172,
+							"low": 0.0659496858486206,
+							"high": 0.18352046759872284,
+							"towns": 8
+						}
+					}
+				]
+			}
+		},
+		"better": false,
+		"learned": false,
+		"parity": [],
+		"opportunities": {
+			"directed": { "runs": 456, "choices": 0, "open": 0, "bySight": 0, "chose": {} },
+			"reference": {
+				"runs": 456,
+				"choices": 1354,
+				"open": 1314,
+				"bySight": 277,
+				"chose": { "glance": 622, "withdraw": 194, "inspect": 172, "carry on": 366 }
+			},
+			"candidate": {
+				"runs": 456,
+				"choices": 1125,
+				"open": 1085,
+				"bySight": 355,
+				"chose": { "glance": 403, "withdraw": 80, "inspect": 370, "carry on": 272 }
+			}
+		}
+	}
+}
