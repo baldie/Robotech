@@ -31,14 +31,14 @@
 		"id": "alpha-veritech",
 		"variant": "picked",
 		"source": "assets/source/alpha-veritech/alpha.glb",
-		"sourceHash": "f0d52d4297441f2f",
+		"sourceHash": "9117aed77869b8a6",
 		"outputs": [
 			"alpha.glb",
 			"license.txt"
 		],
-		"bytes": 1791112,
-		"sourceTriangles": 51206,
-		"triangles": 51198,
+		"bytes": 1805248,
+		"sourceTriangles": 51210,
+		"triangles": 51206,
 		"primitives": 8,
 		"images": 6,
 		"settings": {

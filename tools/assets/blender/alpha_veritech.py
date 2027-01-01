@@ -207,16 +207,41 @@ hull = knifed(hull, [
 	((0, 2.02, -2.6), (0, -.56, 1), lambda x, y, z: (y > 2.06) & (x > .325)),
 ])
 cut = sorted_out(hull, fighter_part)
-# What shows where it is cut: the slate its intakes are.
-steel = hull[np.argmin(np.linalg.norm(hull[..., :3].mean(1) - (.0, .75, -.3), axis=1))][:, 6:].mean(0)
-slate = hull[(abs(hull[..., 2].mean(1) + 3.76) < .1) & (hull[..., 0].mean(1) < .4)]
-steel = slate[0][:, 6:].mean(0) if len(slate) else steel
+
+
+def sampled(name, uv):
+	"""The colours of one of its sheets at places on it, 0 to 1."""
+	path = os.path.join(OUT, 'sampled.png')
+	with open(path, 'wb') as file:
+		file.write(fighter_sheets[name])
+	image = bpy.data.images.load(path)
+	wide, high = image.size
+	pixels = np.array(image.pixels[:]).reshape(high, wide, -1)[..., :3]
+	os.remove(path)
+	return pixels[((1 - uv[:, 1]) * high).astype(int) % high, (uv[:, 0] * wide).astype(int) % wide]
+
+
+# What shows where it is cut: its main colour on the wings and the back, white under the hips, and elsewhere its frames' slate.
+places = hull[..., 6:].mean(1)
+tones = np.stack([sampled('AlphaFighter' + p, places) for p in ('Red', 'Blue', 'Green')], 1)
+
+
+def tone(*wanted):
+	"""The place on its sheets nearest to a colour on each of the three."""
+	return places[np.argmin(np.abs(tones - np.array(wanted)).sum((1, 2)))]
+
+
+top = hull[..., 4].mean(1) * (hull[..., 0].mean(1) > 2)
+main = np.median(tones[top > .9], 0)
+LID = {'Wing.L': tone(*main), 'Body': tone(*main), 'Waist': tone(*[(.85, .85, .85)] * 3)}
+steel = tone(*[(.36, .4, .46)] * 3)
+print('alpha: lids', [np.round(tones[np.argmin(abs(places - u).sum(1))], 2).tolist() for u in (*LID.values(), steel)])
 
 
 def lidded(t, own):
 	"""Its cuts closed, but not down its middle, where its other half is."""
 	lids = [loop[lid(loop)] for loop in open_rims(t)]
-	lids = [corners(p[abs(p[..., 0]).max(1) > 1e-3], steel) for p in lids]
+	lids = [corners(p[abs(p[..., 0]).max(1) > 1e-3], LID.get(own, steel)) for p in lids]
 	return np.concatenate([t, *lids])
 
 
@@ -351,13 +376,15 @@ def battloid_part(x, y, z):
 	out[wing] = 'Wing.L'
 	# The wings run in behind the nose, low down.
 	out[(y > -66.7) & (x > BESIDE(z)) & (z < 70.5) & (z > 49)] = 'Wing.L'
-	arm = (x > 20.2) & (z > 50.5)
+	# The shoulder's point leans in over the chest.
+	arm = ((x > 20.2) & (z > 50.5)) | ((x > 14) & (z > 92.5))
 	out[arm] = np.where(z[arm] > ELBOW(x[arm]), 'Arm.L', 'Fore.L')
 	return out
 
 
 parts = carved(*half(*main), [
-	((20.2, 0, 0), (1, 0, 0), lambda x, y, z: z > 50.5),
+	((0, 0, 92.5), (0, 0, 1), lambda x, y, z: x > 14),
+	((20.2, 0, 0), (1, 0, 0), lambda x, y, z: (z > 50.5) & (z < 92.5)),
 	((27, 0, 80.3), (-.38, 0, 1), lambda x, y, z: x > 20.2),
 	((6.2, 0, 0), (1, 0, 0), lambda x, y, z: (z < 75) & (y < -69)),
 	((0, 0, 68.9), (0, 0, 1), lambda x, y, z: (x < 6.6) & (y < NOSE_LINE(z))),

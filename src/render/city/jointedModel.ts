@@ -48,6 +48,8 @@ export interface JointedModel<J extends string> {
 	set(joint: J, to: Quaternion): void;
 	/** Slides a joint in its seat, from where it stands (m), as the joint that carries it has it. */
 	slide(joint: J, by: Vector3): void;
+	/** Sizes a joint and what it carries along its own axes: 1 as it is in the file, 0 gone. */
+	size(joint: J, x: number, y: number, z: number): void;
 	/** How a joint is turned now, as the joint that carries it has it. */
 	joint(joint: J): Quaternion;
 	/** How a joint stands in the model's own frame: where (m), and how it is turned. */
@@ -172,6 +174,7 @@ export function createJointedModel<J extends string>(
 			const { node, at } = joints.get(joint)!;
 			at.addToRef(by, node.position);
 		},
+		size: (joint, x, y, z) => void joints.get(joint)!.node.scaling.copyFromFloats(x, y, z),
 		joint: (joint) => joints.get(joint)!.node.rotationQuaternion!,
 		stands,
 		lowest,
