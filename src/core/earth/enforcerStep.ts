@@ -12,6 +12,8 @@ import { footprintOf } from '../city/ruin';
 import { length, scale, sub, type Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import { applyHit, streetWorld, type Run, type RunRules } from '../run';
+import type { AirTarget, InvidBlow } from './airHunt';
+import { AIR } from './airTuning';
 import { ENFORCER, muzzleOf, stepEnforcer, type EnforcerMind, type EnforcerStep } from './enforcer';
 import { ENFORCER_FALL, outOf, type Fell } from './enforcerBody';
 import { inBeam, spared, type BeamLine } from './enforcerBeam';
@@ -108,14 +110,18 @@ export function heaving(
 	run: Run,
 	went: readonly EnforcerStep[],
 	quarry: ScoutQuarry,
-	rules: RunRules
+	rules: RunRules,
+	/** Who else there is to be hit, with a jet up in a shared world (#4364, ./airHunt). */
+	others: readonly AirTarget[] = []
 ): {
 	readonly run: Run;
+	readonly blows: readonly InvidBlow[];
 	readonly harm: readonly InvidHit[];
 	readonly tremors: readonly Tremor[];
 	readonly heavy?: HeavyStep;
 } {
 	const harm: InvidHit[] = [];
+	const blows: InvidBlow[] = [];
 	const tremors: Tremor[] = [];
 	const steps: Vec3[] = [];
 	const crash: Vec3[] = [];
@@ -153,7 +159,9 @@ export function heaving(
 				s.id === scout.id && s.enforcer ? { ...s, enforcer: { ...s.enforcer, line } } : s
 			)
 		};
-		run = burnt(run, scout, line, trace, quarry, rules);
+		const burns = burnt(run, scout, line, trace, [quarry, ...others], rules);
+		run = burns.run;
+		blows.push(...burns.blows);
 		if (building !== undefined) {
 			const less = spared([building], run.ruins?.buildings).length ? { spares: true as const } : {};
 			harm.push({ who: 'enforcer', at, damage: beamHarm(STEP_MS), ...less });
@@ -162,7 +170,7 @@ export function heaving(
 	}
 	if (steps.length) heavy = { ...heavy, steps };
 	if (crash.length) heavy = { ...heavy, crash, ...(rules.scouts?.crush ? { fell } : {}) };
-	return { run, harm, tremors, ...(Object.keys(heavy).length ? { heavy } : {}) };
+	return { run, blows, harm, tremors, ...(Object.keys(heavy).length ? { heavy } : {}) };
 }
 
 /** `run` with whoever is in the beam of `by` burnt: its quarry now and then, one of its own for as long as it is in it. */
@@ -171,9 +179,9 @@ function burnt(
 	by: Scout,
 	line: BeamLine,
 	trace: Trace,
-	quarry: ScoutQuarry,
+	marks: readonly AirTarget[],
 	rules: RunRules
-): Run {
+): { readonly run: Run; readonly blows: readonly InvidBlow[] } {
 	const open = (from: Vec3, to: Vec3) => !trace(from, to);
 	for (const s of run.scouts ?? []) {
 		if (s.id === by.id || !scoutUp(s) || buried(s) || s.flight?.sky) continue;
@@ -181,24 +189,34 @@ function burnt(
 		const damage = (ENFORCER.burns * STEP_MS) / 1000;
 		run = applyHit(run, { victim: { kind: 'scout', id: s.id }, damage, burns: true }, rules).run;
 	}
-	const afoot = quarry.afoot && !run.drive;
-	const tall = afoot ? 1.8 : 2;
-	if (run.death.mia || by.enforcer!.burntMs > 0) return run;
-	if (!inBeam(line, quarry.position, afoot ? 0.35 : 0.55, tall, open)) return run;
-	const hit = {
-		victim: { kind: 'pilot' as const },
-		damage: 1,
-		source: line.from,
-		invid: 'enforcer' as const
-	};
-	// From its record as it is now, not `by`'s: that one still has the line nothing stopped (#4308).
-	const scouts = run.scouts?.map((s) =>
-		s.id === by.id && s.enforcer
-			? { ...s, enforcer: { ...s.enforcer, burntMs: ENFORCER.everyMs } }
-			: s
-	);
-	return applyHit(scouts ? { ...run, scouts } : run, hit, rules).run;
+	const blows: InvidBlow[] = [];
+	if (by.enforcer!.burntMs > 0) return { run, blows };
+	for (const m of marks) {
+		const mine = m.id === undefined;
+		if (mine && run.death.mia) continue;
+		const { wide, tall } = m.flying ? AIR.body : bodyOf(m.afoot && !(mine && run.drive));
+		// A jet is where its middle is.
+		const at = m.flying ? { ...m.position, y: m.position.y - tall / 2 } : m.position;
+		if (!inBeam(line, at, wide, tall, open)) continue;
+		const hit = {
+			victim: { kind: 'pilot' as const },
+			damage: 1,
+			source: line.from,
+			invid: 'enforcer' as const
+		};
+		// From its record as it is now, not `by`'s: that one still has the line nothing stopped (#4308).
+		const scouts = run.scouts?.map((s) =>
+			s.id === by.id && s.enforcer
+				? { ...s, enforcer: { ...s.enforcer, burntMs: ENFORCER.everyMs } }
+				: s
+		);
+		if (scouts) run = { ...run, scouts };
+		if (m.id === undefined) run = applyHit(run, hit, rules).run;
+		else blows.push({ to: m.id, hit });
+	}
+	return { run, blows };
 }
+const bodyOf = (walks: boolean) => (walks ? { wide: 0.35, tall: 1.8 } : { wide: 0.55, tall: 2 });
 
 /** What `RunRules.scouts.enforcers` brings with it, where one may come. */
 export const ENFORCER_CODE = { stepOne, heaving, goingDown } as const;

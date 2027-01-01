@@ -45,6 +45,7 @@ import {
 import { INVID_SOLDIER } from '../guide/skill';
 import { clamp, type Quat, type Vec3 } from '../math';
 import { BLASTER } from '../onfoot/blaster';
+import { skyward } from './airTuning';
 import { aloft, falling, hopTo, keptOff, onFeet, SOLDIER_WINGS, unflown } from './bigFly';
 import { holdsFire, type Shelter } from './flowers';
 import { clearOfFall, shakenBy, type Rumble } from './houseHarm';
@@ -132,6 +133,8 @@ export const SOLDIER = {
 
 /** Its senses in guide/alert's words. */
 const EYES: AlertTuning = { ...ALERT, ...INVID_SOLDIER, lookMs: 0 };
+/** ...on a jet in the sky (#4364), which it only ever points at. */
+const EYES_UP = skyward(EYES);
 
 /** Who comes in Earth's waves besides Scouts (`?bigger=`, standard since #3745): in their waves by default (./waveCounts has which: the Soldier, Shock Troopers #3425, the Enforcer #3426 and the Royal Command Battloids #3432); `?bigger=off` is the debug kill switch, or `soldier|trooper|enforcer|pink|green|black` (black, #4359, comes in no wave yet) for "Meet one now". `sim`. */
 export type Bigger =
@@ -596,6 +599,8 @@ export function stepSoldier(
 	const within = !!search && search.phase !== 'to';
 	const inHouse = within && rooms!.at(here) === search!.house;
 
+	/** It is after a jet up in the air (#4364): it points the rest at it, and stays where it is. */
+	const jet = !!quarry?.flying;
 	// What it sees and hears, itself.
 	const eye = over(here, t.eye - 0.3 * own.duck);
 	const looked = stepAlert(
@@ -605,7 +610,7 @@ export function stepSoldier(
 		upright(was.heading),
 		{ ...(quarry ?? NOBODY), ...(noise?.length ? { noise } : {}) },
 		dtMs,
-		EYES,
+		jet ? EYES_UP : EYES,
 		null,
 		inHouse
 			? () => (quarry && seesIn(ways!, w, eye, was.heading, quarry) ? 'open' : null)
@@ -668,7 +673,7 @@ export function stepSoldier(
 	const lead = known ?? sent?.at ?? null;
 	// Seen going over it in the air (#4260), they are not in it.
 	const inIt = (p: Vec3) => rooms!.at(quarry?.aloft ? quarry.position : p);
-	const found = lead && rooms ? (sees ? inIt(lead) : rooms.near(lead)) : undefined;
+	const found = lead && rooms && !jet ? (sees ? inIt(lead) : rooms.near(lead)) : undefined;
 	const taken = (id: number) => others.some((s) => s.soldier?.search?.house === id);
 	const wanted = found === undefined || fallen?.(found) || taken(found) ? undefined : found;
 	// It thinks about one house at a time, that one it is in first: what it has made of it counts from the next step.
@@ -768,7 +773,7 @@ export function stepSoldier(
 		!inHouse ||
 		seesFrom(ways!, w.sight, over(here, t.laser.from), over(quarry!.position, t.laser.at));
 	const close =
-		!scared && !squeezes && !barred && sees && !!quarry && off < t.laser.reach && shoots();
+		!scared && !squeezes && !barred && !jet && sees && !!quarry && off < t.laser.reach && shoots();
 	if (!laser && !point && !halts && close && faces(known!))
 		laser = { phase: 'aim', ms: 0, at: over(quarry!.position, t.laser.at) };
 
@@ -842,6 +847,7 @@ export function stepSoldier(
 		}
 	} else if (skirts) goal = skirts;
 	else if (sent && !sees) goal = off > t.there ? sent.at : null;
+	else if (jet && known) goal = null;
 	else if (sees) goal = off > (was.speed > 0.1 ? t.stand.near : t.stand.far) ? known : null;
 	else if (known) goal = off > t.look || !clearLine(w.sight, eye, over(known, 1.2)) ? known : null;
 	else if (chaser) {
@@ -870,7 +876,7 @@ export function stepSoldier(
 	if (!goal) mind = { ...mind, way: [], thinkMs: 0 };
 	else if (mind.thinkMs <= 0) {
 		const way = ground.way(here, goal);
-		const sky = was.flyMs || flees || skirts ? null : skyFor(w, fallen);
+		const sky = was.flyMs || flees || skirts || jet ? null : skyFor(w, fallen);
 		if (sky && skyOpen(sky, here, undefined)) {
 			const walk = wayLong(
 				here,

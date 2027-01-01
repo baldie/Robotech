@@ -28,6 +28,8 @@ export const DISCS = {
 	/** How far to its own side of the target each of a pair passes, m: stood still, both strike you. */
 	spread: 0.6
 } as const;
+/** Let go at a jet in the air (#4364): how fast one goes (m/s), and how far (m). Guesses. */
+export const FAST = { speed: 150, reach: 430 } as const;
 /**
  * Balls and discs drawn at once, all Invid together (core/city/fxBudget `invidDiscs`): one
  * firing has ten at most. Past it, the nearest are drawn.
@@ -57,6 +59,8 @@ export interface Disc {
 	readonly beforeMs: number;
 	/** A Royal Command Battloid's (#3432), which hits a house harder, or a Scout's (#3895), a light one; absent, a Shock Trooper's. */
 	readonly who?: 'royalCommand' | 'scout';
+	/** At a jet in the air (#4364): it goes as `FAST` has it. */
+	readonly fast?: true;
 }
 
 export const discGun = (): DiscGun => ({ heldMs: null, gone: 0 });
@@ -114,8 +118,8 @@ export function discsFrom(shot: string, barrels: readonly Vec3[], at: Vec3): Dis
 }
 
 /** Where its middle is; `backMs` before now, for a picture between two steps, and no further back than the last. */
-export const discAt = ({ from, dir, ageMs, beforeMs }: Disc, backMs = 0): Vec3 =>
-	add(from, scale(dir, (DISCS.speed * Math.max(beforeMs, ageMs - backMs)) / 1000));
+export const discAt = ({ from, dir, ageMs, beforeMs, fast }: Disc, backMs = 0): Vec3 =>
+	add(from, scale(dir, ((fast ? FAST : DISCS).speed * Math.max(beforeMs, ageMs - backMs)) / 1000));
 
 /**
  * One step of every disc in the air. `lands` is what they can strike: where on the way
@@ -133,7 +137,10 @@ export function stepDiscs(
 		const next = { ...disc, ageMs: disc.ageMs + stepMs, beforeMs: disc.ageMs };
 		const at = lands(discAt(disc), discAt(next), disc);
 		if (at) landed.push({ id: disc.id, at });
-		else if ((next.ageMs * DISCS.speed) / 1000 < DISCS.reach) left.push(next);
+		else {
+			const { speed, reach } = disc.fast ? FAST : DISCS;
+			if ((next.ageMs * speed) / 1000 < reach) left.push(next);
+		}
 	}
 	return { discs: left, landed };
 }

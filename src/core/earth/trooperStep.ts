@@ -14,6 +14,7 @@ import {
 	applyHit,
 	streetWorld,
 	type DiscLanded,
+	type Hit,
 	type Run,
 	type RunRules,
 	type RunStep
@@ -23,6 +24,8 @@ import type { Shelter } from './flowers';
 import type { InvidHit, Rumble } from './houseHarm';
 import type { InvidKind } from './tremors';
 import { ROYAL } from './royal';
+import type { AirTarget, InvidBlow } from './airHunt';
+import { AIR, meetsJet } from './airTuning';
 import { DISCS, discsFrom, stepDiscs, type Disc } from './invidDiscs';
 import { SCOUT_DISCS } from './scoutDiscs';
 import { type Scout, type ScoutQuarry, type ScoutWorld } from './scout';
@@ -139,35 +142,55 @@ export function flying(
 	run: Run,
 	went: readonly TrooperStep[],
 	quarry: ScoutQuarry,
-	rules: RunRules
+	rules: RunRules,
+	/** Who else there is to be hit, with a jet up in a shared world (#4364, ./airHunt). */
+	others: readonly AirTarget[] = []
 ): {
 	readonly run: Run;
 	readonly landed: readonly DiscLanded[];
 	readonly harm: readonly InvidHit[];
+	readonly blows: readonly InvidBlow[];
 } {
 	const fresh = went.flatMap(({ fires }) =>
 		fires
-			? discsFrom(fires.shot, fires.barrels, fires.at).map((d) =>
-					fires.who ? { ...d, who: fires.who } : d
-				)
+			? discsFrom(fires.shot, fires.barrels, fires.at).map((d): Disc => ({
+					...d,
+					...(fires.who ? { who: fires.who } : {}),
+					...(fires.fast ? { fast: true as const } : {})
+				}))
 			: []
 	);
 	run = landedHarm(run, rules);
 	const kit = rules.foot;
-	if (!kit || (!run.discs?.length && !fresh.length)) return { run, landed: [], harm: [] };
+	if (!kit || (!run.discs?.length && !fresh.length))
+		return { run, landed: [], harm: [], blows: [] };
 	const landed: DiscLanded[] = [];
 	const harm: InvidHit[] = [];
-	const from = new Map<string, { readonly source: Vec3; readonly who: InvidKind }>();
+	const blows: InvidBlow[] = [];
+	const from = new Map<
+		string,
+		{ readonly source: Vec3; readonly who: InvidKind; readonly of: AirTarget }
+	>();
 	if (run.discs?.length) {
 		const world = streetWorld(run, rules);
 		const broken = run.broken?.length ? new Set(run.broken) : null;
 		const riding = !!run.drive;
-		const { x, y, z } = quarry.position;
-		// As wide as whoever it is, and as a disc is.
-		const half = (quarry.afoot && !riding ? 0.35 : 0.55) + DISCS.radius * 0.8;
-		const tall = quarry.afoot && !riding ? heightAt(run.foot?.crouch ?? 0, kit.tuning) : 2;
-		const body = box({ x, y: y + tall / 2, z }, { x: half, y: tall / 2 + 0.1, z: half });
-		const chest = { x, y: y + tall * 0.6, z };
+		const marks: readonly AirTarget[] = [quarry, ...others];
+		const [jet] = marks.filter((m) => m.flying);
+		const onGround = marks.filter((m) => !m.flying);
+		const shapes = onGround.map((m) => {
+			const { x, y, z } = m.position;
+			const walks = m.afoot && !(m === quarry && riding);
+			// As wide as whoever it is, and as a disc is.
+			const half = (walks ? 0.35 : 0.55) + DISCS.radius * 0.8;
+			const crouch = m === quarry ? (run.foot?.crouch ?? 0) : 0;
+			const tall = walks ? heightAt(crouch, kit.tuning) : 2;
+			return {
+				body: box({ x, y: y + tall / 2, z }, { x: half, y: tall / 2 + 0.1, z: half }),
+				chest: { x, y: y + tall * 0.6, z }
+			};
+		});
+		const bodies = shapes.map((b) => b.body);
 		const meets = (a: Vec3, b: Vec3, bodies: Parameters<typeof kit.code.traceBeam>[6]) => {
 			const way = sub(b, a);
 			const far = length(way);
@@ -181,9 +204,18 @@ export function flying(
 		const flown = stepDiscs(
 			run.discs,
 			(a, b, disc: Disc) => {
-				let met = meets(a, b, [body]);
+				const who = disc.who ?? 'shockTrooper';
+				if (jet && meetsJet(a, b, jet.position, DISCS.radius)) {
+					landed.push({ at: b, hit: true });
+					from.set(disc.id, { source: disc.from, who, of: jet });
+					return b;
+				}
+				let met = meets(a, b, bodies);
 				// Its edge has reached round to where they are, but there is a wall between.
-				if (met?.body !== undefined && meets(met.at, chest, [])?.lands === 'world')
+				if (
+					met?.body !== undefined &&
+					meets(met.at, shapes[met.body]!.chest, [])?.lands === 'world'
+				)
 					met = meets(a, b, []);
 				if (!met || met.lands === 'none') return null;
 				const hit = met.body !== undefined;
@@ -192,35 +224,28 @@ export function flying(
 					...(met.pane ? { pane: met.pane } : {}),
 					...(hit ? { hit: true as const } : {})
 				});
-				if (hit) from.set(disc.id, { source: disc.from, who: disc.who ?? 'shockTrooper' });
-				else
-					harm.push({
-						who: disc.who ?? 'shockTrooper',
-						at: met.at,
-						damage: HARM[disc.who ?? 'shockTrooper']
-					});
+				if (met.body !== undefined)
+					from.set(disc.id, { source: disc.from, who, of: onGround[met.body]! });
+				else harm.push({ who, at: met.at, damage: HARM[who] });
 				return met.at;
 			},
 			STEP_MS
 		);
 		run = { ...run, discs: flown.discs };
-		for (const { source, who } of from.values())
-			if (!run.death.mia)
-				run = applyHit(
-					run,
-					who === 'scout'
-						? {
-								victim: { kind: 'pilot' },
-								damage: SCOUT_DISCS.damage,
-								source,
-								invid: who,
-								light: true
-							}
-						: { victim: { kind: 'pilot' }, damage: 1, source, invid: who },
-					rules
-				).run;
+		for (const { source, who, of } of from.values()) {
+			const damage = who === 'scout' ? SCOUT_DISCS.damage : of.flying ? AIR.harm.disc : 1;
+			const hit: Hit = {
+				victim: { kind: 'pilot' },
+				damage,
+				source,
+				invid: who,
+				...(who === 'scout' ? { light: true as const } : {})
+			};
+			if (of.id !== undefined) blows.push({ to: of.id, hit });
+			else if (!run.death.mia) run = applyHit(run, hit, rules).run;
+		}
 	}
-	return { run: { ...run, discs: [...(run.discs ?? []), ...fresh] }, landed, harm };
+	return { run: { ...run, discs: [...(run.discs ?? []), ...fresh] }, landed, harm, blows };
 }
 
 /** What `RunRules.scouts.troopers` brings with it, where there are any. */
