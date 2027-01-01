@@ -22,7 +22,7 @@ import { seeded } from '../../core/breach/random';
 import { HIVE, wallAt, type Hive } from '../../core/earth/hive';
 import { rgb, scaleRGB, type RGB, type V3 } from './geometry';
 import { HAZE_GLSL, HAZE_UNIFORMS, setHaze } from './haze';
-import { clipped, waysOf } from './hiveWays';
+import { clipped, LIP_IN, stepsOf, waysOf } from './hiveWays';
 import type { CityLook } from './looks';
 
 export const CHAMBER_LOOK = {
@@ -51,6 +51,9 @@ export const CHAMBER_LOOK = {
 	pool: rgb('#b81a70'),
 	poolLight: 1.05
 } as const;
+
+/** The wall stops this far short of a way in (m), under its lip: on the very edge, it would show through. */
+const CLEAR = 0.12;
 
 /** Sizes, as seen from the middle of its floor: about 40 m to the radian. */
 const SHAPE = {
@@ -269,13 +272,13 @@ function wallShape(hive: Hive): Lit {
 			({ sides, before }, w) =>
 				before(ring[0]!.p) &&
 				ring.some(({ p }) => p[1] < near[w]!) &&
-				!sides.some((side) => ring.every(({ p }) => side(p) >= 0))
+				!sides.some((side) => ring.every(({ p }) => side(p) >= CLEAR))
 		);
 		if (k < 0) return out.ring(ring);
 		const { sides } = ways[k]!;
 		sides.forEach((side, i) => {
-			let part = clipped(ring, ({ p }) => -side(p), mixed);
-			for (const o of sides.slice(0, i)) part = clipped(part, ({ p }) => o(p), mixed);
+			let part = clipped(ring, ({ p }) => CLEAR - side(p), mixed);
+			for (const o of sides.slice(0, i)) part = clipped(part, ({ p }) => o(p) - CLEAR, mixed);
 			out.ring(part);
 		});
 	};
@@ -590,12 +593,7 @@ function wallShape(hive: Hive): Lit {
 			const r = wallAt(hive.chamber, hive, a, u, Math.max(0, y)) + by;
 			return [hive.x + sin * r + cos * u, Math.max(0, y), hive.z + cos * r - sin * u];
 		};
-		const steps = outline.slice(1).flatMap((q, i) => {
-			const p = outline[i]!;
-			const many = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.9);
-			return Array.from({ length: many }, (_, k): Flat => lerp<Flat>(p, q, k / many));
-		});
-		steps.push(outline.at(-1)!);
+		const steps = stepsOf(outline);
 		const grown = ([u, y]: Flat, by: number): Flat => {
 			const half = outline.at(-1)![0];
 			return [u * (1 + by / half), y * (1 + by / (2 * mid))];
@@ -610,8 +608,8 @@ function wallShape(hive: Hive): Lit {
 				c: paint(scaleRGB(c, shade), 0.1)
 			});
 			const row = (e: Flat) => [
-				v(e, 0.9, -1.5, 0.5),
-				v(e, -0.2, -0.8, 1),
+				v(e, LIP_IN, -1.5, 0.5),
+				v(e, -0.28, -0.8, 1),
 				v(grown(e, wide * 0.45), -0.26, 0, 1.1),
 				v(grown(e, wide), -0.05, 0.9, 0.45)
 			];

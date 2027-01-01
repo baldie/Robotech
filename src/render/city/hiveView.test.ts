@@ -2,11 +2,12 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
-import { HIVE } from '../../core/earth/hive';
+import { HIVE, wallAt } from '../../core/earth/hive';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
 import { townLayout } from '../../core/earth/town';
 import type { Waves } from '../../core/waves/waves';
 import { chamberShape } from './hiveChamber';
+import { LIP_IN, waysOf } from './hiveWays';
 import { createHiveView, domeShape, glowOf, HIVE_LOOK } from './hiveView';
 import { CITY_LOOK } from './looks';
 
@@ -130,14 +131,43 @@ describe('the Invid hive, drawn (#4365)', () => {
 		};
 		const out = (gap: number, r: number) =>
 			seen(Math.sin(hive.gaps[gap]!) * r, Math.cos(hive.gaps[gap]!) * r);
-		for (const r of [0, 20, 39, 42, 46, 100, 200]) expect(out(0, r), `${r} m out`).toBe(true);
+		for (const r of [0, 20, 39, 42, 46, 100, 200, 400]) expect(out(0, r), `${r} m out`).toBe(true);
 		for (const r of [39, 42, 46, 80]) expect(out(1, r), `${r} m out by the low way`).toBe(true);
-		// Behind it, far down the map, and over it.
+		// Behind it, and over it.
 		expect(out(0, -60)).toBe(false);
-		expect(out(0, 400)).toBe(false);
 		expect(seen(0, 0, HIVE.dome.tall + 20)).toBe(false);
 		view.dispose();
 		scene.dispose();
+	});
+
+	it('shares no side of a way in between the chamber’s lip and the throat (#4367)', () => {
+		const view = createHiveView(new Scene(new NullEngine()), layout, CITY_LOOK, false)!;
+		const named = (name: string) =>
+			view.meshes.find((m) => m.name === name)!.getVerticesData('position')!;
+		const ways = waysOf(hive);
+		/** How far into the wall the corners on a way's sides are (m). */
+		const depths = (at: ArrayLike<number>, w: number) => {
+			const a = hive.gaps[HIVE.doors[w]!.gap]!;
+			const [s, c] = [Math.sin(a), Math.cos(a)];
+			const out: number[] = [];
+			for (let i = 0; i < at.length; i += 3) {
+				const p = [at[i]!, at[i + 1]!, at[i + 2]!] as const;
+				const off = ways[w]!.sides.map((side) => side(p));
+				if (!ways[w]!.before(p) || Math.abs(Math.max(...off)) > 0.005) continue;
+				const [x, z] = [p[0] - hive.x, p[2] - hive.z];
+				out.push(x * s + z * c - wallAt(hive.chamber, hive, a, x * c - z * s, p[1]));
+			}
+			return out;
+		};
+		HIVE.doors.forEach((_, w) => {
+			const [lip, throat] = [named('Invid hive: chamber'), named('Invid hive')].map((m) =>
+				depths(m, w)
+			) as [number[], number[]];
+			expect(lip.length).toBeGreaterThan(20);
+			expect(Math.max(...lip)).toBeCloseTo(LIP_IN, 1);
+			expect(Math.min(...throat)).toBeCloseTo(LIP_IN, 1);
+		});
+		view.dispose();
 	});
 
 	it('keeps amber for protoculture and cyan for the ways out, where you fight (#4367)', () => {

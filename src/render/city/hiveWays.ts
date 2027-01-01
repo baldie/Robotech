@@ -41,3 +41,21 @@ export function waysOf(hive: Pick<Hive, 'x' | 'z' | 'gaps'>): Way[] {
 		return { sides, before: (p: V3) => (p[0] - hive.x) * s + (p[2] - hive.z) * c > 0 };
 	});
 }
+
+/** How far into the wall from the chamber's face (m) a way's sides are its inner lip's (./hiveChamber): from there out they are its throat's (./hiveView). */
+export const LIP_IN = 0.9;
+
+/** A way's `outline` in short steps, foot to foot: the lip and the throat meet on these very spots. */
+export function stepsOf(
+	outline: readonly (readonly [number, number])[]
+): (readonly [number, number])[] {
+	const steps = outline.slice(1).flatMap(([u1, y1], i) => {
+		const [u0, y0] = outline[i]!;
+		const many = Math.ceil(Math.hypot(u1 - u0, y1 - y0) / 1.2);
+		return Array.from(
+			{ length: many },
+			(_, k) => [u0 + ((u1 - u0) * k) / many, y0 + ((y1 - y0) * k) / many] as const
+		);
+	});
+	return [...steps, outline.at(-1)!];
+}

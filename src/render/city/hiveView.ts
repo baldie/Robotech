@@ -32,7 +32,7 @@ import { FLOWER_LIGHT } from './flowerView';
 import { bloomShape, patchShape, type BloomState } from './flowerShape';
 import { rgb, scaleRGB, type RGB, type V3 } from './geometry';
 import { chamberMaterial, chamberShape, SILL, sillOf, type Lit } from './hiveChamber';
-import { clipped, waysOf } from './hiveWays';
+import { clipped, LIP_IN, stepsOf, waysOf } from './hiveWays';
 import { facesOver } from './land';
 import type { CityLook } from './looks';
 import { geometry, material, type Geometry } from './supplyView';
@@ -47,7 +47,7 @@ export const HIVE_LOOK = {
 	lips: [1.1, 0.4],
 	/** The sides of its ways in (#4367), ring about: hot skin, and the ribs that hold it. */
 	throat: [rgb('#c43a62'), rgb('#7a58ac')],
-	rings: 7,
+	rings: 5,
 	/** The rim's burnt earth, and the floor's. */
 	rim: rgb('#665044'),
 	floor: rgb('#453838'),
@@ -63,9 +63,8 @@ export const HIVE_LOOK = {
 	waking: 1.5,
 	alarm: 1.35,
 	beatHz: 1.1,
-	/** How often its chamber breathes, and how near an eye has to be to see in by the big way, and by the low one (m). */
+	/** How often its chamber breathes. */
 	breathHz: 0.16,
-	seen: [260, 90],
 	/** It climbs over the last of the lull (ms), and is back down this long after a wave set out. */
 	wakesMs: 15_000,
 	leavesMs: 9000,
@@ -237,13 +236,24 @@ function mouth(
 			const [b, d, e, f] = facing(ring, out);
 			shell.quad(b!, d!, e!, f!, tone);
 		};
-		// Its sides, from the chamber to the lip's edge, ringed like a throat.
-		const inner = [at(hive.chamber, p, -0.15), at(hive.chamber, q, -0.15)] as const;
-		for (let k = 0; k < L.rings; k++) {
-			const [n0, n1] = [k / L.rings, (k + 1) / L.rings];
-			const side = (n: number, e: 0 | 1) => toward(inner[e], ridge[e], n);
-			quad([side(n0, 0), side(n0, 1), side(n1, 1), side(n1, 0)], into, L.throat[(k + 1) % 2]!);
-		}
+		// Its sides, from where the chamber's own lip ends to this one's edge, ringed like a throat.
+		// No ink: from step to step it would break up the rings.
+		const steps = stepsOf([p, q]);
+		steps.slice(1).forEach((to, j) => {
+			const from = steps[j]!;
+			const ends = [
+				[at(hive.chamber, from, LIP_IN), toward(ridge[0], ridge[1], j / (steps.length - 1))],
+				[at(hive.chamber, to, LIP_IN), toward(ridge[0], ridge[1], (j + 1) / (steps.length - 1))]
+			] as const;
+			for (let k = 0; k < L.rings; k++) {
+				const side = (n: number, e: 0 | 1) => toward(ends[e][0], ends[e][1], n / L.rings);
+				const ring = facing([side(k, 0), side(k, 1), side(k + 1, 1), side(k + 1, 0)], into);
+				const [b, d, e, f] = ring as [V3, V3, V3, V3];
+				const tone = L.throat[(k + 1) % 2]!;
+				shell.tri(b, d, e, tone, [false, false, false]);
+				shell.tri(b, e, f, tone, [false, false, false]);
+			}
+		});
 		// The lip, rolled back on to the dome.
 		quad(
 			[ridge[0], ridge[1], at(hive.dome, qw, -0.5), at(hive.dome, pw, -0.5)],
@@ -345,18 +355,18 @@ export function glowOf(
 	return L.calm + Math.max((L.waking - L.calm) * wakes, alarmed);
 }
 
-/** Whether an eye at `eye` is in the chamber of `hive`, or could see into it by a way in. */
+/** Whether an eye at `eye` is in the chamber of `hive`, or could see into it by a way in. However far off: the big way shows from across the desert. */
 export function seesIn(hive: Hive, eye: Vec3): boolean {
 	const { half, tall } = HIVE.dome;
 	const off = Math.hypot(eye.x - hive.x, eye.z - hive.z);
 	if (off < half + 4 && eye.y < tall) return true;
-	return HIVE.doors.some(({ gap }, k) => {
+	return HIVE.doors.some(({ gap }) => {
 		const a = hive.gaps[gap]!;
 		const [s, c] = [Math.sin(a), Math.cos(a)];
 		// Past the sill, how far out before it: the wall is too thick to see in by from hard to one side.
 		const [x, z] = [eye.x - hive.x - s * (half - 3), eye.z - hive.z - c * (half - 3)];
 		const far = Math.hypot(x, z);
-		return far < HIVE_LOOK.seen[k]! && x * s + z * c > far * 0.1;
+		return x * s + z * c > far * 0.1;
 	});
 }
 
