@@ -9,9 +9,11 @@
  *
  * Engine-free, on the fixed tick. Taste call (taste:pacing): a guess, not yet seen by David.
  */
+import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Run } from '../run';
-import type { Scout, ScoutStep } from './scout';
+import { outOf } from './enforcerBody';
+import { scoutUp, type Scout, type ScoutStep } from './scout';
 import type { InvidKind } from './tremors';
 
 /** Killed: ms it has been going over, and whether its body has hit the ground. */
@@ -51,15 +53,38 @@ export function overBy(
 	up: boolean,
 	ms: number
 ): number {
-	void [s, who, up, ms];
-	return was;
+	const { hitMs, air } = BODY_FALL[who];
+	const by = Math.max(1, ms);
+	return Math.max(was, up ? Math.min(hitMs, was + by * air) : was + by, s.fall?.ms ?? 0);
 }
+
+/** Whether `s`, killed, is still up in the air. */
+const drops = (s: Scout): boolean =>
+	!!s.drop || s.flight?.phase === 'air' || !!(s.royal && s.flight);
+/** Whether it was killed down in the ground, where there is nothing to fall. */
+const dug = (s: Scout): boolean => !!s.trooper && s.trooper.sunk >= 1;
 
 /** `run` with each of `went` that was killed a step further over, and whose bodies hit the ground. */
 export function bodiesFall(
 	run: Run,
 	went: readonly ScoutStep[]
 ): { readonly run: Run; readonly crashes: readonly InvidCrash[] } {
-	void went;
-	return { run, crashes: [] };
+	const falls = new Map<number, Fall>();
+	const crashes: InvidCrash[] = [];
+	for (const { scout } of went) {
+		if (scoutUp(scout) || scout.enforcer || scout.fall?.hit || dug(scout)) continue;
+		const who = (scout.kind ?? 'scout') as InvidCrash['who'];
+		const { hitMs, air, ahead } = BODY_FALL[who];
+		const up = drops(scout);
+		const ms = Math.min(hitMs, (scout.fall?.ms ?? 0) + STEP_MS * (up ? air : 1));
+		const hit = ms >= hitMs && !up;
+		falls.set(scout.id, { ms, hit });
+		if (hit) crashes.push({ who, at: outOf(scout, { x: 0, y: 0, z: ahead }) });
+	}
+	if (!falls.size) return { run, crashes };
+	const scouts = run.scouts!.map((s) => {
+		const fall = falls.get(s.id);
+		return fall ? { ...s, fall } : s;
+	});
+	return { run: { ...run, scouts }, crashes };
 }

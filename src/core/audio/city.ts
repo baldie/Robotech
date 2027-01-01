@@ -222,7 +222,7 @@ export const CITY_USES = {
 		farthest: 900
 	},
 	/** Any smaller Invid's body (#4333): the same, quicker and a good deal quieter. Taste call (audio), a guess. */
-	invidFalls: { clips: ['small_generic_damage'], lufs: -20 }
+	invidFalls: { clips: ['heavy_concrete_damage'], lufs: -25, rate: 1.2, from: 0.14 }
 } as const satisfies Record<CityEvent, CityUse>;
 
 /**

@@ -411,8 +411,8 @@ import {
 } from './earth/invidWeaponEvents';
 import { noticing } from './earth/noticed';
 import type { Bled } from './earth/bleed';
-import type { InvidCrash } from './earth/bodyFall';
-import type { InvidStruck } from './earth/invidStruck';
+import { bodiesFall, type InvidCrash } from './earth/bodyFall';
+import { chipOf, struckTold, type InvidStruck } from './earth/invidStruck';
 import type { RoyalStep } from './earth/royal';
 import type { ROYAL_CODE } from './earth/royalStep';
 import type { SwarmMissile } from './earth/royalSwarm';
@@ -2679,8 +2679,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		void _;
 		withWeapons = rest;
 	}
-	// ...and whether any is noticing the pilot on foot (#3468).
-	const told = missionTold(noticedStep(downed(run, withWeapons, rules)), rules);
+	// ...every blow that hurt one of them (#4333), and whether any is noticing the pilot on foot (#3468).
+	const told = missionTold(noticedStep(downed(run, struckTold(withWeapons), rules)), rules);
 	// ...and the tank the Dev section keeps full (#4044, debug).
 	const kept = told.run.fullTank ? { ...told, run: keptFull(told.run) } : told;
 	// ...and what the hands of the pilot on foot are at (#4083), and their body does for the glass and the blasts of it (#4082).
@@ -6248,7 +6248,12 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 			// Shot from out of sight, it goes to see where that came from (#1486), as any foe.
 			const alert =
 				hit.shooter && worn.events.length ? shotFrom(scout.alert, hit.shooter) : scout.alert;
-			const after: Scout = { ...scout, health: worn.health, alert };
+			const hurts = worn.health.left < scout.health.left;
+			const chips =
+				hurts && (!hit.burns || worn.health.left <= 0)
+					? [...(scout.chips ?? []), chipOf(scout, hit.at, hit.source ?? hit.shooter)]
+					: scout.chips;
+			const after: Scout = { ...scout, health: worn.health, alert, ...(chips ? { chips } : {}) };
 			return {
 				run: { ...run, scouts: run.scouts!.map((s) => (s === scout ? after : s)) },
 				events: worn.events,
@@ -6980,13 +6985,16 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const heaved = enforcers?.heaving(next, went, quarry, rules);
 	if (heaved) next = heaved.run;
 	const heavy = heaved?.heavy;
+	const over = bodiesFall(next, went);
+	next = over.run;
+	const { crashes } = over;
 	const invidShots = invidShotsOf(went, beams.length);
 	const fired = went.flatMap((w) => w.fires?.barrels[0] ?? []);
 	const [ridges, swells, breaks, digs] = (['ridged', 'swells', 'breaks', 'digs'] as const).map(
 		(what) => went.flatMap((w) => w[what] ?? [])
 	) as [Vec3[], Vec3[], Vec3[], Vec3[]];
 	const feet = (kind?: 'soldier' | 'shockTrooper') =>
-		went.flatMap((w) => (w.step && w.scout.kind === kind ? w.step : []));
+		went.flatMap((w) => (w.step && w.scout.kind === kind && scoutUp(w.scout) ? w.step : []));
 	const steps = feet();
 	const walks = soldiers ? feet('soldier') : [];
 	const stomps = troopers ? feet('shockTrooper') : [];
@@ -7014,12 +7022,12 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const spotted = went.flatMap((w, k) =>
 		w.raised === 'spotted' ? [next.scouts![k]!.position] : []
 	);
-	// Killed in the air, an Enforcer's crash is all there is of its landing (#4167).
-	const crashes = (s: Scout) => !!enforcers?.goingDown(s);
-	const touched = went.flatMap((w) => (crashes(w.scout) ? [] : (w.touched ?? [])));
+	// Killed in the air, its crash is all that is heard and seen of its landing (#4167, #4333); an Enforcer's is all that is felt.
+	const goingDown = (s: Scout) => !!enforcers?.goingDown(s);
+	const touched = went.flatMap((w) => (scoutUp(w.scout) ? (w.touched ?? []) : []));
 	const tremors = [
 		...went.flatMap(({ landed, scout }): Tremor[] =>
-			landed && !crashes(scout) ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
+			landed && !goingDown(scout) ? [{ kind: 'land', who: scout.kind ?? 'scout', ...landed }] : []
 		),
 		...(heaved?.tremors ?? [])
 	];
@@ -7066,7 +7074,8 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 		launches.length ||
 		hums.length ||
 		warns.length ||
-		touched.length
+		touched.length ||
+		crashes.length
 			? {
 					scouts: {
 						...(steps.length ? { steps } : {}),
@@ -7077,6 +7086,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 						...(bled.length ? { bled } : {}),
 						...(lifts.length ? { lifts } : {}),
 						...(touched.length ? { touched } : {}),
+						...(crashes.length ? { crashes } : {}),
 						...(walks.length ? { walks } : {}),
 						...(stomps.length ? { stomps } : {}),
 						...(takeoffs.length ? { takeoffs } : {}),

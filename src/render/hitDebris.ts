@@ -77,7 +77,7 @@ export function createHitDebrisView(
 		age: Infinity,
 		life: 1
 	}));
-	const next = 0;
+	let next = 0;
 	let flying = 0;
 
 	// A three-cornered splinter, a metre long till it is scaled.
@@ -115,7 +115,24 @@ export function createHitDebrisView(
 		mesh,
 		live: () => flying,
 		burst({ at, out, who }) {
-			void [at, out, who, next, among, any];
+			const big = t.big[who];
+			for (let i = 0; i < t.amount; i++) {
+				const chip = chips[next]!;
+				next = (next + 1) % size;
+				const speed = among(t.speed);
+				chip.at.set(at.x, at.y, at.z);
+				chip.v.set(
+					(out.x + t.stray * any()) * speed,
+					(out.y + t.stray * any()) * speed + t.up,
+					(out.z + t.stray * any()) * speed
+				);
+				chip.axis.set(any(), any(), any() + 1e-3).normalize();
+				chip.turned = random() * 2 * Math.PI;
+				chip.size = among(t.size) * big;
+				chip.age = 0;
+				chip.life = t.lifeMs * (0.75 + 0.5 * random());
+			}
+			flying = Math.max(flying, 1);
 		},
 		frame(dtMs) {
 			if (!flying) return;

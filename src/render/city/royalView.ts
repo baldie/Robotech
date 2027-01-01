@@ -15,6 +15,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import { ROYAL, type RoyalHue } from '../../core/earth/royal';
 import { SWARM, type SwarmMissile } from '../../core/earth/royalSwarm';
+import { BODY_FALL, overBy } from '../../core/earth/bodyFall';
 import { scoutUp, type Scout } from '../../core/earth/scout';
 import { isSmoking } from '../../core/combat/damage';
 import { WORLD_GROUP } from '../groups';
@@ -38,7 +39,8 @@ const EASE = {
 	hit: 200,
 	waverMs: 5200,
 	kick: 260,
-	down: 2100,
+	// On its face at 0.88 of it (./royalMoves `down`), just as core has its body hit the ground (#4333).
+	down: BODY_FALL.royalCommand.hitMs / 0.88,
 	gone: 9000
 } as const;
 /** A missile: how long and thick it is, and the hot trail behind it (m); and their colours. */
@@ -110,7 +112,7 @@ function follow(m: Motion, s: Scout, ms: number, mind?: number): void {
 	m.s += ms / 1000;
 	m.health += (s.health.left - m.health) * (1 - Math.exp(-ms / EASE.hit));
 	if (!scoutUp(s)) {
-		if (!s.flight) m.fallen = Math.min(EASE.gone, m.fallen + Math.max(1, ms));
+		m.fallen = Math.min(EASE.gone, overBy(m.fallen, s, 'royalCommand', !!s.flight, ms));
 		return;
 	}
 	const { phase, act, point, roused, ms: into } = s.royal!;

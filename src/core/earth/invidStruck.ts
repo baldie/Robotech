@@ -32,5 +32,16 @@ export function chipOf(s: Scout, at: Vec3 | undefined, from: Vec3 | null | undef
 
 /** `step` with the blows its Invid took in it told, and off their records. */
 export function struckTold(step: RunStep): RunStep {
-	return step;
+	const { scouts } = step.run;
+	if (!scouts?.some((s) => s.chips)) return step;
+	const invidStruck = scouts.flatMap((s) =>
+		(s.chips ?? []).map((c): InvidStruck => ({ who: s.kind ?? 'scout', ...c }))
+	);
+	const bare = scouts.map((s) => {
+		if (!s.chips) return s;
+		const { chips: _, ...rest } = s;
+		void _;
+		return rest;
+	});
+	return { ...step, run: { ...step.run, scouts: bare }, invidStruck };
 }

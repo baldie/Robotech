@@ -175,7 +175,7 @@ function burnt(
 		if (s.id === by.id || !scoutUp(s) || buried(s) || s.flight?.sky) continue;
 		if (!inBeam(line, s.position, INVID.wide, INVID.tall, open)) continue;
 		const damage = (ENFORCER.burns * STEP_MS) / 1000;
-		run = applyHit(run, { victim: { kind: 'scout', id: s.id }, damage }, rules).run;
+		run = applyHit(run, { victim: { kind: 'scout', id: s.id }, damage, burns: true }, rules).run;
 	}
 	const afoot = quarry.afoot && !run.drive;
 	const tall = afoot ? 1.8 : 2;
