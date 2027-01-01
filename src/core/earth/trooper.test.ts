@@ -13,7 +13,7 @@ import { RINGS } from './land';
 import { softGround } from './softGround';
 import { enforcerAt } from './enforcer';
 import { pickBigger, soldierAt } from './soldier';
-import { stepTrooper, TROOPER, trooperAt } from './trooper';
+import { stepTrooper, toldToRise, TROOPER, trooperAt } from './trooper';
 import { hardBy, surfacings, watch, type Watched } from './trooper.checks';
 import { SHAKES } from './trooperStep';
 
@@ -649,5 +649,88 @@ describe('mostly walking, flying long distances, and far-only burrowing (#3732)'
 		expect(steps.some((x) => x.landed)).toBe(true);
 		expect(end.position.y).toBeCloseTo(soft.ground.height(end.position.x, end.position.z), 2);
 		expect(end.flight ?? end.drop).toBeUndefined();
+	});
+});
+
+describe('told to rise (#4338)', () => {
+	const phaseOf = (s: Scout) => s.trooper!.phase;
+	const msTo = (steps: readonly Watched[], is: (s: Watched) => boolean) =>
+		steps.find(is)?.ms ?? Infinity;
+
+	it('swells at once where it lies, knowing of nobody, with no ridge first, and breaks out a second later', () => {
+		const { steps } = watch(toldToRise(under(0, 0)), world, 4, () => null);
+		expect(steps[0]!.swells).toBeTruthy();
+		const out = msTo(steps, (s) => !!s.breaks);
+		expect(out).toBeGreaterThanOrEqual(1000);
+		expect(out).toBeLessThan(1300);
+		expect(phaseOf(steps.at(-1)!.scout)).toBe('up');
+		// Untold, it is still down there by then.
+		expect(phaseOf(watch(under(0, 0), world, 4, () => null).s)).toBe('under');
+	});
+
+	it('whatever it is at: just dug in, or stopped by a Soldier’s call', () => {
+		const s = under(0, 0);
+		const dug = { ...s, trooper: { ...s.trooper!, restMs: TROOPER.burrow.digRestMs } };
+		const called: Scout = {
+			...s,
+			told: { by: 9, rank: 1, phase: 'call', ms: 0, at: SAND, look: SAND, leave: [] }
+		};
+		for (const one of [dug, called])
+			expect(stepTrooper(toldToRise(one), null, world, STEP_MS).swells).toBeTruthy();
+	});
+
+	it('under a road it makes for the nearest soft ground, and comes up there within seconds', () => {
+		const [main] = world.layout.streets;
+		let tried = 0;
+		for (let x = main!.from + 20; x < main!.to - 20; x += 23) {
+			const s = trooperAt(world, { x, z: main!.at }, 0, 7);
+			const { steps } = watch(
+				toldToRise(s),
+				world,
+				12,
+				() => null,
+				undefined,
+				(w) => !!w.breaks
+			);
+			const last = steps.at(-1)!;
+			expect(last.breaks, `from ${x}`).toBeTruthy();
+			expect(hardBy(world, last.breaks!), `from ${x}`).toBeNull();
+			tried++;
+		}
+		expect(tried).toBeGreaterThan(5);
+	});
+
+	it('never nearer its quarry than ever: right under them it comes up further off', () => {
+		const crowded = (p: { x: number; z: number }) => apart(p, SAND) < TROOPER.spot.near;
+		const { steps } = watch(toldToRise(under(3, 0)), world, 12, there, () => ({ crowded }));
+		const out = steps.find((s) => s.breaks)!;
+		expect(apart(out.breaks!, SAND)).toBeGreaterThanOrEqual(TROOPER.spot.near);
+	});
+
+	it('still comes up when they walk over the swell, and not again once it is out', () => {
+		let s = toldToRise(under(0, 0));
+		s = stepTrooper(s, null, world, STEP_MS).scout;
+		expect(phaseOf(s)).toBe('swell');
+		const from = s.position;
+		const crowded = (p: { x: number; z: number }) => apart(p, from) < 5;
+		s = stepTrooper(s, null, world, STEP_MS, { crowded }).scout;
+		expect(phaseOf(s)).toBe('under');
+		const { s: end, steps } = watch(
+			s,
+			world,
+			8,
+			() => null,
+			() => ({ crowded })
+		);
+		expect(steps.filter((w) => w.breaks)).toHaveLength(1);
+		expect(end.trooper).not.toHaveProperty('ordered');
+	});
+
+	it('is nothing to one above the ground, climbing out, digging in or dead', () => {
+		const up = surfaced(0, 0);
+		const as = (phase: 'climb' | 'dig') => ({ ...up, trooper: { ...up.trooper!, phase, sunk: 2 } });
+		const dead = { ...under(0, 0), health: { max: 4, left: 0 }, fell: true as const };
+		const others = [up, as('climb'), as('dig'), dead, soldierAt(world, SAND, 0)];
+		for (const s of others) expect(toldToRise(s)).toBe(s);
 	});
 });

@@ -242,6 +242,8 @@ export interface TrooperMind {
 	/** Its grab (#4073, ./trooperGrab), and the ms till it may try another. Absent: none, and at once. */
 	readonly grab?: Grab;
 	readonly grabRestMs?: number;
+	/** The Regis has told it to rise (#4338), and it has not broken out yet. Absent: she has not. */
+	readonly ordered?: true;
 }
 
 /** Something that shakes the ground, and how far off that is felt (m). */
@@ -326,6 +328,9 @@ export function trooperAt(
 		}
 	};
 }
+
+/** `s` told to rise (#4338). */
+export const toldToRise = (s: Scout): Scout => s;
 
 /** Its eye in guide/alert's words. */
 const EYES: AlertTuning = { ...ALERT, ...INVID_TROOPER, lookMs: 0 };
