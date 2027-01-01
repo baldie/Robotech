@@ -164,16 +164,16 @@ describe('a mine dropped off the back of the Cyclone (#4017)', () => {
 
 	it('blows up under the Scout chasing 15 m behind, the rider away', () => {
 		const { world } = townOf(SEED);
-		const run = armed(ON, 20, -90);
-		const scout = scoutAt(world, { x: -105, y: 0, z: 0 }, EAST);
+		const run = armed(ON, 20, -150);
+		const scout = scoutAt(world, { x: -165, z: 0 }, EAST);
 		const chased: Run = {
 			...run,
 			scouts: [
-				{ ...scout, alert: { ...scout.alert, state: 'seen', at: { ...run.foot!.position } } }
+				{ ...scout, alert: { ...scout.alert, state: 'heard', at: { ...run.foot!.position } } }
 			]
 		};
 		const gas = hands({ foot: () => GAS });
-		const seen = steps(chased, [...button(HOLD_TICKS + 2, true), [300, gas]], ON);
+		const seen = steps(chased, [...button(HOLD_TICKS + 2, true), [210, gas]], ON);
 		expect(planted(seen)).toHaveLength(1);
 		expect(seen.flatMap((s) => s.mines?.blew ?? [])).toHaveLength(1);
 		const after = end(seen);
