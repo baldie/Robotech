@@ -220,9 +220,12 @@ export function podsWake(
 	return told({ ...step, run: now }, { stirs, shattered });
 }
 
+/** One begins to fall this fast (m/s): at 0 it would be down already (./trooper). */
+const FALLS = 0.01;
+
 /** A dead one the hive has counted; killed on its way out of a pod, it comes down from where it is. */
 function fallen({ hatch, ...s }: Scout): Scout {
-	return { ...s, missed: true, ...(hatch && s.position.y > 0.05 ? { drop: 0 } : {}) };
+	return { ...s, missed: true, ...(hatch && s.position.y > 0.05 ? { drop: FALLS } : {}) };
 }
 
 const nearest = (to: Vec3, of: readonly Vec3[]): Vec3 =>
