@@ -4,8 +4,10 @@
  * street before it; `door`: in its doorway; `cloth`: at the jet, covered; `reveal`:
  * the cloth just coming off; `bare`, `mend1`, `mend2`, `ready`: uncovered, each
  * stage of the repair done; `short`: uncovered, with no scrap on them, the Cyclone
- * parked beside them and a canister for it on their belt (#4437); `beta`: before the bigger shape behind it.
+ * parked beside them and a canister for it on their belt (#4437); `lying`: at the jet,
+ * covered, the Cyclone beside them and a repair kit lying at their feet (#4468); `beta`: before the bigger shape behind it.
  */
+import { drop } from '../hand/hand';
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
 import { ALPHA_HANGAR } from './alphaHangar';
@@ -22,6 +24,7 @@ const STATES = [
 	'mend2',
 	'ready',
 	'short',
+	'lying',
 	'beta'
 ] as const;
 export type HangarState = (typeof STATES)[number];
@@ -64,6 +67,14 @@ function bikeBy(run: Run, rules: RunRules): Partial<Run> {
 	};
 }
 
+/** A repair kit lying between the pilot and the jet's nose. */
+function kitBy(run: Run, rules: RunRules): Partial<Run> {
+	const at = rules.alphaHangar?.at;
+	if (!at || !run.hand) return {};
+	const { x, z } = spotFrom(at, -0.3, ALPHA_HANGAR.alpha + 5.6);
+	return { hand: drop(run.hand, { kind: 'kit', heldMs: 0 }, { x, y: 0, z }, 0) };
+}
+
 export function hangarPose(run: Run, rules: RunRules, { state }: HangarStage): Run {
 	const kit = rules.alphaHangar;
 	if (!kit || !run.alphaHangar) return run;
@@ -79,7 +90,8 @@ export function hangarPose(run: Run, rules: RunRules, { state }: HangarStage): R
 		...run,
 		alphaHangar,
 		...(run.scrap ? { scrap: { ...run.scrap, have: state === 'short' ? 0 : 40 } } : {}),
-		...(state === 'short' ? bikeBy(run, rules) : {})
+		...(state === 'short' || state === 'lying' ? bikeBy(run, rules) : {}),
+		...(state === 'lying' ? kitBy(run, rules) : {})
 	};
 	const spot =
 		state === 'street'

@@ -4230,6 +4230,9 @@ export type UseOffer =
 	// The Alpha Fighter in its hangar (#4362): a hold pulls its cloth off, then puts scrap into it; with none, it says so.
 	| 'uncover'
 	| 'mendAlpha'
+	// ...with something at the pilot's feet for a tap (#4468).
+	| 'pickUncover'
+	| 'pickMend'
 	| 'mendShort'
 	// In a Shock Trooper's claw (#4073): pressed again and again, it breaks free.
 	| 'struggle'
@@ -4681,7 +4684,7 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	const salvage = rules.scrap?.code.salvageOffer(run, rules);
 	if (salvage) return salvage;
 	// The Alpha Fighter in its hangar (#4362), the same.
-	const jet = rules.alphaHangar?.code.hangarOffer(run, rules);
+	const jet = rules.alphaHangar?.code.hangarPrompt(run, rules);
 	if (jet) return jet;
 	// Something to pour beside the Cyclone (#3436), before anything lying there: that is the tap's.
 	if (fillNow(run, rules)) return handNow(run, rules) && !rules.useAtOnce ? 'pickFill' : 'fill';
