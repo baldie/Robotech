@@ -70,3 +70,33 @@ export const GUARDIAN = {
 	head: [0, 1.62, -0.12] as Spot,
 	wing: { at: [1.35, 1.5, -2.5] as Spot, pitch: -90, droop: 32 }
 } as const;
+
+/** A place a weapon fires from: which joint carries it, and where and which way out of it, as that joint has it in the Battloid's stance. A right one is its left's mirror. */
+export interface AlphaMount {
+	readonly joint: AlphaJoint | 'Gun';
+	readonly at: Spot;
+	readonly way: Spot;
+}
+const racks = (joint: 'Arm' | 'Fore' | 'Shin', at: Spot, way: Spot): readonly AlphaMount[] => [
+	{ joint: `${joint}.L`, at, way },
+	{ joint: `${joint}.R`, at: [-at[0], at[1], at[2]], way: [-way[0], way[1], way[2]] }
+];
+/**
+ * Where its guns and missiles are in every form (#4361). The gun pod is in its right hand as
+ * the Guardian and the Battloid, and packed away in the fighter; the two lasers are in the
+ * nose, which the Battloid folds behind it; and the missiles are behind the panels of its
+ * shoulders, forearms and shins, which go wherever its limbs do. Nothing fires from them yet.
+ */
+export const ALPHA_MOUNTS: {
+	readonly gun: AlphaMount;
+	readonly lasers: readonly AlphaMount[];
+	readonly racks: readonly AlphaMount[];
+} = {
+	gun: { joint: 'Gun', at: [-0.14, -2.19, 0.76], way: [0, -0.96, 0.28] },
+	lasers: [0.2, -0.2].map((x) => ({ joint: 'Nose', at: [x, -3.1, -0.3], way: [0, -1, 0] })),
+	racks: [
+		...racks('Arm', [0, 0.33, 0.24], [0, 0, 1]),
+		...racks('Fore', [0.47, -0.74, -0.06], [1, 0, 0]),
+		...racks('Shin', [0.32, -1.47, 0.08], [1, 0, 0])
+	]
+};

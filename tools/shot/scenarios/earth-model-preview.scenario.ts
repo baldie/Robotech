@@ -57,6 +57,34 @@ const vf1j = Object.fromEntries(
 	)
 );
 
+/** The Alpha Fighter's Guardian and Battloid, and halfway into each (#4361), three paints abreast where there is room. */
+const ALPHA_FORMS = {
+	guardian: ['guardian-stand,0', 'as a Guardian'],
+	battloid: ['battloid-stand,0', 'as a Battloid'],
+	halfway: ['to-battloid,0.5', 'halfway from Guardian to Battloid'],
+	unfolding: ['to-guardian,0.5', 'halfway from fighter to Guardian, in the air']
+} as const;
+const alphaForms = Object.fromEntries(
+	Object.entries(ALPHA_FORMS).flatMap(([form, [at, seen]]) => {
+		const y = form === 'unfolding' ? 14 : 4.5;
+		const pair = `&previewat=${at}&previewon=-45,-5&previewwith=alphablue,0,10`;
+		return [
+			[
+				`preview-alpha-${form}`,
+				show('alpha', `The red and blue Alpha Fighters ${seen} (#4361)`, pair, {
+					camera: `-341:${y}:0,17,70,-3`
+				})
+			],
+			[
+				`preview-alpha-${form}-back`,
+				show('alphagreen', `The green and blue Alpha Fighters ${seen}, from behind (#4361)`, pair, {
+					camera: `-341:${y}:0,17,240,-6`
+				})
+			]
+		];
+	})
+);
+
 /**
  * The Beta and Alpha Fighters side by side (#4336), on their wheels and in flight with them
  * away. Abreast, but one ahead of the other from the side, so neither hides the other.
@@ -305,5 +333,12 @@ export default {
 	),
 	...royals,
 	...fighters,
+	...alphaForms,
+	'preview-alpha-battloid-phone': show(
+		'alpha',
+		'The red Alpha Fighter as a Battloid, on a phone (#4361)',
+		'&previewat=battloid-stand,0',
+		{ hud: true, device: 'phone' }
+	),
 	...vf1j
 } satisfies Record<string, Scenario>;
