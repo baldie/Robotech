@@ -320,6 +320,7 @@ import type { GlassKit } from './render/city/glassView';
 import { wireWindowGlint } from './render/city/windowGlint.wire';
 import { wireScrap } from './render/city/scrap.wire';
 import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
+import { lensNear } from './core/camera/lens';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
@@ -3971,8 +3972,8 @@ function windowShot(alpha: number) {
 	const v = windowCutView(run.windowCut, run.clock + alpha * STEP_MS);
 	return v ? shotView(v.eye, { x: v.target.x, y: v.target.y - 4, z: v.target.z }) : null;
 }
-/** The near plane the punch-in cut set (#1483), or null: the lens's own. */
-let windowNear: number | null = null;
+/** The near plane the lens was last given (core/camera/lens). */
+let lensAt: number = CAMERA_NEAR;
 // Window dolls (#1483): their glints and the doll in the fist, each frame (render/city/windowGlint.wire).
 const windowGlint = wireWindowGlint({
 	scene: game.scene,
@@ -6605,13 +6606,15 @@ engine.runRenderLoop(() => {
 		if ((document.body.dataset['collapseShot'] ?? '') !== said)
 			document.body.dataset['collapseShot'] = said;
 	}
-	// The punch-in cut (#1483) is shot in a room: a near plane to suit, the lens's own after.
-	// ...as is the opening's look at the engine (#2913).
-	const wantNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : (openingEye?.near ?? null);
-	if (wantNear !== windowNear) {
-		const cam = game.scene.activeCamera;
-		if (cam) cam.minZ = wantNear ?? CAMERA_NEAR;
-		windowNear = wantNear;
+	// The punch-in cut (#1483) is shot in a room: a near plane to suit, as is the opening's look at the
+	// engine (#2913). Otherwise the pilot's on foot, or the machine's (#4331).
+	const shotNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : (openingEye?.near ?? null);
+	const near = lensNear(shotNear, !!footFrame);
+	const cam = game.scene.activeCamera;
+	// Only as it changes: a debug viewer (the kit's, a room's) has its own.
+	if (cam && near !== lensAt) {
+		cam.minZ = near;
+		lensAt = near;
 	}
 	cutPlaying = cutEye !== null && ended === null;
 	if (!cutPlaying) cutSkip = false;
