@@ -214,7 +214,13 @@ export function colonyTape(
 			? observed(show, seed, rulesOf({}))
 			: show.script === 'blast' || show.script === 'cell'
 				? blindTown(show.script, seed, rulesOf(own), colony)
-				: blindStreet(show.script, rulesOf({ ...own, bigger: 'waves' }), colony);
+				: show.script === 'seen' || show.script === 'mixed' || show.script === 'quiet'
+					? observed(
+							{ kind: 'observe', script: show.script, scouts: USUAL, follow: null },
+							seed,
+							colony ? withReference(rulesOf(own)) : rulesOf(own)
+						)
+					: blindStreet(show.script, rulesOf({ ...own, bigger: 'waves' }), colony);
 	const { rules, ticks, follow, step } = watched;
 	const minds = !!rules.scouts!.colony?.curious;
 	const room = roomIn(rules.scouts!.world);

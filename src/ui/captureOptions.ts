@@ -71,7 +71,7 @@ export const LINK_SWITCHES = list(`
 	radioshow raidflight raids rau raurig reach reactions regultai regultlab repair repairhud repairkit repairpose retell
 	reticle reticledepth roads roam rolloff ruinfloor ruinstages scorch scores search seat seatdist
 	shared shelves shield shieldprobe shieldregen shieldsfx shieldtint shimmer shiphits shopboards
-	shopmark shotbleed shotblow shotbunch shotcam shotcarside shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotinvid shotkills
+	shopmark shotbleed shotblow shotbunch shotcam shotcarside shotcolony shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shotholes shothull shotinvid shotkills
 	shotlift shotmastmarks shotmines shotpeek shotpilot shotregis shotroyal shotruin shotscrap shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
 	signals signband skid skill skybattle slantroof smoketime songnote songrun songverb spacetransform
 	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies supplydraw supplyseed swarm tactics

@@ -143,6 +143,7 @@ import { pickShotScrap } from './core/earth/scrapPose';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
 import { pickShotSky } from './core/earth/skyPose';
+import { pickShotColony } from './core/earth/colonyPose';
 import { pickShotSwarm } from './core/earth/swarmPose';
 import { pickShotRegis } from './core/earth/regisPose';
 import { shotOn, shotView as regisShotView } from './core/earth/regisShot';
@@ -2390,6 +2391,9 @@ function chaseStages(): StartStage[] {
 		// `?shotswarm=<scene>:<n>` (#3511, capture only; `sim`): the Invid swarm comparison's own starts.
 		const swarm = pickShotSwarm(search);
 		if (swarm) lost.push(swarm);
+		// `?shotcolony=<scene>:<n>` (#4070, capture only; `sim`): short playable starts for the v2 colony comparison.
+		const colonyShot = pickShotColony(search);
+		if (colonyShot) lost.push(colonyShot);
 		// `?shotregis=<kind>:<m>` (#3916, capture only; `sim`): on foot, one Invid that far off with the Regis in it.
 		const regis = pickShotRegis(search);
 		if (regis) lost.push(regis);

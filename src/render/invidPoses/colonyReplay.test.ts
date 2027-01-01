@@ -1,7 +1,7 @@
 // The colony's replays in the pose viewer (#4065): five minutes with nobody there, and blind pairs from one start.
 import { describe, expect, it, vi } from 'vitest';
 import { expressionOf } from '../../core/earth/colony/expression';
-import { BLIND, playsOf, SIDES } from './blind';
+import { BLIND, BLIND_SPECTATOR, playsOf, SIDES } from './blind';
 import { COLONY_REPLAYS, colonyShow } from './colonyReplay';
 import { tapesOf, type PoseTown } from './index';
 import { poseEye } from './poseEye';
@@ -44,7 +44,7 @@ describe('its words', () => {
 				'replay:observe:blind:5',
 				'replay:observe:quiet:17',
 				'replay:observe:quiet:5:6',
-				'replay:blind:quiet:x'
+				'replay:blind:bogus:x'
 			],
 			...['replay:blind:blast', 'replay:blind:blast:z', 'replay:blind:blast:x:5', 'scout:notice']
 		])
@@ -153,6 +153,33 @@ describe('a blind pair', () => {
 			['call', 'go', 'lost'],
 			['call', 'go', 'lost']
 		]);
+	}, 90_000);
+
+	it('includes five-minute blind spectator pairs (seen, mixed, quiet) with no arm leak (#4070)', () => {
+		for (const script of BLIND_SPECTATOR) {
+			const [x, y] = SIDES.map((side) =>
+				tapeOf(`replay:blind:${script}:${side}`, '&colony=reference')
+			);
+			expect(x?.ticks, script).toBe(18_000);
+			expect(y?.ticks, script).toBe(18_000);
+			expect(x!.label).not.toMatch(/directed|reference|colony|today/i);
+			expect(y!.label).not.toMatch(/directed|reference|colony|today/i);
+			expect(bodies(x!.at(0))).toEqual(bodies(y!.at(0)));
+			expect(x!.at(0).quarry ?? null).toBeNull();
+			expect(y!.at(0).quarry ?? null).toBeNull();
+			const pair = SIDES.map((side) => playsOf(5, script, side));
+			expect([...pair].sort(), script).toEqual(['directed', 'reference']);
+			const refTape = pair[0] === 'reference' ? x! : y!;
+			const dirTape = pair[0] === 'reference' ? y! : x!;
+			expect(refTape.at(0).mind).toBeDefined();
+			expect(dirTape.at(0).mind).toBeUndefined();
+		}
+		// Quiet control: no unfounded moods on either side over the first two seconds.
+		for (const side of SIDES) {
+			const tape = tapeOf(`replay:blind:quiet:${side}`)!;
+			const all = moodsOf(tape, 120);
+			for (const m of all) expect([null, undefined, 'quiet']).toContain(m);
+		}
 	}, 90_000);
 });
 

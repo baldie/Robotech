@@ -15,6 +15,7 @@
 import { placePilot } from '../onfoot/placePilot';
 import type { Run, RunRules } from '../run';
 import { BUNCH_MOST } from './bunchPose';
+import { colonyOnlyPose, isColonyOnlyScene, isColonyScene, type ColonyScene } from './colonyPose';
 import type { Spot } from './openGround';
 import { BELT } from './pickups';
 import { scoutAt } from './scout';
@@ -25,7 +26,7 @@ export type SwarmScene = (typeof SWARM_SCENES)[number];
 
 export interface SwarmStage {
 	readonly kind: 'swarm';
-	readonly scene: SwarmScene;
+	readonly scene: SwarmScene | ColonyScene;
 	readonly count: number;
 }
 
@@ -135,9 +136,11 @@ const isCount = (n: unknown): n is number =>
 	Number.isInteger(n) && (n as number) > 0 && (n as number) <= SWARM_MOST;
 
 export const isSwarmStage = (x: Record<string, unknown>): boolean =>
-	isScene(x['scene']) && isCount(x['count']);
+	(isScene(x['scene']) || isColonyScene(x['scene'])) && isCount(x['count']);
 
-export function pickShotSwarm(search: string): SwarmStage | null {
+export function pickShotSwarm(
+	search: string
+): { readonly kind: 'swarm'; readonly scene: SwarmScene; readonly count: number } | null {
 	const said = new URLSearchParams(search).get('shotswarm')?.trim().toLowerCase();
 	const [scene, many, ...rest] = said?.split(':') ?? [];
 	const count = many === undefined ? USUAL : Number(many);
@@ -146,9 +149,11 @@ export function pickShotSwarm(search: string): SwarmStage | null {
 
 /** `run` staged so; the same run where there are no Scouts. */
 export function swarmPose(run: Run, rules: RunRules, { scene, count }: SwarmStage): Run {
+	if (isColonyOnlyScene(scene)) return colonyOnlyPose(run, rules, scene, count, seated);
+	const resolved: SwarmScene = scene === 'decoy' ? 'lure' : scene;
 	const kit = rules.scouts;
 	if (!kit) return run;
-	const { pilot, ride, soldier, scouts: spots } = SCENES[scene];
+	const { pilot, ride, soldier, scouts: spots } = SCENES[resolved];
 	const facing = ({ x, z }: Spot) => Math.atan2(pilot.x - x, pilot.z - z);
 	const scouts = spots.slice(0, count).map(([x, z], k) => {
 		const at = { x, z };
@@ -160,7 +165,9 @@ export function swarmPose(run: Run, rules: RunRules, { scene, count }: SwarmStag
 	return {
 		...base,
 		scouts: [...scouts, ...chief],
-		...(run.cells && scene === 'lure' ? { cells: { ...run.cells, belt: BELT, whole: BELT } } : {})
+		...(run.cells && resolved === 'lure'
+			? { cells: { ...run.cells, belt: BELT, whole: BELT } }
+			: {})
 	};
 }
 

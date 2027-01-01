@@ -4,12 +4,17 @@
 import { seeded } from '../../core/breach/random';
 
 /**
- * What happens in each, with nobody there. `blast`: a mine goes off in sight of one of them.
- * `fall`: one of theirs is brought down before the rest. `order`: a Soldier sends the Scouts off,
- * and falls. `cell`: one cracks, which they have always gone to: a pair with nothing in it to tell.
+ * What happens in each, with nobody there. Short clips: `blast` (a mine goes off in sight of one
+ * of them), `fall` (one of theirs is brought down before the rest), `order` (a Soldier sends the
+ * Scouts off, and falls), `cell` (one cracks, which they have always gone to: a control).
+ * Five-minute spectator runs (#4070): `seen` (blasts in plain view every minute), `mixed` (random
+ * disturbances, mostly occluded/quiet plus cell and torn plant), `quiet` (quiet control, nothing
+ * happens).
  */
-export const BLIND = ['blast', 'fall', 'order', 'cell'] as const;
+export const BLIND = ['blast', 'fall', 'order', 'cell', 'seen', 'mixed', 'quiet'] as const;
 export type BlindScript = (typeof BLIND)[number];
+/** The five-minute blind-coded A/B spectator runs (#4070). */
+export const BLIND_SPECTATOR = ['seen', 'mixed', 'quiet'] as const satisfies readonly BlindScript[];
 export const SIDES = ['x', 'y'] as const;
 export type Side = (typeof SIDES)[number];
 /** What plays: Earth's default, or the colony by its hand-set reference. */

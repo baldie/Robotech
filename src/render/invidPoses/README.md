@@ -69,11 +69,11 @@ player standing still and unkillable: `replay:swarm:<gap|escape|lure|soldier>:<n
 `replay:royalorders:<m>`, the Soldier's and the Royal's with a mind kept. The arguments are those of the `?shot…=` words;
 `swarm=`, `colony=`, `bigger=`, `wave=` and `invidbleed=` count too. A pose may stand beside one.
 
-**The colony with nobody there** (#4065, `colonyReplay.ts`, `tools/invid/swarm/colony.mode.md`).
+**The colony with nobody there** (#4065, #4070, `colonyReplay.ts`, `tools/invid/swarm/README.v2.md`).
 `replay:observe:<script>[:<n>[:<id>]]` is five minutes of the town by the link's own `colony=` and
 `swarm=`; `seen` has a blast in sight of one Scout every minute, and the eye goes to that one.
-`replay:blind:<blast|fall|order|cell>:<x|y>` are pairs from one start, one side of each with the
-colony: nothing here says which. No post stands where a thing happens. These play the tools'
+`replay:blind:<blast|fall|order|cell|seen|mixed|quiet>:<x|y>` are pairs from one start, one side of each with the
+colony: nothing here says which (`seen`, `mixed` and `quiet` run the full five minutes). No post stands where a thing happens. These play the tools'
 own town (`tools/invid/swarm/v2/colony.scene.ts`), which only this viewer fetches.
 
 ## Captures
