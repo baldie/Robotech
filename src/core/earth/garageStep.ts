@@ -81,27 +81,36 @@ export function cycloneCrushed(step: RunStep, rules: RunRules): RunStep {
 }
 
 /**
+ * A rider lost this step takes the Cyclone with them (David: "the cyclone is
+ * mostly destroyed along with you"). `stepRun` asks again once the buildings
+ * have come down (#4467): one that fell on the rider did it after `cycloneLost`.
+ */
+export function cycloneWithRider(was: Run, step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const d = run.drive;
+	if (!rules.garages || !run.death.mia || was.death.mia) return step;
+	if (!d || d.blown || !isBike(rules, d.id)) return step;
+	const { litBy, ...rest } = d;
+	const drive = { ...rest, health: 0, dead: true, blown: true as const };
+	const blew = { id: d.id, at: { x: d.x, y: d.y, z: d.z }, ...(litBy ? { who: litBy } : {}) };
+	return {
+		...step,
+		run: { ...run, drive },
+		carBlasts: [...(step.carBlasts ?? []), blew],
+		drive: { ...step.drive, lost: true }
+	};
+}
+
+/**
  * Once the step's hits and fuses are done: a rider lost takes the Cyclone with
- * them (David: "the cyclone is mostly destroyed along with you"), and one that
- * blew with nobody on it opens a garage, or ends the run with no spare left.
+ * them (`cycloneWithRider`), and one that blew with nobody on it opens a
+ * garage, or ends the run with no spare left.
  */
 export function cycloneLost(was: Run, step: RunStep, rules: RunRules): RunStep {
 	const kit = rules.garages;
 	if (!kit) return step;
 	const { run } = step;
-	const d = run.drive;
-	if (run.death.mia) {
-		if (was.death.mia || !d || d.blown || !isBike(rules, d.id)) return step;
-		const { litBy, ...rest } = d;
-		const drive = { ...rest, health: 0, dead: true, blown: true as const };
-		const blew = { id: d.id, at: { x: d.x, y: d.y, z: d.z }, ...(litBy ? { who: litBy } : {}) };
-		return {
-			...step,
-			run: { ...run, drive },
-			carBlasts: [...(step.carBlasts ?? []), blew],
-			drive: { ...step.drive, lost: true }
-		};
-	}
+	if (run.death.mia) return cycloneWithRider(was, step, rules);
 	const lost = step.carBlasts?.find((b) => isBike(rules, b.id));
 	let out = step;
 	if (lost) {
@@ -234,6 +243,7 @@ export function earthBikeOnRadar(
 export const GARAGE_CODE = {
 	shutGarages,
 	cycloneCrushed,
+	cycloneWithRider,
 	cycloneLost,
 	waitingGarage,
 	parkedCyclone,
