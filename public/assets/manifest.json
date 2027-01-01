@@ -485,7 +485,7 @@
 			"textures/housing2.004_7_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 2429619,
+		"bytes": 2432754,
 		"sourceTriangles": 231189,
 		"triangles": 112320,
 		"primitives": 76,
@@ -578,6 +578,23 @@
 							-2.9
 						]
 					}
+				},
+				"grip": {
+					"gun": {},
+					"hand": {},
+					"taken": [
+						4.1,
+						4.8
+					],
+					"rises": [
+						6.6,
+						8.7
+					],
+					"at": [
+						0.11,
+						1.336,
+						0.655
+					]
 				}
 			},
 			"vertexColours": {
@@ -631,7 +648,7 @@
 			"textures/housing2.004_7_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 2142511,
+		"bytes": 2145646,
 		"sourceTriangles": 231189,
 		"triangles": 112320,
 		"primitives": 76,
@@ -724,6 +741,23 @@
 							-2.9
 						]
 					}
+				},
+				"grip": {
+					"gun": {},
+					"hand": {},
+					"taken": [
+						4.1,
+						4.8
+					],
+					"rises": [
+						6.6,
+						8.7
+					],
+					"at": [
+						0.11,
+						1.336,
+						0.655
+					]
 				}
 			},
 			"vertexColours": {

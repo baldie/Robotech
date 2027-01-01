@@ -6,7 +6,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './config';
-import { hangParts, stripHero } from './graft';
+import { hangParts, holdGun, stripHero } from './graft';
 import { copyBrowserDecoders, DECODER_DIR } from './decoders';
 import { repaintJoint, splitBackPack } from './backPack';
 import { splitPipes, splitUnder } from './pipes';
@@ -369,6 +369,9 @@ async function processVariant(
 			io,
 			settings.graft.parts.map(({ file }) => join(REPO_ROOT, file)),
 			settings.graft
+		);
+		console.log(
+			`assets: ${model.id}/${variant} holds its gun for ${holdGun(doc, settings.graft)} keys`
 		);
 		// What stayed is at the variant's own size already (above), so this is the new parts' paint.
 		await resizeTextures(doc, settings.graft.maxTextureSize);

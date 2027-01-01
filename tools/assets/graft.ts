@@ -9,7 +9,8 @@
  * empty node, `New:F:<part>@<seconds>`: when in the clip the part changes over, and the
  * stretch and shift that bring it to the other's size there.
  */
-import type { Document, Node, NodeIO, Primitive } from '@gltf-transform/core';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Accessor, Document, Node, NodeIO, Primitive } from '@gltf-transform/core';
 import {
 	dedup,
 	joinPrimitives,
@@ -27,6 +28,24 @@ export interface Graft {
 	readonly keep: readonly { readonly pivot: RegExp; readonly only?: readonly string[] }[];
 	/** The cockpit, made to fit the new nose: how it is scaled, about where, and what it takes along. */
 	readonly cockpit: Cockpit;
+	readonly grip: Grip;
+}
+
+/**
+ * Where the hand holds the gun (#4386). Today's clip lays the gun through the hand that carries it,
+ * and holds it by nothing; from `taken` on the gun goes where the hand has it instead. Its turn stays
+ * the clip's but while the craft stands up, when the hand turns under it: then it goes with the hand.
+ * Where it is stowed before then stays the clip's too.
+ */
+export interface Grip {
+	readonly gun: RegExp;
+	readonly hand: RegExp;
+	/** Seconds in the clip: the hand starts to close on the gun, and has it. */
+	readonly taken: readonly [number, number];
+	/** Seconds in the clip between which the gun's turn is the hand's: from as a Guardian's, to as a Battloid's. */
+	readonly rises: readonly [number, number];
+	/** The gun's pivot off the hand's, in the hand's own frame (metres). */
+	readonly at: readonly [number, number, number];
 }
 
 export interface Cockpit {
@@ -122,6 +141,62 @@ export function stripHero(doc: Document, graft: Graft): number {
 		apart.addChild(node);
 	}
 	return kept;
+}
+
+/** How far `t` is from `from` to `to`, eased at both ends. */
+const eased = ([from, to]: readonly [number, number], t: number) => {
+	const k = Math.min(1, Math.max(0, (t - from) / (to - from)));
+	return k * k * (3 - 2 * k);
+};
+
+/** Puts the gun in the hand, all through the clip. Returns how many of the clip's keys moved. */
+export function holdGun(doc: Document, graft: Graft): number {
+	const { gun, hand, taken, rises, at: grip } = graft.grip;
+	const { scale } = rigOf(doc, graft);
+	const channels = doc
+		.getRoot()
+		.listAnimations()
+		.flatMap((a) => a.listChannels());
+	const track = (name: RegExp, path: string) => {
+		const sampler = channels
+			.find((c) => name.test(c.getTargetNode()?.getName() ?? '') && c.getTargetPath() === path)
+			?.getSampler();
+		if (!sampler) throw new Error(`graft: the clip has no ${path} for ${name}`);
+		return sampler;
+	};
+	const places = track(gun, 'translation');
+	const turns = track(gun, 'rotation');
+	const [at, turn] = [track(hand, 'translation'), track(hand, 'rotation')];
+	const times = places.getInput()!;
+	for (const other of [turns, at, turn])
+		if (String(other.getInput()!.getArray()) !== String(times.getArray()))
+			throw new Error('graft: the gun and the hand are not keyed at the same times');
+	// Its own copies: another part's track may share the numbers.
+	const [place, way] = [places.getOutput()!.clone(), turns.getOutput()!.clone()];
+	const vec = (a: Accessor, i: number) => Vector3.FromArray(a.getElement(i, []));
+	const quat = (a: Accessor, i: number) => Quaternion.FromArray(a.getElement(i, []));
+	/** The gun's turn in the hand's frame, at key `i`. */
+	const inHand = (i: number) => quat(turn.getOutput()!, i).conjugate().multiply(quat(way, i));
+	const keyAt = (t: number) => [...times.getArray()!].findIndex((x) => x >= t - 1e-3);
+	const [from, to] = [inHand(keyAt(rises[0])), inHand(keyAt(rises[1]))];
+	const off = Vector3.FromArray(grip).scaleInPlace(1 / scale);
+	let moved = 0;
+	for (let i = 0; i < times.getCount(); i++) {
+		const t = times.getScalar(i);
+		const has = eased(taken, t);
+		if (has === 0) continue;
+		const wrist = quat(turn.getOutput()!, i);
+		const held = off.applyRotationQuaternion(wrist).add(vec(at.getOutput()!, i));
+		place.setElement(i, Vector3.Lerp(vec(place, i), held, has).asArray());
+		if (t > rises[0] && t < rises[1]) {
+			const q = wrist.multiply(Quaternion.Slerp(from, to, eased(rises, t)));
+			way.setElement(i, q.normalize().asArray());
+		}
+		moved++;
+	}
+	places.setOutput(place);
+	turns.setOutput(way);
+	return moved;
 }
 
 /** Hangs the parts, and puts the cockpit in the new nose. Returns how many meshes went on. */
