@@ -11,6 +11,7 @@
  * into it (`withSeat`), never kept beside it. `OWNER` says whose each of its
  * fields is; a field added to `Run` does not compile until it is there.
  */
+import { airborne } from '../earth/airborne';
 import { ARRIVAL_GAP_MS } from '../arrival/arrival';
 import type { DeathState, Mia } from '../death/death';
 import type { Drive, MovedCar } from '../drive/drive';
@@ -532,7 +533,14 @@ export function aroundOf(
 		if (p.mia) return [];
 		const safe = still.has(id) || arriving(p) || (!!p.card && cardHolds(p.card));
 		const quarry = quarryOf(seatOf(world, id), rules.spare?.tuning);
-		return [{ id, quarry, ...(safe ? { safe: true as const } : {}) }];
+		const flies = airborne(p.alphaFlight);
+		return [
+			{
+				...{ id, quarry },
+				...(safe ? { safe: true as const } : {}),
+				...(flies ? { flies } : {})
+			}
+		];
 	});
 }
 
@@ -803,21 +811,30 @@ function startledBy(
  * fire (#3031), and the Destroid's rounds (#3033), which burst as a foe's
  * shells do on a pilot and on a Veritech (core/run `reckon`, the one place
  * either is hurt); the gas pumps that went up (#4345, earth/gasPumpStep); and the
- * killed Enforcers that came down (#4461, earth/enforcerCrush).
+ * killed Enforcers that came down (#4461, earth/enforcerCrush); and what the Invid did to
+ * the others with a jet up (#4364, earth/airHunt).
  */
-function reaching({ intruderFire, beacon, mines, pumps, scouts }: RunStep): FoeFire | undefined {
+function reaching({
+	intruderFire,
+	beacon,
+	mines,
+	pumps,
+	scouts,
+	invidBlows: blows
+}: RunStep): FoeFire | undefined {
 	const landed = beacon?.landed ?? [];
 	// A pump's blasts are the last of the step's mines'.
 	const gas = pumps?.blew ? (mines?.blew ?? []).slice(-pumps.blew.length) : [];
 	const fell = scouts?.heavy?.fell;
-	if (!landed.length && !gas.length && !fell) return intruderFire;
+	if (!landed.length && !gas.length && !fell && !blows) return intruderFire;
 	const { shots, blasts, ...rest } = intruderFire ?? { shots: [], blasts: [] };
 	return {
 		...rest,
 		shots,
 		blasts: [...blasts, ...landed],
 		...(gas.length ? { pumps: gas } : {}),
-		...(fell ? { fell } : {})
+		...(fell ? { fell } : {}),
+		...(blows ? { blows } : {})
 	};
 }
 

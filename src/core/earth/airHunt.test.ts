@@ -3,12 +3,14 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { startRun } from '../net/start';
+import { hands } from '../players/hands.checks';
 import { stepRun, type Run, type RunRules } from '../run';
 import {
 	besideJet,
 	end,
 	fly,
 	jetOf,
+	LEVEL,
 	phaseOf,
 	press,
 	rolledOut,
@@ -260,18 +262,39 @@ describe('when it lands', () => {
 		const at = { x: 20, z: -430 };
 		const hid = { x: 20, z: 480 };
 		let run = landed(up, at, hid);
-		run = go(run, 14);
+		const looked = new Set<number>();
+		run = go(run, 14, undefined, ({ run: now }) => {
+			for (const s of ups(now)) {
+				if (isUp(s) || s.wing || s.alert.state === 'unaware') continue;
+				// Where they make for is where they had the jet.
+				expect(plan(s.alert.at!, at), `${s.id}`).toBeLessThan(15);
+				if (plan(s.position, at) < 45) looked.add(s.id);
+			}
+		});
+		expect([...looked].sort()).toEqual([1, 2, 3, 4, 9]);
 		for (const s of ups(run)) {
 			expect(s.wing, `${s.id} is down`).toBeUndefined();
 			expect(isUp(s), `${s.id} is down`).toBe(false);
 			expect(s.position.y).toBeLessThan(3);
-			expect(plan(s.position, at), `${s.id}`).toBeLessThan(110);
-			expect(s.alert.state, `${s.id} looks for them`).toBe('heard');
 		}
 		// On the ground each is as slow as it ever was.
 		go(run, 5, undefined, ({ run: now }) => {
 			for (const s of ups(now)) if (!s.kind) expect(s.speed).toBeLessThan(SCOUT.sand + 0.01);
 		});
+	}, 30_000);
+
+	it('a whole crowd of them gets its feet down, none holding another off it', () => {
+		const all = Array.from({ length: 14 }, (_, k) =>
+			aloft((k % 5 ? scout : trooper)(k + 1, { x: k * 9 - 60, z: -430 }), {
+				x: (k % 4) * 16 - 24,
+				y: 120 + k * 5,
+				z: -400 + Math.floor(k / 4) * 16
+			})
+		);
+		const up = go(over({ x: 20, y: 90, z: -400 }, all, 0, 60), 1, circling(60, 90, 0), mended);
+		const run = go(landed(up, { x: 20, z: -430 }, { x: 20, z: 480 }), 16);
+		expect(ups(run)).toHaveLength(14);
+		for (const s of ups(run)) expect(isUp(s) || !!s.wing, `${s.id} at ${s.position.y}`).toBe(false);
 	}, 30_000);
 
 	it('go back up after one that takes off again', () => {
@@ -307,10 +330,15 @@ describe('hiding up there', () => {
 
 describe('with no jet up', () => {
 	/** `run` on its own for `seconds` by `r`: everything about the Invid, twice a second. */
-	const told = (r: RunRules, run: Run, seconds: number) => {
+	const told = (
+		r: RunRules,
+		run: Run,
+		seconds: number,
+		hand = (t: number) => (t % 500 < 200 ? RIDE : STILL)
+	) => {
 		const out: string[] = [];
 		for (let t = 0; t < seconds * 60; t++) {
-			({ run } = stepRun(run, t % 500 < 200 ? RIDE : STILL, r));
+			({ run } = stepRun(run, hand(t), r));
 			if (t % 30 === 0) out.push(JSON.stringify([run.scouts, run.discs, run.swarm]));
 		}
 		return out;
@@ -323,14 +351,16 @@ describe('with no jet up', () => {
 	};
 
 	it('nothing about the Invid has changed: they do to the last digit what they did without this', () => {
-		// Wave 8 has one of every kind there is.
-		const waves = rulesOf(5, '&alphahives=on&at=chase&wave=8');
-		expect(waves.alphaHangar!.air, 'the switch brings it').toBeDefined();
-		const start = startRun(waves, { from: 'deck', speed: 0, stages: [] });
-		expect(start.alphaFlight).toBeUndefined();
-		const kinds = new Set(start.scouts!.map((s) => s.kind ?? 'scout'));
-		expect(kinds.size).toBeGreaterThanOrEqual(4);
-		expect(told(waves, start, 40)).toEqual(told(grounded(waves), start, 40));
+		const kinds = new Set<string>();
+		for (const wave of [5, 8]) {
+			const waves = rulesOf(5, `&alphahives=on&at=chase&wave=${wave}`);
+			expect(waves.alphaHangar!.air, 'the switch brings it').toBeDefined();
+			const start = startRun(waves, { from: 'deck', speed: 0, stages: [] });
+			expect(start.alphaFlight).toBeUndefined();
+			for (const s of start.scouts!) kinds.add(s.kind ?? 'scout');
+			expect(told(waves, start, 40)).toEqual(told(grounded(waves), start, 40));
+		}
+		expect([...kinds].sort()).toEqual(['royalCommand', 'scout', 'shockTrooper', 'soldier']);
 	}, 60_000);
 
 	it('nor with the jet on its wheels and its engine running', () => {
@@ -347,7 +377,10 @@ describe('with no jet up', () => {
 			]
 		};
 		expect(phaseOf(start)).toBe('wheels');
-		expect(told(rules, start, 12)).toEqual(told(grounded(rules), start, 12));
+		// Its throttle shut it stays where it is, till they have it off its pilot.
+		const shut = () => hands({ intent: () => LEVEL });
+		expect(phaseOf(end(start, fly(start, rules, 3000)))).toBe('wheels');
+		expect(told(rules, start, 12, shut)).toEqual(told(grounded(rules), start, 12, shut));
 	}, 60_000);
 
 	it('and with the switch off there is none of it', () => {

@@ -1,7 +1,7 @@
 // What the tests of the Invid in the air share (#4364): a jet up over its town with just the
 // Invid a test wants under it, a pilot that flies it somewhere, and what came of it.
 import { STEP_MS } from '../loop';
-import type { Vec3 } from '../math';
+import { rotateVector, type Vec3 } from '../math';
 import { stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
 import { hands } from '../players/hands.checks';
 import { flying, inAir, jetOf, LEVEL, rulesOf, toward } from './alphaFlight.checks';
@@ -38,7 +38,9 @@ export const aloft = (one: Scout, at: Vec3): Scout => ({
 	position: at,
 	before: { position: at, heading: one.heading },
 	flight: { phase: 'air', ms: 0, to: at, vy: 0, legs: 1 },
-	...(one.royal ? {} : { wing: { phase: 'hunt', v: { x: 0, y: 0, z: 0 } } })
+	...(one.royal
+		? {}
+		: { wing: { phase: 'hunt', ms: 0, v: { x: 0, y: 0, z: 0 }, feelsMs: 0, restMs: 0 } })
 });
 /** `many` Scouts in rows on the sand south of town, from number 1. */
 export const cloud = (many: number, at: Spot = { x: -40, z: -430 }): Scout[] =>
@@ -90,8 +92,12 @@ export const weaving =
 	(throttle = 0.5, everyS = 1.6): Pilot =>
 	(run, t) => {
 		const way = Math.floor(t / (60 * everyS)) % 2 ? 1 : -1;
-		const level = toward(run, { ...run.craft.position, y: run.craft.position.y });
-		return { stick: { ...level, yaw: way, pitch: way * 0.5, throttle } };
+		const { x, z } = run.craft.position;
+		const nose = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
+		const a = Math.atan2(nose.x, nose.z) + way * 1.3;
+		// Up and down as it goes, about as high as it was.
+		const to = { x: x + Math.sin(a) * 200, y: 160 + way * 40, z: z + Math.cos(a) * 200 };
+		return { stick: { ...toward(run, to), throttle } };
 	};
 /** Round and round (`x`, `z`), `wide` from it and `high` up. */
 export const circling =
@@ -102,21 +108,72 @@ export const circling =
 		const to = { x: x + Math.sin(a) * wide, y: high, z: z + Math.cos(a) * wide };
 		return { stick: { ...toward(run, to), throttle } };
 	};
-/** After the nearest of them, its gun on whenever its nose is, and a salvo whenever it is loaded. */
-export const fighting: Pilot = (run, t) => {
-	const at = run.craft.position;
-	const [near] = [...ups(run)].sort((a, b) => gap(a.position, at) - gap(b.position, at));
-	if (!near) return straight()(run, t);
-	const to = { ...near.position, y: Math.max(near.position.y + 1.2, 12) };
-	// Right on top of it, it goes on by and comes round again.
-	const close = gap(near.position, at) < 60;
-	const on = close ? { x: at.x * 0.4, y: 120, z: at.z * 0.4 } : to;
-	return {
-		stick: { ...toward(run, on), throttle: 0.45 },
-		fire: () => true,
-		missile: () => t % 30 === 0
-	};
+const HIVE = rules.hive?.at ?? { x: 0, z: 1e6 };
+/** `to`, no lower than what stands there: the hive's dome, and the roofs. */
+const clearOf = (at: Spot, to: Vec3): Vec3 => {
+	const near = plan(at, HIVE) < 300 || plan(to, HIVE) < 120;
+	return { ...to, y: Math.max(to.y, near ? 120 : 45) };
 };
+/** In at one of them, its gun and its salvoes on it, and hard away again, jinking: a fair pilot. Made anew for each flight. */
+export function fighting(): Pilot {
+	let away = false;
+	let since = 0;
+	let goal: number | null = null;
+	return (run, t) => {
+		const at = run.craft.position;
+		const all = ups(run).filter((s) => !s.hive);
+		if (!all.length) return straight()(run, t);
+		const nose = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
+		const worth = (s: Scout) => {
+			const far = gap(s.position, at);
+			const on = ((s.position.x - at.x) * nose.x + (s.position.z - at.z) * nose.z) / far;
+			return far * (1.6 - on) + (s.royal && all.length > 2 ? 400 : 0);
+		};
+		const pick = all.find((s) => s.id === goal) ?? [...all].sort((a, b) => worth(a) - worth(b))[0]!;
+		goal = pick.id;
+		since++;
+		if (!away && (gap(pick.position, at) < 80 || since > 480)) [away, since] = [true, 0];
+		if (away && since > 200) [away, since, goal] = [false, 0, null];
+		if (!away) {
+			const to = { ...pick.position, y: pick.position.y + (pick.royal ? 4 : 1.5) };
+			return {
+				stick: { ...toward(run, clearOf(at, to)), throttle: 0.35 },
+				fire: () => true,
+				missile: () => t % 20 === 0
+			};
+		}
+		const round = Math.floor(t / 70) % 2 ? 1.1 : -0.7;
+		const a = Math.atan2(nose.x, nose.z) + round;
+		const to = { x: at.x + Math.sin(a) * 300, y: 200 + round * 60, z: at.z + Math.cos(a) * 300 };
+		const edge = Math.hypot(at.x, at.z) > 900;
+		return {
+			stick: { ...toward(run, clearOf(at, edge ? { x: 0, y: 200, z: 0 } : to)), throttle: 0.9 }
+		};
+	};
+}
+/** Never nearer any of them than `keep` (m): away till it has room, round, its salvoes on them, and away. */
+export function keepingOff(keep: number): Pilot {
+	let away = false;
+	return (run, t) => {
+		const at = run.craft.position;
+		const all = ups(run).filter((s) => !s.hive);
+		const [near] = [...all].sort((a, b) => gap(a.position, at) - gap(b.position, at));
+		if (!near) return straight()(run, t);
+		const far = gap(near.position, at);
+		if (far < keep) away = true;
+		else if (far > keep + 250) away = false;
+		const edge = Math.hypot(at.x, at.z) > 1900 ? 1.9 : 0;
+		const a = Math.atan2(at.x - near.position.x, at.z - near.position.z) + edge;
+		const to = away
+			? { x: at.x + Math.sin(a) * 400, y: 220, z: at.z + Math.cos(a) * 400 }
+			: { ...near.position, y: Math.max(near.position.y, 120) };
+		return {
+			stick: { ...toward(run, to), throttle: away ? 1 : 0.4 },
+			fire: () => true,
+			missile: () => t % 20 === 0
+		};
+	};
+}
 /** The jet whole again after every step, for what is not about losing it. */
 export const mended = ({ run }: RunStep): Run => {
 	const jet = jetOf(run);

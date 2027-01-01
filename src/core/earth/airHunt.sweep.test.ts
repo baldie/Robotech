@@ -2,8 +2,9 @@
 // going round and round out of reach. The pieces are airHunt.test.ts's.
 import { describe, expect, it } from 'vitest';
 import { startRun } from '../net/start';
-import type { Run } from '../run';
-import { circling, fighting, go, harm, mended, ups } from './airHunt.checks';
+import type { Run, RunStep } from '../run';
+import { circling, fighting, go, harm, keepingOff, mended, ups } from './airHunt.checks';
+import { ALPHA_FLIGHT } from './alphaFlight';
 import { rulesOf } from './alphaFlight.checks';
 
 /** Everybody that wave brings already on the ground round the town, the jet up. */
@@ -27,27 +28,44 @@ const left = (run: Run, index: number) =>
 		? ups(run).filter((s) => !s.hive).length + (run.waves.invidReserve?.queue.length ?? 0)
 		: 0;
 
+/** The jet's tank and its hull as its hangar would have them. */
+const refilled = (step: RunStep): Run => {
+	const run = mended(step);
+	const jet = run.alphaHangar?.jet;
+	if (!jet || jet.fuel > 60) return run;
+	const full = { ...jet, fuel: ALPHA_FLIGHT.tank };
+	return { ...run, alphaHangar: { ...run.alphaHangar!, jet: full } };
+};
+
 describe('a wave from the air (#4364)', () => {
-	for (const n of [5, 7])
-		it(`wave ${n} can be won without landing`, () => {
-			const { rules, run } = wave(n);
-			const end = go(run, 300, fighting, mended, (r) => left(r, n - 1) === 0, rules);
-			expect(left(end, n - 1), 'left of it').toBe(0);
-			expect(end.alphaFlight?.phase).toBe('fly');
-		}, 240_000);
+	it('wave 5 can be won in one flight, with what the jet has', () => {
+		const { rules, run } = wave(5);
+		const end = go(run, 170, fighting(), undefined, (r) => !r.alphaFlight || !left(r, 4), rules);
+		expect(left(end, 4), 'left of it').toBe(0);
+		expect(end.alphaFlight?.phase).toBe('fly');
+		expect(harm(end)).toBeLessThan(ALPHA_FLIGHT.hull);
+	}, 240_000);
+
+	it('so can wave 7, its Royal Command Battloid with it, by one who goes home to mend', () => {
+		const { rules, run } = wave(7);
+		const end = go(run, 420, fighting(), refilled, (r) => !left(r, 6), rules);
+		expect(left(end, 6), 'left of it').toBe(0);
+	}, 240_000);
 
 	for (const [wide, high] of [
 		[300, 120],
 		[500, 320],
 		[700, 600]
 	] as const)
-		it(`going round and round at ${wide} m and ${high} m up is no way out of reach of wave 7`, () => {
+		it(`going round and round at ${wide} m and ${high} m up wins nothing of wave 7, and costs the jet`, () => {
 			const { rules, run } = wave(7);
+			const flight = circling(wide, high, 0.5);
 			let hurt = 0;
-			go(
+			const seconds = 75;
+			const end = go(
 				run,
-				75,
-				(r, t) => ({ ...circling(wide, high, 0.5)(r, t), fire: () => true }),
+				seconds,
+				(r, t) => ({ ...flight(r, t), fire: () => true, missile: () => t % 20 === 0 }),
 				(step) => {
 					hurt += harm(step.run);
 					return mended(step);
@@ -55,7 +73,14 @@ describe('a wave from the air (#4364)', () => {
 				undefined,
 				rules
 			);
-			// More than the jet can take.
-			expect(hurt).toBeGreaterThan(3);
+			expect(left(end, 6)).toBeGreaterThan(9);
+			// At that rate it is lost before its tank is dry.
+			expect((hurt * ALPHA_FLIGHT.tank) / seconds).toBeGreaterThan(ALPHA_FLIGHT.hull);
 		}, 240_000);
+
+	it('nor does keeping out of their reach, and firing from there', () => {
+		const { rules, run } = wave(5);
+		const end = go(run, 90, keepingOff(450), undefined, undefined, rules);
+		expect(left(end, 4)).toBeGreaterThan(9);
+	}, 240_000);
 });

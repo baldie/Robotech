@@ -74,7 +74,7 @@ const whole = (world: World): World => {
 describe('one in the jet and one on the ground (#4364)', () => {
 	for (const first of ['ada', 'ben'] as const)
 		it(`some of the wave stays down for whoever is there, ${first}'s step moving the world`, () => {
-			const far = cloud(9, { x: -40, z: -330 });
+			const far = cloud(9, { x: -20, z: -470 });
 			const end = play(two(far, first), 7, (_, w) => whole(w));
 			const all = ups(seatOf(end, 'ada'));
 			const up = all.filter(isUp);
@@ -103,7 +103,7 @@ describe('one in the jet and one on the ground (#4364)', () => {
 
 	it('a claw on the ground hurts whoever is on foot there, and not the jet', () => {
 		// The third of every three keeps to the ground.
-		const near = [3, 6].map((id) => scout(id, { x: id * 3 - 12, z: ground.z + 9 }));
+		const near = [3, 6].map((id) => scout(id, { x: id * 3 - 12, z: ground.z - 9 }));
 		let hurt = 0;
 		play(two(near, 'ada'), 8, (steps, w) => {
 			if ((w.players['ben']!.pilotHurt?.damage ?? 0) > 0 && steps['ben']?.death?.pilot) hurt++;

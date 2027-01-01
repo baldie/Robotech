@@ -617,7 +617,11 @@ export interface ScoutStep {
 	/** ...or on nobody, here (#3418): the wall in the way, if there is one. */
 	readonly clawed?: Vec3;
 	/** A pair of discs is let go, its own (#3895) or another armed Invid's; a Royal Command Battloid's one shot. From here, at that. */
-	readonly fires?: Omit<ScoutFires, 'who'> & { readonly who?: ScoutFires['who'] | 'royalCommand' };
+	readonly fires?: Omit<ScoutFires, 'who'> & {
+		readonly who?: ScoutFires['who'] | 'royalCommand';
+		/** At a jet in the air (#4364, ./invidDiscs `FAST`). */
+		readonly fast?: true;
+	};
 	/** It went down, here. */
 	readonly down?: Vec3;
 	/** What it bled (#3236). */
@@ -1821,6 +1825,8 @@ function apartSplit(a: Scout, b: Scout, held?: number): readonly [number, number
 	return aLeads ? [0, 1] : [1, 0];
 }
 
+const inHunt = ({ wing }: Scout): boolean => wing?.phase === 'hunt' || wing?.phase === 'down';
+
 /**
  * `scouts` with those that got too close to each other a little further apart
  * (#2906), so several after one quarry come round it and are never one body.
@@ -1838,13 +1844,14 @@ export function scoutsApart(
 	const by = scouts.map(() => ({ x: 0, z: 0 }));
 	let any = false;
 	scouts.forEach((a, i) => {
-		if (!scoutUp(a) || a.flight?.sky || buried(a)) return;
+		// One after a jet (#4364) keeps clear of the rest by itself.
+		if (!scoutUp(a) || a.flight?.sky || inHunt(a) || buried(a)) return;
 		for (let j = i + 1; j < scouts.length; j++) {
 			const b = scouts[j]!;
 			const d = apart(a.position, b.position);
 			const least = keptApart(a, b);
-			if (!scoutUp(b) || b.flight?.sky || buried(b) || d >= least || indoors(a) || indoors(b))
-				continue;
+			if (!scoutUp(b) || b.flight?.sky || inHunt(b) || buried(b) || d >= least) continue;
+			if (indoors(a) || indoors(b)) continue;
 			// One clear over the other (#3301).
 			const lower = a.position.y < b.position.y ? a : b;
 			const tall = lower.trooper ? TROOPER_SIZE.y : SCOUT.size.y;
