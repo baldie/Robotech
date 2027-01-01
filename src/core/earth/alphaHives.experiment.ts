@@ -8,7 +8,7 @@ export default toggle({
 	on: 'on',
 	label: 'Alpha and hives',
 	about:
-		'On Earth there is a hangar somewhere among the ruins, with something under a cloth in it. Nobody tells you where',
+		'On Earth there is a hangar somewhere among the ruins, with something under a cloth in it. Nobody tells you where. Across the town an Invid hive stands in a crater, and new waves rise out of it. Flowers of Life hide you on the way in, until an engine, a shot or being seen sets off its guards',
 	issue: 4362,
 	tag: 'sim'
 });

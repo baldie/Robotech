@@ -34,6 +34,7 @@ import type { Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import type { Run, RunRules, RunStep } from '../run';
 import { NO_EVENTS, type InvidEntry, type InvidReserve, type Waves } from '../waves/waves';
+import { HIVE } from './hive';
 import { RINGS } from './land';
 import { royalAt, withRoyalEdge, type RoyalHue } from './royal';
 import { SCOUT, scoutAt, scoutUp, withEdge, type Scout, type ScoutWorld } from './scout';
@@ -402,11 +403,12 @@ function slotEntries(entries: readonly InvidEntry[], firstHalf: number): InvidEn
 	return slots.map((s) => s ?? 'scout');
 }
 
-/** Spawns one `entry` at spot `p`, id `id`, bunch offset `nth`, applying endless edge rules. */
+/** Spawns one `entry` at spot `p`, id `id`, applying endless edge rules: the `k`th of those that come now, `nth` of its bunch. With a hive (#4365) it leaves by the crown of that. */
 function spawnEntry(
 	entry: InvidEntry,
 	p: { readonly x: number; readonly z: number },
 	id: number,
+	k: number,
 	nth: number,
 	index: number,
 	rules: RunRules
@@ -415,12 +417,13 @@ function spawnEntry(
 	const fallen = rules.ruins?.fallen;
 	const mode = rules.invid!.endless ?? 'climb';
 	const edge = invidEdge(index, mode);
+	const hive = rules.hive?.at;
 	const facing = Math.atan2(-p.x, -p.z);
 	if (isRoyalEntry(entry)) {
 		const far = Math.hypot(p.x, p.z) || 1;
 		const { out, up } = rules.invid!.tuning.royal;
-		const over = { x: p.x * (1 + out / far), z: p.z * (1 + out / far) };
-		const base = royalAt(world, over, facing, id, up, entry, fallen);
+		const over = hive ?? { x: p.x * (1 + out / far), z: p.z * (1 + out / far) };
+		const base = royalAt(world, over, facing, id, hive ? HIVE.launch.up : up, entry, fallen);
 		return mode === 'old' ? withEdge(base, edge) : withRoyalEdge(base, edge);
 	}
 	const base =
@@ -433,7 +436,8 @@ function spawnEntry(
 					: scoutAt(world, p, facing, id, fallen);
 	// Scouts and ground Invid stay fodder in `climb`; only `?earthendless=old` scales them (#4360).
 	const edged = mode === 'old' ? withEdge(base, edge) : base;
-	return fromSky(edged, nth);
+	// With a hive they leave it one after another, all of them (#4365).
+	return fromSky(edged, hive ? k : nth, hive);
 }
 
 /** Wave `index`'s newcomers, `about` still up from the last counted in: high over the sand, half on one side and half on another, facing the town. */
@@ -460,6 +464,7 @@ function arrivals(
 			slotted[k]!,
 			p,
 			next + k,
+			k,
 			k < one.spots.length ? k : k - one.spots.length,
 			index,
 			rules
@@ -494,6 +499,7 @@ function reinforce(
 			entries[k]!,
 			p,
 			next + k,
+			k,
 			k < one.spots.length ? k : k - one.spots.length,
 			index,
 			rules
@@ -638,7 +644,11 @@ export function strays(run: Run, rules: RunRules): readonly Vec3[] {
 
 /** What `RunRules.invid` brings with it, for `stepRun` and the page. */
 export const INVID_WAVE_CODE = {
-	begun,
+	/** ...and the hive's guards about it (#4365), where there is one. */
+	begun(run: Run, rules: RunRules, seed: number, chase?: boolean): Run {
+		const out = begun(run, rules, seed, chase);
+		return rules.hive?.code.begun(out, rules) ?? out;
+	},
 	wavesStep,
 	lastCounted,
 	lullLeft,

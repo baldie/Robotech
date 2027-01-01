@@ -765,7 +765,7 @@ import {
 	titleReturnUrl
 } from './core/continue/continue';
 import { bootGraphicsSearch, loadGraphics, saveGraphics } from './render/graphics';
-import { seatColour, seatLivery, type Livery } from './core/livery/livery';
+import { seatColour, seatLivery, syncOwnLivery, type Livery } from './core/livery/livery';
 
 removeCdnDependencies();
 
@@ -1490,7 +1490,8 @@ if (overlay) {
 									playersHere = () =>
 										Math.max(1, joined.client.roster.filter((r) => !r.held).length);
 									hullHits = worldHits(seed);
-									if (rules.waves) downed = sharedMod?.createDowned(joined.client) ?? null;
+									if (rules.waves)
+										downed = sharedMod?.createDowned(joined.client, rules.places) ?? null;
 									sharedMod?.worldMenu(joined.client);
 									// The server gone: back to the title. The seat's token gets the craft back for a while.
 									joined.link.onClose(() => location.reload());
@@ -7803,6 +7804,8 @@ engine.runRenderLoop(() => {
 	cityHere()?.trucks?.frame(run.trucks, eyeNow);
 	// The mesa on the way into the Earth town (#2905), and its rocks.
 	cityHere()?.mesa?.frame(run.mesa, fxClock, eyeNow);
+	// The Invid hive (#4365), its light up as a wave is on its way.
+	cityHere()?.hive?.frame(run.hive, run.waves, fxClock, eyeNow);
 	// The spare's bay doors (#451), made the first time a bay opens.
 	const bay = run.hangar?.bay ?? null;
 	const spareKit = cityHere()?.spare ?? null;
@@ -7977,6 +7980,8 @@ engine.runRenderLoop(() => {
 		if (mpTabs?.client) {
 			const colour = seatColour(mpTabs.client);
 			if (colour) syncOwnCraftColour(colour);
+			// And the pilot's helmet (#4430).
+			ownLivery = syncOwnLivery(mpTabs.client, ownLivery, footStage);
 		}
 		const gearSurface = mpTabs && rules.gear ? gearGround(run.mission, rules.gear) : null;
 		mpTabs?.draw(

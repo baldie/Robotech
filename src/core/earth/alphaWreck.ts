@@ -17,6 +17,7 @@ import { SIDEWALK, type CityLayout, type Rect } from '../city/layout';
 import { reachOf } from '../collision/reach';
 import { atHangar } from './alphaHangar';
 import { atFlowers } from './flowers';
+import { atHive } from './hive';
 import { atGarage, toRect } from './garage';
 import { middleOf } from './homeBlocks';
 import { outwards } from './land';
@@ -68,6 +69,7 @@ export function layAlphaWreck(layout: CityLayout): AlphaWreck {
 		)
 			return false;
 		if (atMesa(x, z, ALPHA.radius + 8)) return false;
+		if (atHive(layout.hive, x, z, ALPHA.radius + 4)) return false;
 		if (
 			layout.streets.some((s) => {
 				const [along, across] = s.axis === 'x' ? [x, z] : [z, x];

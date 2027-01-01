@@ -15,6 +15,7 @@ import { SIDEWALK, type Building, type Rect, type Street } from '../city/layout'
 import { PREFAB, prefabBuilding } from '../city/prefabs';
 import type { Side } from '../depot/depots';
 import { middleOf } from './homeBlocks';
+import { HIVE, hiveRects, type Hive } from './hive';
 import { outwards } from './land';
 import { atMesa } from './mesa';
 import { ruinFootSize, type RuinId } from './ruinPlans';
@@ -129,6 +130,21 @@ function outerCandidate(
 	return { lot: { x0, x1: cm(x0 + dx), z0, z1: cm(z0 + dz) }, side };
 }
 
+/** An outskirts lot by the hive's crater (#4365): something to come up behind. */
+function craterCandidate(
+	rnd: Rnd,
+	id: RuinId,
+	crater: { readonly x: number; readonly z: number }
+): { readonly lot: Rect; readonly side: Side } {
+	const a = rnd() * 2 * Math.PI;
+	const r = HIVE.reach + range(rnd, 14, 60);
+	const side = pick(rnd, ['x0', 'x1', 'z0', 'z1'] as const);
+	const { dx, dz } = lotSize(id, side);
+	const x0 = cm(crater.x + Math.sin(a) * r - dx / 2);
+	const z0 = cm(crater.z + Math.cos(a) * r - dz / 2);
+	return { lot: { x0, x1: cm(x0 + dx), z0, z1: cm(z0 + dz) }, side };
+}
+
 /** Whether `lot` stands clear of the middle blocks, streets, approach corridor, mesa and other buildings. */
 function fits(
 	lot: Rect,
@@ -159,6 +175,59 @@ function fits(
 	return true;
 }
 
+interface Ruin {
+	readonly id: RuinId;
+	readonly lot: Rect;
+	readonly side: Side;
+}
+
+/** At least this many ruins stand this near the foot of the hive's crater (m): something to come up behind. */
+const COVER = { many: 4, near: 62 } as const;
+
+/**
+ * `laid` with the hive (#4365) in the town: whichever stood in its ground is moved to beside
+ * it, and if that leaves it bare, the furthest of those on its own side of town. All the
+ * rest stay where they are without it, on a random stream of its own.
+ */
+function roundCrater(
+	seed: number,
+	laid: readonly Ruin[],
+	hive: Hive,
+	middle: Rect,
+	roads: readonly Rect[],
+	existing: readonly Building[]
+): Ruin[] {
+	const rnd = seeded((seed ^ 0x4365_d4) >>> 0);
+	const keeps = hiveRects(hive);
+	const off = ({ lot: l }: Ruin) =>
+		Math.hypot((l.x0 + l.x1) / 2 - hive.x, (l.z0 + l.z1) / 2 - hive.z) - HIVE.reach;
+	const inWay = (r: Ruin) => keeps.some((k) => close(r.lot, k, RUIN_BOUNDS.gap));
+	const moved = new Set(laid.filter(inWay));
+	const spare = laid
+		.filter((r) => !moved.has(r) && off(r) >= COVER.near && (r.lot.z0 + r.lot.z1) * hive.z > 0)
+		.sort((a, b) => off(b) - off(a));
+	const near = laid.filter((r) => !moved.has(r) && off(r) < COVER.near).length;
+	for (const r of spare.slice(0, Math.max(0, COVER.many - near - moved.size))) moved.add(r);
+	const taken = [
+		...existing.map((b) => b.lot),
+		...keeps,
+		...laid.filter((r) => !moved.has(r)).map((r) => r.lot)
+	];
+	return laid.flatMap((r): Ruin[] => {
+		if (!moved.has(r)) return [r];
+		for (let k = 0; k < 800; k++) {
+			const at = craterCandidate(rnd, r.id, hive);
+			if (!fits(at.lot, middle, roads, taken, 'outer')) continue;
+			taken.push(at.lot);
+			return [{ id: r.id, ...at }];
+		}
+		// Nowhere by it: gone if it was in the way, else as it was.
+		if (inWay(r)) return [];
+		taken.push(r.lot);
+		return [r];
+	});
+}
+
 /** The standing ruins for `seed`'s town, laid outside `middleOf(sides)` and clear of `existing`. */
 export function layRuins(
 	seed: number,
@@ -167,12 +236,14 @@ export function layRuins(
 	roads: readonly Rect[],
 	existing: readonly Building[],
 	/** The gas stations stand whole (#4019). */
-	wholeGas = false
+	wholeGas = false,
+	/** The Invid hive (#4365), which a few of them make way for. */
+	hive?: Hive
 ): Building[] {
 	const rnd = seeded((seed ^ 0x3405_a1) >>> 0);
 	const middle = middleOf(sides);
 	const taken: Rect[] = existing.map((b) => b.lot);
-	const out: Building[] = [];
+	const laid: Ruin[] = [];
 	// Spread outskirts ruins across all four quadrants in a shuffled cycle.
 	const quads = [0, 1, 2, 3];
 	for (let i = quads.length - 1; i > 0; i--) {
@@ -194,16 +265,10 @@ export function layRuins(
 		}
 		if (!placed) continue;
 		taken.push(placed.lot);
-		out.push(
-			prefabBuilding(
-				{ lot: placed.lot },
-				id,
-				placed.side,
-				false,
-				false,
-				wholeGas && id === 'ruin-gas'
-			)
-		);
+		laid.push({ id, ...placed });
 	}
-	return out;
+	const stand = hive ? roundCrater(seed, laid, hive, middle, roads, existing) : laid;
+	return stand.map(({ id, lot, side }) =>
+		prefabBuilding({ lot }, id, side, false, false, wholeGas && id === 'ruin-gas')
+	);
 }

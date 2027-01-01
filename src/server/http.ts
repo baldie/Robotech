@@ -19,6 +19,8 @@ export interface WorldsList {
 		readonly playing: number;
 		readonly seats: number;
 		readonly taken?: readonly string[];
+		/** Seats kept for players whose connection is gone (#4429): only their tokens get them. */
+		readonly held?: readonly number[];
 	}[];
 	readonly playing: number;
 }

@@ -17,6 +17,7 @@ import { cutTop, type Cut } from '../collision/cuts';
 import type { Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { streetPavedAt, type CityLayout, type Prop, type Rect } from '../city/layout';
+import { HIVE_REACH } from './hiveRing';
 import { STORM, stormOut } from './stormRing';
 
 /** How far out each ring runs, by `outwards` (m). Expanded to ~2.5x settlement ground area (#3815). */
@@ -66,7 +67,8 @@ const PLINTH = 0.22;
 /** How far under the ground everything goes (m). */
 const SUNK = 1;
 
-export type MoundKind = 'dune' | 'plinth' | 'heap' | 'chunk';
+/** `crater`: a length of the hive's rim (#4365, ./hive). */
+export type MoundKind = 'dune' | 'plinth' | 'heap' | 'chunk' | 'crater';
 
 export interface Mound {
 	readonly kind: MoundKind;
@@ -324,10 +326,12 @@ export function landTop(layout: Pick<CityLayout, 'land'>, x: number, z: number):
  * streets, the rubble and the bare concrete between.
  */
 export function landSurface(
-	layout: Pick<CityLayout, 'streets' | 'land'>,
+	layout: Pick<CityLayout, 'streets' | 'land' | 'hive'>,
 	x: number,
 	z: number
 ): 'grass' | 'concrete' {
+	// What the hive's crater (#4365) threw up is loose earth.
+	if (layout.hive && Math.hypot(layout.hive.x - x, layout.hive.z - z) < HIVE_REACH) return 'grass';
 	let onRoad = false;
 	for (const s of layout.streets) {
 		const [along, across] = s.axis === 'x' ? [x, z] : [z, x];

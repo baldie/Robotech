@@ -11,11 +11,13 @@
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
-import { doorRadius, dressCity, entryAprons } from './dressing';
+import { carOverlaps, doorRadius, dressCity, entryAprons } from './dressing';
 import { doorwayAt } from './doorways';
-import { isCar } from './kits';
+import { groundTop } from './ground';
+import { isCar, itemSize } from './kits';
 import type { CityLayout } from './layout';
 import { groundAt, levelsOf, tramStairRects } from './levels';
+import { itemsOf } from './streetProps';
 
 export interface DressingClearChecks {
 	readonly cities: readonly CityLayout[];
@@ -44,6 +46,46 @@ export function dressingClearChecks({ cities, minProps }: DressingClearChecks): 
 				}
 		}
 		expect(offenders.slice(0, 10)).toEqual([]);
+		expect(props).toBeGreaterThanOrEqual(minProps);
+	});
+}
+
+/**
+ * Every bus shelter and vending machine stands on the pavement (#4412): none
+ * with its middle or a corner out on the road or over a terrace's edge, and
+ * none in a building's lot. They were hung off a lamp by a run along the kerb,
+ * which near a block's end came out on the cross street.
+ */
+export function pavementChecks(cities: readonly CityLayout[], minProps: number): void {
+	it('stands every bus shelter and vending machine on the pavement, clear of the buildings', () => {
+		const items = new Set<string>([...itemsOf('shelter'), ...itemsOf('vending')]);
+		const offenders: string[] = [];
+		let props = 0;
+		for (const city of cities)
+			for (const p of dressCity(city, { lowPower: false })) {
+				if (!items.has(p.item)) continue;
+				props++;
+				const at = `seed ${city.seed} ${p.item} at ${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+				const [w, , d] = itemSize(p.item);
+				const cos = Math.cos(p.yaw),
+					sin = Math.sin(p.yaw);
+				const off = [
+					[0, 0],
+					[-1, -1],
+					[-1, 1],
+					[1, -1],
+					[1, 1]
+				].some(([i, k]) => {
+					const a = (i! * w) / 2,
+						b = (k! * d) / 2;
+					const top = groundTop(city, p.x + a * cos + b * sin, p.z - a * sin + b * cos);
+					return top <= 0 || Math.abs(top - p.y) > 1e-6;
+				});
+				if (off) offenders.push(`${at}: off the pavement`);
+				if (city.buildings.some((b) => carOverlaps(p, b.lot)))
+					offenders.push(`${at}: in a building`);
+			}
+		expect(offenders).toEqual([]);
 		expect(props).toBeGreaterThanOrEqual(minProps);
 	});
 }

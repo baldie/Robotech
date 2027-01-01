@@ -387,5 +387,23 @@ export const PROPS_4222: Record<keyof typeof PROPS_1045, Record<'dressing', stri
 	'macrossCity(31)': { dressing: '713ec1d7:316803' }
 };
 
+/**
+ * The bus shelters and vending machines that stood out on the road or in a shop
+ * are gone (#4412, core/city/dressing onPavement): their boxes left `posts`
+ * (and `dressing`, below). Nothing else moved.
+ */
+export const AFTER_4412: Record<keyof typeof PROPS_1045, Record<'posts', string>> = {
+	'cityLayout(7)': { posts: 'c394f07f:741126' },
+	'macrossCity(7)': { posts: '80fe968c:736224' },
+	'macrossCity(31)': { posts: '055e8a59:728069' }
+};
+
+/** The same (#4412), over PROPS_1045's lists. */
+export const PROPS_4412: Record<keyof typeof PROPS_1045, Record<'posts' | 'dressing', string>> = {
+	'cityLayout(7)': { posts: '500a5e5c:723463', dressing: 'dddbb09b:344485' },
+	'macrossCity(7)': { posts: 'da08e52f:720303', dressing: 'e2e7c299:342787' },
+	'macrossCity(31)': { posts: 'a5dc419b:704273', dressing: '6566eb49:315179' }
+};
+
 /** The SDF-1's hull as its drawn plates (#2878), over GOLDEN's one box a part. */
 export const AFTER_2878 = { sealed: '9a43bbb8:7223439', open: '82d30522:7241173' } as const;

@@ -107,6 +107,12 @@ export const OVERLAYS = {
 		on: [],
 		slope: 2
 	},
+	hiveFloor: {
+		about: "The burnt earth of the Invid hive's crater, on the ground",
+		issue: 4365,
+		on: [],
+		slope: 2
+	},
 	kitFloor: {
 		about: "The flats' floor tiles, laid over the building's floor",
 		issue: 1515,

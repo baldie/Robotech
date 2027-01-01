@@ -920,6 +920,8 @@ export const CHECKED_ELSEWHERE: Readonly<Record<string, string>> = {
 	'earth/crates.ts#leftCrates': 'earth/crates.test.ts',
 	// What was left for its scrap (#3438, #3444): clear of all that stands, before no window, in reach on foot.
 	'earth/scrapLeft.ts#leftScrap': 'earth/scrap.checks.ts',
+	// The Invid hive's crater (#4365): among the ruins, off the streets, the houses and all that is laid there.
+	'earth/hive.ts#placeHive': 'earth/hive.test.ts',
 	'earth/alphaWreck.ts#alphaPlacement': 'earth/salvageProps.test.ts',
 	'earth/officeStair.ts#officeAcPlacement': 'earth/salvageProps.test.ts',
 	// The barricades (#3270): clear of all that stands, each with a way round.

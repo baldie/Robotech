@@ -26,10 +26,12 @@ import {
 	world
 } from './invidWaves.checks';
 import { chosen, holds, QUIET, spoken, type Regis } from './regis';
+import { HIVE } from './hive';
 import { HUES, ROYAL, royalAt, type RoyalHue } from './royal';
 import { watch } from './royal.checks';
 import { scoutUp, type Scout } from './scout';
 import { at } from './scout.checks';
+import { skyRules, skyRun } from './skyfall.checks';
 import { SOLDIER } from './soldier';
 import { TROOPER } from './trooper';
 import { invidCount } from './waveCounts';
@@ -141,6 +143,29 @@ describe('Earth endless climb table (#4360)', () => {
 		}
 		expect(run.waves!.phase).toBe('quiet');
 		expect(run.waves!.kills).toBe(10);
+	});
+
+	it('with a hive (#4365), sends the wave and its reserve out by the crown of it', () => {
+		const r = skyRules(5, '&alphahives=on&wave=16&death=off');
+		const ours = (run: Run) => up(run).filter((s) => !s.guest);
+		const atCrown = ({ position: p }: Scout) => {
+			expect([p.x, p.z]).toEqual([r.hive!.at.x, r.hive!.at.z]);
+			expect(p.y).toBeGreaterThanOrEqual(HIVE.launch.up);
+		};
+		let run = skyRun(r);
+		expect(ours(run)).toHaveLength(4);
+		ours(run).forEach(atCrown);
+		run = play(run, 3, STILL, () => {}, r);
+		const first = ours(run).map((s) => s.id);
+		const shot = ours(run)[0]!;
+		const hit = { victim: { kind: 'scout', id: shot.id }, damage: shot.health.max * 2 } as const;
+		run = applyHit(run, hit, r).run;
+		let next: Scout | undefined;
+		for (let t = 0; t < 10 && !next; t++) {
+			run = stepRun(run, STILL, r).run;
+			next = ours(run).find((s) => !first.includes(s.id));
+		}
+		atCrown(next!);
 	});
 
 	it('switches from the new climb to the old flat endless mix and Scout edge with ?earthendless=old (sim)', () => {
