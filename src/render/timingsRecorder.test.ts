@@ -135,6 +135,25 @@ describe('the session recorder (#3864)', () => {
 		expect(stretches[0]!.seconds).toBeLessThan(9.4);
 	});
 
+	it('files the first frames seen after the card under the new place, not the one before it (#4417)', () => {
+		const city = { ...LOOK, place: 'city', body: 'fighter', supply: { seed: 7, draw: 0 } } as const;
+		let look: PlayLook = { ...LOOK, place: 'space', body: 'fighter', supply: null };
+		const { r, play } = setup(() => look);
+		play(5.5);
+		r.covered = true;
+		look = city;
+		play(10);
+		r.covered = false;
+		r.frame(400, 8, 6, NO_GPU);
+		r.frame(130, 8, 6, NO_GPU);
+		play(4);
+		const { stretches, freezes } = r.part();
+		expect(freezes).toMatchObject([{ ms: 130, place: 'city', supply: city.supply, since: 0 }]);
+		expect(stretches.map((s) => s.place)).toEqual(['space', 'city']);
+		expect(stretches[0]!.worst).toBeLessThan(17);
+		expect(stretches[1]!.worst).toBe(130);
+	});
+
 	it('files a stretch under where it was played, every body, the busiest look and the nearest fall', () => {
 		let look = LOOK;
 		const { r, play } = setup(() => look);
