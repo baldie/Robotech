@@ -46,7 +46,9 @@
  * Engine-free and seeded. Every number in CASSETTE is a guess (taste:pacing),
  * not yet seen by David.
  */
+import { foeById, type FoeHolder } from '../body/foes';
 import type { Lead } from '../guide/lead';
+import type { PlayerId } from '../players/id';
 import { carriedHere } from '../hand/hand';
 import { heard, type Noise } from '../guide/alert';
 import { clamp, length, multiply, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
@@ -219,6 +221,8 @@ export interface Cassette {
 	 * before the press.
 	 */
 	readonly playedAt: number | null;
+	/** Who put the disc in (#4582): only they get the cutscene and hold. Absent: a player alone. */
+	readonly playedBy?: PlayerId;
 	/** The cutscene's subject (a foe's id, #1540: body/foes `idOf`), and where the eye stands. */
 	readonly shot: { readonly foe: number; readonly eye: Vec3 } | null;
 	/** Each record store's state, in CassetteSites `stores` order (#1482). */
@@ -369,10 +373,26 @@ export function discTick(c: Cassette): TickFill {
 	return (c.from === null ? undefined : c.stores[c.from]?.tick) ?? FRESH_TICK;
 }
 
+/** `c` without its song starter (#4582): when a song stops or a new one starts. */
+function withoutPlayedBy(c: Cassette): Cassette {
+	if (c.playedBy === undefined) return c;
+	const out = { ...c };
+	delete (out as { playedBy?: PlayerId }).playedBy;
+	return out;
+}
+
 /** The disc carried put into boombox `j` (#450, #881): the song starts at `songAt`. */
-export function playDisc(c: Cassette, j: number, songAt: number): Cassette {
+export function playDisc(c: Cassette, j: number, songAt: number, by?: PlayerId): Cassette {
 	if (!carriedHere(c) || !stereoStands(c, j)) return c;
-	return { ...c, phase: 'playing', on: j, playedAt: songAt, shot: null, from: null };
+	return {
+		...withoutPlayedBy(c),
+		phase: 'playing',
+		on: j,
+		playedAt: songAt,
+		...(by === undefined ? {} : { playedBy: by }),
+		shot: null,
+		from: null
+	};
 }
 
 /** The disc put down gone home (#924): back on the shelf of the store it came from. */
@@ -403,7 +423,7 @@ export function playingStereo(
  */
 export function songEnded(c: Cassette): Cassette {
 	if (c.phase !== 'playing') return c;
-	return settle({ ...c, phase: 'shelf', on: null, shot: null });
+	return settle({ ...withoutPlayedBy(c), phase: 'shelf', on: null, shot: null });
 }
 
 /** The song has played out in full by `clock` (#1969): `songMs` from its start. */
@@ -425,7 +445,7 @@ export function stereoLost(c: Cassette): Cassette {
 	const j = c.on;
 	// The cutscene goes with its song (#1482: the next song has its own).
 	return settle({
-		...c,
+		...withoutPlayedBy(c),
 		phase: 'shelf',
 		on: null,
 		shot: null,
@@ -489,15 +509,21 @@ export function beatEnds(
 	return beatOver(c, clock, t) && !beatOver(c, clock - stepMs, t);
 }
 
-/** The cutscene is on at `clock`: from the beat's end (#748), for `cutsceneMs`. */
+/**
+ * The cutscene is on for `you` at `clock`: from the beat's end (#748), for
+ * `cutsceneMs`. In co-op (#4582) only the player who started the song watches
+ * it; in single player both `playedBy` and `you` are undefined.
+ */
 export function cutsceneOn(
 	c: Cassette | null | undefined,
 	clock: number,
-	t: CassetteTuning = CASSETTE
+	t: CassetteTuning = CASSETTE,
+	you?: PlayerId
 ) {
 	return (
 		!!c?.shot &&
 		c.playedAt !== null &&
+		c.playedBy === you &&
 		beatOver(c, clock, t) &&
 		clock - c.playedAt < t.leadMs + t.cutsceneMs
 	);
@@ -904,7 +930,7 @@ export function wreckBuilding(c: Cassette, s: CassetteSites, building: number): 
 	// The playing one gone: the song cuts out, and another disc may play it again.
 	const cut =
 		c.phase === 'playing' && c.on !== null && !stereos[c.on]?.standing
-			? { ...next, phase: 'shelf' as const, on: null, shot: null }
+			? { ...withoutPlayedBy(next), phase: 'shelf' as const, on: null, shot: null }
 			: next;
 	return settle(cut);
 }
@@ -920,4 +946,29 @@ export function shotView(
 	const target = { x: foe.x, y: foe.y + 4, z: foe.z };
 	const d = sub(target, eye);
 	return { eye, target, up: { x: 0, y: 1, z: 0 }, boomOrientation: lookRotation(d) };
+}
+
+/**
+ * The cutscene's camera for this player (#450, #4582): while it runs for them,
+ * interpolated onto its Zentraedi by `alpha`; else null.
+ */
+export function cassetteShotView(
+	run: FoeHolder & {
+		readonly cassette?: Cassette | null;
+		readonly clock: number;
+		readonly you?: PlayerId;
+	},
+	alpha: number,
+	t: CassetteTuning = CASSETTE
+) {
+	const c = run.cassette;
+	if (!c?.shot || !cutsceneOn(c, run.clock, t, run.you)) return null;
+	const foe = foeById(run, c.shot.foe);
+	if (!foe) return null;
+	const at = {
+		x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
+		y: foe.before.y + (foe.position.y - foe.before.y) * alpha,
+		z: foe.before.z + (foe.position.z - foe.before.z) * alpha
+	};
+	return shotView(c.shot.eye, at);
 }

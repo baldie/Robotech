@@ -76,6 +76,7 @@ import { createLiftButtonsView } from './liftButtonsView';
 import { buttonPanel } from '../../core/city/liftButtons';
 import { DOOR_CUTS } from './index';
 import { createInsideViews, viewsShare } from './insideViews';
+import type { StreamPoint } from './interiorFocus';
 import type { AllInsides } from './allInsides';
 import type { CeilingLights } from '../../core/city/ceilingLights';
 import { cityLookOf } from './haze';
@@ -198,8 +199,18 @@ export interface FootStage {
 	 * This frame: the pilot drawn at `pilot` (between steps), or null with the
 	 * pilot in the machine, which puts everything away. Returns the camera.
 	 * `ownEyes`: in first person it is this camera that draws, so the pilot does not (#3396).
+	 * `streamAt` (#4566): where human-scale interiors, street doors, shutters, lift doors and
+	 * pickups stream from — omitted uses `pilot`, a `StreamPoint` follows a watched teammate on
+	 * foot/in a car (even when `pilot` is null or downed elsewhere), and `null` clears foot-scale
+	 * staging while keeping `pilot` drawn (watching a teammate in a Veritech).
 	 */
-	frame(pilot: Pilot | null, dtMs: number, zoom?: CameraZoom, ownEyes?: boolean): ChaseView | null;
+	frame(
+		pilot: Pilot | null,
+		dtMs: number,
+		zoom?: CameraZoom,
+		ownEyes?: boolean,
+		streamAt?: StreamPoint | null
+	): ChaseView | null;
 	/**
 	 * A doll the run picked up at `at` (#2425, core/run `pickedUp`): its burst,
 	 * drawn on the next frame on foot. Render only: the step took it.
@@ -431,6 +442,8 @@ export function createFootStage(
 	let camera: FootView | null = null;
 	/** The pilot is out: what is round them is on show. */
 	let out = false;
+	/** Interiors, street door cuts, shutters or lift doors are active for an on-foot focus. */
+	let staged = false;
 	let building = -1;
 	// The shutters (#420): their state, and one mesh of them, made with the stage.
 	const shutterMax = lowPower ? SHUTTERS.maxLowPower : SHUTTERS.max;
@@ -488,7 +501,7 @@ export function createFootStage(
 		return best;
 	}
 
-	function putAway() {
+	function clearPilot() {
 		pilotView?.show(null);
 		carView?.frame(null);
 		rideY = null;
@@ -518,6 +531,15 @@ export function createFootStage(
 		guardT = 0;
 		carryK = carrying ? 1 : 0;
 		floor = null;
+		trip = null;
+		car = null;
+		aimed = -1;
+		buttonsView?.frame(null, null);
+		camera = null;
+		out = false;
+	}
+
+	function clearSurroundings() {
 		pickupView?.frame([], 0, eye, right, up);
 		building = -1;
 		lobbies = [];
@@ -534,16 +556,212 @@ export function createFootStage(
 		farDoors?.near(new Set());
 		sounds = [];
 		chimes = [];
-		trip = null;
 		car = null;
 		aimed = -1;
+		aboard = false;
 		buttonsView?.frame(null, null);
+		carView?.frame(null);
 		liftDoors?.reset();
 		liftLeaves?.frame([]);
 		liftView?.frame([], '');
 		indicator = '';
-		camera = null;
-		out = false;
+		staged = false;
+	}
+
+	function putAway() {
+		clearPilot();
+		clearSurroundings();
+	}
+
+	/**
+	 * Streams building interiors, street door cuts, shutters, lift doors and pickups
+	 * round `focus` (#410, #420, #465, #629, #4566). When `localPilot` is non-null
+	 * (the local player on foot, not spectating), also drives local lift car rides and button aim.
+	 */
+	function stepSurroundings(focus: StreamPoint, dtMs: number, localPilot: Pilot | null) {
+		staged = true;
+		const { x, y, z, headY } = focus;
+		const activeTrip = localPilot ? trip : null;
+		// The shutters' triangles come out of the lobbies' (#420): together, under the line.
+		const lobbyCap =
+			(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
+			(shutterView?.triangles ?? 0) -
+			(liftLeaves?.triangles ?? 0) -
+			(liftView?.triangles ?? 0) -
+			(carView?.shown ? carView.triangles : 0) -
+			(buttonsView?.triangles ?? 0) -
+			reserve;
+		let door: { id: number; door: StreetDoor } | null;
+		// The office floor drawn is the one the head is on (#1862), never the camera's.
+		views.stand(headY);
+		const t0 = performance.now();
+		if (all) {
+			// Every building inside (#629): the one at hand furnished, the rest drawn whole round it.
+			door = nearestDoor(x, y, z);
+			const on = world.at(x, z);
+			building = pickBuilding(on, door?.id ?? null);
+			// The lobbies picked as #410's only for their doors, cut open below: their buildings are drawn whole.
+			lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
+			all.frame(x, y, z, budget, building, [], lobbyCap);
+		} else {
+			// Stream the insides round the focus (#410): what is near is built ahead, a slice at a time.
+			world.interiors.focus(x, z);
+			world.interiors.step(budget / 2);
+			// The building it is in, else the one whose door is near.
+			door = nearestDoor(x, y, z);
+			const on = world.at(x, z);
+			building = pickBuilding(on, door?.id ?? null);
+			// And the lobbies of the buildings round about, their street doors open (#410).
+			lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
+			views.frame(
+				building,
+				lobbies,
+				viewsShare(budget, performance.now() - t0),
+				undefined,
+				lobbyCap
+			);
+		}
+		// What is left of the frame's few milliseconds: the offices and protoculture of the
+		// buildings near, worked out ahead, so walking into one never stalls on them (#675).
+		warmAround(world.interiors, protoculture, x, y, z, budget - (performance.now() - t0), {
+			offices
+		});
+		const at = door && door.id === building && views.shown(building) ? door.door : null;
+		const cuts = pickCuts(
+			world.interiors,
+			x,
+			z,
+			at,
+			lobbies.filter((id) => views.shown(id)),
+			DOOR_CUTS
+		);
+		if (city.doors) city.doors(cuts);
+		else city.door?.(cuts[0] ?? null);
+		// The shutters in the street doors round about (#420): the cut ones always.
+		if (doors && shutterView) {
+			const cut = new Set(cuts.map(shutterKey));
+			// A party-wall doorway (#1065) stands open: no shutter.
+			const near: ShutterNear[] = world.interiors
+				.doorsNear(x, z, SHUTTERS.reach)
+				.filter((n) => hasLeaves(n.door))
+				.map((n) => {
+					const key = shutterKey(n.door);
+					return { key, door: n.door, d: n.d, dy: Math.abs(n.door.y0 - y), cut: cut.has(key) };
+				});
+			const step = doors.step(near, dtMs, shutterMax);
+			// With the far doors (#923), the near shutter takes the doorway over from the one already there.
+			const drawn = farDoors ? step.drawn.map((d) => ({ ...d, alpha: 1 })) : step.drawn;
+			shutterView.frame(drawn);
+			farDoors?.near(new Set(drawn.slice(0, shutterMax).map((d) => d.key)));
+			sounds = step.sounds;
+		}
+		// The lift (#465): the building's, its doors on the floor, the ride's beats.
+		let liftHere: { lift: Lift; floor: number } | null = null;
+		chimes = [];
+		car = null;
+		let travelling = false;
+		aboard = false;
+		if (liftDoors && liftLeaves && liftView) {
+			const here = lift(activeTrip ? activeTrip.building : building);
+			const near: ShutterNear[] = [];
+			here?.stops.forEach((s) => {
+				const dy = Math.abs(s.y - y);
+				const d = toDoors(s, x, z);
+				if (dy > SHUTTERS.height || d > LOBBIES.close) return;
+				near.push({ key: shutterKey(s.door), door: s.door, d, dy, cut: true, shut: !!activeTrip });
+			});
+			const step = liftDoors.step(near, dtMs, LIFTS.slots);
+			// Between floors (#634): the car on its own, its doors shut, drawn over the slabs it passes.
+			travelling = !!activeTrip && carMoving(activeTrip) && !!here;
+			const drawn =
+				travelling && here && activeTrip
+					? [
+							{
+								key: 'car',
+								door: { ...here.stops[activeTrip.from]!.door, y0: y, y1: y + LIFTS.height },
+								open: 0,
+								alpha: 1
+							}
+						]
+					: step.drawn;
+			liftLeaves.frame(drawn);
+			// The box over the doors (#571): the floor the car is at, counting as it travels.
+			const floor = here ? floorAt(here, y) : -1;
+			indicator = drawn.length ? (here?.stops[floor]?.label ?? '') : '';
+			liftView.frame(drawn, indicator);
+			sounds = doors ? [...sounds, ...step.sounds] : step.sounds;
+			// Its doors opening on the floor (#867): called, or the car arrived where it was sent.
+			chimes = liftChimes(step.sounds);
+			// In the car, stopped (#571): the buttons take the reticle (local pilot only).
+			const at = localPilot && here && !activeTrip ? carStop(here, x, y, z) : -1;
+			car = localPilot && here && at >= 0 ? { lift: here, at } : null;
+			liftHere = drawn.length && here && floor >= 0 ? { lift: here, floor } : null;
+			// Aboard (#634): in the car, stopped or riding (local pilot only).
+			aboard = !!localPilot && !!here && (at >= 0 || rideY !== null);
+			const group = travelling ? CAR_GROUP : WORLD_GROUP;
+			liftLeaves.group(group);
+			liftView.group(group);
+			buttonsView?.group(group);
+			carView?.frame(
+				travelling && here && activeTrip
+					? {
+							lift: here,
+							from: activeTrip.from,
+							y,
+							plan: world.interiors.peek(here.id)?.floors[activeTrip.from]?.plan ?? 'open'
+						}
+					: null
+			);
+		}
+		// The buttons on the car's wall (#577), on the floor the car is at, and the one the reticle is on.
+		if (buttonsView) {
+			const panel = liftHere
+				? buttonPanel(liftHere.lift, liftHere.floor, travelling ? y : undefined)
+				: null;
+			// The very button the step's use press takes (#2430).
+			aimed = localPilot && car ? aimedStop(car.lift, car.at, localPilot, tuning) : -1;
+			buttonsView.frame(
+				panel,
+				panel && liftHere
+					? {
+							labels: liftHere.lift.stops.map((s) => s.label),
+							here: liftHere.floor,
+							aimed,
+							moving: !!activeTrip
+						}
+					: null
+			);
+		}
+		const cam = scene.activeCamera;
+		if (protoculture && cam) {
+			// Protoculture (#361): picked up within reach; the building's own are drawn.
+			// With the Endless economy (#1822) a doll's size shows its worth.
+			pickupView ??= createPickupView(
+				scene,
+				look,
+				protoculture.economy ? (p) => dollScale(p.id, true) : null
+			);
+			for (const p of bursts) pickupView.burst(p.x, p.y, p.z);
+			bursts.length = 0;
+			const view = cam.getViewMatrix().m;
+			right.set(view[0]!, view[4]!, view[8]!);
+			up.set(view[1]!, view[5]!, view[9]!);
+			eye.copyFrom(cam.globalPosition);
+			// And what a fallen building threw onto its rubble (#531), nearest first, as the slots allow.
+			const own = building >= 0 ? protoculture.left(building) : [];
+			// And the rooftop dolls near (#1822), on their roofs.
+			const loose = [
+				...protoculture.loose(x, z, LOOSE_REACH),
+				...protoculture.high(x, z, LOOSE_REACH).filter((p) => !own.includes(p))
+			];
+			pickupView.frame(
+				loose.length ? [...own, ...loose].slice(0, PICKUP_SLOTS) : own,
+				dtMs,
+				eye,
+				right,
+				up
+			);
+		}
 	}
 
 	return {
@@ -655,11 +873,16 @@ export function createFootStage(
 		get hips() {
 			return pilotView?.hips() ?? null;
 		},
-		frame(pilot, dtMs, zoom, ownEyes = true) {
+		frame(pilot, dtMs, zoom, ownEyes = true, streamAt) {
 			if (!pilot) {
-				// In the machine a doll's burst is not drawn (#2425): the hand's take has its word.
-				bursts.length = 0;
-				if (out || building >= 0) putAway();
+				if (out) clearPilot();
+				if (streamAt) {
+					stepSurroundings(streamAt, dtMs, null);
+				} else {
+					// In the machine a doll's burst is not drawn (#2425): the hand's take has its word.
+					bursts.length = 0;
+					if (staged || building >= 0) clearSurroundings();
+				}
 				// In it already, and drawn on the way up (#4084).
 				const up = climber.step(machine, null, dtMs);
 				const seen = up && onFeet && !(zoom?.firstPerson && ownEyes);
@@ -668,7 +891,6 @@ export function createFootStage(
 				climbsIn = !!seen;
 				return null;
 			}
-			const cam = scene.activeCamera;
 			out = true;
 			pilotView ??= createPilotView(scene, cityLookOf(scene), pilotModel, {
 				shadow: pilotShadow,
@@ -757,136 +979,12 @@ export function createFootStage(
 				// `?pilotlean=off`: upright from the hips, whichever way it goes.
 				if (!pilotLean) poses = { ...poses, ahead: 0, left: 0, bank: 0 };
 			}
-			// The shutters' triangles come out of the lobbies' (#420): together, under the line.
-			const lobbyCap =
-				(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
-				(shutterView?.triangles ?? 0) -
-				(liftLeaves?.triangles ?? 0) -
-				(liftView?.triangles ?? 0) -
-				(carView?.shown ? carView.triangles : 0) -
-				(buttonsView?.triangles ?? 0) -
-				reserve;
-			let door: { id: number; door: StreetDoor } | null;
-			// The office floor drawn is the one the head is on (#1862), never the camera's.
-			views.stand(lookFrom(pilot, tuning).head.y);
-			const t0 = performance.now();
-			if (all) {
-				// Every building inside (#629): the one the pilot is at furnished, the rest drawn whole round it.
-				door = nearestDoor(x, y, z);
-				const on = world.at(x, z);
-				building = pickBuilding(on, door?.id ?? null);
-				// The lobbies picked as #410's only for their doors, cut open below: their buildings are drawn whole.
-				lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
-				all.frame(x, y, z, budget, building, [], lobbyCap);
-			} else {
-				// Stream the insides round the pilot (#410): what is near is built ahead, a slice at a time.
-				world.interiors.focus(x, z);
-				world.interiors.step(budget / 2);
-				// The building the pilot is in, else the one whose door is near.
-				door = nearestDoor(x, y, z);
-				const on = world.at(x, z);
-				building = pickBuilding(on, door?.id ?? null);
-				// And the lobbies of the buildings round about, their street doors open (#410).
-				lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
-				views.frame(
-					building,
-					lobbies,
-					viewsShare(budget, performance.now() - t0),
-					undefined,
-					lobbyCap
-				);
-			}
-			// What is left of the frame's few milliseconds: the offices and protoculture of the
-			// buildings near, worked out ahead, so walking into one never stalls on them (#675).
-			warmAround(world.interiors, protoculture, x, y, z, budget - (performance.now() - t0), {
-				offices
-			});
-			const at = door && door.id === building && views.shown(building) ? door.door : null;
-			const cuts = pickCuts(
-				world.interiors,
-				x,
-				z,
-				at,
-				lobbies.filter((id) => views.shown(id)),
-				DOOR_CUTS
-			);
-			if (city.doors) city.doors(cuts);
-			else city.door?.(cuts[0] ?? null);
-			// The shutters in the street doors round about (#420): the cut ones always.
-			if (doors && shutterView) {
-				const cut = new Set(cuts.map(shutterKey));
-				// A party-wall doorway (#1065) stands open: no shutter.
-				const near: ShutterNear[] = world.interiors
-					.doorsNear(x, z, SHUTTERS.reach)
-					.filter((n) => hasLeaves(n.door))
-					.map((n) => {
-						const key = shutterKey(n.door);
-						return { key, door: n.door, d: n.d, dy: Math.abs(n.door.y0 - y), cut: cut.has(key) };
-					});
-				const step = doors.step(near, dtMs, shutterMax);
-				// With the far doors (#923), the near shutter takes the doorway over from the one already there.
-				const drawn = farDoors ? step.drawn.map((d) => ({ ...d, alpha: 1 })) : step.drawn;
-				shutterView.frame(drawn);
-				farDoors?.near(new Set(drawn.slice(0, shutterMax).map((d) => d.key)));
-				sounds = step.sounds;
-			}
-			// The lift (#465): the building's, its doors on the pilot's floor, the ride's beats.
-			let liftHere: { lift: Lift; floor: number } | null = null;
-			chimes = [];
-			car = null;
-			let travelling = false;
-			aboard = false;
-			if (liftDoors && liftLeaves && liftView) {
-				const here = lift(trip ? trip.building : building);
-				const near: ShutterNear[] = [];
-				here?.stops.forEach((s) => {
-					const dy = Math.abs(s.y - y);
-					const d = toDoors(s, x, z);
-					if (dy > SHUTTERS.height || d > LOBBIES.close) return;
-					near.push({ key: shutterKey(s.door), door: s.door, d, dy, cut: true, shut: !!trip });
-				});
-				const step = liftDoors.step(near, dtMs, LIFTS.slots);
-				// Between floors (#634): the car on its own, its doors shut, drawn over the slabs it passes.
-				travelling = !!trip && carMoving(trip) && !!here;
-				const drawn =
-					travelling && here && trip
-						? [
-								{
-									key: 'car',
-									door: { ...here.stops[trip.from]!.door, y0: y, y1: y + LIFTS.height },
-									open: 0,
-									alpha: 1
-								}
-							]
-						: step.drawn;
-				liftLeaves.frame(drawn);
-				// The box over the doors (#571): the floor the car is at, counting as it travels.
-				const floor = here ? floorAt(here, y) : -1;
-				indicator = drawn.length ? (here?.stops[floor]?.label ?? '') : '';
-				liftView.frame(drawn, indicator);
-				sounds = doors ? [...sounds, ...step.sounds] : step.sounds;
-				// Its doors opening on the pilot's floor (#867): called, or the car arrived where it was sent.
-				chimes = liftChimes(step.sounds);
-				// In the car, stopped (#571): the buttons take the reticle.
-				const at = here && !trip ? carStop(here, x, y, z) : -1;
-				car = here && at >= 0 ? { lift: here, at } : null;
-				liftHere = drawn.length && here && floor >= 0 ? { lift: here, floor } : null;
-				// Aboard (#634): in the car, stopped or riding.
-				aboard = !!here && (at >= 0 || rideY !== null);
-				const group = travelling ? CAR_GROUP : WORLD_GROUP;
-				liftLeaves.group(group);
-				liftView.group(group);
-				buttonsView?.group(group);
-				carView?.frame(
-					travelling && here && trip
-						? {
-								lift: here,
-								from: trip.from,
-								y,
-								plan: world.interiors.peek(here.id)?.floors[trip.from]?.plan ?? 'open'
-							}
-						: null
-				);
+			const focus: StreamPoint | null =
+				streamAt === undefined ? { x, y, z, headY: lookFrom(pilot, tuning).head.y } : streamAt;
+			if (focus) stepSurroundings(focus, dtMs, streamAt === undefined ? pilot : null);
+			else {
+				if (staged || building >= 0) clearSurroundings();
+				aboard = false;
 			}
 			// In the tram (#932) too.
 			if (inTram) aboard = true;
@@ -1018,54 +1116,6 @@ export function createFootStage(
 				);
 			const k = swing * swing * (3 - 2 * swing);
 			const view = k > 0 ? blendViews(camera, carCamera(pilot, tuning), k) : camera;
-			// The buttons on the car's wall (#577), on the floor the car is at, and the one the reticle is on.
-			if (buttonsView) {
-				const panel = liftHere
-					? buttonPanel(liftHere.lift, liftHere.floor, travelling ? y : undefined)
-					: null;
-				// The very button the step's use press takes (#2430).
-				aimed = car ? aimedStop(car.lift, car.at, pilot, tuning) : -1;
-				buttonsView.frame(
-					panel,
-					panel && liftHere
-						? {
-								labels: liftHere.lift.stops.map((s) => s.label),
-								here: liftHere.floor,
-								aimed,
-								moving: !!trip
-							}
-						: null
-				);
-			}
-			if (protoculture && cam) {
-				// Protoculture (#361): picked up within reach; the building's own are drawn.
-				// With the Endless economy (#1822) a doll's size shows its worth.
-				pickupView ??= createPickupView(
-					scene,
-					look,
-					protoculture.economy ? (p) => dollScale(p.id, true) : null
-				);
-				for (const p of bursts) pickupView.burst(p.x, p.y, p.z);
-				bursts.length = 0;
-				const view = cam.getViewMatrix().m;
-				right.set(view[0]!, view[4]!, view[8]!);
-				up.set(view[1]!, view[5]!, view[9]!);
-				eye.copyFrom(cam.globalPosition);
-				// And what a fallen building threw onto its rubble (#531), nearest first, as the slots allow.
-				const own = building >= 0 ? protoculture.left(building) : [];
-				// And the rooftop dolls near (#1822), on their roofs.
-				const loose = [
-					...protoculture.loose(x, z, LOOSE_REACH),
-					...protoculture.high(x, z, LOOSE_REACH).filter((p) => !own.includes(p))
-				];
-				pickupView.frame(
-					loose.length ? [...own, ...loose].slice(0, PICKUP_SLOTS) : own,
-					dtMs,
-					eye,
-					right,
-					up
-				);
-			}
 			return view;
 		},
 		burst(at) {

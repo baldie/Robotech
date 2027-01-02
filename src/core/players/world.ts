@@ -526,20 +526,23 @@ function othersOf(
 /** Everybody who is not MIA, as the foes read them (#3031), `still` those nobody steps. */
 export function aroundOf(
 	world: World,
-	rules: Pick<RunRules, 'spare'>,
+	rules: Pick<RunRules, 'spare' | 'drive'>,
 	still: ReadonlySet<PlayerId> = NOBODY
 ): readonly Around[] {
 	return Object.keys(world.players).flatMap((id) => {
 		const p = world.players[id]!;
 		if (p.mia) return [];
 		const safe = still.has(id) || arriving(p) || (!!p.card && cardHolds(p.card));
-		const quarry = quarryOf(seatOf(world, id), rules.spare?.tuning);
+		const seat = seatOf(world, id);
+		const quarry = quarryOf(seat, rules.spare?.tuning);
+		const armoured = !!rules.drive?.code.inArmour(seat.drive);
 		const flies = airborne(p.alphaFlight);
 		return [
 			{
 				...{ id, quarry },
 				...(safe ? { safe: true as const } : {}),
-				...(flies ? { flies } : {})
+				...(flies ? { flies } : {}),
+				...(armoured ? { armoured } : {})
 			}
 		];
 	});

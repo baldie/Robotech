@@ -18,6 +18,7 @@ import {
 	pickMouseAim,
 	pickMouseFire,
 	pickMouseTurn,
+	rayAim,
 	screenToAim,
 	type Lens
 } from './aim';
@@ -100,6 +101,36 @@ describe('aimRay (#397)', () => {
 		const tilt = Math.atan2(5, 50);
 		const level = aimRay(eye, down, { x: 0, y: Math.tan(tilt) }).direction;
 		expect(level.y).toBeCloseTo(0, 9);
+	});
+});
+
+describe('rayAim (#4580)', () => {
+	it('is the inverse of aimRay on level, tilted and turned cameras', () => {
+		const cameras = [
+			{ eye, target: ahead },
+			{ eye, target: { x: 0, y: 5, z: 50 } },
+			{ eye, target: { x: 30, y: 24, z: 40 } },
+			{ eye: { x: -12, y: 8, z: 15 }, target: { x: 20, y: 2, z: -18 } }
+		];
+		const points = [
+			{ x: 0, y: 0 },
+			{ x: 0, y: 0.12 },
+			{ x: -0.25, y: 0.31 },
+			{ x: 0.4, y: -0.18 }
+		];
+		for (const cam of cameras)
+			for (const p of points) {
+				const { direction } = aimRay(cam.eye, cam.target, p);
+				const back = rayAim(cam.eye, cam.target, direction);
+				expect(back).not.toBeNull();
+				expect(back!.x).toBeCloseTo(p.x, 9);
+				expect(back!.y).toBeCloseTo(p.y, 9);
+			}
+	});
+
+	it('returns null for rays behind or perpendicular to the camera', () => {
+		expect(rayAim(eye, ahead, { x: 0, y: 0, z: -1 })).toBeNull();
+		expect(rayAim(eye, ahead, { x: 1, y: 0, z: 0 })).toBeNull();
 	});
 });
 

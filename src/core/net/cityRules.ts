@@ -59,7 +59,7 @@ import { houseIndoors, type Indoors } from '../earth/indoors';
 import { peekInsides, pickSearchEye, type PeekInsides } from '../earth/peek';
 import { boxOf, furnitureBoxes, planFurniture } from '../onfoot/furniture';
 import { pickShelves, shelvesOf } from '../onfoot/shelfGoods';
-import { pickScout, scoutWorld, startScouts } from '../earth/scout';
+import { pickLeadClaw, pickScout, scoutWorld, startScouts } from '../earth/scout';
 import { SCRAP } from '../earth/scrap';
 import { clearGround, wreckPlace } from '../earth/lastWreck';
 import { houseParts, scrapPlaces } from '../earth/scrapPlaces';
@@ -606,6 +606,8 @@ function scoutRules(
 	const peek = pickSearchEye(search) ? { peek: insides } : {};
 	// Bleeding, and limping once badly hurt (#3236, Experimental): off, none do either.
 	const bleeds = pickInvidBleed(search) ? { bleeds: true as const } : {};
+	// Early lead claw at a speeding quarry (#4574, standard): `?leadclaw=off` brings back today's claw.
+	const leadClaw = pickLeadClaw(search) ? {} : { leadClaw: false as const };
 	// Soldiers among them (#3424, Experimental): off, none come.
 	const some = pickBigger(search) !== 'off';
 	// ...and the Shock Troopers (#3425), the Enforcer (#3426) and the Royal Command Battloid (#3432).
@@ -623,7 +625,12 @@ function scoutRules(
 	const indoors = some ? { indoors: rooms } : {};
 	// The Regis (#3916) speaks through one of them at a time.
 	const regis = REGIS_CODE;
-	return { world: { ...world, ...peek, ...bleeds, ...indoors }, start, ...soldiers, regis };
+	return {
+		world: { ...world, ...peek, ...bleeds, ...leadClaw, ...indoors },
+		start,
+		...soldiers,
+		regis
+	};
 }
 
 /** The Invid hive (#4365, Experimental `?alphahives=on`), where the town has one and there are Invid to guard it. */
@@ -869,6 +876,7 @@ function footRules(
 						const slide = !!bike && pickBrakeSlide(search);
 						const thrown = !!bike && pickThrown(search);
 						const saddleDrop = !!bike && pickSaddleDrop(search);
+						const armourHop = !bike || driveCode.pickArmourHop(search);
 						const moves = wheelie || skid || bootDrop || slide || thrown || saddleDrop;
 						return air && gasButton && foldGas && !moves && !bike
 							? driveCode.DRIVE
@@ -877,6 +885,18 @@ function footRules(
 									air,
 									gasButton,
 									foldGas,
+									// Cyclone armour immediate landing jumps & air speed cap (#4573; `?armourhop=off`): off, 10 m/s knee bend and uncapped air strafe-jumping.
+									...(armourHop
+										? {}
+										: {
+												classes: {
+													...driveCode.DRIVE.classes,
+													cyclone: {
+														...driveCode.DRIVE.classes.cyclone,
+														armour: driveCode.oldArmourJump(driveCode.ARMOUR)
+													}
+												}
+											}),
 									// The Cyclone's wheelie (#3235, #3378; `?wheelie=off`): off, both its wheels stay down.
 									...(wheelie ? { wheelie: WHEELIE } : {}),
 									// Skid into armour (#3372; `?skid=off`): off, it brakes before it stands up.

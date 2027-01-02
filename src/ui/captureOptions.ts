@@ -55,7 +55,7 @@ const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(
  * no entry. One missing here is counted as "not shown", never copied.
  */
 export const LINK_SWITCHES = list(`
-	acquire acunits aiedit alphahives aim aimarc aimhelp airrush alertsfx ambience announce armour armourfall armourjets armourmoves armoursalvo arrival at atrium
+	acquire acunits aiedit alphahives aim aimarc aimhelp airrush alertsfx ambience announce armour armourfall armourhop armourjets armourmoves armoursalvo arrival at atrium
 	autopilot avenue bakedcollision barragewarn battle battloidmoves battloidpace bay beacon beaconcut beaconfire
 	beaconpose beam beams bigboom bigger billboard biome biomecard birds boomat boostwake bootdrop bossmoves bosszoom
 	brakeslide breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm
@@ -67,7 +67,7 @@ export const LINK_SWITCHES = list(`
 	footwork fps fullmsg gear glass glassfix glaughop glyphs grapple gravity guardian gunbrass gunfx gunstance
 	hand handjobs harm headlook hear highground holddress hop hopcracks hulledge hullrow hulls impactsfx
 	insidesmoke interior interiors intro intruder invidbleed invidpose jumpsfx kit kithud kitshow landing landmarks
-	lanterns lasers learned liftdeckaudio light lightsout lookaround looktilt lootbeam meterbg meters miahush
+	lanterns lasers leadclaw learned liftdeckaudio light lightsout lookaround looktilt lootbeam meterbg meters miahush
 	miaturn missiles mission motes mouseaim mousefire mouseturn mpchat mpchatdemo mpghosts mphost mplobbydemo muffle
 	newsfx occlusion office overheat panes perf pickupword pilot pilotlean pilotshadow pitch pods
 	podstep podwalk poseat posecount posespeed poseview posewalk precompile prefabdoors protoculture radarfoes radarloot radarmap radarzoom

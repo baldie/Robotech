@@ -163,7 +163,7 @@ describe('Boot drop (#3585)', () => {
 	});
 
 	it('kills a Scout from a rooftop drop too, while a small drop under ARMOUR.jump.hard does not kill or knock back', () => {
-		// Soft drop: 1.2 m to street -> sqrt(2 * 30 * 1.2) = 8.5 m/s < ARMOUR.jump.hard (10 m/s).
+		// Soft drop: 1.2 m to street -> sqrt(2 * 30 * 1.2) = 8.5 m/s < ARMOUR.jump.hard (15 m/s).
 		// Keep the two Scouts > 3.6 m apart so scoutsApart does not shove either of them.
 		const softScout = scoutAt(world, { x: OPEN.x + 1.9, z: OPEN.z }, -Math.PI / 2, 1);
 		const softNear = scoutAt(world, { x: OPEN.x - 3.6, z: OPEN.z }, Math.PI / 2, 2);
@@ -195,7 +195,7 @@ describe('Boot drop (#3585)', () => {
 			}
 			throw new Error(`held ${held} ticks: never landed`);
 		};
-		// 17, 50, 133 and 150 ms: the last three land harder than the landing pose needs.
+		// 17, 50, 133 and 150 ms: all stay under BOOT_DROP.hard (15 m/s) and land ready (#4573).
 		for (const held of [1, 3, 8, 9]) {
 			const { scouts } = hop(held);
 			expect(scouts.map(scoutUp), `held ${held} ticks: nobody crushed`).toEqual([true, true]);
@@ -204,7 +204,8 @@ describe('Boot drop (#3585)', () => {
 				`held ${held} ticks: nobody thrown back`
 			).toEqual([undefined, undefined]);
 		}
-		expect(hop(8).speed).toBeGreaterThan(ARMOUR.jump.hard);
+		expect(hop(8).speed).toBeGreaterThan(10);
+		expect(hop(8).speed).toBeLessThan(BOOT_DROP.hard);
 
 		const full = hop(40);
 		expect(full.scouts.map(scoutUp)).toEqual([false, true]);

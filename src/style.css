@@ -1633,6 +1633,42 @@ body.ended #carried {
 #victory .choices:empty {
 	display: none;
 }
+/* Victory and Run over (#4562): hide gameplay instruments, sights, marks, alerts,
+   Use prompts and thumb buttons while leaving Menu and Restart pass active. */
+body.victory #instruments,
+body.victory #sight,
+body.victory #blaster-sight,
+body.victory #reticle,
+body.victory #target,
+body.victory #lock,
+body.victory #machine-mark,
+body.victory .shop-mark,
+body.victory .alert-mark,
+body.victory .song-mark,
+body.victory #radar,
+body.victory #carried,
+body.victory #waves,
+body.victory #barrage-alert,
+body.victory #hangar-raid-alert,
+body.victory #mission-line,
+body.victory #tank-words,
+body.victory #pickup-word,
+body.victory #repair-ring,
+body.victory #repair-radial,
+body.victory #use-hold,
+body.victory #speed-lines,
+body.victory #transform,
+body.victory #battloid,
+body.victory #fire,
+body.victory #missile,
+body.victory #hop,
+body.victory #crouch,
+body.victory #exit,
+body.victory #drop,
+body.victory #drive,
+body.victory #gas {
+	visibility: hidden;
+}
 /* The high score's name entry (#1589): over the MIA or Run over screen, centred. */
 #name-entry {
 	position: fixed;
