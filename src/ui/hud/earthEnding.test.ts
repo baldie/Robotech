@@ -359,6 +359,22 @@ describe('Earth ending flow (#3411)', () => {
 		expect(ending.open).toBe(false);
 	});
 
+	it('offers Return to Title beside Try again, with the board off, and it goes to the title (#4507)', async () => {
+		const { ending, hud, onTitle } = setup({
+			fetch: (async () => Promise.reject(new TypeError('offline'))) as Fetch
+		});
+		ending.startOver({ ...WON, why: 'mia', wave: 2, score: 2500 });
+		await flush();
+		const scores = hud.all((e) => e.id === 'earth-scores')[0]!;
+		const labels = scores
+			.all((e) => e.dataset['choice'] === 'title' || e.dataset['choice'] === 'return')
+			.map((e) => e.textContent);
+		expect(labels).toContain('Try again');
+		expect(labels).toContain('Return to Title');
+		scores.all((e) => e.dataset['choice'] === 'return')[0]!.fire('click');
+		expect(onTitle).toHaveBeenCalledTimes(1);
+	});
+
 	it('skips the credits roll on keyboard press, touch/pointer tap, or fresh gamepad button press', async () => {
 		// Keyboard skip
 		const kb = setup();
@@ -635,7 +651,9 @@ describe('Speedrun on Earth scores screen (#3750)', () => {
 		// Skip name entry, then use gamepad down + confirm to reach Fastest runs tab.
 		scores.all((e) => e.dataset['choice'] === 'skip')[0]!.fire('click');
 		ending.pollPads([pad([])]);
-		ending.pollPads([pad([13])]); // D-pad down cycles from titleBtn -> speedTab
+		ending.pollPads([pad([13])]); // D-pad down: titleBtn -> returnBtn (#4507)
+		ending.pollPads([pad([])]);
+		ending.pollPads([pad([13])]); // and on from returnBtn -> speedTab
 		ending.pollPads([pad([])]);
 		ending.pollPads([pad([0])]); // A activates speedTab
 		const speedText = scores
