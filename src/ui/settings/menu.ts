@@ -83,6 +83,8 @@ export interface SettingsMenuOptions {
 	canOpen(via: MenuVia): boolean;
 	onOpen(): void;
 	onClose(): void;
+	/** Called synchronously right after closing the dialog to resume play (#4585). */
+	onResume?(): void;
 	/** The Graphics section (#2445), on every device. */
 	graphics: GraphicsOptions;
 	/** The Experimental section (#255); hidden when the registry is empty or the device locked (#1597). */
@@ -273,13 +275,14 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		onClose() {
 			opener.setAttribute('aria-expanded', 'false');
 			options.onClose();
-		}
+		},
+		...(options.onResume ? { onResume: options.onResume } : {})
 	});
 
 	opener.addEventListener('click', () => controller.show('button'));
-	resume.addEventListener('click', controller.hide);
+	resume.addEventListener('click', () => controller.hide());
 	endRun?.addEventListener('click', () => {
-		controller.hide();
+		controller.hide('end');
 		options.endRun?.end();
 	});
 	skipOpening?.addEventListener('click', () => {

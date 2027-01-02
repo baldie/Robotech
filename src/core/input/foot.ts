@@ -17,6 +17,7 @@
  * Every number here is a taste guess (pacing, ship-and-log).
  */
 import { clamp } from '../math';
+import type { InputDevice } from './intent';
 import type { FootIntent } from '../onfoot/pilot';
 
 export type { FootIntent };
@@ -107,6 +108,51 @@ export function unlockOnTouch(pointerType: string, locked: boolean): boolean {
 /** A click on the canvas asks for the lock only on foot, with the look on, and not already locked. */
 export function lockOnClick(onFoot: boolean, enabled: boolean, locked: boolean): boolean {
 	return onFoot && enabled && !locked;
+}
+
+/**
+ * Returning from a menu or chat (#4585): ask for the pointer lock back only on
+ * foot (incl. car, Cyclone and armour), with mouse look on, on mouse (never
+ * touch, #1474), and not already locked. Never in Fighter, Guardian or Battloid.
+ */
+export function lockOnResume(
+	onFoot: boolean,
+	enabled: boolean,
+	pointer: 'mouse' | 'touch' = 'mouse',
+	locked = false
+): boolean {
+	return onFoot && enabled && pointer === 'mouse' && !locked;
+}
+
+/**
+ * Whether "Click to look" should show (#4585): on foot with mouse look on,
+ * using mouse (never touch or an active gamepad), pointer unlocked, and in
+ * live play (no menu, overlay, cutscene or run-over screen).
+ */
+export function showLookPrompt(state: {
+	readonly onFoot: boolean;
+	readonly enabled: boolean;
+	readonly device: InputDevice;
+	readonly locked: boolean;
+	readonly live: boolean;
+}): boolean {
+	return state.onFoot && state.enabled && state.device === 'mouse' && !state.locked && state.live;
+}
+
+/**
+ * Whether losing pointer lock without the game asking should open the pause
+ * menu (#4585): in single player, on foot with mouse look on, on mouse and in
+ * live play. In a shared world it opens nothing (the screen shows only "Click
+ * to look").
+ */
+export function openMenuOnLookLost(state: {
+	readonly onFoot: boolean;
+	readonly enabled: boolean;
+	readonly pointer: 'mouse' | 'touch';
+	readonly shared: boolean;
+	readonly live: boolean;
+}): boolean {
+	return state.onFoot && state.enabled && state.pointer === 'mouse' && !state.shared && state.live;
 }
 
 /** A touch on foot shorter and stiller than this is a tap (#577): a use press, not a look. */

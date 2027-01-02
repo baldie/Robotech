@@ -502,6 +502,7 @@ describe('Victory and Run over screens disable gameplay HUD controls, Use prompt
 			'#hangar-raid-alert',
 			'#mission-line',
 			'#tank-words',
+			'#look-prompt',
 			'#pickup-word',
 			'#repair-ring',
 			'#repair-radial',
