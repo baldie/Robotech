@@ -24,6 +24,7 @@ import {
 	type StartPlace
 } from '../../core/startBiome';
 import { NO_SUCH_WAVE, readStartWave, startWaveRow } from '../../core/startWave';
+import { startAlphaRow } from '../../core/startAlpha';
 import { mountBuild } from './build';
 import { mountCustomMusic, type CustomMusicMenuOptions } from './customMusic';
 import { mountHiscores, type Fetch, type HiscoresSource } from './hiscores';
@@ -112,6 +113,9 @@ export interface DevOptions {
 	/** Start on Wave # (#4045) as stored when the page loaded: what is running. */
 	waveBooted: number;
 	saveWave(wave: number): void;
+	/** Start with Alpha Fighter (#4509) as stored when the page loaded: what is running. */
+	alphaBooted: boolean;
+	saveAlpha(on: boolean): void;
 	/** Frame capture (#1993, #2122) as stored when the page loaded: what is running. */
 	perfBooted: boolean;
 	savePerf(on: boolean): void;
@@ -436,8 +440,8 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 }
 
 /**
- * The Dev section (#2024, #2122, #2160): Start in biome picker, Frame capture
- * switch, Send timings to Mach (#3864) and Keep Protoculture full (#4044).
+ * The Dev section (#2024, #2122, #2160): Start in biome picker, Start on Wave #,
+ * Start with Alpha Fighter (#4509), Frame capture switch, Send timings to Mach (#3864) and Keep Protoculture full (#4044).
  * A tap stores the pick; the Reload button shows while the next boot would differ.
  */
 function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
@@ -448,6 +452,9 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	// Start on Wave # (#4045), a number typed.
 	const waveField = section.querySelector<HTMLInputElement>('#start-wave')!;
 	const waveAbout = section.querySelector<HTMLElement>('#start-wave-about')!;
+	const alphaButton = section.querySelector<HTMLButtonElement>('#start-alpha')!;
+	const alphaLamp = alphaButton.querySelector('b')!;
+	const alphaAbout = section.querySelector<HTMLElement>('#start-alpha-about')!;
 	const perfButton = section.querySelector<HTMLButtonElement>('#perf-capture')!;
 	const perfLamp = perfButton.querySelector('b')!;
 	const perfAbout = section.querySelector<HTMLElement>('#perf-capture-about')!;
@@ -460,6 +467,7 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	let stored = options.booted;
 	let perfStored = options.perfBooted;
 	let waveStored = options.waveBooted;
+	let alphaStored = options.alphaBooted;
 	let lastButton: HTMLElement = button;
 	section.hidden = !startBiomeShown(options.unlocked);
 	button.addEventListener('click', () => {
@@ -482,6 +490,12 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 	// Left on something that is no wave, or empty: back to the one that is picked. (Another tab blurs it, still active.)
 	waveField.addEventListener('blur', () => {
 		waveField.value = String(waveStored);
+		render();
+	});
+	alphaButton.addEventListener('click', () => {
+		alphaStored = !alphaStored;
+		options.saveAlpha(alphaStored);
+		lastButton = alphaButton;
 		render();
 	});
 	perfButton.addEventListener('click', () => {
@@ -522,12 +536,21 @@ function mountDev(dialog: HTMLDialogElement, options: DevOptions) {
 		const refused = !wave.locked && readStartWave(waveField.value) === null;
 		waveField.setAttribute('aria-invalid', String(refused));
 		waveAbout.textContent = refused ? NO_SUCH_WAVE : wave.about;
+		const alpha = startAlphaRow(
+			options.search,
+			{ biome: options.booted, alpha: options.alphaBooted },
+			{ biome: stored, alpha: alphaStored }
+		);
+		alphaButton.setAttribute('aria-checked', String(alpha.checked));
+		alphaButton.disabled = alpha.locked;
+		alphaLamp.textContent = alpha.checked ? 'On' : 'Off';
+		alphaAbout.textContent = alpha.about;
 		const perf = perfCaptureRow(options.search, options.perfBooted, perfStored);
 		perfButton.setAttribute('aria-checked', String(perf.checked));
 		perfButton.disabled = perf.locked;
 		perfLamp.textContent = perf.checked ? 'On' : 'Off';
 		perfAbout.textContent = perf.about;
-		const pending = row.pending || wave.pending || perf.pending;
+		const pending = row.pending || wave.pending || alpha.pending || perf.pending;
 		// Focus stays on the last-used control when the Reload button hides (#290).
 		if (!pending && reload.contains(document.activeElement)) lastButton.focus();
 		reload.hidden = !pending;

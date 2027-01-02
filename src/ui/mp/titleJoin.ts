@@ -496,6 +496,8 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 				if (client.you !== null && client.world !== null)
 					saveOwnSeat(globalThis.sessionStorage, { world: client.world, seat: client.you });
 				if (settled) return;
+				// Another world than the link's (#4563): a dropped connection must not lead to that one.
+				if (pickWorldParam(globalThis.location?.search ?? '') !== client.world) forgetInvite();
 				settled = true;
 				clearTimeout(wakeTimer);
 				const me = client.roster.find((r) => r.id === client.you);
@@ -655,11 +657,25 @@ export function mountTitleJoin(options: TitleJoinOptions): TitleJoinHandle {
 }
 
 /**
- * Leaves the active multiplayer world and returns to the title screen (#2213).
+ * Takes an invite link's `?world=` out of the address bar (#4563), which the
+ * next title would open by itself. Every other word of the link stays.
+ */
+function forgetInvite(): void {
+	const { location: at, history: past } = globalThis;
+	if (!at || !pickWorldParam(at.search)) return;
+	const url = new URL(at.href);
+	url.searchParams.delete('world');
+	past.replaceState(past.state, '', url);
+}
+
+/**
+ * Leaves the active multiplayer world, or its lobby (#4494), and returns to the
+ * title screen (#2213), and not by a link that leads straight back in (#4563).
  * The token stays in this tab: with the seat given up it gets nothing back but
  * who was missing in action, in the wave they were lost in (#3032).
  */
 export function leaveWorld(client: MpClient | null, returnToTitle: () => void): void {
+	forgetInvite();
 	client?.close();
 	returnToTitle();
 }

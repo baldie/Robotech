@@ -51,7 +51,7 @@ export function saveStartWave(store: Writes | null | undefined, wave: number): v
 }
 
 /** Whether `search` starts a run on Earth that has waves: earth/invidWaves `wavesOnEarth`, without its code in the boot chunk. */
-function earthRun(search: string): boolean {
+export function earthRun(search: string): boolean {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase() ?? '';
 	return pickBiome(search) === 'earth' && ['chase', 'yard', 'opening'].includes(at);
 }

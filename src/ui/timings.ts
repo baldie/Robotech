@@ -29,6 +29,7 @@ import { createLoadWatch } from '../core/timings/loads';
 import type { Vec3 } from '../core/math';
 import type { TimingsRecorder, TimingsStore } from '../core/timings/switch';
 import { isPhone } from '../render/devices/phone';
+import { timeChip } from '../render/chipSpeed';
 import { createSessionRecorder } from '../render/timingsRecorder';
 import { captureOptions, type BootedOptions } from './captureOptions';
 import { runningBuild } from './settings/build';
@@ -38,6 +39,8 @@ import { createTimingsQueue } from './timingsQueue';
 const BOOT_WAIT_MS = 15_000;
 /** Hidden with less play than this in the part, it is kept on the device and goes on when the tab is back. */
 const SEND_LEAST_S = 60;
+/** Runs of the chip's sum at the start, untimed: its first few are slow while the browser compiles it. */
+const CHIP_WARM_RUNS = 10;
 
 /** Whether the page was in the background before `ms`, where the browser keeps note of it (Chrome's do). */
 const awayBefore = (ms: number | null) =>
@@ -163,6 +166,8 @@ export function mountTimings(page: TimingsPage): TimingsRecorder {
 		return ns > 0 ? ns * 1e-6 : Number.NaN;
 	};
 
+	for (let i = 0; i < CHIP_WARM_RUNS; i++) timeChip();
+
 	let began = 0;
 	let interval = 0;
 	let drawing = 0;
@@ -183,6 +188,8 @@ export function mountTimings(page: TimingsPage): TimingsRecorder {
 				keep(full);
 				if (full) send();
 			}, 0);
+		// Between frames too, so it is in no frame's work; one short run at a time.
+		else if (recorder.wantsChip) setTimeout(() => recorder.chip(timeChip()), 0);
 	});
 
 	// A phone closes a hidden tab without a word: this may be the last chance.

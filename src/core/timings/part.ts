@@ -28,7 +28,7 @@ export const TIMINGS = {
 	/** The loads a part names. */
 	loads: 8,
 	/** A part's most bytes, as JSON. */
-	bytes: 24_576
+	bytes: 25_088
 } as const;
 
 /** Where the live game is served: the only pages that send, and the only origins the relay takes one from. */
@@ -122,6 +122,11 @@ export interface Stretch {
 	readonly fell: number | null;
 	/** As `PlayLook`'s: a stretch is of one run. */
 	readonly supply?: SupplyAt | null;
+	/**
+	 * How long a small fixed sum took between frames (render/chipSpeed), ms: the chip's own speed,
+	 * whatever the game was doing. A part from before it was sent has none, nor a stretch it was not timed in.
+	 */
+	readonly chip?: number;
 }
 
 /**
@@ -260,9 +265,10 @@ const isStretch = record<Stretch>(
 		gpu: measured,
 		bodies: listOf(oneOf(BODIES), BODIES.length),
 		drawn: text(/^\d{1,5}x\d{1,5}$/),
-		fell: or(null, whole(9999))
+		fell: or(null, whole(9999)),
+		chip: number(1000)
 	},
-	['supply']
+	['supply', 'chip']
 );
 const isLoad = record<Load>({
 	from: oneOf(LOADED_FROM),

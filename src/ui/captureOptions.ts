@@ -22,6 +22,7 @@ import {
 	startBiomeSearch,
 	type StartPlace
 } from '../core/startBiome';
+import { startAlphaSearch } from '../core/startAlpha';
 import { FIRST_WAVE, startWaveSearch } from '../core/startWave';
 import { GRAPHICS, graphicsRows, type GraphicsOff } from '../render/graphics';
 
@@ -43,6 +44,8 @@ export interface BootedOptions {
 	readonly startBiome: StartPlace;
 	/** Start on Wave # (#4045); absent, the first. */
 	readonly startWave?: number;
+	/** Start with Alpha Fighter (#4509); absent, off. */
+	readonly startAlpha?: boolean;
 }
 
 const list = (words: string): ReadonlySet<string> => new Set(words.trim().split(/\s+/));
@@ -74,7 +77,7 @@ export const LINK_SWITCHES = list(`
 	shopmark shotbleed shotblow shotbunch shotcam shotcarside shotcolony shotcrush shotdrive shotenforcer shotflower shotfoes shotgarage shotgrab shothangar shotholes shothull shotinvid shotkills
 	shotlift shotmastmarks shotmines shotpeek shotpilot shotregis shotroyal shotruin shotscrap shotsoldier shotsparks shotstore shotswarm shottrooper shottruck shotwrecks shudder shutters siege
 	signals signband skid skill skybattle slantroof smoketime songnote songrun songverb spacetransform
-	spacing spare sparehangar spareradar sparethrust sparewait storepause strafe supplies supplydraw supplyseed swarm tactics
+	spacing spare sparehangar spareradar sparethrust sparewait startalpha storepause strafe supplies supplydraw supplyseed swarm tactics
 	takeoffhint tapeshow telemetry thing tiltall timings tips touch trampose tramride treefire tunnel tvs unhangar
 	unstick usekey wave waves wheel wheelie whoosh windowsight wingsweep worldnoise wounded wreck
 `);
@@ -141,6 +144,8 @@ export function captureOptions(booted: BootedOptions): string {
 	const placed = startBiomeSearch(link, booted.startBiome);
 	if (startWaveSearch(placed, wave) !== placed)
 		parts.push(`Start on Wave #: ${wave} (?wave=${wave})`);
+	if (startAlphaSearch(placed, booted.startAlpha ?? false) !== startAlphaSearch(placed, false))
+		parts.push('Start with Alpha Fighter: On (?startalpha=on)');
 
 	const known = new Set([
 		...LINK_SWITCHES,
