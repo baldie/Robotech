@@ -221,7 +221,7 @@ describe('the marker (#4495)', () => {
 	it('starts on the campaign, and goes down the list and round', async () => {
 		const t = await title();
 		const seen = [t.on()];
-		for (let i = 0; i < 4; i++) {
+		for (let i = 0; i < 5; i++) {
 			t.press('down');
 			seen.push(t.on());
 		}
@@ -230,6 +230,7 @@ describe('the marker (#4495)', () => {
 			'City · In lobby',
 			'City · wave 3',
 			`+ ${NEW}`,
+			'Top scores',
 			'Single player campaign'
 		]);
 	});
@@ -284,7 +285,7 @@ describe('Tab on the title (#4495)', () => {
 	it('past the last thing comes round to the campaign, not back to where it left', async () => {
 		const t = await title();
 		t.press('up');
-		expect(t.on()).toContain(NEW);
+		expect(t.on()).toBe('Top scores');
 		// The game's canvas is next in the page, behind the title.
 		const canvas = doc.createElement('canvas');
 		doc.body.append(canvas);
@@ -378,7 +379,8 @@ describe('the list is never waited for, nor hidden (#4495)', () => {
 			'Single player campaign',
 			'City · In lobby · 2/8 · 0 ms',
 			'City · wave 3 · 4/8 · 0 ms',
-			`+ ${NEW}`
+			`+ ${NEW}`,
+			'Top scores'
 		]);
 	});
 
@@ -404,8 +406,8 @@ describe('the list is never waited for, nor hidden (#4495)', () => {
 		await t.again(null);
 		expect(t.on()).toContain('wave 3');
 		await t.again(null);
-		// The servers are gone, and the new one cannot be had: the campaign is all there is.
-		expect(t.on()).toBe('Single player campaign');
+		// The servers are gone, and the new one cannot be had: the marker goes to the nearest button left.
+		expect(t.on()).toBe('Top scores');
 	});
 
 	it('a full one is locked, and the marker goes past it', async () => {

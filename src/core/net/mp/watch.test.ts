@@ -1,5 +1,10 @@
 /** Whom a player who is missing in action watches, and from where (#3032; multiplayer spec section 8.2). */
 import { describe, expect, it } from 'vitest';
+import { boxCaster } from '../../camera/chase';
+import { cityVolume, HOLD_CLEARANCE, hullCast, keepInHull, nearestCast } from '../../camera/hull';
+import { holdClearance, isFootPose } from '../../camera/lens';
+import { citySim } from '../../city/simCity';
+import { defaultGrazeTuning } from '../../collision/graze';
 import { length, sub } from '../../math';
 import type { RemotePlayer } from './client';
 import type { Pose } from './messages';
@@ -119,5 +124,109 @@ describe('the eye behind them (#3032)', () => {
 		let last = next;
 		for (let i = 0; i < 300; i++) last = w.frame(frame({ others: [seat(2, about)] }))!;
 		expect(last.eye.z).toBeGreaterThan(line(2, 0).z);
+	});
+
+	it('uses footCast for a watched pilot or car and cast for a Veritech (#4565)', () => {
+		const car = {
+			key: 1,
+			seat: 'driver' as const,
+			pitch: 0,
+			roll: 0,
+			lift: 0,
+			health: 1,
+			dead: false,
+			blown: false
+		};
+		const clipAll = () => 1;
+		const open = () => null;
+
+		const pilot = eyeFor({ body: 'pilot' }, { cast: clipAll, footCast: open });
+		expect(length(sub(pilot.view.eye, pilot.view.target))).toBeCloseTo(
+			Math.hypot(WATCH.pilot.back, WATCH.pilot.up),
+			3
+		);
+
+		const driver = eyeFor({ body: 'pilot', car }, { cast: clipAll, footCast: open });
+		expect(length(sub(driver.view.eye, driver.view.target))).toBeCloseTo(
+			Math.hypot(WATCH.car.back, WATCH.car.up),
+			3
+		);
+
+		const craft = eyeFor({ body: 'craft' }, { cast: () => 12, footCast: open });
+		expect(length(sub(craft.view.eye, craft.view.target))).toBeLessThan(12);
+	});
+
+	it('keeps the camera behind a pilot on a street and a car on the road, seeing ahead (#4565)', () => {
+		const sim = citySim('', 1, { lowPower: false, graze: defaultGrazeTuning });
+		const vol = cityVolume(sim.layout);
+		const boxes = boxCaster(sim.solid);
+		const craftCast = nearestCast(boxes, hullCast(vol, HOLD_CLEARANCE.craft));
+		const footCast = nearestCast(boxes, hullCast(vol, HOLD_CLEARANCE.foot));
+		const car = {
+			key: 1,
+			seat: 'driver' as const,
+			pitch: 0,
+			roll: 0,
+			lift: 0,
+			health: 1,
+			dead: false,
+			blown: false
+		};
+
+		const xs = sim.layout.streets.filter((s) => s.axis === 'z').map((s) => s.at);
+		const zs = sim.layout.streets.filter((s) => s.axis === 'x').map((s) => s.at);
+		const crossings: { x: number; y: number; z: number }[] = [];
+		for (let xi = 0; xi < xs.length; xi += 2) {
+			for (let zi = 0; zi < zs.length; zi += 2) {
+				const x = xs[xi]!;
+				const z = zs[zi]!;
+				if (vol.depth({ x, y: 1, z }) < 1) continue;
+				const y = typeof sim.floor === 'function' ? sim.floor(x, z, 0) : sim.floor;
+				if (y < -0.5) continue;
+				crossings.push({ x, y, z });
+			}
+		}
+		expect(crossings.length).toBeGreaterThan(20);
+
+		for (const kind of ['pilot', 'car'] as const) {
+			const expectedBack = kind === 'car' ? WATCH.car.back : WATCH.pilot.back;
+			for (const at of crossings) {
+				const mate = seat(2, {
+					body: 'pilot',
+					...at,
+					qx: 0,
+					qy: 0,
+					qz: 0,
+					qw: 1,
+					...(kind === 'car' ? { car } : {})
+				});
+				const watchEye = createWatch().frame(
+					frame({ others: [mate], up: new Set([2]), cast: craftCast, footCast })
+				)!;
+				const gated = keepInHull(watchEye, vol, holdClearance(isFootPose(mate.pose)));
+				// Behind the teammate (facing +z -> camera at -z), seeing where they're going, not hanging overhead.
+				const behind = at.z - gated.eye.z;
+				const look = sub(gated.target, gated.eye);
+				const forwardCos = look.z / length(look);
+				expect(behind, `${kind} at (${at.x}, ${at.z})`).toBeCloseTo(at.z - watchEye.eye.z, 3);
+				expect(behind, `${kind} at (${at.x}, ${at.z})`).toBeGreaterThanOrEqual(
+					Math.abs(at.z) < 650 && Math.abs(at.x) < 1100 ? expectedBack - 0.5 : 4.5
+				);
+				expect(forwardCos, `${kind} look forward at (${at.x}, ${at.z})`).toBeGreaterThan(0.8);
+				expect(gated.eye.y, `${kind} at (${at.x}, ${at.z})`).toBeCloseTo(watchEye.eye.y, 3);
+				expect(vol.depth(gated.eye)).toBeGreaterThanOrEqual(HOLD_CLEARANCE.foot - 1e-3);
+			}
+		}
+
+		// Ground-floor indoor view (ceiling at y = 4 m): foot clearance must not lift eye.y above 4 m.
+		const indoorEye = {
+			eye: { x: 100, y: 2.8, z: 100 },
+			target: { x: 100, y: 1.4, z: 103 },
+			up: { x: 0, y: 1, z: 0 },
+			boomOrientation: { x: 0, y: 0, z: 0, w: 1 }
+		};
+		const indoorGated = keepInHull(indoorEye, vol, holdClearance(isFootPose({ body: 'pilot' })));
+		expect(indoorGated.eye.y).toBeLessThan(4);
+		expect(indoorGated.eye.y).toBeCloseTo(2.8, 3);
 	});
 });

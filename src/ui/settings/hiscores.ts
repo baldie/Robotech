@@ -227,20 +227,71 @@ const STATUS = {
 	emptyThree: 'No times from when Earth was three waves long'
 } as const;
 
+/** Status copy shared with the title's Top scores panel (#4496). */
+export const SCORE_STATUS = STATUS;
+
 /** What a board with nobody on it says. */
-const EMPTY: Readonly<Record<BoardList, string>> = {
+export const EMPTY_BOARD: Readonly<Record<BoardList, string>> = {
 	city: STATUS.empty,
 	earth: STATUS.empty,
 	speed8: STATUS.emptySpeed,
 	speed: STATUS.emptyThree
 };
 
+/** The four boards and their tab labels, in display order (#1589, #3750, #4358, #4496). */
+export const BOARD_TABS: readonly { readonly id: BoardList; readonly label: string }[] = [
+	{ id: 'city', label: 'City Section 2' },
+	{ id: 'earth', label: 'Earth' },
+	{ id: 'speed8', label: 'Fastest runs' },
+	{ id: 'speed', label: 'Fastest, 3 waves' }
+];
+
 export type HiscoresSource =
 	| string
 	| null
 	| { readonly urls: Readonly<Record<BoardList, string | null>>; readonly initial?: BoardList };
 
-const BOARDS: readonly BoardList[] = ['city', 'earth', 'speed8', 'speed'];
+export const BOARDS: readonly BoardList[] = BOARD_TABS.map((t) => t.id);
+
+/** This device's own best line for a speed board, or null when none applies. */
+export function formatDeviceBest(
+	which: BoardList,
+	store: MineStore | null = pageStore()
+): string | null {
+	if (!isSpeed(which)) return null;
+	const best = bestSpeedMs(store, which);
+	return best === null ? null : `Your best: ${timeText(best)}`;
+}
+
+/** Populates `list` with the ranked top-10 rows for `view`, marking this device's best line. Returns row count. */
+export function renderBoardRows(
+	list: HTMLOListElement,
+	view: BoardView,
+	which: BoardList,
+	mine: ReadonlySet<string> = mineIds(pageStore())
+): number {
+	const rows = boardRows(view, mine, which);
+	if (!rows.length) {
+		list.replaceChildren();
+		return 0;
+	}
+	list.replaceChildren(
+		...rows.map((row) => {
+			const item = document.createElement('li');
+			if (row.mine) item.className = 'mine';
+			const name = document.createElement('span');
+			name.className = 'hiscore-name';
+			name.textContent = row.mine ? `${row.name} (you)` : row.name;
+			const score = document.createElement('b');
+			score.textContent = row.score;
+			const detail = document.createElement('small');
+			detail.textContent = row.detail;
+			item.append(name, ' ', score, ' ', detail);
+			return item;
+		})
+	);
+	return rows.length;
+}
 
 /**
  * The ESC menu's High scores (#1589, #3750): a button that shows the top 10
@@ -268,18 +319,13 @@ export function mountHiscores(dialog: HTMLElement, source: HiscoresSource, fetch
 
 	function renderBest() {
 		if (!bestEl) return;
-		if (!isSpeed(active)) {
+		const text = formatDeviceBest(active);
+		if (text === null) {
 			bestEl.hidden = true;
 			bestEl.textContent = '';
 			return;
 		}
-		const best = bestSpeedMs(pageStore(), active);
-		if (best === null) {
-			bestEl.hidden = true;
-			bestEl.textContent = '';
-			return;
-		}
-		bestEl.textContent = `Your best: ${timeText(best)}`;
+		bestEl.textContent = text;
 		bestEl.hidden = false;
 	}
 
@@ -297,25 +343,9 @@ export function mountHiscores(dialog: HTMLElement, source: HiscoresSource, fetch
 		list.hidden = true;
 	}
 	function show(view: BoardView, which: BoardList) {
-		const rows = boardRows(view, mineIds(pageStore()), which);
-		if (!rows.length) return say(EMPTY[which]);
+		if (!renderBoardRows(list, view, which)) return say(EMPTY_BOARD[which]);
 		status.hidden = true;
 		list.hidden = false;
-		list.replaceChildren(
-			...rows.map((row) => {
-				const item = document.createElement('li');
-				if (row.mine) item.className = 'mine';
-				const name = document.createElement('span');
-				name.className = 'hiscore-name';
-				name.textContent = row.mine ? `${row.name} (you)` : row.name;
-				const score = document.createElement('b');
-				score.textContent = row.score;
-				const detail = document.createElement('small');
-				detail.textContent = row.detail;
-				item.append(name, ' ', score, ' ', detail);
-				return item;
-			})
-		);
 	}
 	async function load() {
 		const which = active;
