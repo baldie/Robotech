@@ -540,6 +540,19 @@ describe('down and watching a teammate (#3193)', () => {
 	it('passes the city places to createDowned so a teammate below in a hangar is never watched (#4428)', () => {
 		expect(source).toContain('sharedMod?.createDowned(joined.client, rules.places)');
 	});
+
+	it('uses the watched teammate body for lensNear, last-gate hold clearance and boom cast (#4565)', () => {
+		expect(source).toContain('const watchFoot = !!watchEye && isFootPose(downed?.who?.pose);');
+		expect(source).toContain(
+			'const near = lensNear(shotNear, watchEye ? watchFoot : !!footFrame);'
+		);
+		expect(source).toMatch(/const shotNear = watchEye\s*\?\s*null/);
+		expect(source).toMatch(
+			/keepInHull\(\s*miaView\(seen, miaSeat\),\s*holdOf\(cityNow\),\s*holdClearance\(gateFoot\)\s*\)/
+		);
+		expect(source).toContain('watchEye && seen === watchEye && watchFoot');
+		expect(source).toContain('cityCast(joinedCity, true)');
+	});
 });
 
 describe('spatial audio listener on Earth and on foot (#3644)', () => {

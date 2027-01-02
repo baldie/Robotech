@@ -73,6 +73,37 @@ describe('the ear of a player who is down (#3193)', () => {
 		const afoot = watching(WATCH.afterMs, { body: 'pilot' }).listener;
 		expect(afoot.soles).toMatchObject(FAR);
 	});
+
+	it('forwards footCast when spectating a teammate on foot or in a car (#4565)', () => {
+		const mate: RemotePlayer = {
+			id: 2,
+			name: 'Ben',
+			colour: '#ffffff',
+			pose: { ...line(2, 0), ...FAR, body: 'pilot' }
+		};
+		const downed = createDowned({
+			remotes: () => [mate],
+			roster: [{ id: 2, name: 'Ben', colour: '#ffffff', player: 'ben' }]
+		});
+		const run = {
+			players: { ben: { foot: null, car: null, boost: false, mia: false } }
+		} as unknown as View;
+		const eye = downed.frame(
+			run,
+			WATCH.afterMs,
+			0,
+			16,
+			() => 1,
+			() => null
+		);
+		expect(eye).not.toBeNull();
+		const dist = Math.hypot(
+			eye!.eye.x - eye!.target.x,
+			eye!.eye.y - eye!.target.y,
+			eye!.eye.z - eye!.target.z
+		);
+		expect(dist).toBeCloseTo(Math.hypot(WATCH.pilot.back, WATCH.pilot.up), 3);
+	});
 });
 
 describe('what a player who is down is told they wait on (#3648)', () => {
