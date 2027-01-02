@@ -3032,7 +3032,10 @@ function stepped(run: Run, input: RunInput, rules: RunRules): RunStep {
 		: rules.opening && flown.run.opening
 			? rules.opening.code.yardStep(flown, rules)
 			: blasted(
-					gasGoes(minesGo(felled(scouted(hived(flown, rules), rules)), rules, was.clock), rules)
+					gasGoes(
+						minesGo(felled(scouted(hived(flown, rules), rules, bodyAt(was))), rules, was.clock),
+						rules
+					)
 				);
 	// Every foe reports what it did (#971 S4), before the waves move on.
 	const done = roofDollReach(
@@ -6905,13 +6908,15 @@ const NEAR_MACHINE = 10;
 
 /**
  * What the Regis says (#3916, #3917, earth/regis) of a step that left the Invid as `step`
- * has them, `was` as it began, `went` what each did: `step` with it told. Without her
+ * has them, `was` as theirs began (the player already moved), `stood` where the player
+ * was before they moved (#4528), `went` what each did: `step` with it told. Without her
  * rules, `step` as it is.
  */
 function regisTold(
 	step: RunStep,
 	{ run: was, flowers }: RunStep,
 	rules: RunRules,
+	stood: Vec3,
 	went: readonly ScoutStep[] = []
 ): RunStep {
 	const { run } = step;
@@ -6924,6 +6929,7 @@ function regisTold(
 		now: run.scouts,
 		down: went.flatMap((w) => (w.down ? [{ at: w.down, kind: w.scout.kind ?? 'scout' }] : [])),
 		ears: [at, ...othersAt(run)],
+		wasEars: [stood],
 		rumbles: rules.ruins?.rumbles(),
 		wave: {
 			index: waves?.index ?? -1,
@@ -6961,12 +6967,12 @@ function hived(step: RunStep, rules: RunRules): RunStep {
 /**
  * The Invid Scouts' step (#2895, core/earth/scout): each after the
  * player's body in the world, which is handed to it, with the protoculture at work. A claw that lands is a hit on the pilot,
- * by the one damage path.
+ * by the one damage path. `stood` is where the player was as the whole step began.
  */
-function scouted(step: RunStep, rules: RunRules): RunStep {
+function scouted(step: RunStep, rules: RunRules, stood: Vec3): RunStep {
 	const { run } = step;
 	if (!rules.scouts || !run.scouts?.length) return step;
-	if (run.death.mia) return regisTold(step, step, rules);
+	if (run.death.mia) return regisTold(step, step, rules, stood);
 	const { foot } = run;
 	const body = {
 		position: bodyAt(run),
@@ -7175,7 +7181,7 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 	const steps = feet();
 	const walks = soldiers ? feet('soldier') : [];
 	const stomps = troopers ? feet('shockTrooper') : [];
-	const said = regisTold({ ...step, run: next }, step, rules, went);
+	const said = regisTold({ ...step, run: next }, step, rules, stood, went);
 	next = said.run;
 	const calls = went.flatMap((w) => (w.calls ? w.scout.position : []));
 	const fell = went.filter((w) => w.down);

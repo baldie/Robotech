@@ -142,6 +142,7 @@
 			<style>
 				#intro > #campaign,
 				#intro > .mp-row,
+				#intro > #title-scores-btn,
 				#intro > .intro-progress,
 				#intro > .intro-prompt {
 					display: none;
@@ -194,6 +195,9 @@
 				     will be: gone before they come. -->
 				<p class="intro-tip" role="status"><span></span></p>
 			</div>
+			<!-- Top scores on the title (#4496, src/ui/titleScores.ts): opens on the right without
+			     leaving the title, in the first paint like the other two. -->
+			<button id="title-scores-btn" type="button" aria-expanded="false">Top scores</button>
 			<noscript><p class="intro-prompt">Turn on JavaScript to fly.</p></noscript>
 			<!-- The fan-project notice (#2161): also in the README and Menu → Credits. -->
 			<p class="intro-notice">
@@ -559,6 +563,16 @@
 							/>
 						</label>
 						<p id="start-wave-about" class="settings-about" role="status"></p>
+						<button
+							id="start-alpha"
+							type="button"
+							role="switch"
+							aria-checked="false"
+							aria-describedby="start-alpha-about"
+						>
+							<span>Start with Alpha Fighter</span> <b aria-hidden="true">Off</b>
+						</button>
+						<p id="start-alpha-about" class="settings-about"></p>
 						<button
 							id="perf-capture"
 							type="button"

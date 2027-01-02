@@ -34,7 +34,7 @@ import { atYard, fromMesa, MESA_AT, tunnelAt, TUNNEL, type Spot } from './passag
 import { invidSide, rideAt, rideOver, rideSide, type RideTick } from './ride';
 import { SCOUT, scoutAt, type Scout } from './scout';
 import { weaponKey } from './invidWeaponEvents';
-import type { RegisSaid } from './regis';
+import { QUIET, type RegisSaid } from './regis';
 import { ALARM, SEARCH_ORDER } from './regisLines';
 import type { Flight } from './scoutFly';
 import { cycloneSpot, townSpawn } from './town';
@@ -96,20 +96,19 @@ function heard(was: readonly Scout[], now: readonly Scout[], landed: Vec3 | null
 	};
 }
 
-/** What the Regis says between two moments of a part, through the one that landed: her order to go on looking (#4330), and her cry as the engine has them all turn (#4505). Nothing else of hers is in the opening. */
-function regisSays({ phase, ms: from }: Opening, to: number, s: Scout): { regis?: RegisSaid[] } {
-	const words =
-		phase === 'land' && ordersSearch(from, to)
-			? SEARCH_ORDER
-			: phase === 'turn' && criesOut(from, to)
-				? ALARM
-				: null;
-	if (!words) return {};
-	const { moment, line, ms: lastsMs } = words;
-	return {
-		regis: [{ kind: 'starts', who: s.id, what: 'scout', at: s.position, moment, line, lastsMs }]
-	};
+/** What the Regis says between two moments of a part: her order to go on looking (#4330), and her cry as the engine has them all turn (#4505). Nothing else of hers is in the opening. */
+function regisWords({ phase, ms: from }: Opening, to: number) {
+	if (phase === 'land' && ordersSearch(from, to)) return SEARCH_ORDER;
+	return phase === 'turn' && criesOut(from, to) ? ALARM : null;
 }
+/** ...said through `s`, the one that landed. */
+const saidBy = (
+	s: Scout,
+	{ moment, line, ms: lastsMs }: NonNullable<ReturnType<typeof regisWords>>
+): RegisSaid => ({
+	...({ kind: 'starts', who: s.id, what: 'scout', at: s.position } as const),
+	...{ moment, line, lastsMs }
+});
 
 /** `run` as it starts, in the opening: hidden, the Cyclone dry, and the canisters for it on the ground by it (#4505). */
 function begun(run: Run, rules: RunRules, seed: number): Run {
@@ -168,7 +167,8 @@ function cutStep(run: Run, input: RunInput, rules: RunRules): RunStep | null {
 	const ms = o.ms + STEP_MS;
 	const walkMs = o.walkMs + STEP_MS;
 	const was = run.scouts ?? [];
-	const now: Opening = { ...o, ms, walkMs };
+	const words = regisWords(o, ms);
+	const now: Opening = { ...o, ms, walkMs, ...(words ? { lastClip: words.clip } : {}) };
 	const scouts = placed(was, now);
 	const landed = o.phase === 'land' && touchesDown(o.ms, ms) ? scouts[0]!.position : null;
 	const step: RunStep = {
@@ -176,7 +176,7 @@ function cutStep(run: Run, input: RunInput, rules: RunRules): RunStep | null {
 		contact: null,
 		hit: null,
 		...heard(was, scouts, landed),
-		...regisSays(o, ms, scouts[0]!)
+		...(words ? { regis: [saidBy(scouts[0]!, words)] } : {})
 	};
 	const skipped = o.phase === 'land' && o.ms >= OPENING.deafMs && seen.any();
 	return skipped || ms >= LASTS[o.phase] ? next(step, now) : step;
@@ -464,14 +464,19 @@ function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
 				}
 			: begun;
 	const { kills, worth, ms } = opening.carried ?? { kills: 0, worth: 0, ms: 0 };
+	const regis =
+		opening.lastClip && rules.scouts?.regis
+			? { ...(town.regis ?? QUIET), lastClip: opening.lastClip }
+			: town.regis;
+	const into: Run = { ...town, ...(regis ? { regis } : {}) };
 	return {
 		...step,
 		// The page draws it as the storm's turn is drawn: they were there a step ago too.
 		...(rode ? {} : { storm: { x: at.x, z: at.z, yaw: at.heading - (foot?.yaw ?? 0) } }),
-		run: town.waves
+		run: into.waves
 			? // The time in the yard is not the score's: it took as long as they liked.
-				{ ...town, waves: { ...town.waves, kills, worth, beforeMs: ms - run.clock } }
-			: town
+				{ ...into, waves: { ...into.waves, kills, worth, beforeMs: ms - run.clock } }
+			: into
 	};
 }
 

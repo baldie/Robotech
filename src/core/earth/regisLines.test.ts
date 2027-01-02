@@ -1,12 +1,32 @@
 // The Regis's 71 lines (#3917): each has a moment that can play it, and none plays where it does not fit.
 import { describe, expect, it } from 'vitest';
-import type { Vec3 } from '../math';
+import { length, sub, type Vec3 } from '../math';
+import * as onFoot from '../onfoot';
+import { hands } from '../players/hands.checks';
+import { bodyAt } from '../playerMode';
 import { applyHit, type Run } from '../run';
 import { enforcerAt } from './enforcer';
-import { shelterOf } from './flowers';
+import { FLOWERS, shelterOf } from './flowers';
 import type { Told } from './invidOrders';
-import { QUIET, REGIS, spoken, type Regis, type RegisHears, type RegisQuarry } from './regis';
-import { handRules, play, stageOf, start, talks, world } from './regis.checks';
+import {
+	inFlowers,
+	QUIET,
+	REGIS,
+	spoken,
+	type Regis,
+	type RegisHears,
+	type RegisQuarry
+} from './regis';
+import {
+	handRules,
+	play,
+	type Played,
+	regisRules,
+	stageOf,
+	start,
+	talks,
+	world
+} from './regis.checks';
 import { cueOf, CUES, MOMENTS, REGIS_WORDS, type RegisMoment } from './regisLines';
 import { royalAt, type RoyalMind } from './royal';
 import { scoutAt, type Scout } from './scout';
@@ -294,5 +314,127 @@ describe('the Regis’s lines in a run (#3917)', () => {
 		});
 		expect(said).toMatchObject([{ moment: 'torn' }]);
 		expect(regis.speaks!.at).toEqual(step.flowers!.torn);
+	});
+
+	it('require over two continuous stationary seconds in a Flower of Life before playing regis_flower_2 (#4528)', () => {
+		const noShelter = regisRules('&flowershelter=off');
+		const setup = (): Run => {
+			const staged = start(noShelter, [{ kind: 'pilot', at: plant, yaw: 0 }]);
+			const watcher = sees(scout(40, plant.x - 28, plant.z), plant);
+			return {
+				...staged,
+				scouts: [watcher],
+				regis: { ...QUIET, quietMs: 0, restMs: 0, museMs: 60_000, lastClip: 'regis_flower_3' }
+			};
+		};
+		const clipOf = (s: { readonly moment: RegisMoment; readonly line: number }) =>
+			cueOf(s.moment).lines[s.line]!.clip;
+
+		// Exactly 120 stationary ticks (2.0 s): regis_flower_2 cannot trigger.
+		const atTwo = play(noShelter, setup(), 120, ({ run }) => ({
+			...run,
+			regis: { ...run.regis!, quietMs: 0, restMs: 0, museMs: 60_000 }
+		}));
+		expect(atTwo.said.filter((s) => s.kind === 'starts').map(clipOf)).not.toContain(
+			'regis_flower_2'
+		);
+
+		// Continuing stationary past 2.0 s triggers regis_flower_2.
+		const pastTwo = play(noShelter, atTwo.run, 5);
+		expect(pastTwo.said.filter((s) => s.kind === 'starts').map(clipOf)).toContain('regis_flower_2');
+
+		// Two 1.5 s stops separated by a brief walk inside the flower reset the timer and never trigger it.
+		const walk = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
+		const firstStop = play(noShelter, setup(), 90, ({ run }) => ({
+			...run,
+			regis: { ...run.regis!, quietMs: 0, restMs: 0, museMs: 60_000 }
+		}));
+		const moved = play(
+			noShelter,
+			firstStop.run,
+			10,
+			({ run }) => ({ ...run, regis: { ...run.regis!, quietMs: 0, restMs: 0, museMs: 60_000 } }),
+			walk
+		);
+		const secondStop = play(noShelter, moved.run, 90, ({ run }) => ({
+			...run,
+			regis: { ...run.regis!, quietMs: 0, restMs: 0, museMs: 60_000 }
+		}));
+		const allClips = [...firstStop.said, ...moved.said, ...secondStop.said]
+			.filter((s) => s.kind === 'starts')
+			.map(clipOf);
+		expect(allClips).not.toContain('regis_flower_2');
+	});
+
+	describe('count a stop in a Flower of Life from the first tick standing still (#4528)', () => {
+		const noShelter = regisRules('&flowershelter=off');
+		const clipOf = (s: { readonly moment: RegisMoment; readonly line: number }) =>
+			cueOf(s.moment).lines[s.line]!.clip;
+		/** Nothing but `regis_flower_2` left for her to say, and she free to say it. */
+		const ready = (run: Run): Run => ({
+			...run,
+			regis: { ...run.regis!, speaks: null, quietMs: 0, restMs: 0, museMs: 60_000 }
+		});
+		/** The pilot, facing +x, `back` m short of the flower's heart, and seen. */
+		const setup = (back: number): Run => {
+			const from = { ...plant, x: plant.x - back };
+			const staged = start(noShelter, [{ kind: 'pilot', at: from, yaw: Math.PI / 2 }]);
+			return {
+				...staged,
+				scouts: [sees(scout(40, plant.x - 28, plant.z), from)],
+				regis: { ...QUIET, museMs: 60_000, lastClip: 'regis_flower_3' }
+			};
+		};
+		const inside = (run: Run) => inFlowers(bodyAt(run), world.layout);
+		const spoke = (said: Played['said']) => said.filter((s) => s.kind === 'starts').map(clipOf);
+		/** On for `ticks`, hands off, the body never moving. */
+		const stands = (run: Run, ticks: number) => {
+			const held = bodyAt(run);
+			return play(noShelter, run, ticks, (step) => {
+				expect(bodyAt(step.run)).toEqual(held);
+				return ready(step.run);
+			});
+		};
+		/** Silent through exactly 120 still ticks, and heard on the next. */
+		const exactly = (stopped: Run) => {
+			expect(inside(stopped)).toBe(true);
+			const two = stands(ready(stopped), 120);
+			expect(spoke(two.said)).not.toContain('regis_flower_2');
+			expect(spoke(stands(two.run, 1).said)).toContain('regis_flower_2');
+		};
+
+		/** Walked at `forward` of the stick, then let go: where the last tick that moved left them, and how far it did. */
+		const slowed = (forward: number, back = 0.5) => {
+			const push = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward }) });
+			let { run } = play(noShelter, setup(back), 10, (step) => ready(step.run), push);
+			for (let last = Infinity, before = run; ;) {
+				const on = play(noShelter, run, 1, (step) => ready(step.run)).run;
+				const went = length(sub(bodyAt(on), bodyAt(run)));
+				if (went === 0) return { run, last, before };
+				[before, run, last] = [run, on, went];
+			}
+		};
+
+		it('walking in, the last tick that moved the one that got there', () => {
+			// As far as the same walk goes out on the sand, so that it ends just over the edge.
+			const { run, last } = slowed(1, 6);
+			const walked = bodyAt(run).x - (plant.x - 6);
+			const into = slowed(1, FLOWERS.shelterRadius + walked - last / 2);
+			expect(inside(into.before)).toBe(false);
+			exactly(into.run);
+		});
+
+		it('slowing to a stop inside one', () => {
+			exactly(slowed(1).run);
+		});
+
+		it('slowing to a stop whose last move is under a millimetre', () => {
+			const sticks = Array.from({ length: 60 }, (_, k) => 0.4 + k / 100);
+			const faint = sticks
+				.map((forward) => slowed(forward))
+				.find(({ last }) => last > 1e-5 && last < 1e-3);
+			expect(faint).toBeDefined();
+			exactly(faint!.run);
+		});
 	});
 });

@@ -329,7 +329,7 @@ import type { GlassKit } from './render/city/glassView';
 import { wireWindowGlint } from './render/city/windowGlint.wire';
 import { wireScrap } from './render/city/scrap.wire';
 import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
-import { lensNear } from './core/camera/lens';
+import { holdClearance, isFootPose, lensNear } from './core/camera/lens';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
@@ -729,6 +729,7 @@ import { stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
 import { clearLeftoverTitle, createIntroOverlay, NO_WEBGL, titleSearch } from './ui/intro';
+import { mountTitleScores } from './ui/titleScores';
 import { createWorldCover } from './ui/worldCover';
 import {
 	browserStore,
@@ -766,6 +767,12 @@ import { hushInput } from './core/net/hush';
 import { loadStartBiome, saveStartBiome, startBiomeSearch } from './core/startBiome';
 import { loadStartWave, saveStartWave, startWaveSearch } from './core/startWave';
 import {
+	loadStartAlpha,
+	pickStartAlpha,
+	saveStartAlpha,
+	startAlphaSearch
+} from './core/startAlpha';
+import {
 	canMark,
 	carriedOf,
 	clearForTitle,
@@ -801,6 +808,7 @@ const bootExperiments = deviceExperiments(browserStore(), deviceUnlocked);
 // on an unlocked device only; link words (`biome=`/`at=`, `perf=`) still win.
 const bootStartBiome = loadStartBiome(browserStore(), deviceUnlocked);
 const bootStartWave = loadStartWave(browserStore(), deviceUnlocked);
+const bootStartAlpha = loadStartAlpha(browserStore(), deviceUnlocked);
 const bootPerfCapture = loadPerfCapture(browserStore(), deviceUnlocked);
 /** The Dev section's Keep Protoculture full (#4044), as it is now (`tellFullTank`). */
 let keepFull = loadFullTank(browserStore(), deviceUnlocked);
@@ -811,15 +819,17 @@ const placedSearch = startBiomeSearch(
 	bootGraphicsSearch(location.search, experimentWords, bootGraphics),
 	bootStartBiome
 );
-const wavedSearch = startWaveSearch(placedSearch, bootStartWave);
+const stagedSearch = startAlphaSearch(startWaveSearch(placedSearch, bootStartWave), bootStartAlpha);
 /** Boot search before continueSearch and one-shot skipIntro: checked for speedrun eligibility (#3750). */
-const speedrunCheckSearch = perfCaptureSearch(wavedSearch, bootPerfCapture);
+const speedrunCheckSearch = perfCaptureSearch(stagedSearch, bootPerfCapture);
 const speedrunLinkOk = cleanSpeedrunLink(speedrunCheckSearch);
 const linkSearch = withSkipIntro(speedrunCheckSearch, consumeSkipIntroOnce(sessionStore()));
 /** The score brought here by Continue to next level (#2907), whose reload this boot is; null for any other. */
 const continued = consumeContinue(sessionStore());
 // A title the page put away is none to launch from (#3304).
 const search = titleSearch(continued ? continueSearch(linkSearch) : linkSearch, document);
+/** Every run on this page starts in the Alpha Fighter (#4509). */
+const startInAlpha = pickStartAlpha(search);
 const resetButton = document.querySelector<HTMLButtonElement>('#reset')!;
 resetButton.hidden = !restartShown({
 	unlocked: deviceUnlocked,
@@ -1096,6 +1106,15 @@ function syncCustomMusic() {
 }
 customMusic.subscribe(syncCustomMusic);
 void customMusic.restore();
+// The shared high-score boards (#1589, #2906, #3750, #4496): City Section 2, Earth, and Fastest runs; `?scores=off` none.
+const scoresRelay = mpServerUrl(import.meta.env.PROD);
+const scoresUrls: Readonly<Record<BoardList, string | null>> = {
+	city: pickScoresUrl(search, scoresRelay, 'city'),
+	earth: pickScoresUrl(search, scoresRelay, 'earth'),
+	speed: pickScoresUrl(search, scoresRelay, 'speed'),
+	speed8: pickScoresUrl(search, scoresRelay, 'speed8')
+};
+const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
 const overlay = intro
@@ -1111,6 +1130,17 @@ const overlay = intro
 			() => input.touchScheme
 		)
 	: null;
+if (overlay) {
+	const introRoot = document.querySelector<HTMLElement>('#intro');
+	if (introRoot) {
+		mountTitleScores({
+			introRoot,
+			overlay,
+			urls: scoresUrls,
+			fetch: pageFetch
+		});
+	}
+}
 
 const flightTuning = { ...defaultTuning, lag: 0.12 };
 const loading = document.querySelector<HTMLElement>('#loading')!;
@@ -1243,7 +1273,8 @@ const bootedOptions = () => ({
 	experiments: bootExperiments,
 	graphics: { search: experimentWords, lowPower: isLowPower(), off: bootGraphics },
 	startBiome: bootStartBiome,
-	startWave: bootStartWave
+	startWave: bootStartWave,
+	startAlpha: bootStartAlpha
 });
 // The on-device frame capture (#1993, #2122, Dev section, playbook §5): with the probe,
 // started and stopped from the pause menu. It only reads the frames and the steps.
@@ -1342,8 +1373,8 @@ let skyTilt: number | null = null;
 /** The tilt the battle holds (#1234, #1511, core/city/skyBattle cityTilt); null on a cut, which takes it afresh. */
 let skyHeld: SkyHold | null = null;
 let skyInCity = false;
-/** Your last wreck (#4018, #4343), and the town it waits in. */
-const waiting = waitingWreck(sessionStore(), search);
+/** Your last wreck (#4018, #4343), and the town it waits in. A test run in the Alpha (#4509) leaves it waiting. */
+const waiting = startInAlpha ? null : waitingWreck(sessionStore(), search);
 // A `let`: a multiplayer join (#2213) builds its city after boot and hands it here, so
 // the frame (`cityNow`) draws the pilot on foot in it (#2238).
 let city: CityBiome | null =
@@ -1407,12 +1438,9 @@ if (overlay) {
 					takeWayBack
 				}) => {
 					let wayBack: ReturnType<typeof takeWayBack> = null;
-					/** Out of the lobby (#4494): the title, and not by a link that leads back in. */
-					const leaveLobby = () => {
+					/** Out of a world or its lobby, by `leaveWorld`: the title, as a fresh visit. */
+					const toTitle = () => {
 						clearForTitle(sessionStore());
-						const url = new URL(location.href);
-						url.searchParams.delete('world');
-						history.replaceState(null, '', url);
 						location.reload();
 					};
 					const title: Parameters<typeof mountTitleJoin>[0] = {
@@ -1455,10 +1483,7 @@ if (overlay) {
 											chat: pickMpChat(search),
 											touch: () => isPhone() || input.device === 'touch',
 											pads: gamepads,
-											leave: () => {
-												joined.client.close();
-												leaveLobby();
-											}
+											leave: () => leaveWorld(joined.client, toTitle)
 										});
 										wayBack = null;
 										addEventListener('pagehide', () => joined.client.close());
@@ -1632,15 +1657,7 @@ if (overlay) {
 										leaveBtn.hidden = false;
 										leaveBtn.addEventListener(
 											'click',
-											() =>
-												leaveWorld(mpTabs?.client ?? null, () => {
-													try {
-														sessionStorage.removeItem('robotech.skipIntro');
-													} catch {
-														// Ignore storage errors.
-													}
-													location.reload();
-												}),
+											() => leaveWorld(mpTabs?.client ?? null, toTitle),
 											{ once: true }
 										);
 									}
@@ -2470,7 +2487,12 @@ function grabStage(): StartStage[] {
 	const ahead = shotGrab(search);
 	return ahead === null ? [] : [{ kind: 'foes', count: 1, ahead }];
 }
+/** The Dev section's Start with Alpha Fighter (#4509, core/startAlpha): in it, before its hangar; a new run too. */
+function alphaStage(): StartStage[] {
+	return startInAlpha ? [{ kind: 'hangar', state: 'apron' }] : [];
+}
 function chaseStages(): StartStage[] {
+	if (startInAlpha) return alphaStage();
 	// Off `?at=chase`, the one pose that needs a Battloid already stood up (#2356).
 	if (onEarth) {
 		// Its one stage (#2889): the pilot at a spot, `?shotpilot=`, as the city's below.
@@ -2709,14 +2731,7 @@ const miaScreen = createMia(
 	},
 	() => input.releaseLook()
 );
-// The shared high-score boards (#1589, #2906, #3750): City Section 2, Earth, and Fastest runs; `?scores=off` none.
-const scoresRelay = mpServerUrl(import.meta.env.PROD);
-const scoresUrls: Readonly<Record<BoardList, string | null>> = {
-	city: pickScoresUrl(search, scoresRelay, 'city'),
-	earth: pickScoresUrl(search, scoresRelay, 'earth'),
-	speed: pickScoresUrl(search, scoresRelay, 'speed'),
-	speed8: pickScoresUrl(search, scoresRelay, 'speed8')
-};
+// The shared high-score board for the current biome (#1589, #2906, #3750).
 const scoresUrl = onEarth ? scoresUrls.earth : scoresUrls.city;
 // Capture-only speedrun preview (`?shotspeed=<ms>`, `view`): only with `?scores=off` or a local relay,
 // never against the live production relay, and `cleanSpeedrunLink` rejects it.
@@ -2727,7 +2742,6 @@ const shotSpeedMs =
 	Number.isFinite(rawShotSpeed) && rawShotSpeed > 0 && localOrOffScores(scoresUrls.speed8)
 		? Math.round(rawShotSpeed)
 		: null;
-const pageFetch = (url: string, init?: RequestInit) => fetch(url, init);
 // The high score's name entry (#1589): at a run's end, when the score makes the board's
 // top 100, once the stamp has landed. Render only reads: it opens on the run over's score.
 const nameEntry = createNameEntry(hud, {
@@ -2738,8 +2752,8 @@ const nameEntry = createNameEntry(hud, {
 // Earth's ending (#3411, #3750): Victory -> Finish -> credits roll (silent until #3471) -> Earth scores (+ Fastest runs) -> title;
 // or dying / End run on Earth -> Earth scores -> title.
 const earthEnding = createEarthEnding(hud, {
-	// A run opened on a later wave from the Dev section (#4045) is a test: its score goes on no board.
-	scoresUrl: wavedSearch !== placedSearch && !continued ? null : scoresUrl,
+	// A run opened on a later wave (#4045) or in the Alpha (#4509) from the Dev section is a test: its score goes on no board.
+	scoresUrl: startInAlpha || (stagedSearch !== placedSearch && !continued) ? null : scoresUrl,
 	speedScoresUrl: scoresUrls.speed8,
 	fetch: pageFetch,
 	fetchCredits: async () => {
@@ -2938,7 +2952,7 @@ const opening: RunStart = {
 // ...and this one's, kept for the next page: every way out of a run on Earth is a reload.
 window.addEventListener('pagehide', () => {
 	const seed = cityHere()?.seed;
-	if (seed !== undefined && !sharedWorld && !joinedCity)
+	if (seed !== undefined && !sharedWorld && !joinedCity && !startInAlpha)
 		keepWreck(sessionStore(), run, rules, seed);
 });
 // With the score of the level before, when this one was continued to (#2907).
@@ -2951,16 +2965,20 @@ let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
 let boomReach: number | null = null;
 /** The city's solids filed for the boom's cast (#864), made the first frame in each city. */
-let boomCast: { solid: readonly unknown[]; cast: BoomCast } | null = null;
+let boomCast: { solid: readonly unknown[]; cast: BoomCast; footCast: BoomCast } | null = null;
 /** `of`'s, made once a city. */
-function cityCast(of: CityBiome): BoomCast {
-	if (boomCast?.solid !== of.solid)
+function cityCast(of: CityBiome, foot = false): BoomCast {
+	if (boomCast?.solid !== of.solid) {
+		const boxes = boxCaster(of.solid);
+		const hold = holdOf(of);
 		boomCast = {
 			solid: of.solid,
 			// The hold's faces as well as its boxes (#954): the eye keeps the lens's clearance off them.
-			cast: nearestCast(boxCaster(of.solid), hullCast(holdOf(of), HOLD_CLEARANCE.craft))
+			cast: nearestCast(boxes, hullCast(hold, HOLD_CLEARANCE.craft)),
+			footCast: nearestCast(boxes, hullCast(hold, HOLD_CLEARANCE.foot))
 		};
-	return boomCast.cast;
+	}
+	return foot ? boomCast.footCast : boomCast.cast;
 }
 /** The player's Veritech is not drawn: it went with them, and they watch a teammate (#3032). */
 let craftGone = false;
@@ -4978,7 +4996,7 @@ function replayStart(back: boolean): RunStart {
 	if (back) return { from: 'arrival', speed: entrySpeed, stages: spareStage(), draw };
 	if (startArriving)
 		return { ...arrivalStart([...chaseStages(), ...spareStage(), ...grabStage()]), draw };
-	const stages = [...spareStage(), ...grabStage()];
+	const stages = [...spareStage(), ...alphaStage(), ...grabStage()];
 	return { from: 'deck', speed: 0, stages, draw, ...opened, ...left };
 }
 /**
@@ -5084,6 +5102,7 @@ function wholeCity() {
 	cityHere()?.ruinStages?.reset();
 	cityHere()?.ruinInside?.reset();
 	ruinsHeld = [];
+	collapsing.clear();
 	// Ceiling dust (#806): none left in the air.
 	cityHere()?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
@@ -5285,6 +5304,8 @@ const menu = createSettingsMenu({
 		save: (biome) => saveStartBiome(browserStore(), biome),
 		waveBooted: bootStartWave,
 		saveWave: (wave) => saveStartWave(browserStore(), wave),
+		alphaBooted: bootStartAlpha,
+		saveAlpha: (on) => saveStartAlpha(browserStore(), on),
 		perfBooted: bootPerfCapture,
 		savePerf: (on) => savePerfCapture(browserStore(), on),
 		timings,
@@ -6540,7 +6561,8 @@ engine.runRenderLoop(() => {
 			miaScreenMs(),
 			performance.now(),
 			dt,
-			camClipOn && joinedCity ? cityCast(joinedCity) : null
+			camClipOn && joinedCity ? cityCast(joinedCity) : null,
+			camClipOn && joinedCity ? cityCast(joinedCity, true) : null
 		) ?? null;
 	// Lost with their Veritech, there is none hanging where it went.
 	const wreckGone = !!watchEye && !run.death.mia?.afoot;
@@ -6901,9 +6923,15 @@ engine.runRenderLoop(() => {
 			document.body.dataset['collapseShot'] = said;
 	}
 	// The punch-in cut (#1483) is shot in a room: a near plane to suit, as is the opening's look at the
-	// engine (#2913). Otherwise the pilot's on foot, or the machine's (#4331).
-	const shotNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : (openingEye?.near ?? null);
-	const near = lensNear(shotNear, !!footFrame);
+	// engine (#2913). Watching a teammate (#4565) uses their body's near plane, not the dead player's.
+	// Otherwise the pilot's on foot, or the machine's (#4331).
+	const watchFoot = !!watchEye && isFootPose(downed?.who?.pose);
+	const shotNear = watchEye
+		? null
+		: windowEye && cutEye === windowEye
+			? WINDOW_CUT.near
+			: (openingEye?.near ?? null);
+	const near = lensNear(shotNear, watchEye ? watchFoot : !!footFrame);
 	const cam = game.scene.activeCamera;
 	// Only as it changes: a debug viewer (the kit's, a room's) has its own.
 	if (cam && near !== lensAt) {
@@ -7833,7 +7861,8 @@ engine.runRenderLoop(() => {
 		cityHere()?.ruinInside?.draw();
 		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow, feet);
 		// A building coming down shakes the view hard nearby (#1869), for as long as it falls.
-		collapseShakeFrame(ruins, eyeNow);
+		// Hold when the run ended, paused, or froze (#4564): run.clock freezes RuinKit mid-fall.
+		if (!audioEnded && !frozen && !paused && fxDt > 0) collapseShakeFrame(ruins, eyeNow);
 		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
 		cityAudio?.hear(cityHere()?.acUnits?.heard(eyeNow) ?? []);
 		// A round striking one (#1124): the car hit's spark, so every hit reads as one.
@@ -7841,7 +7870,14 @@ engine.runRenderLoop(() => {
 		// The building the pilot is in rumbling (#581): heavier dust, again and again (#806).
 		const layout = cityHere()?.layout;
 		const inside = feet && layout ? buildingAt(layout, feet.x, feet.z) : -1;
-		if (inside >= 0 && ruins.ruins.stage(inside) === 'rumbling' && !(frozen || paused)) {
+		if (
+			inside >= 0 &&
+			ruins.ruins.stage(inside) === 'rumbling' &&
+			!audioEnded &&
+			!frozen &&
+			!paused &&
+			fxDt > 0
+		) {
 			rumbleDustIn -= fxDt / 1000;
 			if (rumbleDustIn <= 0) {
 				rumbleDustIn = CEILING_DUST.rumbleEvery;
@@ -7853,7 +7889,7 @@ engine.runRenderLoop(() => {
 			inside >= 0 && cityHere()?.ruinStages && ruins.ruins.standing(inside)
 				? (ruins.ruins.health(inside).level ?? 0)
 				: 0;
-		if (level >= 2 && !(frozen || paused)) {
+		if (level >= 2 && !audioEnded && !frozen && !paused && fxDt > 0) {
 			const dust = RUIN_STAGES.dust[level >= 4 ? 'lastLeg' : level === 3 ? 'heavy' : 'medium'];
 			stageDustIn -= fxDt / 1000;
 			if (stageDustIn <= 0) {
@@ -8154,6 +8190,8 @@ engine.runRenderLoop(() => {
 		// first, so here it is a no-op unless a camera missed one. Not the debug eyes
 		// (?interior=, ?kit=, ?shotcam=), nor the arrival and launch's composed shots.
 		const miaSeat = footDrawn && seen === footDrawn ? 'foot' : seen === view ? 'craft' : null;
+		const gateFoot =
+			(!!footDrawn && seen === footDrawn) || (!!watchEye && seen === watchEye && watchFoot);
 		const gated =
 			camClipOn &&
 			cityNow &&
@@ -8164,11 +8202,7 @@ engine.runRenderLoop(() => {
 			// The opening's (#2913) are composed too, and lower than a machine's eye may go.
 			seen !== openingEye?.shot &&
 			seen !== regisEye
-				? keepInHull(
-						miaView(seen, miaSeat),
-						holdOf(cityNow),
-						footDrawn && seen === footDrawn ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft
-					)
+				? keepInHull(miaView(seen, miaSeat), holdOf(cityNow), holdClearance(gateFoot))
 				: miaView(seen, miaSeat);
 		// After a hit-stop's held frame (#1604) the eye eases from the held view back onto the sim.
 		const drawn = caughtUp(

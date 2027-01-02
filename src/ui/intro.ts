@@ -1,8 +1,22 @@
 import { introEnabled, type IntroPhase } from '../core/intro/launch';
 import { MULTIPLAYER_OFFLINE } from '../core/net/host';
-import { createMarker, type Marker } from './marker';
+import { createMarker, type Marker, type MarkerLayer, type Way } from './marker';
 import type { InputDevice } from '../core/input/intent';
 import type { TouchScheme } from '../core/input/touch';
+
+/** A side panel on the title (#4496) whose controls share the title's selection marker. */
+export interface IntroPanel {
+	/** True while the panel is visible. */
+	readonly open: boolean;
+	/** True while the panel covers the title (e.g. a phone held upright), hiding the buttons behind it. */
+	readonly covers?: boolean;
+	/** The panel's own rows while open; empty when closed. */
+	rows(): readonly (readonly HTMLElement[])[];
+	/** Closes the panel (called on B/Esc while open, and when launching or joining). */
+	close(restoreFocus?: boolean): void;
+	/** Called when arrow or pad navigation moves selection in the title layer. */
+	moved?(to: HTMLElement, way: Way, from: HTMLElement | null): void;
+}
 
 /**
  * Beat 1's screen: dark, a title, a progress line while the models load, and two
@@ -14,6 +28,8 @@ import type { TouchScheme } from '../core/input/touch';
 export interface IntroOverlay {
 	/** What is selected on the title, and in the windows over it (#4495). */
 	readonly marker: Marker;
+	/** Connects a side panel on the title (#4496); returns its detach. */
+	attachPanel(panel: IntroPanel): () => void;
 	/** Load progress, 0..1. Never moves backward. */
 	progress(fraction: number): void;
 	/** The models did not load: say so where the prompt would be. */
@@ -93,9 +109,31 @@ export function createIntroOverlay(
 	const campaign = root.querySelector<HTMLElement>('#campaign')!;
 	// A phone has no keys or pad to move a marker with until one is pressed.
 	const marker = createMarker(document, device !== 'touch');
-	const layer = {
+	let panel: IntroPanel | null = null;
+	const visible = (el: HTMLElement) => {
+		for (let at: HTMLElement | null = el; at && at !== root; at = at.parentElement)
+			if (at.hidden) return false;
+		return typeof getComputedStyle !== 'function' || getComputedStyle(el).visibility !== 'hidden';
+	};
+	const layer: MarkerLayer = {
 		scope: root,
-		rows: () => [...root.querySelectorAll('button')].filter((b) => !b.disabled).map((b) => [b])
+		rows: () => {
+			if (panel?.open && panel.covers) return panel.rows();
+			const own = [...root.querySelectorAll('button')]
+				.filter((b) => !b.disabled && visible(b) && !b.closest('#title-scores'))
+				.map((b) => [b]);
+			return panel?.open ? [...own, ...panel.rows()] : own;
+		},
+		get back() {
+			return panel?.open
+				? () => {
+						panel?.close();
+					}
+				: undefined;
+		},
+		moved(to, way, from) {
+			panel?.moved?.(to, way, from);
+		}
 	};
 	let closeLayer = marker.open(layer, campaign);
 	let shown = 0;
@@ -115,6 +153,7 @@ export function createIntroOverlay(
 		if (!armed) return;
 		armed = false;
 		pressed = true;
+		panel?.close(false);
 		closeLayer();
 		onLaunch();
 	}
@@ -122,6 +161,12 @@ export function createIntroOverlay(
 
 	return {
 		marker,
+		attachPanel(next) {
+			panel = next;
+			return () => {
+				if (panel === next) panel = null;
+			};
+		},
 		progress(fraction) {
 			const next = Math.max(shown, Math.min(1, fraction));
 			if (next === shown) return;
@@ -158,6 +203,7 @@ export function createIntroOverlay(
 		dismiss() {
 			dismissed = true;
 			armed = false;
+			panel?.close(false);
 			closeLayer();
 			phase = 'flight';
 			document.body.dataset['intro'] = 'flight';
