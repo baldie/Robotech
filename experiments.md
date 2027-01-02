@@ -1622,3 +1622,8 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### Trend reviewed to `54c34b5e9`
 
 - Draws flat at 189. Two p95 flags, `3d436f46e` and `54c34b5e9`, at p50 4.1 and 3.6 s: unflagged runs the same day read as slow (`e5fc574ec` 4.3 s), so the runner.
+
+### E75 update — review passed, 2027-01-02
+
+- PR #4663: `ci` and `visual` green, independent review passed with no blockers (its own 24 salvos: 35 hits of 96 on both sides). Merge not yet confirmed.
+- **Left over, no ticket:** a missile's real flight that goes in at an opening can still plan that house in its step. Older than #4559. Measure how often before filing.
