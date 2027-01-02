@@ -22,7 +22,8 @@ export interface Downed {
 		ms: number | null,
 		nowMs: number,
 		dtMs: number,
-		cast: BoomCast | null
+		cast: BoomCast | null,
+		footCast?: BoomCast | null
 	): ChaseView | null;
 	/** The last frame watched somebody: the picture runs on, where the MIA screen holds it. */
 	readonly watching: boolean;
@@ -43,14 +44,16 @@ export function createDowned(
 ): Downed {
 	const watch = createWatch();
 	return {
-		frame: (run, ms, nowMs, dtMs, cast) =>
-			watch.frame({
+		frame: (run, ms, nowMs, dtMs, cast, footCast = null) => {
+			void footCast;
+			return watch.frame({
 				ms,
 				others: ms === null ? [] : mp.remotes(nowMs).filter((r) => aboveHangar(places, r)),
 				up: upIn(run.players, mp.roster),
 				dtMs,
 				cast
-			}),
+			});
+		},
 		get watching() {
 			return watch.who !== null;
 		},

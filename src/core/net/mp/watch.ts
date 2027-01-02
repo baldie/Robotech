@@ -32,8 +32,10 @@ export interface WatchFrame {
 	/** Who of them is not missing in action (`upIn`). */
 	readonly up: ReadonlySet<SeatId>;
 	readonly dtMs: number;
-	/** What is solid behind them; null for nothing. */
+	/** What is solid behind a craft; null for nothing. */
 	readonly cast?: BoomCast | null;
+	/** What is solid behind a pilot on foot or in a car (foot hold clearance); defaults to `cast`. */
+	readonly footCast?: BoomCast | null;
 }
 
 export interface Watch {
