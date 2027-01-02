@@ -148,8 +148,9 @@ export function createMarker(page: Document, shown: boolean): Marker {
 				event.preventDefault();
 				event.stopPropagation();
 				o.layer.back();
-			} else if (!items(o).length) event.preventDefault();
-			else if (way) {
+			} else if (!items(o).length) {
+				if (way || ['Enter', ' ', 'Tab'].includes(event.key)) event.preventDefault();
+			} else if (way) {
 				if (typing && (way === 'left' || way === 'right')) return;
 				event.preventDefault();
 				settle(o);

@@ -7,14 +7,22 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: center;
 	gap: var(--ui-space-2);
 	padding: var(--ui-space-4);
+	padding-bottom: max(var(--ui-space-4), env(safe-area-inset-bottom));
+	/* A screen shorter than any the title was fitted to: nothing is out of reach. */
+	overflow: hidden auto;
 	background:
 		repeating-linear-gradient(0deg, rgb(0 0 0 / 0.3) 0 2px, transparent 2px 4px),
 		radial-gradient(ellipse at 50% 45%, #06210f 0%, var(--ui-backdrop) 70%);
 	text-align: center;
 	cursor: default;
+}
+/* The room over the title, as much as the notice's under it while there is any: centred,
+   and moved up rather than under the notice once there is not (#4495). */
+#intro::before {
+	content: '';
+	flex: 1 1 0;
 }
 #intro.gone {
 	opacity: 0;
@@ -49,24 +57,15 @@
 }
 /* The fan-project notice (#2161): small and quiet, but legible, at the foot. */
 .intro-notice {
-	position: absolute;
-	left: 50%;
-	bottom: max(var(--ui-space-4), env(safe-area-inset-bottom));
-	transform: translateX(-50%);
-	width: min(40rem, calc(100% - 2 * var(--ui-space-4)));
+	flex: 1 0 0;
+	min-height: min-content;
+	align-content: end;
+	width: min(40rem, 100%);
 	margin: 0;
 	font-size: var(--ui-step--1);
 	line-height: 1.4;
 	color: var(--ui-phos-dim);
 	text-wrap: balance;
-}
-/* A short screen (a phone on its side): in the flow, so it never meets the prompt. */
-@media (max-height: 440px) {
-	.intro-notice {
-		position: static;
-		transform: none;
-		margin-top: var(--ui-space-2);
-	}
 }
 .intro-eyebrow,
 .intro-sub {
@@ -185,7 +184,7 @@
 	align-items: center;
 	gap: var(--ui-space-2);
 	width: min(26rem, 86vw);
-	height: calc(1.6rem + var(--mp-list) + var(--ui-target) + 2 * var(--ui-space-2));
+	min-height: calc(1.6rem + var(--mp-list) + var(--ui-target) + 2 * var(--ui-space-2));
 }
 .mp-row-heading {
 	flex: none;
@@ -276,6 +275,11 @@
 		--mp-seen: 2;
 	}
 }
+@media (max-height: 600px) {
+	.mp-row {
+		--mp-seen: 1;
+	}
+}
 /* A phone on its side: single player on the left, the servers on the right. */
 @media (max-height: 500px) and (min-width: 560px) {
 	#intro {
@@ -287,6 +291,9 @@
 		row-gap: var(--ui-space-1);
 		padding: var(--ui-space-3) max(var(--ui-space-4), env(safe-area-inset-right)) var(--ui-space-2)
 			max(var(--ui-space-4), env(safe-area-inset-left));
+	}
+	#intro::before {
+		content: none;
 	}
 	#intro > :not(.mp-row, .intro-notice) {
 		grid-column: 1;
@@ -309,6 +316,9 @@
 	}
 	#intro > .intro-progress {
 		grid-row: 7;
+	}
+	.mp-row {
+		--mp-seen: 2;
 	}
 	#campaign,
 	.mp-row {

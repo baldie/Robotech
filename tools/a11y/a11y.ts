@@ -26,6 +26,7 @@ import {
 	raidFailures,
 	type AxeViolation
 } from './judge.ts';
+import { titleFaults } from './titleFit.ts';
 import { noCard } from '../visual/noCard.ts';
 import { SCREENS as TOUCH_SCREENS, touchTargetFaults } from '../visual/touchTargets.ts';
 
@@ -228,6 +229,10 @@ async function main(): Promise<number> {
 			for (const line of lines) console.log(line);
 			if (unsure.length) console.log(`  undecided by axe: ${unsure.join(', ')}`);
 		}
+		const covered = await titleFaults(browser, served.url);
+		console.log(`title on short and narrow screens: ${covered.length ? '' : 'clean'}`);
+		for (const fault of covered) console.log(`FAIL ${fault}`);
+		fatal += covered.length;
 		// Tap targets (#4311): every phone button 48 px, 6 px apart, on screen, everywhere.
 		const faults = await touchTargetFaults(browser);
 		console.log(

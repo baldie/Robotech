@@ -420,7 +420,7 @@ David, 2027-01-01: "on the opening screen - i want 2 buttons: 1. single player c
 - **Start a new server** is always last. It asks City or Earth, both at wave 1, then opens the lobby (6.4). Earth is "Coming soon" until its co-op is built (#3434).
 - **Choosing a server** still in its lobby goes straight there; one whose game is on opens the name and colour window (6.2).
 - **Asking**: once the page is loaded and idle, with a 2 s limit, then every 3 s while the title shows. One missed answer changes nothing; after two in a row the label reads "Multiplayer offline", Start a new server cannot be pressed, and it keeps asking.
-- **The list never moves the campaign button**: its room is kept, empty or full. At most four servers are in sight (three or two on a shorter screen) and the rest scroll, with Start a new server always there. A phone on its side has single player on the left and the servers on the right.
+- **The list never moves the campaign button**: its room is kept, empty or full. At most four servers are in sight (down to one on a short screen) and the rest scroll, with Start a new server always there. A phone on its side has single player on the left and the servers on the right.
 - **The marker** (`ui/marker.ts`): an arrow and a bright edge on what is selected. Arrows, the stick or the D-pad move it, Enter or A presses, Esc or B goes back. The mouse or a finger puts it out; the next key or pad press brings it back. It stays on its server as the list changes, and goes to the nearest one left if that server goes. The City or Earth choice, the join window and the lobby have the same one.
 
 ### 6.2 The join window
@@ -765,7 +765,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 
 **In it**
 - The directory and the fresh-world rule; many rooms in one process; `GET /worlds`; the count.
-- The title's row of world buttons (6.1): one button per world (biome, wave, `n/8`, ping), lowest wave first, full worlds locked, the "MULTIPLAYER · N playing" heading, the quiet offline and empty lines, wrapping on a phone.
+- The title's row of world buttons (since replaced, 6.1): one button per world (biome, wave, `n/8`, ping), lowest wave first, full worlds locked, the "MULTIPLAYER · N playing" heading, the quiet offline and empty lines, wrapping on a phone.
 - The join window (6.2) for the chosen world, `robotech.name`, colour picking with the five and the generated three, taken colours, locked rows, ping, refusals, reconnect with a token, idle and leave.
 - Names: full cleaning, dedupe with numbers, the word list.
 - A driven car is parked on leave (section 6.3; #1942 audit, OWN-11).
@@ -779,7 +779,7 @@ Two windows, not two tabs, and one pilot at a time. The review proposed "two tab
 - Room and server: join; leave; **the ninth join is refused `full`** and the row locks; a join racing the last seat; **reconnect inside 30 s** gets the same seat, name and colour; after 30 s the seat is freed and the colour reusable; **a drop after the page went hidden is held 120 s**; a held seat is drawn faded and its pose no longer moves; **a world with only held seats is not empty and does not close**; idle kick; an empty world closes and a fresh one exists; eight sockets from one address are all seated and the ninth connection is refused; the room cap answers `busy`.
 - Arrival: a joiner's craft follows the rails with no debris and no explosion event; the doors' openness, stepped on the tick, opens before the craft reaches them and shuts after; two joiners 2 s apart share one opening; the alarm event fires once per arrival.
 - Simulated transport: a join over a 300 ms pipe; a drop during the arrival, then a reconnect; a page hidden mid-arrival (`suspend`, then the socket closes), then a reconnect a minute later.
-- UI (jsdom and `npm run a11y`): one button per world in list order, each reading biome, wave, `n/8` and ping; **a full world's button shows `8/8` and cannot be pressed**; Tab reaches each world button and Space still launches single player; choosing a world opens the window pre-filled from `robotech.name`; the window's fields and labels; each failure line; the row's four states ("N playing", "No worlds yet", "waking up…", "Multiplayer offline"); **with the server unreachable or no worlds, single player launches with no delay**; **a click or Space on the title with the list still pending launches at once**.
+- UI, as first built (the title is now section 6.1's, #4495) (jsdom and `npm run a11y`): one button per world in list order, each reading biome, wave, `n/8` and ping; **a full world's button shows `8/8` and cannot be pressed**; Tab reaches each world button and Space still launches single player; choosing a world opens the window pre-filled from `robotech.name`; the window's fields and labels; each failure line; the row's four states ("N playing", "No worlds yet", "waking up…", "Multiplayer offline"); **with the server unreachable or no worlds, single player launches with no delay**; **a click or Space on the title with the list still pending launches at once**.
 
 ### Phase 3: talk
 
@@ -1030,12 +1030,12 @@ What stays outside tests, and is said so: whether it feels good. Hit timing, the
 14. **Names are Latin, Greek or Cyrillic letters, digits and spaces.** Anything else is removed, so a name written wholly in another script becomes "Pilot". Enough for the friends this is for; a wider table is a later change to one data file.
 15. **A building a foe brings down still kills whoever is under it**; only a player's own demolition is limited to that player.
 
-Added with call 1's answer (#1546): Tower's assumptions on #1579, which David may correct.
+Added with call 1's answer (#1546): Tower's assumptions on #1579. 16 to 19 were replaced by David's new title (#4495); section 6.1 has what ships.
 
-16. **A small "MULTIPLAYER · N playing" heading sits over the row**; there is no separate Multiplayer button.
-17. **With the server unreachable or no worlds, the row is one quiet line** ("Multiplayer offline" / "No worlds yet"); single player is never delayed.
-18. **On a phone the world buttons wrap under the launch line**, at most four visible and the rest scrolled.
-19. **Keyboard: Space still launches single player; Tab reaches each world button.**
+16. ~~A small "MULTIPLAYER · N playing" heading sits over the row; there is no separate Multiplayer button.~~
+17. ~~With the server unreachable or no worlds, the row is one quiet line ("Multiplayer offline" / "No worlds yet"); single player is never delayed.~~
+18. ~~On a phone the world buttons wrap under the launch line, at most four visible and the rest scrolled.~~
+19. ~~Keyboard: Space still launches single player; Tab reaches each world button.~~
 20. **Restart pass never shows in a shared world** (David, 2026-12-15, #1597), on an unlocked device or not. `restartShown` in `src/core/devDevice.ts` takes `multiplayer`, today the tracer's `?mptabs=on`; each phase that adds a shared world passes its own mode there.
 
 ## 13. Calls for David (all answered)
