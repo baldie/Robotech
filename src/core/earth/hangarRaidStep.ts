@@ -15,7 +15,7 @@
  */
 import { groundTop } from '../city/ground';
 import { isSmoking } from '../combat/damage';
-import { clearLine } from '../guide/alert';
+import { clearLine, createAlert } from '../guide/alert';
 import { drop } from '../hand/hand';
 import { STEP_MS } from '../loop';
 import { clamp, type Vec3 } from '../math';
@@ -40,6 +40,7 @@ import {
 	HANGAR_RAID,
 	hangarDoorAt,
 	hiveCanAt,
+	jetAtRisk,
 	jetStand,
 	type HangarRaid,
 	type HangarThief
@@ -112,7 +113,7 @@ function thiefGoal(
 				pace: SCOUT.speed.chase
 			};
 		}
-		if (!h.raid?.damagedJet && (!h.jet || !!h.jet.home) && h.stage > 0) {
+		if (jetAtRisk(h)) {
 			return {
 				to: jetStand(kit.at),
 				look: jetMid(kit.at),
@@ -186,7 +187,14 @@ export function stepThief(
 	const ground = openGroundOf(w.layout, w.world, fallen);
 	const here = was.position;
 	const before = { position: here, heading: was.heading };
-	let mind = { ...was.mind, ms: was.mind.ms + STEP_MS, thinkMs: was.mind.thinkMs - STEP_MS };
+	// Whoever it was after is out of it: it forgets them, and finds its way anew.
+	const calm = was.alert.state === 'unaware';
+	const alert = calm ? was.alert : createAlert();
+	let mind = {
+		...was.mind,
+		ms: was.mind.ms + STEP_MS,
+		thinkMs: calm ? was.mind.thinkMs - STEP_MS : 0
+	};
 	if (mind.thinkMs <= 0 || !mind.way.length) {
 		mind = { ...mind, way: ground.way(here, goal.to), thinkMs: SCOUT.thinkMs };
 	}
@@ -223,6 +231,7 @@ export function stepThief(
 		speed,
 		walked,
 		claw,
+		alert,
 		mind
 	};
 	return {
@@ -463,9 +472,8 @@ export function raidStep(step: RunStep, rules: RunRules): RunStep {
 					}
 					return s;
 				}
-				// Nothing left to steal: damage parked jet once per visit at most, never below stage 0.
-				const jetHome = !h.jet || !!h.jet.home;
-				if (!damagedJet && jetHome && h.stage > 0) {
+				// Nothing left to steal: damage an empty parked jet once per visit at most, never below stage 0.
+				if (!damagedJet && jetAtRisk(h)) {
 					if (apart(s.position, nose) <= HANGAR_RAID.jetReach) {
 						const workMs = (s.thief.workMs ?? 0) + STEP_MS;
 						if (workMs >= HANGAR_RAID.jetMs) {

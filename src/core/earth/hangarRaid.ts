@@ -14,8 +14,8 @@
  * by David.
  */
 import type { Vec3 } from '../math';
-import { ALPHA_HANGAR, type AlphaHangar, type HangarPlace } from './alphaHangar';
-import { spotFrom } from './garage';
+import { ALPHA_HANGAR, hangarPlan, type AlphaHangar, type HangarPlace } from './alphaHangar';
+import { spotFrom, within } from './garage';
 import { cansOf, HIVE, type Hive } from './hive';
 import type { Spot } from './openGround';
 
@@ -48,6 +48,8 @@ export const HANGAR_RAID = {
 	fightDist: 28,
 	/** Distance (m) within which the hangar's doors slide open for a player when not under attack. */
 	doorOpenDist: 24,
+	/** ...and under attack, only for one this near its walls (m): far enough that a jet's nose never meets them shut. */
+	doorClear: 10,
 	/** Distance (m) from the hive's middle at which a thief banks its stolen canister into the hive. */
 	bankDist: 38,
 	/** Safety ceiling (ms) so a stuck thief can never keep a raid open forever. */
@@ -112,20 +114,28 @@ export const jetStand = (at: HangarPlace): Spot => spotFrom(at, 0, ALPHA_HANGAR.
 
 /**
  * Visual state of the hangar's doors:
- * - `open` while covered (cloth still on) or when a player is right inside/near with no warning active;
+ * - `open` while covered (cloth still on), when a player is near with no warning active, or is right at them with one;
  * - `smashed` once a raid has broken them down;
  * - `shut` while uncovered and left behind, or while raiders are hammering on them during the warning.
  */
 export function hangarDoorState(
 	h: Pick<AlphaHangar, 'uncoveredAt' | 'raid' | 'doorSmashedAt'> | undefined,
 	nearPlayer: boolean,
-	insidePlayer: boolean
+	atDoors: boolean
 ): HangarDoorState {
 	if (!h || h.uncoveredAt === undefined) return 'open';
 	if (h.doorSmashedAt !== undefined) return 'smashed';
-	if (h.raid?.phase === 'warn') return insidePlayer ? 'open' : 'shut';
+	if (h.raid?.phase === 'warn') return atDoors ? 'open' : 'shut';
 	return nearPlayer ? 'open' : 'shut';
 }
+
+/** Whether a player or jet at `p` is in the hangar or so near that its shut doors must be out of the way. */
+export const atHangarDoors = (at: HangarPlace, p: Vec3): boolean =>
+	p.y < ALPHA_HANGAR.eaves && within(hangarPlan(at), p.x, p.z, HANGAR_RAID.doorClear);
+
+/** Whether raiders with nothing left to steal may still swipe the jet: in its stall, nobody in it, once a visit, never below stage 0. */
+export const jetAtRisk = (h: Pick<AlphaHangar, 'jet' | 'stage' | 'raid'>): boolean =>
+	!h.raid?.damagedJet && h.stage > 0 && (!h.jet || (!!h.jet.home && h.jet.by === undefined));
 
 /** HUD view of an active hangar raid; null when none is underway. */
 export function hangarRaidAlert(

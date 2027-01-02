@@ -20,7 +20,6 @@ import {
 	ALPHA_BODY,
 	ALPHA_HANGAR,
 	BETA_BODY,
-	hangarPlan,
 	ROOF_EDGES,
 	ROOF_THICK,
 	roofAt,
@@ -28,8 +27,13 @@ import {
 	type HangarPlace
 } from '../../core/earth/alphaHangar';
 import type { HangarHold } from '../../core/earth/alphaHangarStep';
-import { HANGAR_RAID, hangarDoorState, type HangarDoorState } from '../../core/earth/hangarRaid';
-import { spotFrom, within } from '../../core/earth/garage';
+import {
+	atHangarDoors,
+	HANGAR_RAID,
+	hangarDoorState,
+	type HangarDoorState
+} from '../../core/earth/hangarRaid';
+import { spotFrom } from '../../core/earth/garage';
 import { HOLDS } from '../../core/hold/hold';
 import { clamp, smoothstep, type Quat, type Vec3 } from '../../core/math';
 import { TAKEOFF } from '../../core/spare/takeoff';
@@ -717,9 +721,9 @@ export function createHangarView(
 				const nearPlayer =
 					Math.hypot(ref.x - place.x, ref.z - place.z) < HANGAR_RAID.doorOpenDist + hDeep / 2 ||
 					!!flown;
-				const insidePlayer =
-					within(hangarPlan(place), ref.x, ref.z, 0) && ref.y < ALPHA_HANGAR.eaves;
-				const state = hangarDoorState(h, nearPlayer, insidePlayer);
+				const atDoors =
+					atHangarDoors(place, ref) || (!!flown && atHangarDoors(place, flown.position));
+				const state = hangarDoorState(h, nearPlayer, atDoors);
 				const shudder =
 					state === 'shut' && h?.raid?.phase === 'warn'
 						? Math.round(Math.sin(clock * 0.045) * 3) * 0.015
