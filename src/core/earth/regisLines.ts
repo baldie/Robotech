@@ -26,7 +26,9 @@ export type RegisNeeds =
 	/** The player is the only one in the world. */
 	| 'alone'
 	/** One of hers holds its fire for a flower's sake. */
-	| 'spares';
+	| 'spares'
+	/** A player has been stationary inside a Flower of Life for more than two continuous seconds (#4528). */
+	| 'hides';
 
 export interface RegisWords {
 	readonly clip: string;
@@ -142,7 +144,7 @@ export const CUES = {
 	flowers: {
 		tone: 'urgent',
 		freshMs: 4000,
-		lines: say('flower', { 1: [3713, 'spares'], 2: 2973, 3: 2553 })
+		lines: say('flower', { 1: [3713, 'spares'], 2: [2973, 'hides'], 3: 2553 })
 	},
 	// "Why do you hesitate, daughter?" "Do not pity them."
 	pink: { tone: 'urgent', freshMs: 4000, to: true, lines: say('pink', { 1: 2266, 2: 1506 }) },

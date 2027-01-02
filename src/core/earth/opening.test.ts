@@ -120,9 +120,12 @@ describe('the opening on Earth (#2913)', () => {
 		expect(orders).toHaveLength(1);
 		const [{ k: at, said }] = orders as [(typeof orders)[0]];
 		expect(at).toBeGreaterThan(lit.at(-1)!);
+		// Scripted cue timing preserved at 4150 ms (#4528).
+		expect(Math.abs((at + 1) * STEP_MS - 4150)).toBeLessThanOrEqual(STEP_MS + 1e-6);
 		expect(said).toMatchObject({ kind: 'starts', who: lander[0]!.id, moment: 'lost' });
 		expect(cueOf(said.moment).lines[said.line]!.clip).toBe('regis_lost_2');
 		expect((steps.length - at) * STEP_MS).toBeGreaterThan(cueOf('lost').lines[said.line]!.ms);
+		expect(openingOf(steps.at(-1)!.run).lastClip).toBe('regis_lost_2');
 		// The pilot never moved, and nobody was found.
 		expect(steps.at(-1)!.run.foot!.position).toEqual(pilot);
 		expect(steps.every((s) => s.run.scouts!.every((i) => i.alert.state === 'unaware'))).toBe(true);
@@ -425,6 +428,19 @@ describe('the opening on Earth (#2913)', () => {
 		expect(isOpening(begin(rules))).toBe(true);
 		expect(isOpening(begin(rulesAt('yard')))).toBe(false);
 		expect(isOpening(begin(rulesAt('opening', '&scout=off')))).toBe(false);
+	});
+
+	it('carries the last line the Regis said into town, so it is not repeated next (#4528)', () => {
+		const code = rules.opening!.code;
+		// Skipped before her search order: she has said nothing yet.
+		expect(begin(rules, { opened: true }).regis?.lastClip).toBeUndefined();
+		// Skipped from the yard, once she has given it (#4330).
+		const ready = filled();
+		expect(code.skipped(ready, rules).regis?.lastClip).toBe('regis_lost_2');
+		// Ridden into town: her cry as they turned (#4505) is the last of hers.
+		const started = after(ready, 1, use, rules);
+		const town = until(started, (r) => !isOpening(r), 60 * 40, rules).at(-1)!.run;
+		expect(town.regis?.lastClip).toBe('regis_decoy_1');
 	});
 });
 

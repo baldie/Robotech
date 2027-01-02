@@ -46,6 +46,8 @@ export interface Opening {
 	readonly carried?: Carried;
 	/** On the ride (#2914): the ground under the Cyclone, evened out, for its camera (m). */
 	readonly floor?: number;
+	/** The clip the Regis said last in the opening (#4330, #4505), carried into town so she never repeats it next (#4528). Absent: none yet. */
+	readonly lastClip?: string;
 }
 
 /** One of the Invid at a moment. */
