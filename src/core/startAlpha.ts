@@ -45,7 +45,7 @@ export function saveStartAlpha(store: Writes | null | undefined, on: boolean): v
 const said = (search: string, word: string): string | null =>
 	new URLSearchParams(search).get(word)?.trim().toLowerCase() ?? null;
 
-/** The query the game boots with: `search` (Start in's and Start on Wave #'s words already in it), made a start in the Alpha when that is picked and it is a run on Earth. */
+/** `?startalpha=on` or `off` (`sim`). The query the game boots with: `search` (Start in's and Start on Wave #'s words already in it), made a start in the Alpha when that is picked and it is a run on Earth. */
 export function startAlphaSearch(search: string, on: boolean): string {
 	const word = said(search, WORD);
 	if (!(word === null ? on : word === 'on')) return search;
