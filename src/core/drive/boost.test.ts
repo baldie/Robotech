@@ -8,6 +8,7 @@ import { STEP_MS } from '../loop';
 import type { FootSurroundings } from '../onfoot/exit';
 import { idleVoice } from '../audio/drive';
 import { exhaustRate } from '../smoke/carExhaust';
+import { CAR_CLIP } from './clip';
 import {
 	boardCar,
 	boosted,
@@ -115,9 +116,9 @@ describe('flooring it on the sprint input (#1393)', () => {
 		expect(bumps.length).toBeGreaterThan(0);
 		const hard = Math.max(...bumps.map((e) => e.bump!));
 		expect(hard).toBeGreaterThan(DRIVE.classes.car.top);
-		// Harmed by the same rule (DriveTuning crash), and the glass there broken once.
+		// Harmed by the crash rule (DriveTuning crash, CAR_CLIP.crashSpan since #4576), and the glass there broken once.
 		const t = DRIVE;
-		expect(d.health).toBeCloseTo(t.classes.car.health - (hard - t.crash) / t.crash, 5);
+		expect(d.health).toBeCloseTo(t.classes.car.health - (hard - t.crash) / CAR_CLIP.crashSpan, 5);
 		expect(events.filter((e) => e.ram).length).toBe(1);
 		// Its nose never passed the wall's face.
 		expect(d.z + cars[0]!.hd).toBeLessThanOrEqual(60 + 0.05);

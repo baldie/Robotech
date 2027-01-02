@@ -450,6 +450,15 @@ export function pickGasButton(search: string): boolean {
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
+/**
+ * Forgiving car clips and tuned head-on crash cost (#4576). Standard;
+ * `?carclip=off` is the debug kill switch, `sim`: brings back the old crashes.
+ */
+export function pickCarClip(search: string): boolean {
+	const raw = new URLSearchParams(search).get('carclip')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked

@@ -66,6 +66,16 @@ import {
 	type BrakeSlide,
 	type BrakeSlideTuning
 } from './brakeSlide';
+import {
+	boxYaw,
+	CAR_CLIP,
+	clipSeverity,
+	extent,
+	isPostBox,
+	overlap,
+	rectOf,
+	sweptClip
+} from './clip';
 import type { SkidTuning } from './skid';
 import type { ThrownTuning } from './thrown';
 import { wheelieStep, type WheelieTuning } from './wheelie';
@@ -176,6 +186,8 @@ export interface DriveTuning {
 	readonly air: boolean;
 	/** The Accelerate button is the throttle (#3294). Off (`?gasbutton=off`): the stick forward is, and the sprint floors it. */
 	readonly gasButton: boolean;
+	/** Forgiving car clips and tuned head-on crash cost (#4576). Off (`?carclip=off`): brings back today's crashes. */
+	readonly carClip: boolean;
 	/** A bike lifts a wheel for its rider's hands (#3235, #3378, standard on Earth since #3731, `?wheelie=off`, ./wheelie). Absent: both stay down. */
 	readonly wheelie?: WheelieTuning;
 	/** The Cyclone folds into armour at any speed, and skids to a stop on its feet (#3372, standard on Earth since #3731, `?skid=off`, ./skid). Absent: it brakes first. */
@@ -272,7 +284,8 @@ export const DRIVE: DriveTuning = {
 	},
 	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 },
 	air: true,
-	gasButton: true
+	gasButton: true,
+	carClip: true
 };
 
 /** A car the city parks, as the rules hold it: plain data, by id. */
@@ -1537,9 +1550,24 @@ function stepOnce(
 		});
 	}
 	// Walls to it: it stops against them by the walls' own rule, and they never give way.
-	const walls = street.bodies?.length
-		? [...boxes, ...street.bodies.flatMap((b) => b.boxes)]
-		: boxes;
+	const bodyBoxes = street.bodies?.length ? street.bodies.flatMap((b) => b.boxes) : [];
+	const walls = bodyBoxes.length ? [...boxes, ...bodyBoxes] : boxes;
+	// Narrow upright posts and tree trunks (#4576): swept corner clips glance past instead of
+	// stopping dead on a corner. Parked Veritech/foes (`bodyBoxes`) and the Cyclone stay as they are.
+	const posts: Box[] = [];
+	const solidWalls =
+		!k.bike && t.carClip
+			? [
+					...boxes.filter((b) => {
+						if (isPostBox(b, d.y + t.kerb, d.y + car.h)) {
+							posts.push(b);
+							return false;
+						}
+						return true;
+					}),
+					...bodyBoxes
+				]
+			: walls;
 	// To the Cyclone a heap of rubble is a ramp, over the slabs in it too (#3827).
 	const heaps = k.bike ? heapsIn(walls) : [];
 	const looks = heaps.length ? HEAP_LOOKS : CLIMB_LOOKS;
@@ -1558,6 +1586,135 @@ function stepOnce(
 		Math.hypot(vx, vz) * dt
 	);
 	const kept = room.size ? fenced.filter((b) => !room.has(b)) : fenced;
+	let bump: number | undefined;
+	let ram: DriveEvent['ram'];
+	let scrape: DriveScrape | undefined;
+	let health = d.health;
+	// Resolve swept corner clips on posts and trees before building walls (#4576),
+	// so glancing off a post can never push the car into an adjacent wall or fence.
+	if (posts.length) {
+		const a0 = rectOf(d.x, d.z, d.heading, car.hw, hd);
+		let movedByPost = false;
+		const hits = posts
+			.map((b) => {
+				const rect = rectOf(b.center.x, b.center.z, boxYaw(b), b.half.x, b.half.z);
+				return { rect, hit: sweptClip(a0, rectOf(x, z, heading, car.hw, hd), rect, vx, vz) };
+			})
+			.sort((p, q) => (p.hit?.tau ?? 2) - (q.hit?.tau ?? 2));
+		for (const { rect: postRect, hit } of hits) {
+			if (hit) {
+				const vEntry = -(vx * hit.nEntry.x + vz * hit.nEntry.z);
+				const vSide = -(vx * hit.nSide.x + vz * hit.nSide.z);
+				if (vEntry <= 0) continue;
+				const isClip = hit.u < 1 && vSide < vEntry;
+				const s = isClip ? clipSeverity(hit.u) : 1;
+				const c = Math.sqrt(Math.max(0, 1 - s * s));
+				const rawX = isClip ? c * hit.nSide.x + s * hit.nEntry.x : hit.nEntry.x;
+				const rawZ = isClip ? c * hit.nSide.z + s * hit.nEntry.z : hit.nEntry.z;
+				const rawLen = Math.hypot(rawX, rawZ) || 1;
+				const nx = rawX / rawLen;
+				const nz = rawZ / rawLen;
+				const into = -(vx * nx + vz * nz);
+				if (into > 0) {
+					vx += nx * into * 1.2;
+					vz += nz * into * 1.2;
+					const keep = 1 - Math.min(0.5, 0.04 * into);
+					vx *= keep;
+					vz *= keep;
+					bump = Math.max(bump ?? 0, into);
+					if (vEntry > t.crash) health -= ((vEntry - t.crash) / CAR_CLIP.crashSpan) * s;
+					if (into >= t.impacts.glass && !struck.length)
+						ram = {
+							at: { x: hit.p.x, y: d.y + car.h * 0.6, z: hit.p.z },
+							speed: into,
+							strength: ramStrength(into, t.impacts.glass, t)
+						};
+				}
+				const rem = (1 - hit.tau) * dt;
+				x = hit.hitX + vx * rem;
+				z = hit.hitZ + vz * rem;
+				const postA = rectOf(x, z, heading, car.hw, hd);
+				if (overlap(postA, postRect)) {
+					const tx = hit.nSide.x,
+						tz = hit.nSide.z;
+					const sideDepth =
+						extent(postA, tx, tz) +
+						extent(postRect, tx, tz) -
+						Math.abs((x - postRect.x) * tx + (z - postRect.z) * tz);
+					const entryDepth =
+						extent(postA, hit.nEntry.x, hit.nEntry.z) +
+						extent(postRect, hit.nEntry.x, hit.nEntry.z) -
+						Math.abs((x - postRect.x) * hit.nEntry.x + (z - postRect.z) * hit.nEntry.z);
+					const sepSide = isClip && vx * hit.nEntry.x + vz * hit.nEntry.z < 0;
+					if (sepSide && sideDepth > 0) {
+						x += hit.nSide.x * sideDepth;
+						z += hit.nSide.z * sideDepth;
+					} else if (entryDepth > 0) {
+						x += hit.nEntry.x * entryDepth;
+						z += hit.nEntry.z * entryDepth;
+					}
+				}
+				const into2 = vx * nx + vz * nz;
+				const sx = vx - nx * into2,
+					sz = vz - nz * into2;
+				const slide = Math.hypot(sx, sz);
+				if (slide >= SCRAPE_SLIDE)
+					scrape = {
+						at: { x: hit.p.x, y: d.y + car.h * 0.35, z: hit.p.z },
+						nx,
+						nz,
+						ax: sx / slide,
+						az: sz / slide,
+						speed: slide
+					};
+				const nose = { x: Math.sin(heading), z: Math.cos(heading) };
+				const side = nose.x * -nz + nose.z * nx >= 0 ? 1 : -1;
+				const along = Math.atan2(-nz * side, nx * side);
+				const off = Math.atan2(Math.sin(along - heading), Math.cos(along - heading));
+				if (Math.abs(off) < Math.PI / 2 && !loose) heading += off * Math.min(1, dt * 4);
+				movedByPost = true;
+			} else {
+				const curA = rectOf(x, z, heading, car.hw, hd);
+				const o = overlap(curA, postRect);
+				if (!o) continue;
+				const into = -(vx * o.nx + vz * o.nz);
+				if (into > 0) {
+					vx += o.nx * into * 1.2;
+					vz += o.nz * into * 1.2;
+					const keep = 1 - Math.min(0.5, 0.04 * into);
+					vx *= keep;
+					vz *= keep;
+					bump = Math.max(bump ?? 0, into);
+					if (into > t.crash) health -= (into - t.crash) / CAR_CLIP.crashSpan;
+				}
+				x += o.nx * o.depth;
+				z += o.nz * o.depth;
+				const into2 = vx * o.nx + vz * o.nz;
+				const sx = vx - o.nx * into2,
+					sz = vz - o.nz * into2;
+				const slide = Math.hypot(sx, sz);
+				if (slide >= SCRAPE_SLIDE)
+					scrape = {
+						at: {
+							x: postRect.x + o.nx * extent(postRect, o.nx, o.nz),
+							y: d.y + car.h * 0.35,
+							z: postRect.z + o.nz * extent(postRect, o.nx, o.nz)
+						},
+						nx: o.nx,
+						nz: o.nz,
+						ax: sx / slide,
+						az: sz / slide,
+						speed: slide
+					};
+				movedByPost = true;
+			}
+		}
+		if (movedByPost) {
+			const again = bodyCircles(x, z, heading, car.hw, hd);
+			circles[0] = again[0]!;
+			circles[1] = again[1]!;
+		}
+	}
 	let px = 0,
 		pz = 0;
 	let walled = false;
@@ -1574,7 +1731,7 @@ function stepOnce(
 		const own = k.bike
 			? climbed(rideOn, { x, y: d.y, z }, c, t.kerb, looks)
 			: floorBelow(walls, c.x, d.y + t.kerb, c.z);
-		pushClear(walls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
+		pushClear(solidWalls, c, Math.max(d.y, own) + t.kerb, d.y + car.h, radius);
 		const wx = c.x - was.x,
 			wz = c.z - was.z;
 		const wl = Math.hypot(wx, wz);
@@ -1598,10 +1755,6 @@ function stepOnce(
 		}
 	}
 	heading += wedged;
-	let bump: number | undefined;
-	let ram: DriveEvent['ram'];
-	let scrape: DriveScrape | undefined;
-	let health = d.health;
 	const push = Math.hypot(px, pz);
 	if (push > 1e-6) {
 		x += px;
@@ -1619,8 +1772,10 @@ function stepOnce(
 				const kept = 1 - Math.min(0.5, 0.04 * into);
 				vx *= kept;
 				vz *= kept;
-				bump = into;
-				if (into > t.crash && !k.bike) health -= (into - t.crash) / t.crash;
+				bump = Math.max(bump ?? 0, into);
+				// Running into a parked Veritech or enemy (`struck.length`) keeps the old crash rule (#4576).
+				const span = t.carClip && !struck.length ? CAR_CLIP.crashSpan : t.crash;
+				if (into > t.crash && !k.bike) health -= (into - t.crash) / span;
 				// Hard into a wall (#1343): the shop window it meets breaks, a pane or two.
 				// A body it struck (#1510) is no shop window.
 				if (touch && into >= t.impacts.glass && !struck.length)

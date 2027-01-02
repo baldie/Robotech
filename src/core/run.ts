@@ -10098,6 +10098,7 @@ function drive(
 			? {
 					...ran.event,
 					...(hit.bump !== undefined ? { bump: Math.max(ran.event.bump ?? 0, hit.bump) } : {}),
+					...(hit.scrape && !ran.event.scrape ? { scrape: hit.scrape } : {}),
 					...(hit.shoved.length ? { shoved: hit.shoved } : {}),
 					...(hit.died ? { died: true as const } : {})
 				}

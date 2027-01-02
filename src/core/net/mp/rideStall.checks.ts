@@ -69,7 +69,8 @@ function ride(pipes: Parameters<typeof pages.together>[1]) {
 	let was = { ...s.b.run.drive! };
 	let camera: FootView | null = null;
 	let [jump, off, frozen, near, far] = [0, 0, 0, Infinity, 0];
-	s.run(440, () => {
+	// 460 ticks (was 440): glancing past the corner lamp post (#4576) keeps 9 m more ground during a 2 s stall, taking ~10 more ticks to catch back up to < 5 m.
+	s.run(460, () => {
 		const d = s.a.run.drive!;
 		const now = s.b.run.drive!;
 		trail.push({ x: d.x, z: d.z });

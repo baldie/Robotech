@@ -337,7 +337,8 @@ export const SCRIPTS: readonly Script[] = [
 		name: 'driving',
 		world: 'city',
 		start: { from: 'chase', speed: 150, stages: [{ kind: 'drive', dying: false }] },
-		player: { at: { 1500: ['exit'] }, walk: true },
+		// Exits once the coasting window has rolled below GET_OUT_SPEED (still 2.2 m/s at 1500 after #4576).
+		player: { at: { 1560: ['exit'] }, walk: true },
 		ticks: 1800,
 		did: (seen) => seen.some((r) => !!r.drive) && seen.some((r) => (r.cars?.length ?? 0) > 0)
 	},

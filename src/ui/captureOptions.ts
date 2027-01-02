@@ -59,7 +59,7 @@ export const LINK_SWITCHES = list(`
 	autopilot avenue bakedcollision barragewarn battle battloidmoves battloidpace bay beacon beaconcut beaconfire
 	beaconpose beam beams bigboom bigger billboard biome biomecard birds boomat boostwake bootdrop bossmoves bosszoom
 	brakeslide breach breakables breath bridgedoors buildings bulletholes bump burner camclip canopy caralarm
-	carblast carrypose cassette cassettebeat ceilingdust cityair cityink citylights cityseed climb
+	carblast carclip carrypose cassette cassettebeat ceilingdust cityair cityink citylights cityseed climb
 	collapseshot contact corners crashtest crouch deadends deadradio death deckdetail depot
 	depotbeacon depotfall depotmast destroidcut discshow door doorsfx doorspace drive earth earthendless earthres earthwaves
 	elevators enddoors enemy engine entry explosions facefire fallback fardoors feetsteer fighterbox fightergun

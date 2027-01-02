@@ -16,26 +16,32 @@ import { pushClear } from '../onfoot/pilot';
 import type { FootSurroundings } from '../onfoot/exit';
 import type { Box } from '../collision/proxy';
 import { floorBelow } from '../collision/floor';
+import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Placement } from '../city/dressing';
 import { fireOf, type Fuse } from './fuse';
 import { ramBreaks } from '../city/breakables';
+import { CAR_CLIP, clipSeverity, extent, overlap, rectOf, sweptClip, type Rect } from './clip';
 import {
 	carNow,
 	carsWorld,
 	groundTilt,
 	DRIVE,
+	SCRAPE_SLIDE,
 	takesHarm,
 	withMoved,
 	type CarCondition,
 	type CarShove,
 	type Drive,
+	type DriveScrape,
 	type DriveTuning,
 	type MovedCar,
 	type ParkedCar,
 	type StreetProp
 } from './drive';
 import { downStep, fallStep, goingOver, lies, LYING } from './wipeout';
+
+export { overlap, rectOf };
 
 /**
  * The street's props a driven car breaks (#1343), by their boxes in the foot
@@ -171,46 +177,6 @@ export function nearCars(
 	return out;
 }
 
-interface Rect {
-	readonly x: number;
-	readonly z: number;
-	/** Its right (cos, -sin) and its nose (sin, cos). */
-	readonly r: { x: number; z: number };
-	readonly f: { x: number; z: number };
-	readonly hw: number;
-	readonly hd: number;
-}
-
-/** A footprint on plan: its middle, its heading and its half sizes. */
-export function rectOf(x: number, z: number, heading: number, hw: number, hd: number): Rect {
-	const c = Math.cos(heading),
-		s = Math.sin(heading);
-	return { x, z, r: { x: c, z: -s }, f: { x: s, z: c }, hw, hd };
-}
-
-/** The rectangle's half-extent along a unit axis. */
-const extent = (a: Rect, ax: number, az: number) =>
-	a.hw * Math.abs(a.r.x * ax + a.r.z * az) + a.hd * Math.abs(a.f.x * ax + a.f.z * az);
-
-/**
- * How two footprints overlap (separating axes): the unit normal pushing `a`
- * out of `b`, and how deep, or null when they do not touch.
- */
-export function overlap(a: Rect, b: Rect): { nx: number; nz: number; depth: number } | null {
-	const dx = a.x - b.x,
-		dz = a.z - b.z;
-	let best: { nx: number; nz: number; depth: number } | null = null;
-	for (const ax of [a.r, a.f, b.r, b.f]) {
-		const gap = Math.abs(dx * ax.x + dz * ax.z) - (extent(a, ax.x, ax.z) + extent(b, ax.x, ax.z));
-		if (gap >= 0) return null;
-		if (!best || -gap < best.depth) {
-			const sign = dx * ax.x + dz * ax.z >= 0 ? 1 : -1;
-			best = { nx: ax.x * sign, nz: ax.z * sign, depth: -gap };
-		}
-	}
-	return best;
-}
-
 /** How far (m) two bodies left touching may already overlap and still count as apart, for `cameInto`. */
 const TOUCHING = 0.05;
 
@@ -310,24 +276,175 @@ export function shoveCars(
 	others: readonly NearCar[],
 	t: DriveTuning = DRIVE,
 	was: Pick<Drive, 'x' | 'z' | 'heading'> | null = null
-): { drive: Drive; struck: MovedCar[]; shoved: CarShove[]; bump?: number; died?: true } {
+): {
+	drive: Drive;
+	struck: MovedCar[];
+	shoved: CarShove[];
+	bump?: number;
+	scrape?: DriveScrape;
+	died?: true;
+} {
 	const k = t.impacts;
 	let { x, z, vx, vz, health } = d;
 	const struck: MovedCar[] = [];
 	const shoved: CarShove[] = [];
 	let bump: number | undefined;
+	let scrape: DriveScrape | undefined;
 	const m1 = t.classes[d.cls].mass;
-	const from =
-		was && t.classes[d.cls].bike ? rectOf(was.x, was.z, was.heading, car.hw, car.hd) : null;
+	const bike = !!t.classes[d.cls].bike;
+	const dt = STEP_MS / 1000;
+	const useClip = !bike && t.carClip;
+	const prev = was ?? (useClip ? { x: x - vx * dt, z: z - vz * dt, heading: d.heading } : null);
+	const from = was && bike ? rectOf(was.x, was.z, was.heading, car.hw, car.hd) : null;
 	for (const { car: other, at } of others) {
 		const a = rectOf(x, z, d.heading, car.hw, car.hd);
 		const b = rectOf(at.x, at.z, at.heading, other.hw, other.hd);
+		const m2 = t.classes[other.cls].mass;
+		const ov = { x: at.vx ?? 0, z: at.vz ?? 0 };
+		if (useClip && prev) {
+			const a0 = rectOf(prev.x, prev.z, prev.heading, car.hw, car.hd);
+			const rvx = vx - ov.x,
+				rvz = vz - ov.z;
+			const hit = sweptClip(a0, a, b, rvx, rvz);
+			if (hit) {
+				const vEntry = -(rvx * hit.nEntry.x + rvz * hit.nEntry.z);
+				const vSide = -(rvx * hit.nSide.x + rvz * hit.nSide.z);
+				if (vEntry <= 0) continue;
+				const isClip = hit.u < 1 && vSide < vEntry;
+				const s = isClip ? clipSeverity(hit.u) : 1;
+				const c = Math.sqrt(Math.max(0, 1 - s * s));
+				const rawX = isClip ? c * hit.nSide.x + s * hit.nEntry.x : hit.nEntry.x;
+				const rawZ = isClip ? c * hit.nSide.z + s * hit.nEntry.z : hit.nEntry.z;
+				const rawLen = Math.hypot(rawX, rawZ) || 1;
+				const nx = rawX / rawLen;
+				const nz = rawZ / rawLen;
+				const into = -(rvx * nx + rvz * nz);
+				if (d.air && into < 0) continue;
+				let bx = at.x,
+					bz = at.z,
+					bvx = ov.x,
+					bvz = ov.z,
+					spin = at.spin ?? 0;
+				let moves: boolean;
+				if (into > 0) {
+					const j = ((1 + k.restitution) * into) / (1 / m1 + 1 / m2);
+					const nbx = bvx - (nx * j) / m2,
+						nbz = bvz - (nz * j) / m2;
+					moves = Math.hypot(nbx, nbz) >= k.budge || Math.hypot(ov.x, ov.z) > 0;
+					if (moves) {
+						vx += (nx * j) / m1;
+						vz += (nz * j) / m1;
+						bvx = nbx;
+						bvz = nbz;
+						const rx = hit.p.x - at.x,
+							rz = hit.p.z - at.z;
+						const inertia = (m2 * (4 * other.hw * other.hw + 4 * other.hd * other.hd)) / 12;
+						const moment = rz * (-nx * j) - rx * (-nz * j);
+						spin = clamp(spin + (k.turn * moment) / inertia, -k.spinMax, k.spinMax);
+					} else {
+						vx += nx * into * (1 + k.restitution);
+						vz += nz * into * (1 + k.restitution);
+					}
+					if (isClip) {
+						const drag =
+							1 - Math.min(CAR_CLIP.scrapeDragMax, CAR_CLIP.scrapeDrag * s * (1 - s * 0.5));
+						vx *= drag;
+						vz *= drag;
+					}
+				} else moves = Math.hypot(ov.x, ov.z) > 0;
+				const rem = (1 - hit.tau) * dt;
+				x = hit.hitX + vx * rem;
+				z = hit.hitZ + vz * rem;
+				if (moves) {
+					bx = at.x + bvx * rem;
+					bz = at.z + bvz * rem;
+				}
+				const share = moves ? m2 / (m1 + m2) : 1;
+				const postA = rectOf(x, z, d.heading, car.hw, car.hd);
+				const postB = rectOf(bx, bz, at.heading, other.hw, other.hd);
+				if (overlap(postA, postB)) {
+					const tx = hit.nSide.x,
+						tz = hit.nSide.z;
+					const sideDepth =
+						extent(postA, tx, tz) + extent(postB, tx, tz) - Math.abs((x - bx) * tx + (z - bz) * tz);
+					const entryDepth =
+						extent(postA, hit.nEntry.x, hit.nEntry.z) +
+						extent(postB, hit.nEntry.x, hit.nEntry.z) -
+						Math.abs((x - bx) * hit.nEntry.x + (z - bz) * hit.nEntry.z);
+					const sepSide = isClip && (vx - bvx) * hit.nEntry.x + (vz - bvz) * hit.nEntry.z < 0;
+					const snx = sepSide ? hit.nSide.x : hit.nEntry.x;
+					const snz = sepSide ? hit.nSide.z : hit.nEntry.z;
+					const sd = sepSide ? sideDepth : entryDepth;
+					if (sd > 0) {
+						x += snx * sd * share;
+						z += snz * sd * share;
+						if (moves) {
+							bx -= snx * sd * (1 - share);
+							bz -= snz * sd * (1 - share);
+						}
+					}
+				}
+				let hurt = at.health;
+				let died = false;
+				if (into > 0) {
+					bump = Math.max(bump ?? 0, into);
+					if (vEntry > t.crash) {
+						const harm = ((vEntry - t.crash) / CAR_CLIP.crashSpan) * s;
+						if (takesHarm(d.cls, t)) health -= (harm * 2 * m2) / (m1 + m2);
+						if (takesHarm(other.cls, t)) hurt = Math.max(0, hurt - (harm * 2 * m1) / (m1 + m2));
+						died = !at.dead && hurt <= 0;
+					}
+					if (into >= k.smash || (isClip && moves && vEntry >= k.smash))
+						shoved.push({
+							id: at.id,
+							at: { x: hit.p.x, y: d.y + car.h * 0.5, z: hit.p.z },
+							speed: into,
+							...(died ? { died: true as const } : {})
+						});
+					const into2 = (vx - bvx) * nx + (vz - bvz) * nz;
+					const sx = vx - bvx - nx * into2,
+						sz = vz - bvz - nz * into2;
+					const slide = Math.hypot(sx, sz);
+					if (slide >= SCRAPE_SLIDE)
+						scrape = {
+							at: { x: hit.p.x, y: d.y + car.h * 0.35, z: hit.p.z },
+							nx,
+							nz,
+							ax: sx / slide,
+							az: sz / slide,
+							speed: slide
+						};
+				}
+				if (!moves && hurt === at.health) continue;
+				struck.push(
+					atRest(
+						{
+							id: at.id,
+							x: bx,
+							y: at.y,
+							z: bz,
+							heading: at.heading,
+							health: hurt,
+							dead: at.dead || died,
+							...(at.doorOpen !== undefined ? { doorOpen: at.doorOpen } : {}),
+							...(at.loadedAt !== undefined ? { loadedAt: at.loadedAt } : {}),
+							...(at.tilt && (at.downs || lies(at.tilt)) ? { tilt: at.tilt } : {}),
+							...(at.downs ? { downs: true as const } : {}),
+							...fireOf(at)
+						},
+						moves ? bvx : 0,
+						moves ? bvz : 0,
+						moves ? spin : 0,
+						at.vy
+					)
+				);
+				continue;
+			}
+		}
 		const o = from ? cameInto(from, a, b) : overlap(a, b);
 		if (!o) continue;
-		const m2 = t.classes[other.cls].mass;
 		const { nx, nz } = o;
 		const p = contact(a, b);
-		const ov = { x: at.vx ?? 0, z: at.vz ?? 0 };
 		const into = -((vx - ov.x) * nx + (vz - ov.z) * nz);
 		// Coming down off its roof (#3564), already on its way out past the edge: its own speed takes it clear.
 		if (d.air && into < 0) continue;
@@ -375,7 +492,8 @@ export function shoveCars(
 		if (into > 0) {
 			bump = Math.max(bump ?? 0, into);
 			if (into > t.crash) {
-				const harm = (into - t.crash) / t.crash;
+				const span = useClip ? CAR_CLIP.crashSpan : t.crash;
+				const harm = (into - t.crash) / span;
 				if (takesHarm(d.cls, t)) health -= (harm * 2 * m2) / (m1 + m2);
 				if (takesHarm(other.cls, t)) hurt = Math.max(0, hurt - (harm * 2 * m1) / (m1 + m2));
 				died = !at.dead && hurt <= 0;
@@ -419,6 +537,7 @@ export function shoveCars(
 		struck,
 		shoved,
 		...(bump !== undefined ? { bump } : {}),
+		...(scrape ? { scrape } : {}),
 		...(diedNow ? { died: true as const } : {})
 	};
 }
