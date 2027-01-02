@@ -32,7 +32,7 @@ import { invidSide, rideAt, rideOver, rideSide, type RideTick } from './ride';
 import { SCOUT, scoutAt, type Scout } from './scout';
 import { CELLS } from './cellTuning';
 import { weaponKey } from './invidWeaponEvents';
-import type { RegisSaid } from './regis';
+import { QUIET, type RegisSaid } from './regis';
 import { SEARCH_ORDER } from './regisLines';
 import type { Flight } from './scoutFly';
 import { cycloneSpot, townSpawn } from './town';
@@ -155,7 +155,8 @@ function cutStep(run: Run, input: RunInput, rules: RunRules): RunStep | null {
 	const ms = o.ms + STEP_MS;
 	const walkMs = o.walkMs + STEP_MS;
 	const was = run.scouts ?? [];
-	const now: Opening = { ...o, ms, walkMs };
+	const ordered = o.phase === 'land' && ordersSearch(o.ms, ms);
+	const now: Opening = { ...o, ms, walkMs, ...(ordered ? { ordered: true as const } : {}) };
 	const scouts = placed(was, now);
 	const landed = o.phase === 'land' && touchesDown(o.ms, ms) ? scouts[0]!.position : null;
 	const step: RunStep = {
@@ -163,7 +164,7 @@ function cutStep(run: Run, input: RunInput, rules: RunRules): RunStep | null {
 		contact: null,
 		hit: null,
 		...heard(was, scouts, landed),
-		...(o.phase === 'land' && ordersSearch(o.ms, ms) ? { regis: [searchOrder(scouts[0]!)] } : {})
+		...(ordered ? { regis: [searchOrder(scouts[0]!)] } : {})
 	};
 	const skipped = o.phase === 'land' && o.ms >= OPENING.deafMs && seen.any();
 	return skipped || ms >= LASTS[o.phase] ? next(step, now) : step;
@@ -442,14 +443,19 @@ function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
 				}
 			: begun;
 	const { kills, worth, ms } = opening.carried ?? { kills: 0, worth: 0, ms: 0 };
+	const regis =
+		opening.ordered && rules.scouts?.regis
+			? { ...(town.regis ?? QUIET), lastClip: SEARCH_ORDER.clip }
+			: town.regis;
+	const into: Run = { ...town, ...(regis ? { regis } : {}) };
 	return {
 		...step,
 		// The page draws it as the storm's turn is drawn: they were there a step ago too.
 		...(rode ? {} : { storm: { x: at.x, z: at.z, yaw: at.heading - (foot?.yaw ?? 0) } }),
-		run: town.waves
+		run: into.waves
 			? // The time in the yard is not the score's: it took as long as they liked.
-				{ ...town, waves: { ...town.waves, kills, worth, beforeMs: ms - run.clock } }
-			: town
+				{ ...into, waves: { ...into.waves, kills, worth, beforeMs: ms - run.clock } }
+			: into
 	};
 }
 

@@ -1,12 +1,14 @@
 // The Regis's 71 lines (#3917): each has a moment that can play it, and none plays where it does not fit.
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../math';
+import * as onFoot from '../onfoot';
+import { hands } from '../players/hands.checks';
 import { applyHit, type Run } from '../run';
 import { enforcerAt } from './enforcer';
 import { shelterOf } from './flowers';
 import type { Told } from './invidOrders';
 import { QUIET, REGIS, spoken, type Regis, type RegisHears, type RegisQuarry } from './regis';
-import { handRules, play, stageOf, start, talks, world } from './regis.checks';
+import { handRules, play, regisRules, stageOf, start, talks, world } from './regis.checks';
 import { cueOf, CUES, MOMENTS, REGIS_WORDS, type RegisMoment } from './regisLines';
 import { royalAt, type RoyalMind } from './royal';
 import { scoutAt, type Scout } from './scout';
@@ -294,5 +296,55 @@ describe('the Regis’s lines in a run (#3917)', () => {
 		});
 		expect(said).toMatchObject([{ moment: 'torn' }]);
 		expect(regis.speaks!.at).toEqual(step.flowers!.torn);
+	});
+
+	it('require over two continuous stationary seconds in a Flower of Life before playing regis_flower_2 (#4528)', () => {
+		const noShelter = regisRules('&flowershelter=off');
+		const setup = (): Run => {
+			const staged = start(noShelter, [{ kind: 'pilot', at: plant, yaw: 0 }]);
+			const watcher = sees(scout(40, plant.x - 28, plant.z), plant);
+			return {
+				...staged,
+				scouts: [watcher],
+				regis: { ...QUIET, quietMs: 0, restMs: 0, museMs: 60_000, lastClip: 'regis_flower_3' }
+			};
+		};
+		const clipOf = (s: { readonly moment: RegisMoment; readonly line: number }) =>
+			cueOf(s.moment).lines[s.line]!.clip;
+
+		// Exactly 120 stationary ticks (2.0 s): regis_flower_2 cannot trigger.
+		const atTwo = play(noShelter, setup(), 120, ({ run }) => ({
+			...run,
+			regis: { ...run.regis!, quietMs: 0, restMs: 0, museMs: 60_000 }
+		}));
+		expect(atTwo.said.filter((s) => s.kind === 'starts').map(clipOf)).not.toContain(
+			'regis_flower_2'
+		);
+
+		// Continuing stationary past 2.0 s triggers regis_flower_2.
+		const pastTwo = play(noShelter, atTwo.run, 5);
+		expect(pastTwo.said.filter((s) => s.kind === 'starts').map(clipOf)).toContain('regis_flower_2');
+
+		// Two 1.5 s stops separated by a brief walk inside the flower reset the timer and never trigger it.
+		const walk = hands({ foot: () => ({ ...onFoot.STAND_STILL, forward: 1 }) });
+		const firstStop = play(noShelter, setup(), 90, ({ run }) => ({
+			...run,
+			regis: { ...run.regis!, quietMs: 0, restMs: 0, museMs: 60_000 }
+		}));
+		const moved = play(
+			noShelter,
+			firstStop.run,
+			10,
+			({ run }) => ({ ...run, regis: { ...run.regis!, quietMs: 0, restMs: 0, museMs: 60_000 } }),
+			walk
+		);
+		const secondStop = play(noShelter, moved.run, 90, ({ run }) => ({
+			...run,
+			regis: { ...run.regis!, quietMs: 0, restMs: 0, museMs: 60_000 }
+		}));
+		const allClips = [...firstStop.said, ...moved.said, ...secondStop.said]
+			.filter((s) => s.kind === 'starts')
+			.map(clipOf);
+		expect(allClips).not.toContain('regis_flower_2');
 	});
 });

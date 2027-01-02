@@ -13,7 +13,7 @@
  *   short. What happens in her quiet goes unsaid, but a new wave: that keeps till one of
  *   it is near enough to hear.
  * - **What.** Any line of the moment's that fits (`RegisNeeds`), none again till the others
- *   that fit have been said.
+ *   that fit have been said, and never the same line twice in a row across any trigger (#4528).
  * - **Whom** (`chosen`). Of those near enough to a player to be heard, a Soldier, now and
  *   then a Shock Trooper or an Enforcer, and a Scout only with none of those about. Never
  *   a Royal Command Battloid. One in the middle of something (`busy`) she waits for, and
@@ -69,16 +69,20 @@ import { invidCount } from './waveCounts';
 export const REGIS = {
 	/** She is heard this far off (m): she takes nobody further than it from every player. */
 	reach: 60,
-	/** Quiet after a line, the least and the most (ms), before any but an urgent one. Quiet as a run starts, and once the one she was in is destroyed, before any. */
-	quietMs: [25_000, 45_000],
+	/** Quiet after a line, the least and the most (ms), before any but an urgent one (#4528: ~15% less frequent). Quiet as a run starts, and once the one she was in is destroyed, before any. */
+	quietMs: [30_000, 54_000],
 	/** ...and before an urgent one (ms). */
-	restMs: 10_000,
+	restMs: 13_200,
 	/** With her quiet over and nothing happening, she finds something to say this long after (ms), or may. */
-	museMs: 3000,
+	museMs: 3600,
 	/** ...how often that is to a player, or to the one she is in; and of a plant that one of them tends (0 to 1). */
 	muse: { player: 0.1, control: 0.2, tends: 0.5 },
-	firstMs: 15_000,
-	goneMs: 60_000,
+	firstMs: 17_500,
+	goneMs: 70_000,
+	/** Continuous stationary time inside a Flower of Life before "You dare hide among the flowers?" may play (ms, strictly greater, #4528). */
+	flowerHideMs: 2000,
+	/** Maximum displacement (m) from a stop anchor while still counted as stationary inside a Flower of Life (#4528). */
+	flowerStillEps: 1e-3,
 	/** With a Soldier about, how often she takes a Shock Trooper or an Enforcer all the same. */
 	rare: 0.15,
 	/** A house is by where she speaks of within this (m), and one of hers is told by another within this. */
@@ -125,6 +129,11 @@ export interface RegisLine extends Happened {
 	readonly ms: number;
 	readonly lastsMs: number;
 }
+/** A player stationary inside a Flower of Life, anchored where the stop began, and for how long (ms, #4528). */
+export interface FlowerStill {
+	readonly at: Vec3;
+	readonly ms: number;
+}
 /** All there is to her. */
 export interface Regis {
 	readonly speaks: RegisLine | null;
@@ -138,6 +147,10 @@ export interface Regis {
 	readonly drawn: number;
 	/** The lines said for each moment since all that fitted had been, the last one last. */
 	readonly used: Partial<Record<RegisMoment, readonly number[]>>;
+	/** The clip last spoken by the Regis, across all triggers, so it never plays twice in a row (#4528). */
+	readonly lastClip?: string;
+	/** Players currently stationary inside Flowers of Life (#4528). Absent when none. */
+	readonly flowerStill?: readonly FlowerStill[];
 	/** The last wave she knows of. */
 	readonly wave: number;
 	/** Her first line as it was shown (#4164, ./regisShot), kept so there is no second. Absent: none was. */
@@ -173,6 +186,12 @@ export const QUIET: Regis = {
 };
 
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
+const moved3 = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const inFlowers = (at: Vec3, layout?: ScoutWorld['layout']) =>
+	!!layout?.flowers?.some((p) => apart(p, at) < FLOWERS.shelterRadius) && at.y < PATCH.tall[1];
+const hidLongEnough = (ms: number) => ms > REGIS.flowerHideMs + 1e-6;
+const stillAt = (still: readonly FlowerStill[] | undefined, at: Vec3 | null) =>
+	!!at && !!still?.some((f) => hidLongEnough(f.ms) && moved3(f.at, at) <= 0.5);
 const wrap = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
 const nearest = (s: Scout, invid: readonly Scout[]): Scout | undefined =>
 	invid
@@ -334,6 +353,8 @@ export interface RegisHears {
 	readonly down: readonly RegisDown[];
 	/** Every player, where they stand. */
 	readonly ears: readonly Vec3[];
+	/** Every player, where they stood at the start of the step, to tell moving from stationary (#4528). */
+	readonly wasEars?: readonly Vec3[];
 	readonly rumbles?: readonly Rumble[] | undefined;
 	/** The run's waves: which one is fought, what the run's picks are drawn from, and any reserves waiting in the sky (#4360). */
 	readonly wave: {
@@ -374,8 +395,52 @@ const feels = (s: Scout, pulses?: readonly Pulse[]) => {
 };
 const tendsNow = (s: Scout) => scoutUp(s) && !!s.mind.tends;
 
+/** Tracks how long each player inside a Flower of Life has remained stationary at their stop anchor (#4528). */
+function stepFlowerStill(
+	prev: readonly FlowerStill[] | undefined,
+	ears: readonly Vec3[],
+	wasEars: readonly Vec3[] | undefined,
+	layout: ScoutWorld['layout'] | undefined,
+	fallenAt: Vec3 | null
+): readonly FlowerStill[] {
+	if (!layout?.flowers?.length) return [];
+	const next: FlowerStill[] = [];
+	const claimed = new Set<number>();
+	for (let idx = 0; idx < ears.length; idx++) {
+		const ear = ears[idx]!;
+		if (fallenAt && moved3(ear, fallenAt) <= REGIS.flowerStillEps) continue;
+		if (!inFlowers(ear, layout)) continue;
+		const was = wasEars?.[idx];
+		let match = -1;
+		if (prev) {
+			for (let i = 0; i < prev.length; i++) {
+				if (!claimed.has(i) && moved3(prev[i]!.at, ear) <= REGIS.flowerStillEps) {
+					match = i;
+					break;
+				}
+			}
+		}
+		if (match >= 0) {
+			claimed.add(match);
+			const stayed = !was || moved3(was, prev![match]!.at) <= REGIS.flowerStillEps;
+			next.push(
+				stayed ? { at: prev![match]!.at, ms: prev![match]!.ms + STEP_MS } : { at: ear, ms: 0 }
+			);
+		} else {
+			const wasHere =
+				!!was && inFlowers(was, layout) && moved3(was, ear) <= REGIS.flowerStillEps ? was : null;
+			next.push(wasHere ? { at: wasHere, ms: STEP_MS } : { at: ear, ms: 0 });
+		}
+	}
+	return next;
+}
+
 /** All that happened in the step that is worth a word. */
-function happened(h: RegisHears): Happened[] {
+function happened(
+	h: RegisHears,
+	prevFlowerStill: readonly FlowerStill[] | undefined,
+	flowerStill: readonly FlowerStill[]
+): Happened[] {
 	const { was, now, down, quarry, layout, pulses = [], torn, wave } = h;
 	const out: Happened[] = [];
 	const say = (moment: RegisMoment, at: Vec3 | null | undefined, whom?: number) =>
@@ -429,15 +494,14 @@ function happened(h: RegisHears): Happened[] {
 
 	const hides = (s: Scout) => {
 		const { at } = s.alert;
-		return (
-			sees(s) &&
-			!!at &&
-			!!layout?.flowers?.some((p) => apart(p, at) < FLOWERS.shelterRadius) &&
-			at.y < PATCH.tall[1]
-		);
+		return sees(s) && !!at && inFlowers(at, layout);
 	};
 	const hid = now.find(hides);
+	const lingered = now.find(
+		(s) => hides(s) && stillAt(flowerStill, s.alert.at) && !stillAt(prevFlowerStill, s.alert.at)
+	);
 	if (hid && !was.some(hides)) say('flowers', hid.alert.at);
+	else if (lingered) say('flowers', lingered.alert.at);
 	if (sent && !knows) say('scout', sent.told?.at);
 
 	const had = was.filter(has);
@@ -468,7 +532,13 @@ function muses(now: readonly Scout[], r: number, r2: number): Happened | null {
 }
 
 /** Whether what `words` need is so, said through `s` of `at`. */
-function fits({ needs }: RegisWords, s: Scout, at: Vec3 | null, h: RegisHears): boolean {
+function fits(
+	{ needs }: RegisWords,
+	s: Scout,
+	at: Vec3 | null,
+	h: RegisHears,
+	flowerStill: readonly FlowerStill[]
+): boolean {
 	const { now, layout, shelter, quarry, wave } = h;
 	switch (needs) {
 		case undefined:
@@ -497,6 +567,8 @@ function fits({ needs }: RegisWords, s: Scout, at: Vec3 | null, h: RegisHears): 
 			return wave.index >= 1;
 		case 'alone':
 			return !!quarry?.alone;
+		case 'hides':
+			return stillAt(flowerStill, at);
 		default:
 			// 'spares'.
 			return now.some((o) => sees(o) && !!shelteredIn(layout?.flowers, shelter, o.alert.at));
@@ -508,13 +580,35 @@ const toneOf = (moment: RegisMoment): RegisTone => cueOf(moment).tone;
 const cuts = (moment: RegisMoment, now: RegisMoment) =>
 	moment === 'fallen' ? now !== 'fallen' : toneOf(moment) === 'urgent' && toneOf(now) === 'calm';
 
+/** Discretionary dialogue cooldowns (`REGIS`), overrideable in tests for pacing comparisons (#4528). */
+export interface RegisPace {
+	readonly quietMs: readonly [number, number];
+	readonly restMs: number;
+	readonly museMs: number;
+	readonly firstMs: number;
+	readonly goneMs: number;
+}
+
 /** Her a step on, once the Invid have taken theirs (`holds` for the one she was in), and what she said. */
 export function spoken(
 	regis: Regis | undefined,
-	hears: RegisHears
+	hears: RegisHears,
+	pace: RegisPace = REGIS
 ): { readonly regis: Regis; readonly said: readonly RegisSaid[] } {
 	const { was, now, ears, rumbles, wave } = hears;
 	let her = regis ?? QUIET;
+	const { flowerStill: prevFlowerStill, ...withoutStill } = her;
+	const flowerStill = stepFlowerStill(
+		prevFlowerStill,
+		ears,
+		hears.wasEars,
+		hears.layout,
+		hears.quarry?.fallen ? hears.quarry.at : null
+	);
+	her = flowerStill.length ? { ...withoutStill, flowerStill } : withoutStill;
+	const lastClip = her.speaks
+		? cueOf(her.speaks.moment).lines[her.speaks.line]!.clip
+		: her.lastClip;
 	const said: RegisSaid[] = [];
 	/** `many` draws (0 to 1) nobody has had. */
 	const draw = (many: number): number[] => {
@@ -542,29 +636,34 @@ export function spoken(
 				// Nobody is left for it to go for.
 				any: it.moment === 'fallen'
 			});
-			const fit = s ? lines.flatMap((words, k) => (fits(words, s, it.at, hears) ? [k] : [])) : [];
-			if (s && fit.length) return { it, s, fit };
+			const sceneFit = s
+				? lines.flatMap((words, k) => (fits(words, s, it.at, hears, flowerStill) ? [k] : []))
+				: [];
+			const fit = sceneFit.filter((k) => lines[k]!.clip !== lastClip);
+			if (s && fit.length) return { it, s, fit, sceneFit };
 		}
 		return null;
 	};
-	const start = ({ it, s, fit }: NonNullable<ReturnType<typeof ready>>) => {
+	const start = ({ it, s, fit, sceneFit }: NonNullable<ReturnType<typeof ready>>) => {
 		const { moment, at } = it;
 		// Of a wave, or of nobody: to whoever of them is by it.
 		const whom = it.whom ?? (at ? undefined : nearest(s, now)?.id);
 		const used = her.used[moment] ?? [];
 		let left = fit.filter((k) => !used.includes(k));
 		const again = !left.length;
-		// All that fit have been said: any but the last.
+		// All that fit have been said: any but the last of this moment (and never `lastClip`, already out of `fit`).
 		if (again) left = fit.filter((k) => k !== used.at(-1));
 		if (!left.length) left = fit;
 		const line = left[Math.floor(draw(1)[0]! * left.length)]!;
-		const kept = again ? used.filter((k) => !fit.includes(k)) : used;
-		const lastsMs = cueOf(moment).lines[line]!.ms;
+		const kept = again ? used.filter((k) => !sceneFit.includes(k)) : used;
+		const words = cueOf(moment).lines[line]!;
+		const lastsMs = words.ms;
 		her = {
 			...her,
 			// What else was waiting is old news by the end of it, but a wave.
 			waits: her.waits.filter((w) => w.moment === 'wave' && moment !== 'wave'),
 			used: { ...her.used, [moment]: [...kept, line] },
+			lastClip: words.clip,
 			speaks: {
 				...{ who: s.id, moment, line, at, ms: 0, lastsMs },
 				...(whom === undefined ? {} : { whom })
@@ -589,10 +688,10 @@ export function spoken(
 	const listens = (moment: RegisMoment) => {
 		if (speaks) return cuts(moment, speaks.moment);
 		// A player goes down once: only her being gone keeps her from a word on it.
-		if (moment === 'fallen') return restMs <= REGIS.restMs;
+		if (moment === 'fallen') return restMs <= pace.restMs;
 		return toneOf(moment) === 'urgent' ? !restMs : !quietMs;
 	};
-	for (const it of happened(hears)) if (listens(it.moment)) wait(it);
+	for (const it of happened(hears, prevFlowerStill, flowerStill)) if (listens(it.moment)) wait(it);
 
 	if (speaks) {
 		const { who, moment, line } = speaks;
@@ -618,15 +717,16 @@ export function spoken(
 			at: it?.position ?? speaks.at ?? { x: 0, y: 0, z: 0 }
 		};
 		const why = ends ?? (next ? 'urgent' : null);
-		const [least, most] = REGIS.quietMs;
-		const gone = why === 'down' ? REGIS.goneMs : null;
+		const [least, most] = pace.quietMs;
+		const gone = why === 'down' ? pace.goneMs : null;
 		her = {
 			...her,
 			speaks: null,
+			...(lastClip ? { lastClip } : {}),
 			waits: her.waits.filter((w) => w.moment === 'wave'),
 			quietMs: gone ?? least + (most - least) * draw(1)[0]!,
-			restMs: gone ?? REGIS.restMs,
-			museMs: REGIS.museMs
+			restMs: gone ?? pace.restMs,
+			museMs: pace.museMs
 		};
 		said.push(why ? { ...by, kind: 'cut', why } : { ...by, kind: 'over' });
 		if (next) start(next);
@@ -635,7 +735,7 @@ export function spoken(
 
 	if (!quietMs && !restMs && !her.waits.some((w) => toneOf(w.moment) === 'calm')) {
 		const museMs = her.museMs - STEP_MS;
-		her = { ...her, museMs: museMs > 0 ? museMs : REGIS.museMs };
+		her = { ...her, museMs: museMs > 0 ? museMs : pace.museMs };
 		if (museMs <= 0) {
 			const [r, r2] = draw(2) as [number, number];
 			const it = muses(now, r, r2);

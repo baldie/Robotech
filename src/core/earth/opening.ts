@@ -46,6 +46,8 @@ export interface Opening {
 	readonly carried?: Carried;
 	/** On the ride (#2914): the ground under the Cyclone, evened out, for its camera (m). */
 	readonly floor?: number;
+	/** The Regis gave her search order during the landing (#4330, #4528), carried into town so she never repeats it next. */
+	readonly ordered?: true;
 }
 
 /** One of the Invid at a moment. */

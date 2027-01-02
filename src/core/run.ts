@@ -6917,6 +6917,7 @@ function regisTold(
 		now: run.scouts,
 		down: went.flatMap((w) => (w.down ? [{ at: w.down, kind: w.scout.kind ?? 'scout' }] : [])),
 		ears: [at, ...othersAt(run)],
+		wasEars: [bodyAt(was)],
 		rumbles: rules.ruins?.rumbles(),
 		wave: {
 			index: waves?.index ?? -1,

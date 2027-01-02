@@ -103,9 +103,12 @@ describe('the opening on Earth (#2913)', () => {
 		expect(orders).toHaveLength(1);
 		const [{ k: at, said }] = orders as [(typeof orders)[0]];
 		expect(at).toBeGreaterThan(lit.at(-1)!);
+		// Scripted cue timing preserved at 4150 ms (#4528).
+		expect(Math.abs((at + 1) * STEP_MS - 4150)).toBeLessThanOrEqual(STEP_MS + 1e-6);
 		expect(said).toMatchObject({ kind: 'starts', who: lander[0]!.id, moment: 'lost' });
 		expect(cueOf(said.moment).lines[said.line]!.clip).toBe('regis_lost_2');
 		expect((steps.length - at) * STEP_MS).toBeGreaterThan(cueOf('lost').lines[said.line]!.ms);
+		expect(openingOf(steps.at(-1)!.run).ordered).toBe(true);
 		// The pilot never moved, and nobody was found.
 		expect(steps.at(-1)!.run.foot!.position).toEqual(pilot);
 		expect(steps.every((s) => s.run.scouts!.every((i) => i.alert.state === 'unaware'))).toBe(true);
@@ -352,6 +355,16 @@ describe('the opening on Earth (#2913)', () => {
 		expect(isOpening(begin(rules))).toBe(true);
 		expect(isOpening(begin(rulesAt('yard')))).toBe(false);
 		expect(isOpening(begin(rulesAt('opening', '&scout=off')))).toBe(false);
+	});
+
+	it('carries the landing search order into town as lastClip so it is not repeated next (#4528)', () => {
+		// Watched past ORDER_MS (4150 ms) and ridden into town: lastClip is regis_lost_2.
+		const started = after(filled(), 1, use, rules);
+		const inTownRun = until(started, (r) => !isOpening(r), 60 * 40, rules).at(-1)!.run;
+		expect(inTownRun.regis?.lastClip).toBe('regis_lost_2');
+		// Skipped before ORDER_MS: search order never played, so lastClip is unset.
+		const skippedRun = begin(rules, { opened: true });
+		expect(skippedRun.regis?.lastClip).toBeUndefined();
 	});
 });
 
