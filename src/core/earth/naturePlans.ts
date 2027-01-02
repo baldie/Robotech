@@ -39,9 +39,11 @@ export type NatureTreeId = (typeof NATURE_TREE_IDS)[number];
 export const NATURE_LEAFY_IDS = ['oak-a', 'oak-b', 'oak-c', 'birch-a', 'birch-b'] as const;
 /** Dead trees, all limbs: finer near the eye, the pack's own as `.far` (#4294). */
 export const NATURE_BARE_IDS = ['dead-tree', 'dead-desert-tree'] as const;
-/** The kit's coarser copies of those trees: drawn past a tree's own reach, never placed. */
+/** Bushes and desert shrubs: blobs of leaves as the trees' crowns, finer near the eye with the same copies (#4504). */
+export const NATURE_BUSH_IDS = ['bush-a', 'bush-b', 'desert-shrub-a', 'desert-shrub-b'] as const;
+/** The kit's coarser copies of those plants: drawn past a plant's own reach, never placed. */
 export const NATURE_COPY_IDS = [
-	...NATURE_LEAFY_IDS.flatMap((id) => [`${id}.mid`, `${id}.far`] as const),
+	...[...NATURE_LEAFY_IDS, ...NATURE_BUSH_IDS].flatMap((id) => [`${id}.mid`, `${id}.far`] as const),
 	...NATURE_BARE_IDS.map((id) => `${id}.far` as const)
 ];
 
