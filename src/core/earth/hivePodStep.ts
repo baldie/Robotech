@@ -105,11 +105,14 @@ export function podsStruck(step: RunStep, hive: Hive): RunStep {
 		const far = length(way);
 		if (far < 1e-6) continue;
 		const dir = { x: way.x / far, y: way.y / far, z: way.z / far };
-		// The first it comes to, and no other behind it.
-		const k = first(hive.pods, pods, (pod) => rayBox(wide(podSolid(pod, true)), from, dir, far));
+		// The first it comes to from the chamber's side, and no other behind it (#4540).
+		const k = first(hive.pods, pods, (pod) =>
+			chamberSide(pod, from) > 0 ? rayBox(wide(pod), from, dir, far) : null
+		);
 		if (k !== null) hit(k, 1);
 	}
 	for (const b of blasts) {
+		if (!inChamber(hive, b)) continue;
 		const k = first(hive.pods, pods, (pod) => {
 			const d = length(sub(b, nearestOn(podSolid(pod, true), b)));
 			return d <= PODS.blast ? d : null;
@@ -123,10 +126,38 @@ export function podsStruck(step: RunStep, hive: Hive): RunStep {
 	);
 }
 
-const wide = (b: Box): Box => ({
-	...b,
-	half: { x: b.half.x + PODS.pad, y: b.half.y + PODS.pad, z: b.half.z + PODS.pad }
-});
+/** Signed distance from `pod`'s inner wall plate into the chamber (m): positive on the chamber's side. */
+function chamberSide(pod: Pod, p: Vec3): number {
+	const [s, c] = [Math.sin(pod.yaw), Math.cos(pod.yaw)];
+	const inward = (p.x - pod.at.x) * s + (p.z - pod.at.z) * c;
+	return inward * Math.cos(pod.lean) - (p.y - pod.at.y) * Math.sin(pod.lean);
+}
+
+/** Whether `p` is inside the dome's chamber (up to `PODS.pad` into its inner wall, never out through it). */
+function inChamber(hive: Hive, p: Vec3): boolean {
+	const { center: c, cuts = [] } = hive.chamber;
+	const [x, y, z] = [p.x - c.x, p.y - c.y, p.z - c.z];
+	return (
+		cuts.length > 0 &&
+		cuts.every(({ normal: n, offset }) => x * n.x + y * n.y + z * n.z <= offset + PODS.pad)
+	);
+}
+
+/** `pod`'s cover, widened by `PODS.pad` and clipped to the chamber's side of its leaning wall (#4540). */
+function wide(pod: Pod): Box {
+	const b = podSolid(pod, true);
+	const off = (PODS.proud - PODS.deep) / 2;
+	return {
+		...b,
+		half: { x: b.half.x + PODS.pad, y: b.half.y + PODS.pad, z: b.half.z + PODS.pad },
+		cuts: [
+			{
+				normal: { x: 0, y: Math.sin(pod.lean), z: -Math.cos(pod.lean) },
+				offset: off * Math.cos(pod.lean) + PODS.pad
+			}
+		]
+	};
+}
 /** The whole pod for which `far` is least; null where it is null for all. */
 function first(
 	pods: readonly Pod[],

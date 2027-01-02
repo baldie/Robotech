@@ -14,7 +14,7 @@ import { riding } from './armourSkid.checks';
 import { nearestOn, raycast, sweep } from '../collision/proxy';
 import { atHive, cansOf, fromHive, HIVE, type Hive } from './hive';
 import { PODS, podSolid } from './hivePods';
-import { podExit } from './hivePodStep';
+import { podExit, podsStruck } from './hivePodStep';
 import { landTop, outwards, RINGS } from './land';
 import { FLOWERS, PATCH, type Patch } from './flowers';
 import { toRect } from './garage';
@@ -290,6 +290,7 @@ export function checkPods(seed: number): void {
 	const { hive } = sim.layout;
 	if (!hive) return;
 	const world = hiveRulesOf(seed).hive!.world;
+	const begun = startRun(hiveRulesOf(seed), { from: 'deck', speed: 0, stages: [] });
 	// As a Shock Trooper gets about in it (./trooperGround), and as a Scout does.
 	const big = openGroundOf(world.layout, world.world, undefined, TROOPER_GROUND);
 	expect(hive.pods.length, `seed ${seed}: pods`).toBeGreaterThanOrEqual(12);
@@ -305,6 +306,47 @@ export function checkPods(seed: number): void {
 				expect(hit, where).not.toBeNull();
 				expect(hit! - 5 + (y - pod.at.y) * Math.tan(pod.lean), where).toBeCloseTo(0, 1);
 			}
+		// No round or blast from outside the dome reaches a pod, at any height (#4540).
+		for (const y of [0.5, 1.5, 3, 5, 6, 6.5, 7, 7.5, 9]) {
+			const from = { x: pod.at.x - s * 12, y, z: pod.at.z - c * 12 };
+			const hit = raycast(boxes, from, { x: s, y: 0, z: c }, 20);
+			expect(hit, `${where} at y=${y}: outside dome wall`).not.toBeNull();
+			const to = { x: from.x + s * hit!, y, z: from.z + c * hit! };
+			const shot = { from, to, travelMs: 0, lands: 'world' as const };
+			expect(
+				podsStruck({ run: begun, contact: null, hit: null, blaster: { shot } }, hive).run.hive!
+					.pods,
+				`${where} at y=${y}: round from outside`
+			).toBeUndefined();
+			expect(
+				podsStruck({ run: begun, contact: null, hit: null, mines: { blew: [to] } }, hive).run.hive!
+					.pods,
+				`${where} at y=${y}: blast on outside`
+			).toBeUndefined();
+		}
+		// ...and from inside the chamber, both a round and a blast still break it.
+		const inside = { x: pod.at.x + s * 12, y: pod.at.y, z: pod.at.z + c * 12 };
+		const inHit = raycast(boxes, inside, { x: -s, y: 0, z: -c }, 20);
+		expect(inHit, `${where}: inner wall`).not.toBeNull();
+		const inTo = { x: inside.x - s * inHit!, y: pod.at.y, z: inside.z - c * inHit! };
+		expect(
+			podsStruck(
+				{
+					run: begun,
+					contact: null,
+					hit: null,
+					blaster: { shot: { from: inside, to: inTo, travelMs: 0, lands: 'world' } }
+				},
+				hive
+			).run.hive!.pods?.[k]?.hits,
+			`${where}: round from inside`
+		).toBe(1);
+		const blast = { x: pod.at.x + s * 2, y: pod.at.y, z: pod.at.z + c * 2 };
+		expect(
+			podsStruck({ run: begun, contact: null, hit: null, mines: { blew: [blast] } }, hive).run.hive!
+				.pods?.[k]?.broke,
+			`${where}: blast from inside`
+		).toBeDefined();
 		const solid = podSolid(pod, true);
 		for (const o of hive.pods.slice(k + 1))
 			expect(gap(o.at, pod.at), where).toBeGreaterThan(2 * solid.half.x + 0.5);
