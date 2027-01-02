@@ -881,6 +881,34 @@ describe('releases on-foot pointer lock on end-of-run and chat screens (#3757)',
 	});
 });
 
+describe('re-acquires on-foot pointer lock after menu, handles Esc unlock, and shows Click to look (#4585)', () => {
+	it('requests pointer lock back when closing the menu or chat, opens menu on unexpected unlock outside shared worlds, and mounts the Click to look prompt', () => {
+		const menuStart = source.indexOf('const menu = createSettingsMenu({');
+		expect(menuStart).toBeGreaterThan(-1);
+		const menuEnd = source.indexOf('// No browser menu, callout', menuStart);
+		expect(menuEnd).toBeGreaterThan(menuStart);
+		const menuBlock = source.slice(menuStart, menuEnd);
+		expect(menuBlock).toContain('onResume()');
+		expect(menuBlock).toContain('input.requestLook()');
+
+		const chatRefocusStart = source.indexOf('const chatRefocus =');
+		expect(chatRefocusStart).toBeGreaterThan(-1);
+		const chatRefocusBlock = source.slice(
+			chatRefocusStart,
+			source.indexOf('\nconst lobbyDemo', chatRefocusStart)
+		);
+		expect(chatRefocusBlock).toContain('input.requestLook()');
+
+		expect(source).toContain('input.setOnLookLost(');
+		expect(source).toContain('openMenuOnLookLost(');
+		expect(source).toContain("menu.show('key')");
+
+		expect(source).toContain('createLookPrompt(');
+		expect(source).toContain('lookPrompt.update(');
+		expect(source).toContain('showLookPrompt(');
+	});
+});
+
 describe('silences Earth loops, town bed, and soundtrack on Victory, credits, and End run (#3791)', () => {
 	it('silences soundtrack in onSilence instead of a single duck(0) undone by cassetteFrame', () => {
 		const start = source.indexOf('onSilence() {');

@@ -44,8 +44,8 @@ export interface ChatPanel {
 export interface ChatOptions {
 	readonly root: HTMLElement;
 	readonly client: Pick<MpClient, 'say' | 'chat' | 'slowed' | 'phrase' | 'typing'>;
-	/** Hands the keys back to the game once the field closes (the canvas's focus). */
-	readonly refocus: () => void;
+	/** Hands the keys back to the game once the field closes (the canvas's focus). `reclaim` is false on focusout (#4585). */
+	readonly refocus: (reclaim?: boolean) => void;
 	/** Called as the field opens (e.g. to release on-foot pointer lock, #3757). */
 	readonly onOpen?: () => void;
 	/** Whose quick phrases it offers (#4494): the game's unless it says. */
@@ -159,10 +159,10 @@ export function mountChat(options: ChatOptions): ChatPanel {
 		lastKeyMs = null;
 		if (!on) client.typing(false, frameMs);
 	};
-	const hide = () => {
+	const hide = (reclaim = true) => {
 		if (docked) {
 			attend(false);
-			return options.refocus();
+			return options.refocus(reclaim);
 		}
 		if (!open) return;
 		open = false;
@@ -172,7 +172,7 @@ export function mountChat(options: ChatOptions): ChatPanel {
 		phrases.hidden = true;
 		panel.classList.remove('mp-chat-typing');
 		field.blur();
-		options.refocus();
+		options.refocus(reclaim);
 	};
 	/** Quick phrase `id` (#2240): sent as a line is, and the field closes as after one. */
 	const sendPhrase = (id: number) => {
@@ -268,7 +268,7 @@ export function mountChat(options: ChatOptions): ChatPanel {
 	panel.addEventListener('focusout', (event) => {
 		if (docked) return;
 		const next = event.relatedTarget;
-		if (open && !(next instanceof Node && panel.contains(next))) hide();
+		if (open && !(next instanceof Node && panel.contains(next))) hide(false);
 	});
 	button.addEventListener('click', () => (open ? hide() : show()));
 

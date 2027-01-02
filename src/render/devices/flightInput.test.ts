@@ -2669,8 +2669,10 @@ describe('the mouse’s two buttons on foot (#3376)', () => {
 		biome(true);
 		lock(false);
 		button('pointerdown', 0, 1);
+		expect(input.firing).toBe(false);
 		button('pointerup', 0, 0);
 		button('pointerdown', 2, 2);
+		expect(input.consumeMissile()).toBe(false);
 		button('pointerup', 2, 0);
 		expect(input.consumeShoot()).toBe(false);
 		expect(input.sampleFoot(16)).toMatchObject({ radar: false, use: false });
@@ -2697,6 +2699,152 @@ describe('the mouse’s two buttons on foot (#3376)', () => {
 		expect(input.consumeMissile()).toBe(true);
 		input.setFoot(true);
 		expect(input.sampleFoot(16).radar).toBe(false);
+	});
+});
+
+describe('pointer lock across menu open/close and unexpected unlock (#4585)', () => {
+	function stubLock(grant = true) {
+		let asks = 0;
+		Object.assign(canvas, {
+			requestPointerLock() {
+				asks++;
+				if (!grant)
+					return Promise.reject(Object.assign(new Error('refused'), { name: 'SecurityError' }));
+				Object.assign(page, { pointerLockElement: canvas });
+				page.dispatchEvent(new Event('pointerlockchange'));
+				return Promise.resolve();
+			}
+		});
+		Object.assign(page, {
+			pointerLockElement: null,
+			exitPointerLock() {
+				if (!(page as { pointerLockElement?: unknown }).pointerLockElement) return;
+				Object.assign(page, { pointerLockElement: null });
+				page.dispatchEvent(new Event('pointerlockchange'));
+			}
+		});
+		return {
+			asks: () => asks,
+			setGrant: (next: boolean) => {
+				grant = next;
+			},
+			dropExternally: () => {
+				Object.assign(page, { pointerLockElement: null });
+				page.dispatchEvent(new Event('pointerlockchange'));
+			}
+		};
+	}
+
+	afterEach(() => {
+		Object.assign(page, { pointerLockElement: null });
+		delete (canvas as { requestPointerLock?: unknown }).requestPointerLock;
+		delete (page as { exitPointerLock?: unknown }).exitPointerLock;
+	});
+
+	it('re-locks on requestLook() so mouse turns at once and the very first click fires/uses', () => {
+		const lock = stubLock(true);
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		input.setFoot(true);
+		input.setLeftFires(true);
+		input.setBlaster(true);
+		expect(input.lookLocked).toBe(true);
+
+		// Menu opens -> releases lock; menu closes -> requests lock back.
+		input.releaseLook();
+		expect(input.lookLocked).toBe(false);
+		input.requestLook();
+		expect(input.lookLocked).toBe(true);
+
+		// Mouse turns immediately without needing a click first.
+		emit(canvas, 'pointermove', { pointerType: 'mouse', movementX: 30, movementY: -10 });
+		const looked = input.sampleFoot(16);
+		expect(looked.turn).toBeGreaterThan(0);
+		expect(looked.tilt).toBeGreaterThan(0);
+
+		// The very first click after coming back fires and uses at once.
+		emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 0, buttons: 1 });
+		expect(input.consumeShoot()).toBe(true);
+		expect(input.sampleFoot(16).use).toBe(true);
+		emit(window, 'pointerup', { pointerType: 'mouse', button: 0, buttons: 0 });
+		expect(lock.asks()).toBe(2);
+	});
+
+	it('leaves lookLocked false when the browser refuses requestLook(), and never locks in machines or on touch', () => {
+		const lock = stubLock(false);
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		input.setFoot(true);
+		input.requestLook();
+		expect(input.lookLocked).toBe(false);
+
+		// In Fighter, Guardian and Battloid the mouse stays a free cursor.
+		lock.setGrant(true);
+		for (const mode of ['fighter', 'guardian', 'battloid'] as const) {
+			input.setMode(mode);
+			input.requestLook();
+			expect(input.lookLocked, mode).toBe(false);
+		}
+
+		// On touch, requestLook() never locks the pointer (#1474).
+		input.setFoot(true);
+		emit(canvas, 'pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 50, clientY: 50 });
+		emit(canvas, 'pointerup', { pointerType: 'touch', pointerId: 1, clientX: 50, clientY: 50 });
+		expect(input.lookLocked).toBe(false);
+		input.requestLook();
+		expect(input.lookLocked).toBe(false);
+	});
+
+	it('fires onLookLost only when lock drops unexpectedly, never on intentional releases', () => {
+		const lock = stubLock(true);
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		let lost = 0;
+		input.setOnLookLost(() => lost++);
+		input.setFoot(true);
+		expect(input.lookLocked).toBe(true);
+
+		// Intentional: menu, name entry, chat, Victory, MIA, Earth ending all call releaseLook().
+		input.releaseLook();
+		expect(lost).toBe(0);
+
+		// Re-lock, then get back into the machine (setFoot(false)) -> intentional.
+		input.requestLook();
+		expect(input.lookLocked).toBe(true);
+		input.setFoot(false);
+		expect(lost).toBe(0);
+
+		// Re-lock, then touch screen unlocks -> intentional.
+		input.setFoot(true);
+		expect(input.lookLocked).toBe(true);
+		emit(canvas, 'pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 50, clientY: 50 });
+		emit(canvas, 'pointerup', { pointerType: 'touch', pointerId: 2, clientX: 50, clientY: 50 });
+		expect(lost).toBe(0);
+
+		// Switch back to mouse, lock, then browser drops lock (e.g. Esc) -> unexpected!
+		emit(canvas, 'pointermove', { pointerType: 'mouse', clientX: 100, clientY: 50 });
+		emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 0, buttons: 1 });
+		emit(window, 'pointerup', { pointerType: 'mouse', button: 0, buttons: 0 });
+		// pointerdown on unlocked canvas locks when pointer === 'mouse'; wait out TOUCH_MOUSE_QUIET_MS via fresh input
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		input.setOnLookLost(() => lost++);
+		input.setFoot(true);
+		expect(input.lookLocked).toBe(true);
+		lock.dropExternally();
+		expect(lost).toBe(1);
 	});
 });
 

@@ -334,6 +334,7 @@ body.mia-screen #carried,
 body.mia-screen #waves,
 body.mia-screen #mission-line,
 body.mia-screen #tank-words,
+body.mia-screen #look-prompt,
 body.mia-screen #pickup-word,
 body.mia-screen #repair-ring,
 body.mia-screen #repair-radial,
@@ -1601,6 +1602,25 @@ body.ended #carried {
 		max-width: 50vw;
 	}
 }
+/* "Click to look" (#4585): above the centre reticle while pointer lock is dropped or refused on foot.
+   Never takes a click so clicking the words still locks the canvas underneath. */
+#look-prompt {
+	position: fixed;
+	top: calc(50% - 4.75rem);
+	left: 50%;
+	transform: translate(-50%, -50%);
+	width: max-content;
+	max-width: calc(100vw - 2rem);
+	text-align: center;
+	pointer-events: none;
+	z-index: 1;
+}
+#look-prompt[hidden] {
+	display: none;
+}
+body.ended #look-prompt {
+	visibility: hidden;
+}
 #victory {
 	position: fixed;
 	inset: 0;
@@ -1652,6 +1672,7 @@ body.victory #barrage-alert,
 body.victory #hangar-raid-alert,
 body.victory #mission-line,
 body.victory #tank-words,
+body.victory #look-prompt,
 body.victory #pickup-word,
 body.victory #repair-ring,
 body.victory #repair-radial,

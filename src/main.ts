@@ -293,6 +293,8 @@ import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
 import { createMissionLine } from './ui/hud/missionLine';
 import { createHangarRaidAlert } from './ui/hud/hangarRaidAlert';
 import { createTankWords } from './ui/hud/tankWords';
+import { createLookPrompt } from './ui/hud/lookPrompt';
+import { openMenuOnLookLost, showLookPrompt } from './core/input/foot';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
@@ -1202,8 +1204,11 @@ let mpChat: import('./ui/mp/chat').ChatPanel | null = null;
 let mpRoster: import('./ui/mp/roster').RosterPanel | null = null;
 /** The pause menu's roster section (index.html), hidden until a world mounts it. */
 const rosterSection = () => document.querySelector<HTMLElement>('#mp-roster');
-/** The chat's hands back to the game: the scene takes the keys again. */
-const chatRefocus = () => canvas.focus({ preventScroll: true });
+/** The chat's hands back to the game: the scene takes the keys and pointer lock again (#4585). */
+const chatRefocus = (reclaim = true) => {
+	canvas.focus({ preventScroll: true });
+	if (reclaim && livePlay(menu.up)) input.requestLook();
+};
 const lobbyDemo = pickLobbyDemo(search);
 if (lobbyDemo)
 	void import('./ui/mp/lobbyDemo').then(({ openLobbyDemo }) =>
@@ -3012,6 +3017,7 @@ const lockReticle = createLockReticle(hud);
 const missionLine = createMissionLine(hud, marker.element);
 const hangarRaidAlert = createHangarRaidAlert(hud);
 const tankWords = createTankWords(document, hud);
+const lookPrompt = createLookPrompt(document, hud);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
@@ -5341,7 +5347,44 @@ const menu = createSettingsMenu({
 		// Flight keys listen on the canvas (flightInput.ts), and focus left in the
 		// closed dialog would leave W/S and the arrows dead until a click.
 		canvas.focus({ preventScroll: true });
+	},
+	onResume() {
+		if (!livePlay(menu.open)) return;
+		canvas.focus({ preventScroll: true });
+		input.requestLook();
 	}
+});
+/** Live play where the canvas may hold pointer lock and show "Click to look" (#4585). */
+function livePlay(menuBlocking: boolean): boolean {
+	return (
+		!menuBlocking &&
+		!nameEntry.open &&
+		!earthEnding.open &&
+		!worldCover.on &&
+		!(mpChat?.open ?? false) &&
+		!cutPlaying &&
+		!run.intro &&
+		(!run.opening || run.opening.phase === 'yard') &&
+		arrivalOver(run.arrival) &&
+		msSinceEnd(run) === null &&
+		!waveSoundEnded(run, rules) &&
+		!run.death.mia &&
+		!document.querySelector('dialog[open]')
+	);
+}
+// Losing pointer lock without the game asking (e.g. Esc on foot, #4585) opens the pause menu in
+// single player; in a shared world it leaves play running and "Click to look" shows instead.
+input.setOnLookLost(() => {
+	if (
+		openMenuOnLookLost({
+			onFoot: input.onFoot,
+			enabled: mouseAim,
+			pointer: input.device === 'touch' ? 'touch' : 'mouse',
+			shared: sharedWorld,
+			live: livePlay(menu.up)
+		})
+	)
+		menu.show('key');
 });
 // No browser menu, callout or selection wherever a finger goes in play (#324).
 guardPlaySurface(document, () => !menu.open);
@@ -8652,6 +8695,15 @@ engine.runRenderLoop(() => {
 			: null
 	);
 	tankWords.update(!audioEnded && !run.death.mia ? (alphaWords() ?? emptyWords(run)) : null);
+	lookPrompt.update(
+		showLookPrompt({
+			onFoot: input.onFoot,
+			enabled: mouseAim,
+			device: input.device,
+			locked: input.lookLocked,
+			live: livePlay(menu.up)
+		})
+	);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
 	const marked = !audioEnded ? noted : [];
