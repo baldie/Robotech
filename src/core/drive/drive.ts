@@ -1437,7 +1437,9 @@ function stepOnce(
 		vf *= kept;
 		vr *= kept;
 	} else if (grips) vf = toward0(vf, k.brake * dt);
-	else if (off && throttle < -0.05) vf = toward0(vf, k.brake * -throttle * dt);
+	else if (off && throttle < -0.05)
+		// A light brake on a dead car never slows it less than letting go (#4575): its fuse is burning.
+		vf = toward0(vf, Math.max(k.brake * -throttle, deadHand ? t.deadDrag : 0) * dt);
 	else if (throttle > 0.05) {
 		if (vf < -0.5) vf = Math.min(0, vf + k.brake * throttle * dt);
 		else if (vf <= top * throttle) vf = Math.min(top * throttle, vf + accel * throttle * dt);
