@@ -42,7 +42,7 @@ const from = (x: number, z: number, to: { x: number; z: number }) => ({
 });
 /** Across the yard from it, a canister on the way. */
 const fetched = from(-4, 24.5, bike);
-const [can] = openingCans();
+const [can, other] = openingCans();
 
 export default {
 	'earth-opening-land': opening('One comes down past the fence (#2913), its shadow first', 14),
@@ -63,7 +63,7 @@ export default {
 		{ ...from(-18, 23.5, can!), steps: SKIP, hud: true }
 	),
 	'earth-opening-cans-near': opening('The same, a few steps off', 40, {
-		...from(-9, 12, can!),
+		...from(-9, 12, other!),
 		steps: SKIP,
 		hud: true
 	}),
@@ -72,7 +72,7 @@ export default {
 		camera: '-727:0.6:-668.5,5,60,-14'
 	}),
 	// Up to the press going down: a capture ends before its last step would.
-	'earth-opening-fill': opening('A canister poured in (#4330, #4505), the gauge rising', 67, {
+	'earth-opening-fill': opening('A canister poured in (#4330, #4505), the gauge rising', 71, {
 		...fetched,
 		steps: FETCH.slice(0, -1),
 		hud: true
