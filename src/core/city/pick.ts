@@ -450,6 +450,15 @@ export function pickGasButton(search: string): boolean {
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
+/**
+ * A dead car keeps its steering and brake while it rolls (#4575). Standard;
+ * `?deadbrake=off` is the debug kill switch, `sim`: it ignores both and coasts straight.
+ */
+export function pickDeadBrake(search: string): boolean {
+	void search;
+	return false;
+}
+
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked

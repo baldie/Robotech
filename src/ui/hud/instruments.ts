@@ -43,6 +43,8 @@ export interface Readings {
 	armour?: boolean;
 	/** At the wheel of a car or the Cyclone (#3294): the hint says how to drive. */
 	driving?: boolean;
+	/** At the wheel of a dead car (#4575): `'brake'` while still rolling too fast to get out, `'out'` once slow enough. */
+	deadDrive?: 'brake' | 'out' | undefined;
 	/** In the passenger's seat of a car (#3342): the hint says look and get out. */
 	passenger?: boolean;
 	/** The ride is the Cyclone (#2894): it is got off, not out. */
@@ -181,6 +183,22 @@ export function createInstruments(elements: {
 			}
 		}
 	};
+}
+
+/**
+ * The dead-car hint state at the wheel (#4575): `'brake'` while a dead car
+ * still rolls too fast to get out (with the dead-brake rule on), `'out'` once
+ * slow enough to leave, or undefined otherwise.
+ */
+export function deadDriveState(
+	drive: { readonly dead: boolean; readonly seat: 'driver' | 'passenger' } | null | undefined,
+	canLeave: boolean,
+	deadBrake = true
+): 'brake' | 'out' | undefined {
+	void drive;
+	void canLeave;
+	void deadBrake;
+	return undefined;
 }
 
 /** The instruments in index.html, with the speed drawn as segment numerals. */

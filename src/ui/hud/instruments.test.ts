@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { controlsHint, driveHint, footHint, passengerHint, takeoffHint } from './controls';
+import {
+	controlsHint,
+	deadDriveHint,
+	driveHint,
+	footHint,
+	passengerHint,
+	takeoffHint
+} from './controls';
 import { HINT_FADE_MS, HINT_HOLD_MS } from './hintFade';
-import { createInstruments, type Readings } from './instruments';
+import { createInstruments, deadDriveState, type Readings } from './instruments';
 
 /** Elements that count their writes. */
 function elements() {
@@ -218,5 +225,44 @@ describe('the passenger seat and the Cyclone (#3342)', () => {
 		const { parts } = elements();
 		createInstruments(parts).update({ ...flying, foot: true, driving: true, bike: true });
 		expect(parts.controls.textContent).toBe(driveHint('mouse', true, true));
+	});
+});
+
+describe('a dead car at the wheel (#4575)', () => {
+	it('points at the brake while rolling, then at getting out once slow enough, waking the phone hint at each change', () => {
+		expect(deadDriveState({ dead: true, seat: 'driver' }, false, true)).toBe('brake');
+		expect(deadDriveState({ dead: true, seat: 'driver' }, true, true)).toBe('out');
+		expect(deadDriveState({ dead: false, seat: 'driver' }, false, true)).toBeUndefined();
+		expect(deadDriveState({ dead: true, seat: 'passenger' }, false, true)).toBeUndefined();
+		expect(deadDriveState({ dead: true, seat: 'driver' }, false, false)).toBeUndefined();
+
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			const { parts } = elements();
+			const hud = createInstruments(parts);
+			hud.update({ ...flying, device, foot: true, driving: true, deadDrive: 'brake' });
+			expect(parts.controls.textContent).toBe(deadDriveHint(device));
+			expect(parts.controls.textContent).toMatch(/brake/i);
+			expect(parts.controls.textContent).not.toMatch(/accelerate|reverse/i);
+			hud.update({ ...flying, device, foot: true, driving: true, deadDrive: 'out' });
+			expect(parts.controls.textContent).toBe(passengerHint(device));
+			expect(parts.controls.textContent).toMatch(/get out/i);
+		}
+
+		// On a phone, the hint wakes up when the car dies while rolling and again once slow enough to get out.
+		const { parts } = elements();
+		let now = 0;
+		const hint = { dataset: {} as { hint?: string } };
+		const hud = createInstruments({ ...parts, hint, clock: () => now });
+		hud.update({ ...flying, device: 'touch', foot: true, driving: true });
+		now += HINT_HOLD_MS + HINT_FADE_MS;
+		hud.update({ ...flying, device: 'touch', foot: true, driving: true });
+		expect(hint.dataset.hint).toBe('gone');
+		hud.update({ ...flying, device: 'touch', foot: true, driving: true, deadDrive: 'brake' });
+		expect(hint.dataset.hint).toBe('shown');
+		now += HINT_HOLD_MS + HINT_FADE_MS;
+		hud.update({ ...flying, device: 'touch', foot: true, driving: true, deadDrive: 'brake' });
+		expect(hint.dataset.hint).toBe('gone');
+		hud.update({ ...flying, device: 'touch', foot: true, driving: true, deadDrive: 'out' });
+		expect(hint.dataset.hint).toBe('shown');
 	});
 });
