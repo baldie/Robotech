@@ -4,6 +4,7 @@ import {
 	passengerHint,
 	armourHint,
 	controlsHint,
+	deadDriveHint,
 	driveHint,
 	footHint,
 	takeoffHint
@@ -45,6 +46,8 @@ export interface Readings {
 	armour?: boolean;
 	/** At the wheel of a car or the Cyclone (#3294): the hint says how to drive. */
 	driving?: boolean;
+	/** At the wheel of a dead car (#4575): `'brake'` while still rolling too fast to get out, `'out'` once slow enough. */
+	deadDrive?: 'brake' | 'out' | undefined;
 	/** In the passenger's seat of a car (#3342): the hint says look and get out. */
 	passenger?: boolean;
 	/** The ride is the Cyclone (#2894): it is got off, not out. */
@@ -138,7 +141,7 @@ export function createInstruments(elements: {
 			waited = waiting;
 			if (outSince !== null && clock() - outSince >= HINT_FADE_MS) outSince = null;
 			const takeoff = waiting ? 'waiting' : outSince !== null ? 'out' : '';
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${!!now.blaster} ${!!now.armour} ${!!now.driving} ${!!now.passenger} ${!!now.bike} ${now.gasButton ?? true} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll} ${now.form ?? ''}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${!!now.blaster} ${!!now.armour} ${!!now.driving} ${now.deadDrive ?? ''} ${!!now.passenger} ${!!now.bike} ${now.gasButton ?? true} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll} ${now.form ?? ''}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
@@ -147,28 +150,32 @@ export function createInstruments(elements: {
 						? takeoffHint(now.device)
 						: now.armour
 							? armourHint(now.device)
-							: now.driving
-								? driveHint(now.device, now.gasButton, now.bike)
-								: now.passenger
+							: now.deadDrive === 'brake'
+								? deadDriveHint(now.device)
+								: now.deadDrive === 'out'
 									? passengerHint(now.device, now.bike)
-									: now.foot
-										? footHint(
-												now.device,
-												now.lift,
-												now.repair,
-												now.holding,
-												now.machine,
-												now.blaster
-											)
-										: controlsHint(
-												now.device,
-												now.scheme,
-												now.tiltUnavailable,
-												now.guardian,
-												now.fighterKeys ?? true,
-												now.slideRoll,
-												now.form
-											)
+									: now.driving
+										? driveHint(now.device, now.gasButton, now.bike)
+										: now.passenger
+											? passengerHint(now.device, now.bike)
+											: now.foot
+												? footHint(
+														now.device,
+														now.lift,
+														now.repair,
+														now.holding,
+														now.machine,
+														now.blaster
+													)
+												: controlsHint(
+														now.device,
+														now.scheme,
+														now.tiltUnavailable,
+														now.guardian,
+														now.fighterKeys ?? true,
+														now.slideRoll,
+														now.form
+													)
 				);
 			}
 			if (hint) {
@@ -182,6 +189,20 @@ export function createInstruments(elements: {
 			}
 		}
 	};
+}
+
+/**
+ * The dead-car hint state at the wheel (#4575): `'brake'` while a dead car
+ * still rolls too fast to get out (with the dead-brake rule on), `'out'` once
+ * slow enough to leave, or undefined otherwise.
+ */
+export function deadDriveState(
+	drive: { readonly dead: boolean; readonly seat: 'driver' | 'passenger' } | null | undefined,
+	canLeave: boolean,
+	deadBrake = true
+): 'brake' | 'out' | undefined {
+	if (!deadBrake || !drive?.dead || drive.seat !== 'driver') return undefined;
+	return canLeave ? 'out' : 'brake';
 }
 
 /** The instruments in index.html, with the speed drawn as segment numerals. */

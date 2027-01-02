@@ -13,7 +13,7 @@
  * is Scout's pick or the builder's guess (taste:pacing), to change by playing it.
  */
 import type { FlightState } from '../flight/model';
-import { add, clamp, scale, sub, type Quat, type Vec3 } from '../math';
+import { add, approach, clamp, scale, sub, type Quat, type Vec3 } from '../math';
 import { createMissiles, MISSILE, type MissileState, type MissileTuning } from '../missile/missile';
 import {
 	BLASTER,
@@ -195,6 +195,9 @@ export function oldArmourJump(t: ArmourTuning = ARMOUR): ArmourTuning {
 	return { ...t, legs, jump: { ...t.jump, hard: 10 } };
 }
 
+/** Seconds for the armour's jump camera to ease out in the air and back in on the ground (#3299, #4578). */
+export const ARMOUR_ALOFT_LAG = { up: 0.3, down: 0.2 } as const;
+
 /** Slots for the missiles in the air: two full upgraded salvos (8 x 2, #3439; fits inside MISSILE_SLOTS = 24). */
 export const ARMOUR_SLOTS = 16;
 
@@ -210,6 +213,8 @@ export interface Armour {
 	readonly struck?: { readonly x: number; readonly z: number };
 	/** Ms its back thrusters have left to burn, in a jump (#3299). Absent: they are out. */
 	readonly burnMs?: number;
+	/** 0..1: how far back the shoulder camera has eased for a jump (#3299, #4578). Absent when 0. */
+	readonly aloft?: number;
 	/** Ms its knees are still bent from a hard landing (#3299), and whether a jump was pressed meanwhile: it goes as they are done. `drop`: it was a boot drop that hit somebody (#4087). Absent: they are not. */
 	readonly bent?: { readonly ms: number; readonly jump?: true; readonly drop?: true };
 	/** Coming down boots first on an Invid (#4087, ./bootDrop `dropsOnto`). Absent: it is not. */
@@ -426,6 +431,26 @@ export function hovers(
 ): boolean {
 	if (forward || right) return !!sprint && pace > t.hover.from;
 	return was && pace > t.hover.down;
+}
+
+/** `a` with how far back its jump camera has eased (#4578): 0 clears it. */
+export function alofting(a: Armour, aloft: number): Armour {
+	if (aloft > 1e-3) return { ...a, aloft };
+	if (a.aloft === undefined) return a;
+	const out: { -readonly [K in keyof Armour]: Armour[K] } = { ...a };
+	delete out.aloft;
+	return out;
+}
+
+/** One step of the jump camera's ease (`0..1`, #3299, #4578). */
+export function stepAloft(was: number | undefined, air: boolean, dtMs: number): number {
+	const next = approach(
+		was ?? 0,
+		air ? 1 : 0,
+		dtMs,
+		air ? ARMOUR_ALOFT_LAG.up : ARMOUR_ALOFT_LAG.down
+	);
+	return next > 1e-3 ? next : 0;
 }
 
 /** `a` gliding, or with its feet down (#3393). */

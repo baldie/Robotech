@@ -209,6 +209,66 @@ describe('the settings menu controller (#128)', () => {
 		win.dispatchEvent(key('Escape'));
 		expect(menu.open).toBe(true);
 	});
+
+	it('calls onResume synchronously inside the close gesture, never on End run, and never twice (#4585)', () => {
+		const events: string[] = [];
+		let fireClose = () => {};
+		const asyncDialog = new FakeDialog();
+		asyncDialog.close = () => {
+			if (!asyncDialog.open) return;
+			asyncDialog.open = false;
+			fireClose = () => asyncDialog.dispatchEvent(new Event('close'));
+		};
+		const w = new EventTarget();
+		const m = createMenuController({
+			dialog: asyncDialog,
+			win: w,
+			now: () => clock,
+			canOpen: () => true,
+			onOpen: () => events.push('open'),
+			onClose: () => events.push('close'),
+			onResume: () => events.push(`resume:${asyncDialog.open}`),
+			focus: { first() {}, move() {}, activate() {}, trapTab() {} }
+		});
+		// Resume button / hide(): onResume fires right after dialog.close() (before async close event).
+		m.show('button');
+		m.hide();
+		expect(events).toEqual(['open', 'resume:false']);
+		fireClose();
+		expect(events).toEqual(['open', 'resume:false', 'close']);
+
+		// Esc close: onResume fires synchronously inside keydown.
+		events.length = 0;
+		clock += 400;
+		w.dispatchEvent(key('Escape'));
+		clock += 400;
+		w.dispatchEvent(key('Escape'));
+		expect(events).toEqual(['open', 'resume:false']);
+		fireClose();
+		expect(events).toEqual(['open', 'resume:false', 'close']);
+
+		// Gamepad B close: onResume fires once too.
+		events.length = 0;
+		m.show('pad');
+		m.pollPads([pad([1])]);
+		expect(events).toEqual(['open', 'resume:false']);
+		fireClose();
+		expect(events).toEqual(['open', 'resume:false', 'close']);
+
+		// End run: hide('end') never calls onResume.
+		events.length = 0;
+		m.show('button');
+		m.hide('end');
+		fireClose();
+		expect(events).toEqual(['open', 'close']);
+
+		// External dialog.close() still calls onResume once when close fires.
+		events.length = 0;
+		m.show('button');
+		asyncDialog.close();
+		fireClose();
+		expect(events).toEqual(['open', 'close', 'resume:false']);
+	});
 });
 
 describe('menuMayOpen (#128: the first ten seconds stay as they were)', () => {

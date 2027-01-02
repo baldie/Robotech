@@ -6,8 +6,11 @@ import {
 	isTap,
 	lockOnClick,
 	lockOnFoot,
+	lockOnResume,
 	onRadar,
+	openMenuOnLookLost,
 	RADAR_TOUCH,
+	showLookPrompt,
 	TAP
 } from './foot';
 import { PILOT } from '../onfoot/pilot';
@@ -88,6 +91,47 @@ describe('the mouse looks on foot (#397)', () => {
 		expect(lockOnClick(false, true, false)).toBe(false);
 		expect(lockOnClick(true, false, false)).toBe(false);
 		expect(lockOnClick(true, true, true)).toBe(false);
+	});
+
+	it('re-asks on resume only on foot, look on, mouse and unlocked (#4585)', () => {
+		expect(lockOnResume(true, true, 'mouse', false)).toBe(true);
+		expect(lockOnResume(false, true, 'mouse', false)).toBe(false);
+		expect(lockOnResume(true, false, 'mouse', false)).toBe(false);
+		expect(lockOnResume(true, true, 'touch', false)).toBe(false);
+		expect(lockOnResume(true, true, 'mouse', true)).toBe(false);
+	});
+
+	it('shows "Click to look" only on foot with mouse look unlocked in live play (#4585)', () => {
+		const base = {
+			onFoot: true,
+			enabled: true,
+			device: 'mouse' as const,
+			locked: false,
+			live: true
+		};
+		expect(showLookPrompt(base)).toBe(true);
+		expect(showLookPrompt({ ...base, locked: true })).toBe(false);
+		expect(showLookPrompt({ ...base, onFoot: false })).toBe(false);
+		expect(showLookPrompt({ ...base, enabled: false })).toBe(false);
+		expect(showLookPrompt({ ...base, device: 'touch' })).toBe(false);
+		expect(showLookPrompt({ ...base, device: 'gamepad' })).toBe(false);
+		expect(showLookPrompt({ ...base, live: false })).toBe(false);
+	});
+
+	it('opens the menu on unexpected lock loss only in single player live on foot (#4585)', () => {
+		const base = {
+			onFoot: true,
+			enabled: true,
+			pointer: 'mouse' as const,
+			shared: false,
+			live: true
+		};
+		expect(openMenuOnLookLost(base)).toBe(true);
+		expect(openMenuOnLookLost({ ...base, shared: true })).toBe(false);
+		expect(openMenuOnLookLost({ ...base, onFoot: false })).toBe(false);
+		expect(openMenuOnLookLost({ ...base, enabled: false })).toBe(false);
+		expect(openMenuOnLookLost({ ...base, pointer: 'touch' })).toBe(false);
+		expect(openMenuOnLookLost({ ...base, live: false })).toBe(false);
 	});
 });
 

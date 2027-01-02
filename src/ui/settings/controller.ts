@@ -77,6 +77,12 @@ export interface MenuControllerOptions {
 	onOpen(): void;
 	/** Every way out (Resume, Esc, B, a close request) ends here. */
 	onClose(): void;
+	/**
+	 * Called synchronously right after `dialog.close()` when resuming play
+	 * (not End run, #4585), so browsers that require a direct user gesture for
+	 * pointer lock still see the Resume click or Esc keydown.
+	 */
+	onResume?(): void;
 	now?: () => number;
 }
 
@@ -105,15 +111,18 @@ export function createMenuController(options: MenuControllerOptions) {
 		options.onOpen();
 		focus.first();
 	}
-	function hide() {
+	function hide(reason: 'resume' | 'end' = 'resume') {
 		if (!dialog.open) return;
 		toggledAt = now();
 		closing = true;
 		dialog.close();
+		if (reason !== 'end') options.onResume?.();
 	}
 	dialog.addEventListener('close', () => {
+		const viaHide = closing;
 		closing = false;
 		options.onClose();
+		if (!viaHide) options.onResume?.();
 	});
 	// Esc while open is a close request too: answer it here, so the guard holds.
 	// A child's `cancel` bubbles here too (a dismissed file picker in "Play your own music", #4233): not ours.

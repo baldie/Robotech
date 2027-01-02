@@ -2134,6 +2134,34 @@ body[data-telemetry='boot'] #lock {
 	letter-spacing: var(--ui-track);
 	color: var(--ui-amber);
 }
+/* Click to look (#4585, a ui guess): cut-corner cockpit plate with amber words over --ui-fill, as written. */
+#look-prompt {
+	--ui-shape: polygon(
+		0 0,
+		calc(100% - var(--ui-cut)) 0,
+		100% var(--ui-cut),
+		100% 100%,
+		var(--ui-cut) 100%,
+		0 calc(100% - var(--ui-cut))
+	);
+	clip-path: var(--ui-shape);
+	background: var(--ui-frame);
+	isolation: isolate;
+	padding: var(--ui-space-2) var(--ui-space-4);
+	font-family: var(--ui-font);
+	font-weight: var(--ui-weight);
+	font-size: var(--ui-step-1);
+	letter-spacing: var(--ui-track);
+	color: var(--ui-amber);
+}
+#look-prompt::before {
+	content: '';
+	position: absolute;
+	inset: var(--ui-line);
+	clip-path: var(--ui-shape);
+	background: var(--ui-fill);
+	z-index: -1;
+}
 #mission-line strong {
 	color: var(--ui-amber);
 	font-size: var(--ui-step-1);

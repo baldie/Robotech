@@ -147,6 +147,7 @@ describe('releases on-foot pointer lock when chat opens (#3757)', () => {
 		vi.stubGlobal('document', doc);
 		vi.stubGlobal('window', new EventTarget());
 		vi.stubGlobal('navigator', { getGamepads: () => [] });
+		vi.stubGlobal('Node', FakeEl);
 
 		const root = new FakeEl('body');
 		root.ownerDocument = doc;
@@ -154,10 +155,11 @@ describe('releases on-foot pointer lock when chat opens (#3757)', () => {
 			guardian: true,
 			foot: true
 		});
+		const refocus = vi.fn(() => canvas.focus());
 		const panel = mountChat({
 			root: root as unknown as HTMLElement,
 			client: { chat: [], slowed: 0, say: () => {}, phrase: () => {}, typing: () => {} } as never,
-			refocus: () => canvas.focus(),
+			refocus,
 			touch: () => false
 		});
 
@@ -167,6 +169,12 @@ describe('releases on-foot pointer lock when chat opens (#3757)', () => {
 		panel.show();
 		expect(doc.pointerLockElement).toBeNull();
 		expect(doc.exitPointerLock).toHaveBeenCalledTimes(1);
+
+		// Closing via focusout (e.g. clicking Menu) passes reclaim=false so pointer lock does not hijack the click (#4585).
+		const chatSection = root.children.find((c) => c.className === 'mp-chat')!;
+		for (const fn of chatSection.listeners['focusout'] ?? [])
+			(fn as (e: { relatedTarget: null }) => void)({ relatedTarget: null });
+		expect(refocus).toHaveBeenLastCalledWith(false);
 
 		panel.dispose();
 		input.dispose();
