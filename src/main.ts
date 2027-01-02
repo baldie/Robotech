@@ -5076,6 +5076,7 @@ function wholeCity() {
 	cityHere()?.ruinStages?.reset();
 	cityHere()?.ruinInside?.reset();
 	ruinsHeld = [];
+	collapsing.clear();
 	// Ceiling dust (#806): none left in the air.
 	cityHere()?.ceilingDust?.reset();
 	// The lanterns (#1056): every one still, and hung again.
@@ -7836,7 +7837,8 @@ engine.runRenderLoop(() => {
 		cityHere()?.ruinInside?.draw();
 		for (const e of ruinEvents) ruinEvent(ruins, e, eyeNow, feet);
 		// A building coming down shakes the view hard nearby (#1869), for as long as it falls.
-		collapseShakeFrame(ruins, eyeNow);
+		// Hold when the run ended, paused, or froze (#4564): run.clock freezes RuinKit mid-fall.
+		if (!audioEnded && !frozen && !paused && fxDt > 0) collapseShakeFrame(ruins, eyeNow);
 		// An air conditioner smashing on the sidewalk (#1060): its crunch from where it lands.
 		cityAudio?.hear(cityHere()?.acUnits?.heard(eyeNow) ?? []);
 		// A round striking one (#1124): the car hit's spark, so every hit reads as one.
@@ -7844,7 +7846,14 @@ engine.runRenderLoop(() => {
 		// The building the pilot is in rumbling (#581): heavier dust, again and again (#806).
 		const layout = cityHere()?.layout;
 		const inside = feet && layout ? buildingAt(layout, feet.x, feet.z) : -1;
-		if (inside >= 0 && ruins.ruins.stage(inside) === 'rumbling' && !(frozen || paused)) {
+		if (
+			inside >= 0 &&
+			ruins.ruins.stage(inside) === 'rumbling' &&
+			!audioEnded &&
+			!frozen &&
+			!paused &&
+			fxDt > 0
+		) {
 			rumbleDustIn -= fxDt / 1000;
 			if (rumbleDustIn <= 0) {
 				rumbleDustIn = CEILING_DUST.rumbleEvery;
@@ -7856,7 +7865,7 @@ engine.runRenderLoop(() => {
 			inside >= 0 && cityHere()?.ruinStages && ruins.ruins.standing(inside)
 				? (ruins.ruins.health(inside).level ?? 0)
 				: 0;
-		if (level >= 2 && !(frozen || paused)) {
+		if (level >= 2 && !audioEnded && !frozen && !paused && fxDt > 0) {
 			const dust = RUIN_STAGES.dust[level >= 4 ? 'lastLeg' : level === 3 ? 'heavy' : 'medium'];
 			stageDustIn -= fxDt / 1000;
 			if (stageDustIn <= 0) {
