@@ -24,7 +24,10 @@ append-only files (`Taste.md`, `CutList.md`, `CREDITS.md`), runs
 typecheck, format and lint (`ci:fast --no-tests`; the PR's CI runs the tests,
 #3805) and pushes with the Robotech Runner app token (so CI runs), at most 2
 PRs a run and once per PR head per main head. It leaves a PR alone while `ci` or
-`visual` still runs on its head, up to 2 h. It trusts the real merge, not
+`visual` still runs on its head, up to 2 h. When main's newest `ci` run on its
+head completed with no result (parts cancelled, none failed), it also refreshes
+one ready `clean` PR behind main so its own CI tests the combination (#4535). It
+trusts the real merge, not
 GitHub's `dirty`, which ignores the `union` driver `.gitattributes` gives
 `Taste.md`, `CutList.md` and `CREDITS.md` (#1412). Shot re-accepts still need
 `npm run pr:refresh -- <pr>` (#1189) by hand. Only a code conflict, a red `ci`
