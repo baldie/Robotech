@@ -1,7 +1,8 @@
 // A session's timings as they are taken (#3864): short stretches, the worst
 // freezes, and a size that does not grow with the session.
 import { describe, expect, it } from 'vitest';
-import { TIMINGS, type PlayLook } from '../core/timings/part';
+import { isPart, TIMINGS, type PlayLook } from '../core/timings/part';
+import { part } from '../core/timings/part.fixture';
 import { createSessionRecorder } from './timingsRecorder';
 
 const SMOOTH = 1000 / 60;
@@ -206,6 +207,68 @@ describe('the session recorder (#3864)', () => {
 		expect(r.part()).toEqual({ stretches: [], freezes: [] });
 		play(5);
 		expect(r.part().stretches).toHaveLength(1);
+	});
+
+	it("asks for the chip's speed about once a second of play, one short run at a time (#4561)", () => {
+		const { r, play } = setup();
+		let runs = 0;
+		const playTimed = (seconds: number) => {
+			for (let t = 0; t < seconds * 1000; t += SMOOTH) {
+				r.frame(SMOOTH, 8, 6, NO_GPU);
+				if (!r.wantsChip) continue;
+				runs++;
+				r.chip(0.3);
+				expect(r.wantsChip).toBe(false);
+			}
+		};
+		playTimed(9.5);
+		expect(runs).toBeGreaterThanOrEqual(9);
+		expect(runs).toBeLessThanOrEqual(10);
+		const before = runs;
+		// Asked for, then paused before it was run: not behind the menu.
+		for (let i = 0; i < 70 && !r.wantsChip; i++) r.frame(SMOOTH, 8, 6, NO_GPU);
+		expect(r.wantsChip).toBe(true);
+		r.idle = true;
+		expect(r.wantsChip).toBe(false);
+		r.idle = false;
+		r.chip(0.3);
+		r.idle = true;
+		playTimed(5);
+		r.idle = false;
+		r.covered = true;
+		playTimed(5);
+		expect(runs).toBe(before);
+		r.covered = false;
+		play(TIMINGS.stretchS * (TIMINGS.stretches + 1), 25);
+		expect(r.full).toBe(true);
+		expect(r.wantsChip).toBe(false);
+	});
+
+	it("keeps each stretch's own chip speed, finer than the clock's 0.1 ms and deaf to an interruption (#4561)", () => {
+		const { r, play } = setup();
+		play(2);
+		for (const ms of [0.3, 0.4, 0.3, 42, 0.4, 0.3, 0.4, 0.3]) r.chip(ms);
+		play(TIMINGS.stretchS - 1);
+		for (const ms of [0.5, 0.6, 0.5, 0.6]) r.chip(ms);
+		play(2);
+		const [cool, hot] = r.part().stretches as readonly { chip?: number }[];
+		expect(cool).toHaveProperty('chip');
+		expect(cool!.chip).toBeGreaterThan(0.3);
+		expect(cool!.chip).toBeLessThan(0.4);
+		expect(hot!.chip).toBeGreaterThanOrEqual(0.5);
+		expect(hot!.chip).toBeLessThan(0.6);
+		expect(isPart(part({ stretches: r.part().stretches }))).toBe(true);
+	});
+
+	it('leaves the chip out of a stretch it was never timed in (#4561)', () => {
+		const { r, play } = setup();
+		play(3);
+		r.chip(0.3);
+		expect(r.part().stretches[0]).toHaveProperty('chip', 0.3);
+		r.next();
+		play(3);
+		expect(r.part().stretches[0]).not.toHaveProperty('chip');
+		expect(isPart(part({ stretches: r.part().stretches }))).toBe(true);
 	});
 
 	it('looks at the run about once a second, not every frame', () => {

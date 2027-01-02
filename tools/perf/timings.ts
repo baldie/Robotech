@@ -63,6 +63,7 @@ export function sessionLines(parts: readonly TimingsPart[]): string[] {
 			for (const s of stretches)
 				for (const [kind, n] of Object.entries(s.near) as [Kind, number][])
 					near.set(kind, Math.max(near.get(kind) ?? 0, n));
+			const chips = stretches.map((s) => s.chip).filter((ms) => ms !== undefined);
 			const falls = stretches.map((s) => s.fell).filter((m) => m !== null);
 			const loads = of.flatMap((p) => p.loads ?? []);
 			const worst = of
@@ -81,6 +82,7 @@ export function sessionLines(parts: readonly TimingsPart[]): string[] {
 				`${(sum(stretches.map((s) => s.seconds)) / 60).toFixed(1)} min`,
 				`worst stretch p95 ${most(stretches.map((s) => s.p95))} ms`,
 				`${sum(stretches.map((s) => s.missed))} missed`,
+				chips.length ? `chip ${chips[0]} ms at first, ${most(chips)} ms at its slowest` : '',
 				freezes.length
 					? `${freezes.length} freezes, worst ${most(freezes.map((f) => f.ms))} ms`
 					: 'no freeze',

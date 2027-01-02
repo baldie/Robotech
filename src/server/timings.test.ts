@@ -48,6 +48,20 @@ const setup = (files = memoryFiles()) => {
 };
 
 describe('the relay keeps a session for Mach (#3864)', () => {
+	it("takes a part with the chip's own speed and gives it back, and one without it still (#4561)", async () => {
+		const { say } = setup();
+		const timed = { ...part(), stretches: [{ ...part().stretches[0]!, chip: 0.31 }] };
+		expect((await say({ body: JSON.stringify(timed) })).status).toBe(201);
+		const before = JSON.stringify({ ...part(), id: id(9) });
+		expect((await say({ body: before, now: NOW + 10_000 })).status).toBe(201);
+		const day = await say({ method: 'GET', day: '2026-12-30' });
+		const kept = day.body
+			.trim()
+			.split('\n')
+			.map((l) => JSON.parse(l) as { stretches: { chip?: number }[] });
+		expect(kept.map((p) => p.stretches[0]!.chip)).toEqual([0.31, undefined]);
+	});
+
 	it('takes a part from the live game and gives it back by its day', async () => {
 		const { say } = setup();
 		const posted = await say();
