@@ -1,0 +1,5 @@
+// inc.cjs <run.json> <fn...>: inclusive ms of each function per frame: frames with any, mean, p95, max, and the ten worst frames
+const fs=require('fs');const [f,...fns]=process.argv.slice(2);const j=JSON.parse(fs.readFileSync(f));const p=j.profile;const N=new Map(p.nodes.map(n=>[n.id,n]));const par=new Map();for(const n of p.nodes)for(const c of n.children??[])par.set(c,n.id);
+const rows=j.rows;for(const fn of fns){const hit=new Map();const has=id=>{if(hit.has(id))return hit.get(id);const n=N.get(id);const v=n.callFrame.functionName===fn||(par.has(id)&&has(par.get(id)));hit.set(id,v);return v};
+let t=p.startTime,i=0;const ms=new Map();p.samples.forEach((s,k)=>{t+=p.timeDeltas[k];while(i<rows.length-1&&t>rows[i].to)i++;if(t>=rows[i].from&&has(s))ms.set(rows[i].f,(ms.get(rows[i].f)??0)+p.timeDeltas[k]/1000)});
+const v=[...ms].sort((a,b)=>b[1]-a[1]);const tot=v.reduce((a,x)=>a+x[1],0);console.log(f.split('/').pop(),fn,'frames',v.length,'total',tot.toFixed(1),'worst',v.slice(0,10).map(x=>x[0]+':'+x[1].toFixed(1)).join(' '))}

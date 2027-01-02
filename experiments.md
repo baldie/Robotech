@@ -101,6 +101,8 @@
 | `noticed` events cause David's phone hitches (#3414) | 0 | closed: it is a state set on every step an Invid sees a pilot on foot; capture fix is #4472 | E66 |
 | A fight in the hive's chamber (#4367, PR #4484) costs a phone more than a street fight | 0 | closed on cloud CPU and software pixels: p95 10.6-12.5 against 17.2-19.5 ms, 70 draws against 124; real phone owed | E69 |
 | Flying the Alpha (#4488) slows Earth or hitches | 0 | closed on cloud CPU: p95 7.6-11.0 ms, boarding one 29-40 ms frame, losing it one 41 ms frame, 0 shaders when boarded the normal way; real phone owed | E70 |
+| The missile circus (#4559) looks ahead through doorways, so an early salvo on Earth plans whole houses in its step (#4661) → look ahead at the shut shells | 1 | open until merged (PR #4663): planning `40-57 -> 0 ms` a run, salvo's longest frame middle `67.5 -> 36.5 ms`, 8 pairs | E75 |
+| A killed Invid's drop plans the house beside it in one step (#4662) | 0 | open, ticket filed, seen in Node only | E75 |
 
 ## Experiments
 
@@ -1593,3 +1595,30 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 ### Trend reviewed to `c4428522a`
 
 - Draws flat at 189. Two p95 flags: `9f7681f6a` (changes no game code, so the runner) and `c4428522a` on a runner as slow.
+
+### E75 — The missile circus furnishes houses (#4559, #4661)
+
+- **Status:** open until merged · **Commit:** `cc50f35b1` against `814dfae13`; fix against `8fc26798d` · **PR:** #4663 · **Ticket:** #4661
+- **Device / profile:** cloud, headless Chromium, phone page at DPR 0.5, GL draws skipped, readable builds, no profiler, both sides of a pair together
+- **Prior attempts:** E45, E46 (houses planned ahead). Never tried for look-aheads, which #4559 brought.
+- **Scenario:** `harness/circus.sh <build> earth8 <rep>`: `shotbunch=8:3`, the top truck level's eight missiles, twice; first press about 2 s after the card opens. `early` stops after one. `rush` is a fast ride in, then two salvos.
+- **Cause:** `widest`, `lands` and `clears` ask `way`, which goes in at open doorways (`FootWorld.near` -> `furnitureOf`). A held house not planned yet is planned whole in that step.
+- **Tagged builds** (`planTag.world.ts` over `core/onfoot/world.ts`, read with `plans.cjs`), ms planned in a step, towns 5, 7, 11: before #4559 0 0 0; after 36 0 74 (29 and 74 in one frame). `rush`, three towns: 0 on both.
+- **#4559 ordinary cost, one pair:** p50 12.2 -> 12.6, p95 20.7 -> 20.9. The city fighter's salvo was only run profiled and oversubscribed: `widest` 3.9 ms at worst.
+- **Rule, set in #4661 first:** reject if a look ahead still plans a house in the 80 Node salvos, if they hit less, or if p50 or p95 is worse beyond the spread.
+- **Before / after the fix, 8 pairs (4 planned, 4 added with sides started in the other order because p95 read higher in the first 4):** planning 55.7 41.6 39.7 57.2 55.7 57.3 42.8 0 -> 0 in all; longest frame of the salvo's 90, 69.6 52.7 51.4 67.5 74.5 85.0 67.2 32.6 -> 40.0 53.8 36.5 24.6 34.0 41.2 35.6 29.4; middle p50 13.6 -> 13.8, p95 21.5 -> 21.4.
+- **Node, 80 salvos, four towns (`salvos.test.ts`):** look-aheads planning 19 -> 0 (0 before #4559), hits 305 -> 305.
+- **Second cause, older, filed as #4662:** `pickupStep.ts` `floorAt` plans the house beside a drop, 46 times in the same 80 (40 before #4559).
+- **My mistakes:** the first set pressed X behind the loading card, so no missile flew (thrown out); four loads at once oversubscribe this machine.
+- **Visual evidence:** none needed, no picture changes.
+- **Not covered:** real phone, graphics card, the Alpha in a browser.
+- **Rollback:** revert the PR.
+- **Next action:** confirm the merge; then the barrage.
+
+### Night on David's PC, 2027-01-02 (`32d705376`)
+
+- Barrage work p95 15.6 -> 15.1 (15-16.8), still over 13.33; its longest frame 16 -> 26.2 (16.3-28.3), a lead. Fall's longest 10 (9.6-19.5) -> 14.6 (12.6-16.9): the tool says slower, but the ranges overlap, so a lead. Soldier p95 9.2 -> 10.9 (ranges do not overlap), a lead. Scouts and space not comparable: the fight went differently. City and Earth stills 1.9-3.3 ms, level.
+
+### Trend reviewed to `54c34b5e9`
+
+- Draws flat at 189. Two p95 flags, `3d436f46e` and `54c34b5e9`, at p50 4.1 and 3.6 s: unflagged runs the same day read as slow (`e5fc574ec` 4.3 s), so the runner.

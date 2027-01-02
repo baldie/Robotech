@@ -1,0 +1,4 @@
+// under.cjs <run.json> <frame> <fn> [min ms]: the call tree below fn in one frame
+const fs=require('fs');const [f,fr,fn,min=1]=process.argv.slice(2);const j=JSON.parse(fs.readFileSync(f));const p=j.profile,r=j.rows.find(r=>r.f==fr);const N=new Map(p.nodes.map(n=>[n.id,n]));const par=new Map();for(const n of p.nodes)for(const c of n.children??[])par.set(c,n.id);
+let t=p.startTime;const T={ms:0,k:{}};p.samples.forEach((s,i)=>{t+=p.timeDeltas[i];if(t<r.from||t>r.to)return;const path=[];let id=s;while(id){path.unshift(N.get(id).callFrame.functionName||'anon:'+N.get(id).callFrame.lineNumber);id=par.get(id)}const a=path.indexOf(fn);if(a<0)return;let n=T;n.ms+=p.timeDeltas[i]/1e3;for(const q of path.slice(a)){n=n.k[q]??={ms:0,k:{}};n.ms+=p.timeDeltas[i]/1e3}});
+const pr=(n,d)=>Object.entries(n.k).sort((a,b)=>b[1].ms-a[1].ms).forEach(([k,v])=>{if(v.ms>=min&&d<14){console.log(' '.repeat(d)+v.ms.toFixed(1),k);pr(v,d+1)}});pr(T,0);

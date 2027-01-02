@@ -1,7 +1,7 @@
 {
-  "run": "mach-20270102T0251Z",
-  "started": "2027-01-02T02:51:00Z",
-  "ended": "2027-01-02T03:40:00Z",
-  "commit": "4892cfd34",
-  "outcome": "E72: David's phone slowdown is not a build-up in the game on a steady machine; heat likely, not proven (#4561 filed). E73: #4533 level. E74: #4552's hive ground about 11-13% dearer up close, level elsewhere."
+  "run": "mach-20270102T1151Z",
+  "started": "2027-01-02T11:51:45Z",
+  "ended": "2027-01-02T12:21:15Z",
+  "commit": "8fc26798d",
+  "outcome": "E75: #4559's look-aheads froze an early salvo on Earth; fix in PR #4663 (open). #4662 filed. PC night read: barrage p95 15.1 ms, still over target."
 }
