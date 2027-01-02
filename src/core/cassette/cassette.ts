@@ -46,7 +46,9 @@
  * Engine-free and seeded. Every number in CASSETTE is a guess (taste:pacing),
  * not yet seen by David.
  */
+import { foeById, type FoeHolder } from '../body/foes';
 import type { Lead } from '../guide/lead';
+import type { PlayerId } from '../players/id';
 import { carriedHere } from '../hand/hand';
 import { heard, type Noise } from '../guide/alert';
 import { clamp, length, multiply, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
@@ -219,6 +221,8 @@ export interface Cassette {
 	 * before the press.
 	 */
 	readonly playedAt: number | null;
+	/** Who put the disc in (#4582): only they get the cutscene and hold. Absent: a player alone. */
+	readonly playedBy?: PlayerId;
 	/** The cutscene's subject (a foe's id, #1540: body/foes `idOf`), and where the eye stands. */
 	readonly shot: { readonly foe: number; readonly eye: Vec3 } | null;
 	/** Each record store's state, in CassetteSites `stores` order (#1482). */
@@ -370,7 +374,8 @@ export function discTick(c: Cassette): TickFill {
 }
 
 /** The disc carried put into boombox `j` (#450, #881): the song starts at `songAt`. */
-export function playDisc(c: Cassette, j: number, songAt: number): Cassette {
+export function playDisc(c: Cassette, j: number, songAt: number, by?: PlayerId): Cassette {
+	void by;
 	if (!carriedHere(c) || !stereoStands(c, j)) return c;
 	return { ...c, phase: 'playing', on: j, playedAt: songAt, shot: null, from: null };
 }
@@ -493,8 +498,10 @@ export function beatEnds(
 export function cutsceneOn(
 	c: Cassette | null | undefined,
 	clock: number,
-	t: CassetteTuning = CASSETTE
+	t: CassetteTuning = CASSETTE,
+	you?: PlayerId
 ) {
+	void you;
 	return (
 		!!c?.shot &&
 		c.playedAt !== null &&
@@ -920,4 +927,29 @@ export function shotView(
 	const target = { x: foe.x, y: foe.y + 4, z: foe.z };
 	const d = sub(target, eye);
 	return { eye, target, up: { x: 0, y: 1, z: 0 }, boomOrientation: lookRotation(d) };
+}
+
+/**
+ * The cutscene's camera for this player (#450, #4582): while it runs for them,
+ * interpolated onto its Zentraedi by `alpha`; else null.
+ */
+export function cassetteShotView(
+	run: FoeHolder & {
+		readonly cassette?: Cassette | null;
+		readonly clock: number;
+		readonly you?: PlayerId;
+	},
+	alpha: number,
+	t: CassetteTuning = CASSETTE
+) {
+	const c = run.cassette;
+	if (!c?.shot || !cutsceneOn(c, run.clock, t, run.you)) return null;
+	const foe = foeById(run, c.shot.foe);
+	if (!foe) return null;
+	const at = {
+		x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
+		y: foe.before.y + (foe.position.y - foe.before.y) * alpha,
+		z: foe.before.z + (foe.position.z - foe.before.z) * alpha
+	};
+	return shotView(c.shot.eye, at);
 }
