@@ -198,16 +198,13 @@ describe('a gamepad behind an open dialog (#2509)', () => {
 	it.each([
 		['A', 'A'],
 		['Start', 'start']
-	] as const)(
-		'%s does not launch while a dialog that is not the title’s is open',
-		(_name, button) => {
-			const { dialog, onLaunch, overlay, hold } = readyOverlay();
-			dialog.showModal();
-			hold(button);
-			expect(onLaunch).not.toHaveBeenCalled();
-			expect(overlay.consume()).toBe(false);
-		}
-	);
+	] as const)('%s does not launch while the join window is open', (_name, button) => {
+		const { dialog, onLaunch, overlay, hold } = readyOverlay();
+		dialog.showModal();
+		hold(button);
+		expect(onLaunch).not.toHaveBeenCalled();
+		expect(overlay.consume()).toBe(false);
+	});
 
 	it('a button held as the window closes is not a fresh press; the next one launches', () => {
 		const { dialog, onLaunch, overlay, hold } = readyOverlay();
