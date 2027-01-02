@@ -92,6 +92,9 @@ function page(urls: Partial<Record<MusicMomentId, string>> = { earthBattle: BATT
 		/** How long the flowers have had them (ms); null while they do not. */
 		spellMs: null as number | null,
 		paused: false,
+		ended: false,
+		/** Whether the director still counts battle as on. */
+		inBattle: () => director.hive().battle,
 		/** The biggest step either's volume took in a tick, since last asked. */
 		jump: 0,
 		wait(ms: number) {
@@ -126,7 +129,7 @@ function page(urls: Partial<Record<MusicMomentId, string>> = { earthBattle: BATT
 			state,
 			frameMs: TICK,
 			paused: p.paused,
-			ended: false,
+			ended: p.ended,
 			muted: false,
 			hive: { ...director.hive(), playing: soundtrack.playing() }
 		});
@@ -256,6 +259,47 @@ describe('the song at the hive (#4520)', () => {
 		let loudest = 0;
 		for (let t = 0; t < 2 * FADE; t += 100) {
 			p.wait(100);
+			loudest = Math.max(loudest, p.battle());
+		}
+		expect(loudest).toBeLessThan(0.01);
+		expect(p.song.paused).toBe(true);
+	});
+
+	it('keeps battle silent under the Victory stamp 1.6 s after the last wave (#4549)', () => {
+		const p = page();
+		p.off = 50;
+		p.wait(LONG + FADE);
+		p.fighting = false;
+		while (p.inBattle()) p.wait(TICK);
+		let loudest = 0;
+		const sample = (ms: number) => {
+			for (let t = 0; t < ms; t += TICK) {
+				p.wait(TICK);
+				loudest = Math.max(loudest, p.battle());
+			}
+		};
+		sample(1600);
+		p.ended = true;
+		sample(2 * FADE);
+		expect(loudest).toBeLessThan(0.01);
+		expect(p.song.paused).toBe(true);
+		// Choosing Keep going after the fade lets the next wave's battle music play at full volume.
+		p.off = 1000;
+		p.ended = false;
+		p.wait(MUSIC_MIX.quietMs);
+		p.fighting = true;
+		p.wait(FADE);
+		expect(p.battle()).toBeCloseTo(1);
+	});
+
+	it('keeps battle silent on End run while fighting at the hive (#4549)', () => {
+		const p = page();
+		p.off = 50;
+		p.wait(LONG + FADE);
+		p.ended = true;
+		let loudest = 0;
+		for (let t = 0; t < 1000; t += TICK) {
+			p.wait(TICK);
 			loudest = Math.max(loudest, p.battle());
 		}
 		expect(loudest).toBeLessThan(0.01);
