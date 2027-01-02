@@ -1407,12 +1407,9 @@ if (overlay) {
 					takeWayBack
 				}) => {
 					let wayBack: ReturnType<typeof takeWayBack> = null;
-					/** Out of the lobby (#4494): the title, and not by a link that leads back in. */
-					const leaveLobby = () => {
+					/** Out of a world or its lobby, by `leaveWorld`: the title, as a fresh visit. */
+					const toTitle = () => {
 						clearForTitle(sessionStore());
-						const url = new URL(location.href);
-						url.searchParams.delete('world');
-						history.replaceState(null, '', url);
 						location.reload();
 					};
 					const title: Parameters<typeof mountTitleJoin>[0] = {
@@ -1455,10 +1452,7 @@ if (overlay) {
 											chat: pickMpChat(search),
 											touch: () => isPhone() || input.device === 'touch',
 											pads: gamepads,
-											leave: () => {
-												joined.client.close();
-												leaveLobby();
-											}
+											leave: () => leaveWorld(joined.client, toTitle)
 										});
 										wayBack = null;
 										addEventListener('pagehide', () => joined.client.close());
@@ -1632,15 +1626,7 @@ if (overlay) {
 										leaveBtn.hidden = false;
 										leaveBtn.addEventListener(
 											'click',
-											() =>
-												leaveWorld(mpTabs?.client ?? null, () => {
-													try {
-														sessionStorage.removeItem('robotech.skipIntro');
-													} catch {
-														// Ignore storage errors.
-													}
-													location.reload();
-												}),
+											() => leaveWorld(mpTabs?.client ?? null, toTitle),
 											{ once: true }
 										);
 									}
