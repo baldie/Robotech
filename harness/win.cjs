@@ -1,0 +1,5 @@
+// win.cjs <window frames> <runs...>: per window: CPU, draws, heap, who is near (80 m), frames from the card opening
+const S=__dirname;const [w,...ns]=process.argv.slice(2);const q=(a,p)=>a[Math.floor(a.length*p)];
+for(const n of ns){const j=JSON.parse(require('fs').readFileSync(`${S}/r/${n}.json`));let card=0,sc='',foot='0,0,0';for(const r of j.rows)if(r.ch.includes('card=open'))card=r.f;console.log(n,'card',card,'died',j.died,'links after',j.rows.filter(r=>r.f>card+5&&r.link).map(r=>r.f+':'+r.link).join(' '));
+let b=[];for(const r of j.rows.slice(0,-1)){for(const c of r.ch){if(c.startsWith('scouts='))sc=c.slice(7);if(c.startsWith('foot='))foot=c.slice(5)}if(r.f<=card+5)continue;b.push(r);if(b.length==+w){const c=b.map(x=>x.cpu).sort((x,y)=>x-y),m=k=>b.reduce((a,x)=>a+x[k],0)/b.length;const p=foot.split(',').map(Number);
+console.log(`  ${((r.f-card)*.017).toFixed(0)}s p50 ${q(c,.5).toFixed(1)} p95 ${q(c,.95).toFixed(1)} max ${c.at(-1).toFixed(0)} draws ${m('draws').toFixed(0)} tris ${(m('tris')/1e3).toFixed(0)}k heapMin ${Math.min(...b.map(x=>x.heap)).toFixed(0)} @${p[0]|0},${p[2]|0} ${sc.slice(0,38)}`);b=[]}}}

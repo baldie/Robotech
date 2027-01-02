@@ -1559,3 +1559,37 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 - **Status:** closed, nothing changed · **Commit:** `bd26b7f20`; phone page, city 5, `at=chase`, card on, 2 loads
 - The view is made at frame 1, behind the black. One shadow-depth shader (`COVER`, `THIN_INSTANCES`) links at frames 73 and 75 in a 29 and 36 ms frame; the card fades from 35 to 131. After it opens: 0 links, longest frame 22 and 25 ms. E65's readings did not wait for the card.
 - **Trend:** reviewed to `313833060`. Draws flat at 189. Three p95 flags (`46f8c325e`, `4c6ad50b4`, `313833060`) on slow runners, an unflagged run between the first two.
+
+### E72 — David's phone slows after a minute on Earth (session 369429b7086e)
+
+- **Status:** closed for a build-up in the game, not reproduced; heat likely, not proven · **Commit:** `7c2981c` (his build) and `4892cfd34`
+- **Device / profile:** cloud, headless Chromium, phone page at DPR 0.5, GL draws skipped, readable build, no profiler, both builds at once
+- **Prior attempts:** E8 (600 s city soak). Never tried on Earth.
+- **Lead:** CPU p95 11.4 ms in the first 10 s, 18.7 at 69-79 s with nothing within 150 m, 26.2 at 119-129 s. At 69-79 s step and render are both up about 1.6 times (6.8 to 10.9, 5.2 to 8.1).
+- **Hypothesis:** something builds up over a run (brass, wrecks, debris, heap), so a long fight gets dearer on a machine of steady speed.
+- **Rejection criterion:** the last windows' p50 no higher than those from 20 s on.
+- **Empty ride, 133 s, seed 382460, his link's words:** old p50 6.5 at 20 s, 7.0 at 133 s; new 7.9, 9.1. The bike sat against something until about 75 s; the step of about 1 ms comes as it moves off and the view changes, then level. Nobody fought.
+- **Fight, `shotdrive=whole&shotbunch=16`, wave 15, 133 s, back and forth, firing and salvos:** old p50 8.9 at 20 s, 8.7 at 133 s, p95 13.5, 11.8; new 9.1, 8.9, p95 13.5, 11.5. Heap's low point returns to 187-208 MB. 0 links.
+- **Weakness:** one load a side; his fight had Royal Command and Shock Troopers near, mine 16 Scouts first; the real GL driver is not in it.
+- **Outcome:** no build-up found. #4561 asks for the chip's own speed in each stretch, which would settle heat.
+- **Next action:** read the next phone sessions over 2 minutes: does CPU climb again with few Invid near? If heat, the answer is less CPU work (the barrage, driveView).
+- **Harness:** `harness/longRun.sh`, `harness/win.cjs`; `streetRun.ts` now takes `SEED`. Unminified builds need `BOOT_CHUNK_UPDATE=1`, in a scratch worktree, since it rewrites `tools/budget/boot-chunk.json`.
+
+### E73 — Bush leaves and house trim (#4533, on for everyone)
+
+- **Status:** no-change (measured only) · **Commit:** `06013ba2d` against its first parent; same profile as E72
+- **Scenario:** `SEED=5`, `wave=2&shotdrive=whole&shotbunch=8&saddlegun=off`, `PLAN="ride:450:+KeyW,turn:250:+KeyA,on:300:-KeyA"`, from the card opening, 3 pairs.
+- **Before / after:** p50 10.3 9.5 10.4 -> 10.4 9.9 10.4; p95 17.4 16.6 17.1 -> 17.8 16.1 17.3; draws 131 131 130 -> 134 134 133; triangles 379 381 379k -> 383 385 384k; 0 links.
+- **Not covered:** the yards up close, the graphics card, a real phone.
+
+### E74 — The hive's earth and stalks (#4552, off by default)
+
+- **Status:** no-change (measured only) · **Commit:** `29b188db1` against `06013ba2d`; merged while being timed
+- **Scenario:** `harness/interleaveEarth.ts`, 412x839, really drawn in software, 4 frames a round.
+- **Hive ground close (`shotcam=-50:3:-250,0,215,-14`):** median 179 (147-194) -> 203 (195-229), 6 rounds; sides swapped 181 (175-195) -> 200 (195-234, one 394), 8 rounds. About 11-13% dearer, 1 draw fewer, about 7.6k more triangles; shader and triangles not split.
+- **Main street:** 220 (210-238) -> 217 (169-251), level.
+- **Next action:** a real phone near the crater. Numbers are on the PR.
+
+### Trend reviewed to `c4428522a`
+
+- Draws flat at 189. Two p95 flags: `9f7681f6a` (changes no game code, so the runner) and `c4428522a` on a runner as slow.

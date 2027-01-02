@@ -1,7 +1,7 @@
 {
-  "run": "mach-20270101T2051Z",
-  "started": "2027-01-01T20:51:51.873Z",
-  "ended": "2027-01-01T21:07:13Z",
-  "commit": "bd26b7f20",
-  "outcome": "E69: a fight in the hive's chamber costs less than a street fight on the emulated phone (#4367; real phone owed). E70: flying the Alpha fits. E67 confirmed on #4474 (15-17 -> 1.8 ms). E65 closed unchanged."
+  "run": "mach-20270102T0251Z",
+  "started": "2027-01-02T02:51:00Z",
+  "ended": "2027-01-02T03:40:00Z",
+  "commit": "4892cfd34",
+  "outcome": "E72: David's phone slowdown is not a build-up in the game on a steady machine; heat likely, not proven (#4561 filed). E73: #4533 level. E74: #4552's hive ground about 11-13% dearer up close, level elsewhere."
 }

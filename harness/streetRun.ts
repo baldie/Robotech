@@ -24,7 +24,7 @@ await page.addInitScript(`(() => { const P = WebGL2RenderingContext.prototype; c
 await page.clock.install({ time: 0 }); await page.clock.pauseAt(1000);
 // The clock moves inside a frame, as in play (#2704): work under a time budget must be able to run out, however late in the frame it starts (E52: a cap at 32.9 ms froze it).
 if (!process.env.FROZEN) await page.addInitScript(`(() => { const fake = performance.now.bind(performance); let base = -1, at = 0, from = 0, last = 0; performance.now = () => { const b = fake(); if (b !== base) { base = b; at = window.__realNow(); from = Math.max(b, last); } return (last = from + window.__realNow() - at); }; })()`);
-await page.goto(`${served.url}?${noCard(`biome=${process.env.BIOME ?? "city"}&cityseed=5&intro=0&perf=on${extra}`)}`, { waitUntil: 'load', timeout: 120_000 });
+await page.goto(`${served.url}?${noCard(`biome=${process.env.BIOME ?? "city"}&cityseed=${process.env.SEED ?? 5}&intro=0&perf=on${extra}`)}`, { waitUntil: 'load', timeout: 120_000 });
 if (!(await waitForBackdrop(page))) errors.push('backdrop');
 if (!(await waitForFlag(page, CITY_PROPS_SETTLED, 30_000))) errors.push('props');
 // With `&biomecard=on` in the extra query: run the readiness pass behind the card first, and time it.
