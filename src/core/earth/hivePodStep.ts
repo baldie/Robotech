@@ -145,17 +145,21 @@ function first(
 	return best;
 }
 
-/** `hive` with nothing more of this raid's to wake, and nothing stirring. */
+/** `hive` with nobody in it: what stirred sleeps on, its turn given back, and once the alarm has settled the raid is over. */
 function asleep(hive: HiveRun): HiveRun {
 	const stirring = Object.entries(hive.pods ?? {}).filter(
 		([, p]) => p.stirs !== undefined && p.broke === undefined
 	);
-	if (!stirring.length && !hive.wakes) return hive;
+	const over = !hive.alarm && !!hive.wakes;
+	if (!stirring.length && !over) return hive;
 	const { wakes, pods, ...rest } = hive;
-	void wakes;
 	const now: Record<number, PodState> = { ...pods };
 	for (const [k, { hits }] of stirring) now[Number(k)] = { hits };
-	return pods ? { ...rest, pods: now } : rest;
+	return {
+		...rest,
+		...(pods ? { pods: now } : {}),
+		...(wakes && !over ? { wakes: { ...wakes, woken: wakes.woken - stirring.length } } : {})
+	};
 }
 
 /**

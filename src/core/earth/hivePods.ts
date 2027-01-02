@@ -160,8 +160,8 @@ export function podSolid(pod: Pod, whole: boolean): Box {
 	if (!both) {
 		const { at, yaw } = pod;
 		const made = ([wide, tall]: readonly [number, number], proud: number): Box => {
-			// From a little way into the wall.
-			const [back, half] = [-0.5, (proud + 0.5) / 2];
+			// From as deep in the wall as the niche goes: what is in it at all is put out by the front.
+			const [back, half] = [-PODS.deep, (proud + PODS.deep) / 2];
 			const off = back + half;
 			return box(
 				{ x: at.x + Math.sin(yaw) * off, y: at.y, z: at.z + Math.cos(yaw) * off },
