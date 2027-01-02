@@ -3980,7 +3980,7 @@ export function stageSong(run: Run, rules: RunRules): Run {
 		...mapFoes(run, (f, k) => f && loose(f, k)),
 		craft,
 		craftBefore: craft,
-		cassette: playDisc(takeDisc(run.cassette ?? createCassette(c.sites), 0), 0, run.clock)
+		cassette: playDisc(takeDisc(run.cassette ?? createCassette(c.sites), 0), 0, run.clock, run.you)
 	};
 }
 
@@ -4202,7 +4202,7 @@ function useTape(
 	}
 	// The disc goes in with its click (#881); the song, and its clock, start when that ends.
 	const songAt = run.clock + (rules.cassette?.tuning.insertMs ?? 0);
-	const next = playDisc(c, spot.shop, songAt);
+	const next = playDisc(c, spot.shop, songAt, run.you);
 	if (next === c) return step;
 	const playing = spendProtoculture({ ...freshSong(run), cassette: next }, rules);
 	return { ...step, run: playing, cassette: { taken: false, played: true, silenced: false } };
@@ -4759,7 +4759,8 @@ export function useOffer(run: Run, rules: RunRules): UseOffer {
 	if (fillNow(run, rules)) return handNow(run, rules) && !rules.useAtOnce ? 'pickFill' : 'fill';
 	// Minmei's cassette (#450): beside the tape or the stereo, the one context button is its.
 	const tape = tapeNow(run, rules);
-	if (tape) return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning) ? null : tape;
+	if (tape)
+		return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning, run.you) ? null : tape;
 	// Repair (#446): beside a depot's rack, take a toolkit; beside the damaged Veritech, hold.
 	const fix = repairNow(run, rules);
 	// Within reach of the seat a tap gets in, as the hold repairs (#920).
@@ -9199,7 +9200,7 @@ function stepBody(
 	// not Get in; through the cutscene the pilot stands and watches.
 	const spot = tapeSpot(run, rules);
 	const offer = spot?.offer ?? null;
-	const watching = cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning);
+	const watching = cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning, run.you);
 	// Repair (#446): beside a depot's rack the press takes a toolkit; beside a
 	// damaged Veritech with one, the button is held to repair it, and a tap
 	// gets in (#920; under `?usekey=old` nothing taps, so never Get in).
