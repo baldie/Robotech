@@ -1,8 +1,10 @@
 // What breaks a pod in the hive's wall, and one put down on its way out of it (#4502). The rest is core/net/hivePods.test.ts's.
 import { describe, expect, it } from 'vitest';
+import { raycast } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { startRun } from '../net/start';
-import { use } from '../players/hands.checks';
+import { placePilot } from '../onfoot/placePilot';
+import { hands, use } from '../players/hands.checks';
 import type { Run, RunStep } from '../run';
 import { stepRun } from '../run';
 import { riding, STILL } from './armourSkid.checks';
@@ -50,6 +52,111 @@ describe('what breaks a pod (#4502)', () => {
 		const at = by(4, 1);
 		const discs = [{ at }];
 		expect(struck({ scouts: { discs, bursts: [at] } as never }).run).toBe(begun);
+	});
+
+	it('is never a round from outside the dome, at any height (#4540)', () => {
+		const pod = hive.pods[0]!;
+		const [s, c] = [Math.sin(pod.yaw), Math.cos(pod.yaw)];
+		const boxes = hive.built.map((e) => e.box);
+		for (const y of [0.5, 1.5, 3, 5, 6, 6.5, 7, 7.5, 9]) {
+			const from = { x: pod.at.x - s * 12, y, z: pod.at.z - c * 12 };
+			const hit = raycast(boxes, from, { x: s, y: 0, z: c }, 20);
+			expect(hit, `y=${y}`).not.toBeNull();
+			const to = { x: from.x + s * hit!, y, z: from.z + c * hit! };
+			const shot = { from, to, travelMs: 0, lands: 'world' as const };
+			expect(struck({ blaster: { shot } }).run, `blaster y=${y}`).toBe(begun);
+			expect(struck({ armour: { shot } }).run, `armour y=${y}`).toBe(begun);
+			expect(
+				struck({ gun: { from, shots: [{ to } as never], events: [] } }).run,
+				`gun y=${y}`
+			).toBe(begun);
+		}
+		// Grazing outside the dome at 6.5 m up, even from a spot ahead of the pod's wall plane.
+		const a = pod.yaw + Math.PI + 1.0;
+		const grazeFrom = { x: hive.x + Math.sin(a) * 55, y: 6.5, z: hive.z + Math.cos(a) * 55 };
+		const back = { x: pod.at.x - s * 1.4, y: 6.5, z: pod.at.z - c * 1.4 };
+		const way = { x: back.x - grazeFrom.x, y: 0, z: back.z - grazeFrom.z };
+		const len = Math.hypot(way.x, way.z);
+		const dir = { x: way.x / len, y: 0, z: way.z / len };
+		const stop = raycast(boxes, grazeFrom, dir, len + 20);
+		const grazeTo = {
+			x: grazeFrom.x + dir.x * (stop ?? len + 5),
+			y: 6.5,
+			z: grazeFrom.z + dir.z * (stop ?? len + 5)
+		};
+		expect(
+			struck({ blaster: { shot: { from: grazeFrom, to: grazeTo, travelMs: 0, lands: 'world' } } })
+				.run
+		).toBe(begun);
+	});
+
+	it('is never a blast against the outside of the dome, at any height (#4540)', () => {
+		const pod = hive.pods[0]!;
+		const [s, c] = [Math.sin(pod.yaw), Math.cos(pod.yaw)];
+		const boxes = hive.built.map((e) => e.box);
+		for (const y of [0.5, 1.5, 3, 5, 6, 6.5, 7, 7.5, 9]) {
+			const from = { x: pod.at.x - s * 12, y, z: pod.at.z - c * 12 };
+			const hit = raycast(boxes, from, { x: s, y: 0, z: c }, 20);
+			expect(hit, `y=${y}`).not.toBeNull();
+			const to = { x: from.x + s * hit!, y, z: from.z + c * hit! };
+			expect(struck({ mines: { blew: [to] } }).run, `mine y=${y}`).toBe(begun);
+			expect(struck({ armour: { bursts: [{ at: to } as never] } }).run, `armour blast y=${y}`).toBe(
+				begun
+			);
+			expect(
+				struck({ missiles: { bursts: [{ at: to } as never] } as never }).run,
+				`missile y=${y}`
+			).toBe(begun);
+			expect(struck({ carBlasts: [{ at: to } as never] }).run, `car y=${y}`).toBe(begun);
+			expect(
+				struck({ street: { blasts: [{ at: to } as never] } as never }).run,
+				`street y=${y}`
+			).toBe(begun);
+		}
+		// Even offset along the wall onto an adjacent outer plate, still within PODS.blast.
+		for (const along of [-4, 4]) {
+			const from = {
+				x: pod.at.x - s * 12 + c * along,
+				y: pod.at.y,
+				z: pod.at.z - c * 12 - s * along
+			};
+			const hit = raycast(boxes, from, { x: s, y: 0, z: c }, 20);
+			expect(hit, `along=${along}`).not.toBeNull();
+			const to = { x: from.x + s * hit!, y: pod.at.y, z: from.z + c * hit! };
+			expect(struck({ mines: { blew: [to] } }).run, `adjacent plate along=${along}`).toBe(begun);
+		}
+		// A blast on the inner wall right beside a pod still breaks it from inside.
+		const innerFrom = by(0, 8, 2);
+		const innerHit = raycast(boxes, innerFrom, { x: -s, y: 0, z: -c }, 12)!;
+		const innerAt = {
+			x: innerFrom.x - s * innerHit,
+			y: innerFrom.y,
+			z: innerFrom.z - c * innerHit
+		};
+		expect(
+			struck({ armour: { bursts: [{ at: innerAt } as never] } }).run.hive!.pods?.[0]?.broke
+		).toBeDefined();
+	});
+
+	it('lets a pilot on foot shoot the outside of the dome high up without breaking the pod inside (#4540)', () => {
+		const pod = hive.pods[0]!;
+		const [s, c] = [Math.sin(pod.yaw), Math.cos(pod.yaw)];
+		const out = { x: pod.at.x - s * 12, y: 0, z: pod.at.z - c * 12 };
+		const placed = placePilot(begun, rules, out, pod.yaw);
+		const foot = { ...placed.foot!, pitch: Math.atan2(6.5 - 1.6, 10.4) };
+		let run: Run = { ...placed, foot, scouts: [] };
+		let shots = 0;
+		for (let t = 0; t < 180; t++) {
+			const step = stepRun(run, hands({ shoot: () => t % 30 === 0 }), rules);
+			if (step.blaster?.shot) {
+				shots++;
+				expect(step.blaster.shot.to.y).toBeGreaterThan(5.8);
+				expect(step.blaster.shot.to.y).toBeLessThan(7.2);
+			}
+			run = step.run;
+		}
+		expect(shots).toBeGreaterThanOrEqual(PODS.hits);
+		expect(run.hive!.pods).toBeUndefined();
 	});
 });
 
