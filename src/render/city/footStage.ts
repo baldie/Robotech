@@ -76,6 +76,7 @@ import { createLiftButtonsView } from './liftButtonsView';
 import { buttonPanel } from '../../core/city/liftButtons';
 import { DOOR_CUTS } from './index';
 import { createInsideViews, viewsShare } from './insideViews';
+import type { StreamPoint } from './interiorFocus';
 import type { AllInsides } from './allInsides';
 import type { CeilingLights } from '../../core/city/ceilingLights';
 import { cityLookOf } from './haze';
@@ -199,7 +200,13 @@ export interface FootStage {
 	 * pilot in the machine, which puts everything away. Returns the camera.
 	 * `ownEyes`: in first person it is this camera that draws, so the pilot does not (#3396).
 	 */
-	frame(pilot: Pilot | null, dtMs: number, zoom?: CameraZoom, ownEyes?: boolean): ChaseView | null;
+	frame(
+		pilot: Pilot | null,
+		dtMs: number,
+		zoom?: CameraZoom,
+		ownEyes?: boolean,
+		streamAt?: StreamPoint | null
+	): ChaseView | null;
 	/**
 	 * A doll the run picked up at `at` (#2425, core/run `pickedUp`): its burst,
 	 * drawn on the next frame on foot. Render only: the step took it.
@@ -655,7 +662,8 @@ export function createFootStage(
 		get hips() {
 			return pilotView?.hips() ?? null;
 		},
-		frame(pilot, dtMs, zoom, ownEyes = true) {
+		frame(pilot, dtMs, zoom, ownEyes = true, _streamAt) {
+			void _streamAt;
 			if (!pilot) {
 				// In the machine a doll's burst is not drawn (#2425): the hand's take has its word.
 				bursts.length = 0;
