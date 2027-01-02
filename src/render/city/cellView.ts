@@ -56,6 +56,8 @@ export interface CellShown extends Vec3 {
 	readonly lit?: number;
 	/** A pod off a Flower of Life (#3227), not a canister. */
 	readonly pod?: boolean;
+	/** Drawn at this multiple of its own size: a stolen canister in a thief's claws (#4369). */
+	readonly scale?: number;
 }
 
 export interface CellView {
@@ -209,7 +211,7 @@ export function createCellView(
 	};
 	const stood = (c: CellShown) => {
 		at.set(c.x, c.y, c.z);
-		size.setAll(1);
+		size.setAll(c.scale ?? 1);
 		if (c.turn) turn.copyFromFloats(c.turn.x, c.turn.y, c.turn.z, c.turn.w);
 		else Quaternion.RotationYawPitchRollToRef(c.yaw, c.tip ?? 0, 0, turn);
 	};

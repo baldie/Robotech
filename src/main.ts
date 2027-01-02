@@ -142,6 +142,7 @@ import { shapesOf } from './core/earth/arrivals';
 import { pickShotFlower } from './core/earth/flowers';
 import { hasWreck, keepWreck, waitingWreck } from './core/earth/lastWreck';
 import { pickShotHangar } from './core/earth/alphaHangarPose';
+import { thiefCanAt } from './core/earth/hangarRaid';
 import { pickShotScrap } from './core/earth/scrapPose';
 import { pickShotBleed } from './core/earth/bleedPose';
 import { pickShotBunch } from './core/earth/bunchPose';
@@ -289,6 +290,7 @@ import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker, pickAcquire } from './ui/hud/targetMarker';
 import { createMissionLine } from './ui/hud/missionLine';
+import { createHangarRaidAlert } from './ui/hud/hangarRaidAlert';
 import { createTankWords } from './ui/hud/tankWords';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
@@ -2979,6 +2981,7 @@ const marker = createTargetMarker(hud, {
 });
 const lockReticle = createLockReticle(hud);
 const missionLine = createMissionLine(hud, marker.element);
+const hangarRaidAlert = createHangarRaidAlert(hud);
 const tankWords = createTankWords(document, hud);
 // The Veritech's telemetry (#552): the meters, the marker and the lock are the
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
@@ -4482,6 +4485,11 @@ function cellFrame(eye: Vec3, alpha: number) {
 	for (const f of flying) {
 		if (f.downAt !== undefined) continue;
 		cells.push({ ...flownTo(f, alpha), yaw: 0, tip: ((run.clock - f.since) / 1000) * 12 });
+	}
+	// Stolen canisters carried in plain sight by Invid hangar thieves (#4369).
+	for (const s of run.scouts ?? []) {
+		const stolen = thiefCanAt(s, alpha);
+		if (stolen) cells.push({ ...stolen, lit: 1, scale: 2.2 });
 	}
 	dropletView?.frame(beadsShown(droplets, flying, run.clock, alpha), eye);
 	cellView.frame(cells, eye);
@@ -8014,7 +8022,8 @@ engine.runRenderLoop(() => {
 		run.hangarHold,
 		fxClock,
 		eyeNow,
-		flownJet(pose, thrust)
+		flownJet(pose, thrust),
+		bodyAt(run)
 	);
 	// The Earth town's garages (#2902, #3435), their opening sound played by earthDoorAudio (#3460),
 	// and their roadside repair kits (racks, carried in fist, and lying dropped).
@@ -8544,6 +8553,11 @@ engine.runRenderLoop(() => {
 	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
 	const speaks = (sensors || !!run.opening) && ended === null;
 	missionLine.update(speaks ? (run.nudge?.line ?? null) : null, hudDevice());
+	hangarRaidAlert.update(
+		ended === null && !run.death.mia
+			? (rules.alphaHangar?.code.hangarRaidAlert(run.alphaHangar, run.clock) ?? null)
+			: null
+	);
 	tankWords.update(ended === null && !run.death.mia ? (alphaWords() ?? emptyWords(run)) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
@@ -8628,7 +8642,15 @@ engine.runRenderLoop(() => {
 				: kind === 'beacon'
 					? beaconPoint()
 					: shopPoint(kind, shopSites!, shopKit!.boards(), run.cassette, pose.position);
-		return at ? [{ kind, at: game.project(at) }] : [];
+		return at
+			? [
+					{
+						kind,
+						at: game.project(at),
+						...(kind === 'alpha' && run.alphaHangar?.raid ? { alert: true } : {})
+					}
+				]
+			: [];
 	});
 	shopMarker.update(shopsShown);
 	const shopsSaid = shopsShown.map((m) => m.kind).join(' ');

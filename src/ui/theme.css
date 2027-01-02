@@ -1046,6 +1046,17 @@ body[data-lock='locked'] #target > i::after {
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 27V15a12 11 0 0 1 24 0v12h-6V17H10v10z' fill='%23ffb35c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
+/* Under Invid raid (#4369): flashes red-pink so the hangar is unmistakable from the air. */
+.shop-mark.alpha.alert {
+	opacity: 1;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 27V15a12 11 0 0 1 24 0v12h-6V17H10v10z' fill='%23ff5a6e' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
+}
+.shop-mark.alpha.alert.arrow::after {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ff5a6e' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
 .shop-mark.arrow::after {
 	content: '';
 	position: absolute;
@@ -1063,7 +1074,8 @@ body[data-lock='locked'] #target > i::after {
 		center / contain no-repeat;
 }
 @media (prefers-reduced-motion: reduce) {
-	#machine-mark {
+	#machine-mark,
+	.shop-mark.alpha.alert {
 		animation: none !important;
 	}
 }
@@ -2009,7 +2021,8 @@ body[data-telemetry='boot'] #lock {
    colors red to indicate they're in the blast zone"), the HUD's foe red, a
    hard switch with no fade, and an arrow out of the ring. A cut-corner frame
    that steps on and off once a second while it shows. */
-#barrage-alert {
+#barrage-alert,
+#hangar-raid-alert {
 	--barrage-ink: var(--ui-amber);
 	--ui-shape: polygon(
 		0 0,
@@ -2030,10 +2043,12 @@ body[data-telemetry='boot'] #lock {
 	font-weight: var(--ui-weight);
 	animation: barrage-frame var(--ui-blink) var(--ui-steps) infinite;
 }
-#barrage-alert.in-zone {
+#barrage-alert.in-zone,
+#hangar-raid-alert {
 	--barrage-ink: var(--ui-foe);
 }
-#barrage-alert::before {
+#barrage-alert::before,
+#hangar-raid-alert::before {
 	content: '';
 	position: absolute;
 	inset: var(--ui-line);
@@ -2041,7 +2056,8 @@ body[data-telemetry='boot'] #lock {
 	background: var(--ui-fill);
 	z-index: -1;
 }
-#barrage-alert strong {
+#barrage-alert strong,
+#hangar-raid-alert strong {
 	color: var(--barrage-ink);
 	font-size: var(--ui-step-2);
 	letter-spacing: var(--ui-track);
@@ -2076,7 +2092,8 @@ body[data-telemetry='boot'] #lock {
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	#barrage-alert {
+	#barrage-alert,
+	#hangar-raid-alert {
 		animation: none;
 	}
 }

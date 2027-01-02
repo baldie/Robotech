@@ -44,6 +44,7 @@
 import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
 import type { Wing } from './airHunt';
+import type { HangarThief } from './hangarRaid';
 import type { Attention } from './colony/attention';
 import type { Sensed } from './colony/evidence';
 import type { Shows } from './colony/shown';
@@ -502,6 +503,8 @@ export interface Scout {
 	readonly guest?: true;
 	/** It guards the hive (#4365, ./hiveStep): a guest that keeps to the crater. */
 	readonly hive?: true;
+	/** It is raiding the Alpha Fighter's hangar (#4369, ./hangarRaid): approaches, breaches, and runs stolen protoculture back to the hive. */
+	readonly thief?: HangarThief;
 	/** Endless edge past the phone cap (#3411): sharper senses/chase/strike first, tougher hull later. Absent or 0: base. */
 	readonly edge?: number;
 	/** What it sensed of the last step (#4052, ./colony): its own to go by, and no other's. Absent: nothing, or a run without that. */

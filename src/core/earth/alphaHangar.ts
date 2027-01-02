@@ -23,6 +23,7 @@ import type { PlayerId } from '../players/id';
 import { once, rectApart, rectFrom, within } from './garage';
 import { outwards } from './land';
 import type { AlphaLevels, AlphaPart } from './alphaPile';
+import type { HangarRaid } from './hangarRaid';
 import { atMesa } from './mesa';
 import { RUIN_BOUNDS } from './ruinBlocks';
 
@@ -306,6 +307,14 @@ export interface AlphaHangar {
 	readonly pile?: number;
 	/** What of the jet has been made better with it. Absent: nothing. */
 	readonly levels?: AlphaLevels;
+	/** The last wave index on which a raid started (#4369): at most once per wave. */
+	readonly raidedWave?: number;
+	/** How long (ms) the hangar has sat unguarded with enough stored this wave (#4369). */
+	readonly unguardedMs?: number;
+	/** The Invid raid currently underway on the hangar (#4369). Absent: calm. */
+	readonly raid?: HangarRaid;
+	/** Run clock (ms) when raiders smashed the hangar doors (#4369). Absent: intact. */
+	readonly doorSmashedAt?: number;
 }
 
 /** The Alpha Fighter once it has been flown (#4473): one for everybody. */
@@ -347,4 +356,11 @@ export interface HangarTold {
 	readonly took?: true;
 	/** The part of the jet just made better, and to what level. */
 	readonly fitted?: { readonly part: AlphaPart; readonly level: number };
+	/** Hangar raid events (#4369): warning begun, doors smashed, canister stolen, parked jet knocked a stage down, raid repelled, or canisters banked into the hive. */
+	readonly raidWarn?: true;
+	readonly breached?: true;
+	readonly stolen?: true;
+	readonly jetDamaged?: true;
+	readonly defended?: true;
+	readonly banked?: number;
 }

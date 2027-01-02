@@ -25,6 +25,7 @@ import type { Run, RunRules, RunStep } from '../run';
 import type { Pulse } from './feel';
 import { PATCH, type Patch } from './flowers';
 import { cansOf, fromHive, HIVE, inHive, type Hive, type HiveRun } from './hive';
+import { hiveCanAt } from './hangarRaid';
 import type { Spot } from './openGround';
 import { openGroundOf } from './openGround';
 import { scoutAt, scoutUp, type Place, type Scout, type ScoutStep, type ScoutWorld } from './scout';
@@ -156,10 +157,28 @@ function store(run: Run, kit: HiveRules): { readonly run: Run; readonly thief: S
 	const had = hive.taken ?? [];
 	const gone = Array.from({ length: HIVE.cans.many }, (_, k) => k).filter((k) => !lying.has(k));
 	const fresh = gone.find((k) => !had.includes(k));
-	const now = fresh === undefined ? run : { ...run, hive: { ...hive, taken: gone } };
+	// Extra stolen canisters banked into an already-full hive (#4369): taking one sets off the alarm too.
+	const hadExtra = hive.extra ?? [];
+	const keptExtra = hadExtra.filter((k) => lying.has(k));
+	const tookExtra = hadExtra.find((k) => !lying.has(k));
+	const changed = fresh !== undefined || keptExtra.length !== hadExtra.length;
+	const nextHive: HiveRun = {
+		...hive,
+		taken: gone,
+		...(keptExtra.length ? { extra: keptExtra } : {})
+	};
+	if (!keptExtra.length && 'extra' in nextHive)
+		delete (nextHive as { extra?: readonly number[] }).extra;
+	const now = changed ? { ...run, hive: nextHive } : run;
+	const thiefSpot =
+		fresh !== undefined
+			? cansOf(kit.at)[fresh]!
+			: tookExtra !== undefined
+				? hiveCanAt(kit.at, tookExtra)
+				: null;
 	return {
 		run: beatenIn(run) > (hive.beaten ?? 0) ? filled(now, kit) : now,
-		thief: fresh === undefined ? null : cansOf(kit.at)[fresh]!
+		thief: thiefSpot
 	};
 }
 

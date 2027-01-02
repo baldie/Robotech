@@ -106,8 +106,14 @@ export function createShopMarks(
 		els.set(kind, { el, said: '', left: '', top: '', angle: '' });
 	}
 	return {
-		/** Each mark shown this frame, where its shop is, projected; the rest hidden. */
-		update(shown: readonly { readonly kind: ShopMarkKind; readonly at: Projected }[]) {
+		/** Each mark shown this frame, where its shop is, projected; the rest hidden. `alert` flashes it red-pink (#4369). */
+		update(
+			shown: readonly {
+				readonly kind: ShopMarkKind;
+				readonly at: Projected;
+				readonly alert?: boolean;
+			}[]
+		) {
 			for (const [kind, m] of els) {
 				const it = shown.find((s) => s.kind === kind);
 				if (!it) {
@@ -116,7 +122,7 @@ export function createShopMarks(
 				}
 				const place = placeMarker(it.at, aspect());
 				if (m.el.hidden) m.el.hidden = false;
-				const said = `shop-mark ${kind} ${place.kind}`;
+				const said = `shop-mark ${kind} ${place.kind}${it.alert ? ' alert' : ''}`;
 				if (said !== m.said) m.el.className = m.said = said;
 				const left = place.x * 100 + '%',
 					top = place.y * 100 + '%',

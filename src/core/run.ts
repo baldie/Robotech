@@ -7070,6 +7070,15 @@ function scouted(step: RunStep, rules: RunRules): RunStep {
 			rules.invid?.code.comesDown(s, run, rules, now) ??
 			guards?.idles(s, run, rules, players) ??
 			her?.holds(s, speaks, now, world, rumbles) ??
+			// Raiding the Alpha Fighter's hangar (#4369).
+			rules.alphaHangar?.code.stepThief(
+				s,
+				run,
+				rules,
+				{ quarry: seen, pulses: allPulses, fallen },
+				world,
+				minds
+			) ??
 			// Up after a jet (#4364), or on its way.
 			hunt?.step(s, { quarry, seen, pulses, others, fallen, shelter }, world, minds) ??
 			minds(s);

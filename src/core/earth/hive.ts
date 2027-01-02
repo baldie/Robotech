@@ -146,6 +146,10 @@ export interface HiveRun {
 	readonly beaten?: number;
 	/** How long somebody has been inside (ms), and how many more guards that has brought. Absent: nobody is. */
 	readonly inside?: { readonly ms: number; readonly called: number };
+	/** Extra stolen canisters banked into an already-full hive by hangar raiders (#4369), by their slot id (`>= HIVE.cans.many`). */
+	readonly extra?: readonly number[];
+	/** Next extra canister slot offset (#4369). */
+	readonly extraNext?: number;
 }
 
 export interface LaidHive {
