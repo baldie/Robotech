@@ -428,6 +428,17 @@ describe('Victory and Run over screens disable gameplay HUD controls, Use prompt
 		}
 	});
 
+	it('keeps Transform and Battloid drawn behind the Pause menu while the run goes on', () => {
+		const paused = evalMainHudGates({
+			waves: { index: 1, phase: 'fighting', phaseMs: 5000, escorts: [] },
+			playerMode: 'fighter',
+			paused: true
+		});
+		expect(paused.live).toBe(false);
+		expect(paused.results.transformHidden).toBe(false);
+		expect(paused.results.battloidHidden).toBe(false);
+	});
+
 	it('hides every gameplay button, prompt, sight, and instrument under body.victory in style.css while keeping Menu and Restart pass', () => {
 		const rule = styleSource.match(
 			/((?:body\.victory[^,{]*,\s*)*body\.victory[^,{]*)\{\s*visibility: hidden;/

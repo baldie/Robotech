@@ -7253,8 +7253,9 @@ engine.runRenderLoop(() => {
 	const transformHidden =
 		// The Alpha Fighter has one form so far (#4473).
 		inAlphaNow() ||
-		!live ||
-		(!modeShows(playerMode, 'transform') && !rider) ||
+		// Gone with the run (#4562), not with a pause: the chips stay drawn behind the menu.
+		audioEnded ||
+		(!modeShows(playerMode, 'transform') && !(rider && live)) ||
 		(!!rules.guardian?.space &&
 			['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? ''));
 	if (guardianOffered && transformButton.hidden !== transformHidden) {
