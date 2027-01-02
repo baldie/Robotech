@@ -455,8 +455,8 @@ export function pickGasButton(search: string): boolean {
  * `?deadbrake=off` is the debug kill switch, `sim`: it ignores both and coasts straight.
  */
 export function pickDeadBrake(search: string): boolean {
-	void search;
-	return false;
+	const raw = new URLSearchParams(search).get('deadbrake')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {

@@ -52,8 +52,9 @@ export function driveHint(device: InputDevice, gasButton = true, bike = false): 
  * engine, no reverse, only the brake and the wheel to bring it to a stop.
  */
 export function deadDriveHint(device: InputDevice): string {
-	void device;
-	return '';
+	if (device === 'gamepad') return 'Left stick back brake · sideways steer · Right stick look';
+	if (device === 'touch') return 'Left thumb steers, down brakes · right thumb look';
+	return `${keyOf('pitchBack')} brake · ${keyOf('rollLeft')}/${keyOf('rollRight')} steer · Mouse look`;
 }
 
 /** Seated in the passenger's seat (#3342): the car does not start, so only the look and the way out. */

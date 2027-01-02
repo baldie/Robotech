@@ -275,7 +275,7 @@ export const DRIVE: DriveTuning = {
 	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 },
 	air: true,
 	gasButton: true,
-	deadBrake: false
+	deadBrake: true
 };
 
 /** A car the city parks, as the rules hold it: plain data, by id. */
@@ -1370,8 +1370,10 @@ export interface DriveStreet {
  * `pedals`); the on-foot stick back is the brake (reverse once stopped), left
  * and right the wheel. Walls and anything taller than a kerb push it aside along their
  * face, and slow it by the speed it had into them; a hard one hurts it. A dead
- * car takes no throttle and coasts to a stop; from the passenger's seat
- * (#1333) nobody is at the wheel, so it takes neither and rolls to rest.
+ * car takes no throttle and no reverse, keeping its brake and steering while
+ * it rolls (#4575; off under `?deadbrake=off`, coasting straight); from the
+ * passenger's seat (#1333) nobody is at the wheel, so it takes neither and
+ * rolls to rest.
  */
 function stepOnce(
 	d: Drive,
@@ -1393,8 +1395,13 @@ function stepOnce(
 	const folding = !d.dead && foldingAway(d.armour);
 	const carried = folding && !air && holdsWheels(d.armour);
 	const free = air || carried;
-	// Dry (#2897), its rider still has the bars and the brake; only the engine is gone.
-	const braking = d.dry && intent.forward < 0 && forwardSpeed(d) > 0.5;
+	// Dry (#2897) or dead at the wheel (#4575): the driver still has the wheel and the brake; only the engine is gone.
+	// No gas and no reverse: braking only slows toward 0, whether rolling forward or back.
+	const deadHand = t.deadBrake && d.dead && d.seat === 'driver';
+	const coastHand = !!d.dry || deadHand;
+	const speedAlong = forwardSpeed(d);
+	const braking =
+		coastHand && intent.forward < -0.05 && (deadHand ? Math.abs(speedAlong) > 0 : speedAlong > 0.5);
 	const lifts = k.bike && t.wheelie;
 	const asked = pedals(intent, t, !!lifts);
 	const pedal = off ? (braking ? Math.max(-1, intent.forward) : 0) : asked.pedal;
@@ -1410,7 +1417,7 @@ function stepOnce(
 	const loose = !!slide && !slide.grips && !air;
 	const grips = !!slide?.grips && !air;
 	// Sliding, a round stick's corner is the bars all the way over; let go, they are straight.
-	const want = off && !d.dry ? 0 : loose ? slide.side : clamp(intent.right, -1, 1);
+	const want = off && !coastHand ? 0 : loose ? slide.side : clamp(intent.right, -1, 1);
 	const bars = d.slide && !loose && !air ? 0 : d.steer;
 	const steer = grips ? 0 : bars + (want - bars) * Math.min(1, dt * 8);
 	// Flooring it (#1393): the engine running.
@@ -1430,6 +1437,7 @@ function stepOnce(
 		vf *= kept;
 		vr *= kept;
 	} else if (grips) vf = toward0(vf, k.brake * dt);
+	else if (off && throttle < -0.05) vf = toward0(vf, k.brake * -throttle * dt);
 	else if (throttle > 0.05) {
 		if (vf < -0.5) vf = Math.min(0, vf + k.brake * throttle * dt);
 		else if (vf <= top * throttle) vf = Math.min(top * throttle, vf + accel * throttle * dt);
@@ -1440,9 +1448,11 @@ function stepOnce(
 			vf = Math.max(k.reverse * throttle, vf + k.accel * throttle * dt);
 		else vf = toward0(vf, k.drag * dt);
 	} else if (!air && !folding) vf = toward0(vf, (d.dead || d.seized ? t.deadDrag : k.drag) * dt);
-	// Braking: the stick against the way it rolls. Pulling away: past PULL_AWAY from below it.
+	// Braking: the stick against the way it rolls (or on a dead engine, slowing toward 0 either way).
 	const brake =
-		!loose && ((throttle > 0.05 && rolled < -0.5) || (throttle < -0.05 && rolled > 0.5))
+		!loose &&
+		((throttle > 0.05 && rolled < -0.5) ||
+			(throttle < -0.05 && (rolled > 0.5 || (off && rolled < -0.5))))
 			? Math.abs(rolled)
 			: 0;
 	// Kicking the boost in (#1393) revs it too: the same roar, the foot to the floor. On the button
@@ -1454,6 +1464,7 @@ function stepOnce(
 	// braking, and not holding a speed it has reached (CRUISE under it is holding).
 	const gas =
 		!loose &&
+		!off &&
 		((throttle > 0.05 && rolled >= -0.5 && rolled < top * throttle - CRUISE) ||
 			(throttle < -0.05 && rolled <= 0.5 && rolled > k.reverse * throttle + CRUISE))
 			? Math.abs(throttle)

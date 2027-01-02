@@ -4,6 +4,7 @@ import {
 	passengerHint,
 	armourHint,
 	controlsHint,
+	deadDriveHint,
 	driveHint,
 	footHint,
 	takeoffHint
@@ -139,7 +140,7 @@ export function createInstruments(elements: {
 			waited = waiting;
 			if (outSince !== null && clock() - outSince >= HINT_FADE_MS) outSince = null;
 			const takeoff = waiting ? 'waiting' : outSince !== null ? 'out' : '';
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${!!now.blaster} ${!!now.armour} ${!!now.driving} ${!!now.passenger} ${!!now.bike} ${now.gasButton ?? true} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll} ${now.form ?? ''}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${now.machine ?? true} ${!!now.blaster} ${!!now.armour} ${!!now.driving} ${now.deadDrive ?? ''} ${!!now.passenger} ${!!now.bike} ${now.gasButton ?? true} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true} ${!!now.slideRoll} ${now.form ?? ''}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
@@ -148,28 +149,32 @@ export function createInstruments(elements: {
 						? takeoffHint(now.device)
 						: now.armour
 							? armourHint(now.device)
-							: now.driving
-								? driveHint(now.device, now.gasButton, now.bike)
-								: now.passenger
+							: now.deadDrive === 'brake'
+								? deadDriveHint(now.device)
+								: now.deadDrive === 'out'
 									? passengerHint(now.device, now.bike)
-									: now.foot
-										? footHint(
-												now.device,
-												now.lift,
-												now.repair,
-												now.holding,
-												now.machine,
-												now.blaster
-											)
-										: controlsHint(
-												now.device,
-												now.scheme,
-												now.tiltUnavailable,
-												now.guardian,
-												now.fighterKeys ?? true,
-												now.slideRoll,
-												now.form
-											)
+									: now.driving
+										? driveHint(now.device, now.gasButton, now.bike)
+										: now.passenger
+											? passengerHint(now.device, now.bike)
+											: now.foot
+												? footHint(
+														now.device,
+														now.lift,
+														now.repair,
+														now.holding,
+														now.machine,
+														now.blaster
+													)
+												: controlsHint(
+														now.device,
+														now.scheme,
+														now.tiltUnavailable,
+														now.guardian,
+														now.fighterKeys ?? true,
+														now.slideRoll,
+														now.form
+													)
 				);
 			}
 			if (hint) {
@@ -195,10 +200,8 @@ export function deadDriveState(
 	canLeave: boolean,
 	deadBrake = true
 ): 'brake' | 'out' | undefined {
-	void drive;
-	void canLeave;
-	void deadBrake;
-	return undefined;
+	if (!deadBrake || !drive?.dead || drive.seat !== 'driver') return undefined;
+	return canLeave ? 'out' : 'brake';
 }
 
 /** The instruments in index.html, with the speed drawn as segment numerals. */

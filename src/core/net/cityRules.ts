@@ -76,6 +76,7 @@ import { allShops, cassetteSites } from '../cassette/sites';
 import { clearLine, songRunEnabled } from '../cassette/songRun';
 import {
 	pickCarAir,
+	pickDeadBrake,
 	pickGasButton,
 	pickDrive,
 	pickFoot,
@@ -857,10 +858,12 @@ function footRules(
 					props: driveCode.driveProps([...postsOf(sim.world), ...heapsOf(sim.world)]),
 					// Off the end of a slope at speed (#3267): `?carair=off` (sim) keeps every car on the ground.
 					// A held button accelerates (#3294): `?gasbutton=off` (sim) has the stick forward do it.
+					// A dead car keeps its steering and brake while it rolls (#4575): `?deadbrake=off` (sim) coasts straight.
 					// The four Cyclone moves (#3235, #3372, #3378, #3585, #3587) are standard on Earth since #3731.
 					tuning: (() => {
 						const air = pickCarAir(search);
 						const gasButton = pickGasButton(search);
+						const deadBrake = pickDeadBrake(search);
 						const wheelie = !!bike && pickWheelie(search);
 						const skid = !!bike && pickSkid(search);
 						const bootDrop = !!bike && pickBootDrop(search);
@@ -868,12 +871,13 @@ function footRules(
 						const thrown = !!bike && pickThrown(search);
 						const saddleDrop = !!bike && pickSaddleDrop(search);
 						const moves = wheelie || skid || bootDrop || slide || thrown || saddleDrop;
-						return air && gasButton && !moves && !bike
+						return air && gasButton && deadBrake && !moves && !bike
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
 									air,
 									gasButton,
+									deadBrake,
 									// The Cyclone's wheelie (#3235, #3378; `?wheelie=off`): off, both its wheels stay down.
 									...(wheelie ? { wheelie: WHEELIE } : {}),
 									// Skid into armour (#3372; `?skid=off`): off, it brakes before it stands up.
