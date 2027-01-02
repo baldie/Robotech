@@ -13,7 +13,14 @@ import {
 	type Issue,
 	type IssueComment
 } from './dispatch.ts';
-import { readWorkers } from './workers.ts';
+import {
+	AGY_FLOOR_FIVE_HOUR,
+	AGY_FLOOR_WEEK,
+	agyLowReason,
+	GEMINI_WEEK_FLOOR_RESET_SOON,
+	readWorkers,
+	withAgyUsage
+} from './workers.ts';
 
 const NOW = new Date('2026-12-28T12:00:00Z');
 const FRESH = '2026-12-28T02:25:00Z';
@@ -271,6 +278,7 @@ describe('dispatch reads the pace file (#3487)', () => {
 	/** A repo with nothing open; `file` answers the pace file's read. */
 	const dispatch = (file: () => Response) =>
 		readGithub('o/r', 't', NOW, async (url) => {
+			if (url.includes('/contents/usage.json')) return new Response('Not Found', { status: 404 });
 			if (url.includes('/contents/')) {
 				expect(url).toBe('https://api.github.com/repos/o/r/contents/pace.json?ref=keel-data');
 				return file();
@@ -300,5 +308,122 @@ describe('dispatch reads the pace file (#3487)', () => {
 		expect([p.free, p.agyFree, p.reviewFree]).toEqual([CAP, AGY_CAP, REVIEW_CAP]);
 		expect(render(p)).toContain('Workers: Claude 4, AGY 0, review 2, from the code, because');
 		expect(render(p)).toContain(why);
+	});
+});
+
+describe('AGY slots follow its allowances (#4512)', () => {
+	const HOUR = 3_600_000;
+	const ahead = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
+	const win = (remaining: number, resetMs = 3 * 24 * HOUR) => ({
+		remaining_percentage: remaining,
+		resets_at: ahead(resetMs)
+	});
+	/** Every window healthy unless a test says otherwise. */
+	const usage = (
+		o: {
+			gemini?: [unknown, unknown];
+			claude?: [unknown, unknown];
+			updated?: string;
+			stale?: number;
+		} = {}
+	) =>
+		JSON.stringify({
+			updated_at: o.updated ?? NOW.toISOString(),
+			stale_after_minutes: o.stale ?? 60,
+			agy: {
+				updated_at: o.updated ?? NOW.toISOString(),
+				five_hour: (o.gemini ?? [win(90), win(90)])[0],
+				seven_day: (o.gemini ?? [win(90), win(90)])[1],
+				claude_models: {
+					five_hour: (o.claude ?? [win(90), win(90)])[0],
+					seven_day: (o.claude ?? [win(90), win(90)])[1]
+				}
+			}
+		});
+	const low = [win(3), win(3)];
+
+	it('names the launcher floors', () => {
+		expect([AGY_FLOOR_FIVE_HOUR, AGY_FLOOR_WEEK, GEMINI_WEEK_FLOOR_RESET_SOON]).toEqual([
+			15, 15, 5
+		]);
+	});
+
+	it('sets AGY to 0 when both allowances are low, and the held ticket takes the next Claude slot', () => {
+		const text = usage({ gemini: [win(3), win(3)], claude: [win(100), win(3)] });
+		const w = withAgyUsage({ claude: 3, agy: 1, review: 2, from: 'pace.json' }, text, NOW);
+		expect(w.agy).toBe(0);
+		expect(w.from).toContain(`AGY set to 0 at ${NOW.toISOString()}`);
+		expect(w.from).toContain('Gemini 5 h 3% under 15%');
+		expect(w.from).toContain('Claude models week 3% under 15%');
+		const p = run([issue(10), issue(20), issue(30), issue(40)], w);
+		expect(agyOf(p.next)).toEqual([]);
+		expect(nums(p.next)).toEqual([10, 20, 30]);
+	});
+
+	it('leaves AGY alone when one allowance can start a job', () => {
+		const pace1 = { claude: 3, agy: 1, review: 2, from: 'p' };
+		expect(withAgyUsage(pace1, usage({ gemini: [win(3), win(3)] }), NOW)).toBe(pace1);
+		expect(withAgyUsage(pace1, usage({ claude: [win(3), win(3)] }), NOW)).toBe(pace1);
+		expect(agyLowReason(usage({ gemini: [win(90), win(14)], claude: low }), NOW)).toContain(
+			'week 14%'
+		);
+	});
+
+	it('does not count a window past its reset as low', () => {
+		const text = usage({ gemini: [win(3, -HOUR), win(90)], claude: low });
+		expect(agyLowReason(text, NOW)).toBeNull();
+		const both = usage({ gemini: [win(3, -HOUR), win(3, -HOUR)], claude: [win(3, -1), win(3)] });
+		expect(agyLowReason(both, NOW)).toBeNull();
+	});
+
+	it("lowers Gemini's weekly floor to 5% when its week resets within 48 h", () => {
+		const soon = usage({ gemini: [win(90), win(8, 47 * HOUR)], claude: low });
+		expect(agyLowReason(soon, NOW)).toBeNull();
+		const veryLow = usage({ gemini: [win(90), win(4, 47 * HOUR)], claude: low });
+		expect(agyLowReason(veryLow, NOW)).toContain('week 4% under 5%');
+		// Not inside 48 h: the usual 15%.
+		const later = usage({ gemini: [win(90), win(8, 49 * HOUR)], claude: low });
+		expect(agyLowReason(later, NOW)).toContain('week 8% under 15%');
+		// The five-hour floor stays 15%, and Claude models keep 15% on the week.
+		const five = usage({ gemini: [win(10), win(90, 47 * HOUR)], claude: low });
+		expect(agyLowReason(five, NOW)).toContain('5 h 10% under 15%');
+		const claudeWeek = usage({
+			gemini: [win(90), win(3, 47 * HOUR)],
+			claude: [win(90), win(8, 47 * HOUR)]
+		});
+		expect(agyLowReason(claudeWeek, NOW)).toContain('Claude models week 8% under 15%');
+	});
+
+	it('keeps the pace number when the file is missing, broken or stale', () => {
+		const base = { claude: 3, agy: 1, review: 2, from: 'p' };
+		const stale = usage({ gemini: low, claude: low, updated: ahead(-61 * 60_000) });
+		for (const text of [null, 'not json', '[]', '{}', JSON.stringify({ agy: 5 }), stale]) {
+			expect(withAgyUsage(base, text, NOW)).toBe(base);
+		}
+		// Just inside its window it counts.
+		const fresh = usage({ gemini: low, claude: low, updated: ahead(-59 * 60_000) });
+		expect(withAgyUsage(base, fresh, NOW).agy).toBe(0);
+	});
+
+	it('leaves a pace file that already gives AGY 0 as it is', () => {
+		const base = { claude: 4, agy: 0, review: 2, from: 'p' };
+		expect(withAgyUsage(base, usage({ gemini: low, claude: low }), NOW)).toBe(base);
+	});
+
+	it('dispatch reads usage.json from keel-data and applies it', async () => {
+		const text = usage({ gemini: low, claude: low });
+		const enc = (t: string) =>
+			new Response(JSON.stringify({ content: Buffer.from(t).toString('base64') }));
+		const p = await readGithub('o/r', 't', NOW, async (url) => {
+			if (url.includes('/contents/usage.json')) {
+				expect(url).toContain('?ref=keel-data');
+				return enc(text);
+			}
+			if (url.includes('/contents/pace.json')) return enc(pace({ claude: 3, agy: 2, review: 2 }));
+			return /\/issues\/\d+$/.test(url) ? new Response('{}', { status: 404 }) : new Response('[]');
+		});
+		expect(p.agyCap).toBe(0);
+		expect(p.cap).toBe(3);
+		expect(render(p)).toContain('AGY set to 0');
 	});
 });
