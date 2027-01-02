@@ -321,8 +321,8 @@ describe('AGY slots follow its allowances (#4512)', () => {
 	/** Every window healthy unless a test says otherwise. */
 	const usage = (
 		o: {
-			gemini?: [unknown, unknown];
-			claude?: [unknown, unknown];
+			gemini?: unknown[];
+			claude?: unknown[];
 			updated?: string;
 			stale?: number;
 		} = {}
