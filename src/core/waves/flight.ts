@@ -372,7 +372,7 @@ export function bossMoment(
 /** The cut camera's pull toward her (#1471, raidView): 1 untouched, down to `tight`, back to 1. */
 export function momentZoom(moment: number | null | undefined, tight = 0.5): number {
 	if (moment == null) return 1;
-	const k = smoothstep(0, 0.22, moment) * (1 - smoothstep(0.62, 1, moment));
+	const k = smoothstep(0, 0.42, moment) * (1 - smoothstep(0.58, 1, moment));
 	return 1 - (1 - tight) * k;
 }
 
