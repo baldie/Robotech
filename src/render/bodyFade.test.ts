@@ -60,4 +60,27 @@ describe('the craft fade (#1090, #2756)', () => {
 		fade.frame({ x: 0, y: 0, z: -29 }, 0.5, 0.8, 16);
 		expect(door(hull) ?? null).toBeNull();
 	});
+
+	it('measures gap in the craft’s own frame so turning diagonally does not inflate a world AABB and hide it (#4579)', async () => {
+		const engine = new NullEngine();
+		engines.push(engine);
+		const scene = new Scene(engine);
+		new FreeCamera('camera', new Vector3(0, 0, -20), scene);
+		const pivot = new TransformNode('craft', scene);
+		pivot.rotation.y = Math.PI / 4;
+		// A craft 12 m long along local z, 6 m wide along local x (half-sizes 3 x 2 x 6).
+		const hull = CreateBox('hull', { width: 6, height: 4, depth: 12 }, scene);
+		hull.material = new PBRMaterial('hull paint', scene);
+		hull.parent = pivot;
+		const fade = createCraftFade(pivot);
+		fade.fit([hull]);
+		await fade.arm();
+		// Eye at local (+4.6, 0, -3.0) -> 1.6 m clear of the rotated hull's side (x=+3),
+		// well outside near=0.5 clearance (~1.01 m), yet INSIDE the inflated 45° world AABB
+		// whose half-extents are 3*cos45 + 6*sin45 = 6.36 m on both world x and z!
+		const c = Math.SQRT1_2;
+		const eye = { x: (4.6 - 3.0) * c, y: 0, z: (-4.6 - 3.0) * c };
+		fade.frame(eye, 0.5, 0.83, 16);
+		expect(fade.shown).toBeGreaterThan(0);
+	});
 });

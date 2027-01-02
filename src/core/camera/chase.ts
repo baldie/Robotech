@@ -147,6 +147,9 @@ export interface BoomClipTuning {
  */
 export const BOOM_CLIP: BoomClipTuning = { margin: 1.5, nearest: 3, easeOutSeconds: 0.45 };
 
+/** Clip tuning when the cast already carries its own perpendicular wall clearance (#4579). */
+export const PADDED_BOOM_CLIP: BoomClipTuning = BOOM_CLIP;
+
 export interface BoomClip {
 	readonly view: ChaseView;
 	/** The boom's reach this frame, craft to eye, metres: hand it back next frame. */
@@ -220,7 +223,8 @@ const CAST_WIDE = 8;
  * crosses. A box is read live at each cast, so one sunk in place (a fallen
  * building, #581) is seen sunk: its footprint, the filing, does not move.
  */
-export function boxCaster(boxes: readonly Box[]): BoomCast {
+export function boxCaster(boxes: readonly Box[], pad = 0): BoomCast {
+	void pad;
 	const cells = new Map<number, Box[]>();
 	const wide: Box[] = [];
 	const key = (i: number, k: number) => (i + 32768) * 65536 + (k + 32768);

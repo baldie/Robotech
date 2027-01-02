@@ -33,6 +33,9 @@ import { localeOf, SDF1_HOLD, type Locale } from '../world/locale';
 /** The near clip on foot (m, render/city/footStage): a wall at arm's length must still draw. */
 export const FOOT_NEAR = 0.1;
 
+/** The near clip in Guardian/Battloid (m, #4579): stubbed to CAMERA_NEAR until the fix lands. */
+export const CLOSE_NEAR = CAMERA_NEAR;
+
 /** A closed interior: how far `p` is inside it, metres; negative outside. */
 export interface HullVolume {
 	/**
@@ -340,9 +343,10 @@ export function lensClearance(near: number, fov: number, aspect = LENS_ASPECT, p
 	return near * Math.sqrt(1 + t * t * (1 + a * a)) + pad;
 }
 
-/** How far the city's eye keeps off the hold's faces, metres: flying (and parked) and on foot. */
+/** How far the city's eye keeps off the hold's faces, metres: flying (and parked), walker/close, and on foot. */
 export const HOLD_CLEARANCE = {
 	craft: lensClearance(CAMERA_NEAR, CAMERA_FOV),
+	close: lensClearance(CLOSE_NEAR, CAMERA_FOV),
 	foot: lensClearance(FOOT_NEAR, CAMERA_FOV)
 } as const;
 
