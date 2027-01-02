@@ -179,7 +179,28 @@ export const SCOUT = {
 		turn: 0.2,
 		damage: 1 / 3,
 		invincibleMs: 1500,
-		knock: { foot: 12, bike: 10, car: 6 }
+		knock: { foot: 12, bike: 10, car: 6 },
+		/**
+		 * Early lead swipe at a fast oncoming quarry (#4574): above `minSpeed` (m/s,
+		 * ~29 km/h), raises its claw early with up to `extraRaiseMs` extra warning at
+		 * flat-out speed, lifts to full height in `liftMs`, commits to `aim`, and
+		 * yields to any neighbor's active lead claw within `packApart` m or `packGapS` s.
+		 * `errMs` is its base timing spread (±ms), tightening with `edge`.
+		 */
+		lead: {
+			minSpeed: 9,
+			topSpeed: 200 / 3.6,
+			baseExtraMs: 180,
+			extraRaiseMs: 260,
+			liftMs: 220,
+			minSeeMs: 100,
+			aheadCos: 0.82,
+			clearBody: 2.15,
+			frontReach: 3.2,
+			packApart: 8,
+			packGapS: 0.45,
+			errMs: 120
+		}
 	},
 	/** A quarry in sight nearer than this (m) it is after, whatever it feels; past it, a cracked cell is worth more to it (#2900). */
 	sure: 12,
@@ -285,8 +306,8 @@ export const SCOUT_EDGE = {
 	/** Max extra share of ground speed, acceleration and turn speed at `sharpFull`. */
 	speedMost: 0.25,
 	turnMost: 0.3,
-	/** Sharpest claw raise and rest timings (ms): quicker strike, still telegraphed and dodgeable. */
-	claw: { raiseMs: 280, restMs: 260 },
+	/** Sharpest claw raise, rest and lead timing error (ms): quicker and surer strike, still telegraphed and dodgeable. */
+	claw: { raiseMs: 280, restMs: 260, leadErrMs: 25 },
 	/** First edge level where hulls grow, and the extra share per level with no ceiling. */
 	hullFrom: 5,
 	hullStep: 0.1
@@ -335,14 +356,24 @@ export function scoutEdgeSpeed(edge = 0): {
 	};
 }
 
-/** Claw wind-up and recovery timings for a Scout at endless `edge` (0: base `SCOUT.claw`). */
-export function scoutEdgeClaw(edge = 0): { readonly raiseMs: number; readonly restMs: number } {
+/** Claw wind-up, recovery and lead timing error for a Scout at endless `edge` (0: base `SCOUT.claw`). */
+export function scoutEdgeClaw(edge = 0): {
+	readonly raiseMs: number;
+	readonly restMs: number;
+	readonly leadErrMs: number;
+} {
 	const e = Math.max(0, Math.floor(edge));
-	if (e === 0) return { raiseMs: SCOUT.claw.raiseMs, restMs: SCOUT.claw.restMs };
+	if (e === 0)
+		return {
+			raiseMs: SCOUT.claw.raiseMs,
+			restMs: SCOUT.claw.restMs,
+			leadErrMs: SCOUT.claw.lead.errMs
+		};
 	const k = Math.min(1, e / SCOUT_EDGE.sharpFull);
 	return {
 		raiseMs: Math.round(mix(SCOUT.claw.raiseMs, SCOUT_EDGE.claw.raiseMs, k)),
-		restMs: Math.round(mix(SCOUT.claw.restMs, SCOUT_EDGE.claw.restMs, k))
+		restMs: Math.round(mix(SCOUT.claw.restMs, SCOUT_EDGE.claw.restMs, k)),
+		leadErrMs: Math.round(mix(SCOUT.claw.lead.errMs, SCOUT_EDGE.claw.leadErrMs, k))
 	};
 }
 
@@ -372,11 +403,23 @@ export function withEdge(s: Scout, edge: number): Scout {
 	};
 }
 
+/** Early intercept committed against a fast oncoming quarry (#4574). */
+export interface ClawLead {
+	/** Total raise duration for this swing (ms): longer at speed, with skill timing error. */
+	readonly raiseMs: number;
+	/** The committed strike spot where the quarry was heading when the claw went up. */
+	readonly aim: Spot;
+	/** Set once this downward swipe has landed its one hit. */
+	readonly hit?: true;
+}
+
 /** Its claw going up, coming down, or on its way back. */
 export interface Claw {
 	readonly phase: 'raise' | 'swipe' | 'rest';
 	/** Ms into the phase. */
 	readonly ms: number;
+	/** Present on an early lead swing against an oncoming fast quarry (#4574). */
+	readonly lead?: ClawLead;
 }
 
 /** What it remembers. */
@@ -584,6 +627,8 @@ export interface ScoutWorld {
 	readonly indoors?: Indoors;
 	/** The Invid bleed, and limp (#3236, standard since #3598). Absent with `?invidbleed=off`. */
 	readonly bleeds?: true;
+	/** A Scout ahead of a fast oncoming quarry raises its claw early (#4574, standard). False with `?leadclaw=off`. */
+	readonly leadClaw?: false;
 }
 
 /** A Scout's coming down out of the air. */
@@ -655,10 +700,15 @@ export const scoutUp = (s: Scout): boolean => !isDown(s.health);
 /** Whether it goes at a limp (#3236): badly hurt, where the Invid bleed. */
 export const limps = (s: Scout): boolean => !!s.bleed && isSmoking(s.health);
 
-/** How far up its claw is, 0 to 1: up over the raise, down in the swipe. */
+/** How far up its claw is, 0 to 1: up over the raise (briskly up and held high on a lead swing), down in the swipe. */
 export function clawLift(claw: Claw | null, edge = 0): number {
 	if (!claw || claw.phase === 'rest') return 0;
-	if (claw.phase === 'raise') return Math.min(1, claw.ms / scoutEdgeClaw(edge).raiseMs);
+	if (claw.phase === 'raise') {
+		const upMs = claw.lead
+			? Math.min(SCOUT.claw.lead.liftMs, claw.lead.raiseMs)
+			: scoutEdgeClaw(edge).raiseMs;
+		return Math.min(1, claw.ms / upMs);
+	}
 	return Math.max(0, 1 - claw.ms / SCOUT.claw.swipeMs);
 }
 
@@ -974,6 +1024,88 @@ function inReach(
 	// (#3151). All the way to them, so a wall they stand just inside of still keeps it off.
 	const up = (p: Vec3, by: number) => ({ x: p.x, y: p.y + by, z: p.z });
 	return [1.2, SCOUT.size.y].some((from) => !solidBetween(w, up(a, from), up(b, 1.2)));
+}
+
+/**
+ * Early intercept plan for a fast oncoming quarry (#4574), or null if this Scout
+ * should not lead-claw now. Uses only what the Scout sees (`alert.at` and `mind.fled`),
+ * never ambushes from behind or the side, and yields when a neighbor's lead claw already
+ * covers the same line or time window so a pack never makes an impassable wall.
+ */
+function leadClawPlan(
+	moved: Scout,
+	quarry: ScoutQuarry,
+	mind: ScoutMind,
+	alert: Alert,
+	w: ScoutWorld,
+	others: readonly Scout[],
+	edge: number,
+	floorY: number
+): ClawLead | null {
+	const { lead, reach, high, swipeMs } = SCOUT.claw;
+	if (w.leadClaw === false) return null;
+	if (quarry.flying || quarry.aloft) return null;
+	if (alert.glass || !alert.at || alert.seeMs < lead.minSeeMs) return null;
+	if (!mind.fled) return null;
+	const a = moved.position;
+	const b = alert.at;
+	if (b.y > a.y + high || b.y < Math.min(a.y, floorY) - high) return null;
+	const speed = Math.hypot(mind.fled.x, mind.fled.z);
+	if (speed < lead.minSpeed) return null;
+	const [dx, dz] = [mind.fled.x / speed, mind.fled.z / speed];
+	const [rx, rz] = [a.x - b.x, a.z - b.z];
+	const dist = Math.hypot(rx, rz);
+	const along = rx * dx + rz * dz;
+	if (along <= 0 || dist < 1e-6 || along / dist < lead.aheadCos) return null;
+	const cx = b.x + dx * along;
+	const cz = b.z + dz * along;
+	const perp = Math.hypot(a.x - cx, a.z - cz);
+	if (perp > reach) return null;
+	// If the line would ram the Scout's body, strike ahead of the body; passing beside, aim for the center of reach.
+	const pull =
+		perp < lead.clearBody
+			? Math.sqrt(Math.max(0, lead.frontReach * lead.frontReach - perp * perp))
+			: 0;
+	const sHit = along - pull;
+	if (sHit <= 0) return null;
+	const aim: Spot = { x: b.x + dx * sHit, z: b.z + dz * sHit };
+	const up = (p: Spot, by: number): Vec3 => ({ x: p.x, y: a.y + by, z: p.z });
+	if (![1.2, SCOUT.size.y].some((from) => !solidBetween(w, up(a, from), up(aim, 1.2)))) return null;
+	const { raiseMs: baseRaiseMs, leadErrMs } = scoutEdgeClaw(edge);
+	const fast = clamp((speed - lead.minSpeed) / (lead.topSpeed - lead.minSpeed), 0, 1);
+	const idealRaiseMs = Math.round(baseRaiseMs + lead.baseExtraMs + lead.extraRaiseMs * fast);
+	const tArriveMs = (sHit / speed) * 1000;
+	const wantLeadMs = idealRaiseMs + swipeMs * 0.5;
+	if (tArriveMs > wantLeadMs || tArriveMs < idealRaiseMs * 0.5) return null;
+	// A pack never makes a wall: yield if a neighbor already covers this line or time window,
+	// or if a closer idle neighbor is in position to take this exact line on the same tick.
+	const packClear = Math.max(lead.packApart, speed * lead.packGapS);
+	const myGap = apart(a, aim);
+	for (const o of others) {
+		if (o.claw?.lead && o.claw.phase !== 'rest' && apart(o.claw.lead.aim, aim) < packClear)
+			return null;
+		if (
+			!o.kind &&
+			!o.claw &&
+			!o.flight &&
+			!o.knocked &&
+			o.alert.state === 'spotted' &&
+			o.alert.sees &&
+			!o.alert.glass &&
+			o.alert.seeMs >= lead.minSeeMs
+		) {
+			const oGap = apart(o.position, aim);
+			if (
+				oGap <= reach &&
+				(oGap < myGap - 0.1 || (Math.abs(oGap - myGap) <= 0.1 && o.id < moved.id))
+			)
+				return null;
+		}
+	}
+	const rnd = seeded(((moved.id * 0x9e3779b1) ^ Math.round(mind.ms) ^ 0x4574) >>> 0);
+	// Triangular error distribution centered on 0, tightening with skill (`edge`).
+	const offset = (rnd() + rnd() - 1) * leadErrMs;
+	return { raiseMs: Math.max(baseRaiseMs + 100, Math.round(idealRaiseMs + offset)), aim };
 }
 
 /** Where its claw comes down: straight ahead, as far as it reaches. */
@@ -1478,29 +1610,34 @@ export function stepScout(
 	const { fled } = mind;
 	// Hysteresis at the shelter edge so neighbor shoves do not make waiting Scouts twitch.
 	const edgeGap = waitingEdge && was.speed < 0.2 ? 0.3 : 0;
+	const leadSwing = was.claw && was.claw.phase !== 'rest' ? was.claw.lead : undefined;
 	const going =
 		!was.flight &&
 		!scoutFiring(was) &&
+		!leadSwing &&
 		near > short + edgeGap &&
 		left > ((has && !watchingHouse) || aside ? 0.05 : SCOUT.there * 0.5);
 	const facing = was.flight
 		? apart(was.flight.to, here) > 1
 			? toward(here, was.flight.to)
 			: was.heading
-		: going && (near > SCOUT.claw.reach || way.length > 1)
-			? toward(here, to)
-			: goal.look && apart(goal.look, here) > 0.3
-				? toward(here, goal.look) +
-					(has || mind.tends
-						? 0
-						: mind.peek === undefined
-							? sweeping(mind.dwellMs)
-							: peekSweep(mind.dwellMs))
-				: fled
-					? Math.atan2(fled.x, fled.z) + sweeping(mind.dwellMs)
-					: was.heading + (sweeping(mind.dwellMs) - sweeping(Math.max(0, mind.dwellMs - dtMs)));
+		: leadSwing && apart(here, leadSwing.aim) > 0.1
+			? toward(here, leadSwing.aim)
+			: going && (near > SCOUT.claw.reach || way.length > 1)
+				? toward(here, to)
+				: goal.look && apart(goal.look, here) > 0.3
+					? toward(here, goal.look) +
+						(has || mind.tends
+							? 0
+							: mind.peek === undefined
+								? sweeping(mind.dwellMs)
+								: peekSweep(mind.dwellMs))
+					: fled
+						? Math.atan2(fled.x, fled.z) + sweeping(mind.dwellMs)
+						: was.heading + (sweeping(mind.dwellMs) - sweeping(Math.max(0, mind.dwellMs - dtMs)));
 	const off = wrap(facing - was.heading);
-	const committed = !!was.claw && was.claw.phase !== 'rest';
+	const committed =
+		!!was.claw && was.claw.phase !== 'rest' && !(was.claw.lead && was.claw.phase === 'raise');
 	const turn = speedTuning.turn * (committed ? SCOUT.claw.turn : 1) * dt;
 	const heading = wrap(was.heading + clamp(off, -turn, turn));
 	const room = near < Infinity ? Math.max(0, near - short) : left;
@@ -1578,23 +1715,38 @@ export function stepScout(
 		dtMs
 	);
 	if (shot.discs) moved = { ...moved, discs: shot.discs };
-	if (
-		!claw &&
-		!scoutFiring(moved) &&
-		!barred &&
-		!moved.flight &&
-		!flees &&
-		has &&
-		quarry &&
-		(inReach(moved, quarry, w, 0, floorY) || tears())
-	)
-		claw = { phase: 'raise', ms: 0 };
-	else if (claw?.phase === 'raise' && claw.ms >= clawTiming.raiseMs)
-		claw = { phase: 'swipe', ms: 0 };
-	else if (claw?.phase === 'swipe' && claw.ms >= SCOUT.claw.swipeMs) {
-		struck = !!quarry && inReach(moved, quarry, w, SCOUT.claw.slack, floorY);
-		if (!struck) clawed = clawTip(moved);
-		claw = { phase: 'rest', ms: 0 };
+	if (!claw && !scoutFiring(moved) && !barred && !moved.flight && !flees && has && quarry) {
+		const packCovered = others.some(
+			(o) =>
+				o.claw?.lead &&
+				o.claw.phase !== 'rest' &&
+				apart(o.claw.lead.aim, quarry.position) < SCOUT.claw.lead.packApart
+		);
+		if (!packCovered && (inReach(moved, quarry, w, 0, floorY) || tears()))
+			claw = { phase: 'raise', ms: 0 };
+		else {
+			const lead = leadClawPlan(moved, quarry, mind, alert, w, others, edge, floorY);
+			if (lead) claw = { phase: 'raise', ms: 0, lead };
+		}
+	} else if (claw?.phase === 'raise' && claw.ms >= (claw.lead?.raiseMs ?? clawTiming.raiseMs))
+		claw = { phase: 'swipe', ms: 0, ...(claw.lead ? { lead: claw.lead } : {}) };
+	else if (claw?.phase === 'swipe') {
+		if (
+			claw.lead &&
+			!claw.lead.hit &&
+			quarry &&
+			inReach(moved, quarry, w, SCOUT.claw.slack, floorY)
+		) {
+			struck = true;
+			claw = { ...claw, lead: { ...claw.lead, hit: true } };
+		}
+		if (claw.ms >= SCOUT.claw.swipeMs) {
+			if (!claw.lead) {
+				struck = !!quarry && inReach(moved, quarry, w, SCOUT.claw.slack, floorY);
+				if (!struck) clawed = clawTip(moved);
+			} else if (!claw.lead.hit) clawed = clawTip(moved);
+			claw = { phase: 'rest', ms: 0 };
+		}
 	} else if (claw?.phase === 'rest' && claw.ms >= clawTiming.restMs) claw = null;
 
 	return {
@@ -1826,6 +1978,9 @@ function apartSplit(a: Scout, b: Scout, held?: number): readonly [number, number
 		const diff = apart(a.position, a.flight.to) - apart(b.position, b.flight.to);
 		return (Math.abs(diff) > 1e-6 ? diff < 0 : a.id < b.id) ? [0, 1] : [1, 0];
 	}
+	// One planted in a committed lead swing (#4574) holds its ground so neighbors yield round it.
+	const planted = (s: Scout) => !!s.claw?.lead && s.claw.phase !== 'rest';
+	if (planted(a) !== planted(b)) return planted(a) ? [0, 1] : [1, 0];
 	// Stationary bodies share the shove symmetrically, and one in the air with one that is not.
 	if (a.speed <= 0.1 || b.speed <= 0.1 || !a.mind.way.length || !b.mind.way.length)
 		return [0.5, 0.5];
@@ -2016,4 +2171,9 @@ export function peekLight(s: Scout, w: ScoutWorld): PeekLight | null {
 /** Whether there is a Scout in the town: `?scout=off` for none. A `sim` switch: it changes who can hurt you. */
 export function pickScout(search: string): boolean {
 	return new URLSearchParams(search).get('scout')?.trim().toLowerCase() !== 'off';
+}
+
+/** Whether a Scout ahead of a fast quarry starts its claw early (#4574): `?leadclaw=off` for today's claw. A `sim` switch: it changes when a Scout swings. */
+export function pickLeadClaw(search: string): boolean {
+	return new URLSearchParams(search).get('leadclaw')?.trim().toLowerCase() !== 'off';
 }
