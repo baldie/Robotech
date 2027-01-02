@@ -276,8 +276,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		if (locked()) document.exitPointerLock?.();
 	}
 	let padLook = { x: 0, y: 0 };
-	// In Guardian and Battloid the right stick looks up and down (#546), up positive.
+	// In Guardian and Battloid the right stick (#546) and right thumb (#4580) look up and down, up positive.
 	let padTilt = 0;
+	let lastPadTilt = 0;
+	let touchTilt = 0;
 	let padMove = { x: 0, y: 0, sprint: false };
 	let exitPending = false;
 	// The on-screen button held down (#446: hold to repair).
@@ -419,6 +421,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	function useMouse() {
 		dropPad();
 		pointer = 'mouse';
+		touchTilt = 0;
 	}
 	function useTouch() {
 		dropPad();
@@ -446,6 +449,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		lookX = 0;
 		lookY = 0;
 		padTilt = 0;
+		touchTilt = 0;
 		mouseFire = false;
 		mouseUse = mouseRadar = false;
 		radarLatch = false;
@@ -568,6 +572,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		}
 		if (fingers.delete(event.pointerId)) {
 			lastTouchMs = performance.now();
+			// Lifting the right thumb stops tilting at once so the view stays where it was left (#4580).
+			if (finger?.role === 'right') touchTilt = 0;
 			// The brake's other finger may have drifted: it must not lurch into a roll (#2845).
 			if (sliding) freshFingers();
 		}
@@ -904,6 +910,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				prev.last = commands;
 			}
 		}
+		const wasAwait = awaitRelease;
 		awaitRelease = false;
 		// A pad unplugged with Y down lets go of it.
 		for (const index of padTransformHeld)
@@ -978,6 +985,17 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const looker =
 			!foot && guardian ? padInUse(pads.filter((p) => p && !blocked.has(p.index))) : null;
 		padTilt = looker ? 0 - stick(looker.axes[PAD_AXES.lookY] ?? 0) : 0;
+		if (
+			!wasAwait &&
+			looker &&
+			padTilt !== 0 &&
+			!fighterKeysForm &&
+			Math.abs(padTilt - lastPadTilt) > 0.025
+		) {
+			activePad = looker.index;
+			center();
+		}
+		lastPadTilt = padTilt;
 		padFire =
 			armed &&
 			pads.some(
@@ -1058,6 +1076,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			touchTuning
 		);
 		touchStick = touchReticle(commands);
+		touchTilt = guardian ? (commands.aimPitch ?? 0) : 0;
 		return commands;
 	}
 	/** Tilt is wanted and not known to be impossible: no refusal, no silent sensor. */
@@ -1177,6 +1196,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	}
 	function sampleStep(dtMs: number): InputIntent {
 		const steer = pointer === 'touch' && !foot ? touchNow(dtMs) : null;
+		if (!steer) touchTilt = 0;
 		const turnRoll = keyYawRoll(held, fighterKeysForm, fighterKeys);
 		// On their legs and on foot (#920) the throttle's arrows walk, as W/S do.
 		const walk = walkArrows();
@@ -1285,6 +1305,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		setFighter(on: boolean) {
 			const before = formTouch();
 			fighterKeysForm = on;
+			if (on) touchTilt = 0;
 			// Tilt steers only the fighter (#931): hand the fingers over cleanly.
 			const handover = tiltHandover(before, formTouch());
 			if (handover.reanchor)
@@ -1457,6 +1478,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			buttonCrouch = false;
 			buttonGas = false;
 			fingers.clear();
+			touchTilt = 0;
 			// The thumbs run and look now: none of them slides to roll (#2845).
 			sliding = false;
 			lookX = lookY = 0;
@@ -1496,6 +1518,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		 */
 		setGuardian(on: boolean) {
 			guardian = on;
+			if (!on) touchTilt = 0;
 			exitPending = false;
 			transformPending = false;
 			battloidPending = false;
@@ -1549,11 +1572,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			return throttle;
 		},
 		/**
-		 * The look's tilt from the pad's right stick (#546), -1..1, up positive:
-		 * in the machine with Guardian on. The run tilts only Guardian and Battloid.
+		 * The look's tilt from the pad's right stick (#546) or the right touch
+		 * thumb (#4580), -1..1, up positive: in the machine with Guardian on.
+		 * The run tilts only Guardian and Battloid.
 		 */
 		get lookTilt() {
-			return padTilt;
+			return activePad === null ? clampAxis(padTilt + touchTilt) : padTilt;
 		},
 		/** Where the player aims: the mouse, or the touch stick's deflection. */
 		get reticle() {

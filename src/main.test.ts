@@ -2,6 +2,20 @@ import { ScriptTarget, transpileModule } from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { garageDoorGain, tailgateGain } from './core/audio/earthDoors';
 import { spareBaySample } from './core/audio/liftDeck';
+import { boxCaster, CHASE_BOOM, chaseCamera, clipBoom, type ChaseView } from './core/camera/chase';
+import {
+	cityHold,
+	floorVolume,
+	HOLD_CLEARANCE,
+	holdVolume,
+	hullCast,
+	keepInHull,
+	nearestCast,
+	type HullVolume
+} from './core/camera/hull';
+import { nearCorners } from './core/camera/hull.checks';
+import { holdClearance } from './core/camera/lens';
+import { boomReach as miaBoom, clearTurn, MIA_CLEAR, turnToKiller } from './core/camera/miaTurn';
 import { CASSETTE, createCassette, playDisc, songOn, takeDisc } from './core/cassette/cassette';
 import type { CassetteSites, Shop } from './core/cassette/sites';
 import {
@@ -13,11 +27,12 @@ import {
 } from './core/city/collapseShake';
 import { footprintOf } from './core/city/ruin';
 import { defaultGrazeTuning } from './core/collision/graze';
-import { box } from './core/collision/proxy';
+import { box, type Box } from './core/collision/proxy';
 import { createShake, kick, settle } from './core/collision/shake';
 import { garageFront } from './core/earth/garage';
-import { townLayout, townSpawn } from './core/earth/town';
+import { EARTH_TOWN, townLayout, townSpawn } from './core/earth/town';
 import { truckTail } from './core/earth/trucks';
+import type { FlightState } from './core/flight/model';
 import { STEP_MS } from './core/loop';
 import { gunner, SMALL } from './core/net/mp/coop.checks';
 import { record } from './core/net/mp/script.checks';
@@ -25,10 +40,15 @@ import { createSharedRoom } from './core/net/mp/sharedRoom.checks';
 import * as onFoot from './core/onfoot';
 import { worldJolt } from './core/onfoot/footShake';
 import { clockHeld, endlessRun, quitRun, type Run, type RunRules } from './core/run';
+import { CAMERA_NEAR } from './core/sdf1';
 import { riseOf, SPARE } from './core/spare/spare';
+import { TAKEOFF } from './core/spare/takeoff';
 import { streetView } from './core/guardian/view';
 import { length, sub } from './core/math';
 import { WAVES } from './core/waves/waves';
+import { isFootPose } from './core/camera/lens';
+import type { Pose } from './core/net/mp/messages';
+import { interiorFocusOf, type StreamPoint } from './render/city/interiorFocus';
 import { createCassetteAudio, type SongElement } from './ui/cassetteAudio';
 import { runSoundEnded } from './ui/soundWire';
 import source from './main.ts?raw';
@@ -548,10 +568,198 @@ describe('down and watching a teammate (#3193)', () => {
 		);
 		expect(source).toMatch(/const shotNear = watchEye\s*\?\s*null/);
 		expect(source).toMatch(
-			/keepInHull\(\s*miaView\(seen, miaSeat\),\s*holdOf\(cityNow\),\s*holdClearance\(gateFoot\)\s*\)/
+			/keepInHull\(\s*miaView\(seen, miaSeat\),\s*gateHold,\s*holdClearance\(gateFoot\)\s*\)/
+		);
+		expect(source).toContain(
+			'const gateHold = openSky && seen === view ? openGroundHold : holdOf(cityNow);'
 		);
 		expect(source).toContain('watchEye && seen === watchEye && watchFoot');
 		expect(source).toContain('cityCast(joinedCity, true)');
+	});
+
+	it('streams interiors and street doors round the watched teammate in every local/remote body combination (#4566)', () => {
+		const loop = source.slice(source.indexOf('engine.runRenderLoop('));
+		const slice = (from: string, to: string, includeFrom = false) => {
+			const start = loop.indexOf(from);
+			const end = loop.indexOf(to, start);
+			if (start < 0 || end < 0) throw new Error(`main.ts no longer holds "${from}" … "${to}"`);
+			return loop.slice(includeFrom ? start : start + from.length, end);
+		};
+		const afterBattloid = loop.indexOf('}', loop.indexOf('modeNow = playerMode;')) + 1;
+		const stageEnd = loop.indexOf("// The Cyclone's armour lost off", afterBattloid);
+		if (afterBattloid <= 0 || stageEnd < 0)
+			throw new Error('main.ts no longer holds the footStage init block');
+		const stageInit = loop.slice(afterBattloid, stageEnd);
+		const footCall = slice('climbs = null;', '// On foot too, the shoulder camera');
+		const aroundBlock = slice(
+			'// Every building inside (#629): round the Veritech too',
+			'// Every building inside (#629): what is drawn and held',
+			true
+		);
+		const js = transpileModule(`${stageInit}\n${footCall}\n${aroundBlock}\nreturn { footStage };`, {
+			compilerOptions: { target: ScriptTarget.ES2022 }
+		}).outputText;
+
+		const runFrame = (opts: {
+			localFoot: boolean;
+			watched: Pose | null;
+			deadCraftPos?: { x: number; y: number; z: number };
+			existingStage?: boolean;
+			withAround?: boolean;
+		}) => {
+			const aroundCalls: { x: number; y: number; z: number }[] = [];
+			const focusCalls: { x: number; z: number }[] = [];
+			const stageCalls: {
+				pilot: unknown;
+				streamAt: StreamPoint | null | undefined;
+			}[] = [];
+			let stageCreated = 0;
+			const makeStage = () => ({
+				frame(
+					pilot: unknown,
+					_dt: number,
+					_zoom: unknown,
+					_ownEyes: unknown,
+					streamAt?: StreamPoint | null
+				) {
+					stageCalls.push({ pilot, streamAt });
+					return null;
+				}
+			});
+			const deadCraftPos = opts.deadCraftPos ?? { x: 0, y: 200, z: 0 };
+			const localPilot = opts.localFoot ? onFoot.createPilot({ x: 10, y: 0, z: 20 }, 0) : null;
+			const watchEye = opts.watched
+				? {
+						eye: { x: opts.watched.x - 5, y: opts.watched.y + 3, z: opts.watched.z },
+						target: { x: opts.watched.x, y: opts.watched.y, z: opts.watched.z },
+						up: { x: 0, y: 1, z: 0 }
+					}
+				: null;
+			const cityNow = {
+				foot: {
+					stage: () => {
+						stageCreated++;
+						return makeStage();
+					},
+					...(opts.withAround !== false
+						? {
+								around: {
+									frame(x: number, y: number, z: number) {
+										aroundCalls.push({ x, y, z });
+									}
+								}
+							}
+						: {}),
+					world: {
+						interiors: {
+							focus(x: number, z: number) {
+								focusCalls.push({ x, z });
+							},
+							step: () => {}
+						}
+					}
+				}
+			};
+			const out = new Function(
+				'run',
+				'rules',
+				'cityNow',
+				'pose',
+				'pilotNow',
+				'fell',
+				'watchEye',
+				'downed',
+				'dt',
+				'camZoom',
+				'ownEyes',
+				'ownLivery',
+				'lowered',
+				'isFootPose',
+				'interiorFocusOf',
+				'footStage',
+				js
+			)(
+				{ foot: localPilot, mode: { form: 'fighter', grounded: false } },
+				{ foot: { tuning: onFoot.PILOT } },
+				cityNow,
+				{ position: deadCraftPos },
+				localPilot,
+				null,
+				watchEye,
+				opts.watched ? { who: { id: 2, pose: opts.watched } } : null,
+				16,
+				undefined,
+				false,
+				'red',
+				(p: unknown) => p,
+				isFootPose,
+				interiorFocusOf,
+				opts.existingStage ? makeStage() : null
+			) as { footStage: unknown };
+			return { aroundCalls, focusCalls, stageCalls, stageCreated, footStage: out.footStage };
+		};
+
+		const teammateBase: Pose = {
+			tick: 1,
+			body: 'craft',
+			form: 'battloid',
+			progress: 1,
+			stand: 1,
+			park: 0,
+			x: 600,
+			y: 12,
+			z: 400,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		};
+		const teammateCraft = teammateBase;
+		const teammateFoot: Pose = { ...teammateBase, body: 'pilot', y: 0 };
+
+		// 1. Local died in Veritech (> ALL_HIGH), watching teammate in Veritech across town.
+		const craftWatchesCraft = runFrame({ localFoot: false, watched: teammateCraft });
+		expect(craftWatchesCraft.aroundCalls).toEqual([{ x: 600, y: 12, z: 400 }]);
+
+		// 2. Local died in Veritech (never got out on foot), watching teammate on foot across town.
+		const craftWatchesFoot = runFrame({ localFoot: false, watched: teammateFoot });
+		expect(craftWatchesFoot.stageCreated).toBe(1);
+		expect(craftWatchesFoot.stageCalls).toHaveLength(1);
+		expect(craftWatchesFoot.stageCalls[0]!.pilot).toBeNull();
+		expect(craftWatchesFoot.stageCalls[0]!.streamAt).toMatchObject({ x: 600, y: 0, z: 400 });
+		expect(craftWatchesFoot.aroundCalls).toEqual([]);
+
+		// 3. Local died on foot, watching teammate on foot across town.
+		const footWatchesFoot = runFrame({
+			localFoot: true,
+			existingStage: true,
+			watched: teammateFoot
+		});
+		expect(footWatchesFoot.stageCalls).toHaveLength(1);
+		expect(footWatchesFoot.stageCalls[0]!.pilot).not.toBeNull();
+		expect(footWatchesFoot.stageCalls[0]!.streamAt).toMatchObject({ x: 600, y: 0, z: 400 });
+		expect(footWatchesFoot.aroundCalls).toEqual([]);
+
+		// 4. Local died on foot, watching teammate in Veritech across town.
+		const footWatchesCraft = runFrame({
+			localFoot: true,
+			existingStage: true,
+			watched: teammateCraft
+		});
+		expect(footWatchesCraft.stageCalls).toHaveLength(1);
+		expect(footWatchesCraft.stageCalls[0]!.streamAt).toBeNull();
+		expect(footWatchesCraft.aroundCalls).toEqual([{ x: 600, y: 12, z: 400 }]);
+
+		// 5. Fallback when `all` is off (`around` absent): grounded Battloid teammate still focuses interior stream.
+		const fallback = runFrame({
+			localFoot: false,
+			watched: teammateCraft,
+			withAround: false
+		});
+		expect(fallback.focusCalls).toEqual([{ x: 600, z: 400 }]);
+
+		// 6. Lift chimes pan from listener.ear (not footView, which is null/corpse while watching).
+		expect(source).toContain('alarmVoice(chime.at, listener.ear).pan');
 	});
 });
 
@@ -1398,5 +1606,257 @@ describe('collapse shake stops under Victory, Run over, and pause (#4564)', () =
 			"if (import.meta.env.MODE !== 'production') {"
 		);
 		expect(ruinBlock).toContain('!audioEnded');
+	});
+});
+
+describe('Earth Alpha Fighter camera floor clamp past 900 m (#4567)', () => {
+	function cut(from: string, to: string): string {
+		const start = source.indexOf(from);
+		const end = source.indexOf(to, start);
+		if (start < 0 || end < 0) throw new Error(`main.ts no longer holds "${from}" … "${to}"`);
+		return source.slice(start, end);
+	}
+
+	function runMainCamera(opts: {
+		pose: FlightState;
+		shaken?: ChaseView;
+		inAlpha?: boolean;
+		solids?: readonly Box[];
+		mia?: {
+			progress: number;
+			at: { x: number; y: number; z: number };
+			from: { x: number; y: number; z: number } | null;
+		};
+		watchEye?: ChaseView | null;
+		watchFoot?: boolean;
+	}): { view: ChaseView; gated: ChaseView } {
+		const castSlice = cut('let boomCast:', "/** The player's Veritech is not drawn:");
+		const openHoldLine = source.includes('const openGroundHold:')
+			? cut('const openGroundHold:', "/** The city's solids filed for the boom's cast")
+			: '';
+		const clipsLine = source.includes('const CLIPS_WITHIN =')
+			? cut('const CLIPS_WITHIN =', '/** How much further one sees')
+			: '';
+		const chaseSlice = cut('let view = shaken;', '// Riding the U.N. Spacy hangar');
+		const miaSlice = cut('const miaHold =', "// The draw's own clocks");
+		const gateSlice = cut('const miaSeat = footDrawn && seen === footDrawn', '// After a hit-stop');
+		const code = `
+			${openHoldLine}
+			${castSlice}
+			${clipsLine}
+			let boomReach = null;
+			${chaseSlice}
+			${miaSlice}
+			const seen = watchEye ?? view;
+			${gateSlice}
+			return { view, gated };
+		`;
+		const js = transpileModule(code, {
+			compilerOptions: { target: ScriptTarget.ES2022 }
+		}).outputText;
+
+		const earthHold = holdVolume(cityHold(0, EARTH_TOWN));
+		const cityNow = { solid: opts.solids ?? [], holdVolume: earthHold };
+		const holdOf = (c: { readonly holdVolume: HullVolume } | null | undefined) =>
+			c?.holdVolume ?? earthHold;
+		const shaken = opts.shaken ?? chaseCamera(opts.pose, null, STEP_MS, 0.2);
+		const run = {
+			arrival: null,
+			intro: null,
+			drive: null,
+			death: {
+				mia: opts.mia
+					? { atMs: 0, afoot: false, at: opts.mia.at, from: opts.mia.from, wave: 0 }
+					: null
+			}
+		};
+
+		const fn = new Function(
+			'boxCaster',
+			'nearestCast',
+			'hullCast',
+			'floorVolume',
+			'holdOf',
+			'HOLD_CLEARANCE',
+			'holdClearance',
+			'inAlphaNow',
+			'pose',
+			'shaken',
+			'camClipOn',
+			'cityNow',
+			'arrivalOver',
+			'run',
+			'caps',
+			'clipBoom',
+			'fxDt',
+			'keepInHull',
+			'miaProgress',
+			'footStage',
+			'wallReach',
+			'miaBoom',
+			'clearTurn',
+			'turnToKiller',
+			'MIA_CLEAR',
+			'footDrawn',
+			'watchEye',
+			'watchFoot',
+			'freeEye',
+			'openingEye',
+			'regisEye',
+			js
+		);
+
+		return fn(
+			boxCaster,
+			nearestCast,
+			hullCast,
+			floorVolume,
+			holdOf,
+			HOLD_CLEARANCE,
+			holdClearance,
+			() => opts.inAlpha ?? true,
+			opts.pose,
+			shaken,
+			true,
+			cityNow,
+			() => true,
+			run,
+			{ observer: 'chase' },
+			clipBoom,
+			STEP_MS,
+			keepInHull,
+			opts.mia?.progress ?? 0,
+			null,
+			() => null,
+			miaBoom,
+			clearTurn,
+			turnToKiller,
+			MIA_CLEAR,
+			null,
+			opts.watchEye ?? null,
+			opts.watchFoot ?? false,
+			null,
+			null,
+			null
+		) as { view: ChaseView; gated: ChaseView };
+	}
+
+	const noseUp = (deg: number) => {
+		const rad = (deg * Math.PI) / 180;
+		return { x: -Math.sin(rad / 2), y: 0, z: 0, w: Math.cos(rad / 2) };
+	};
+
+	it('keeps the chase camera above the ground plane when flying low past 900 m pitched nose-up', () => {
+		const pose: FlightState = {
+			position: { x: 920, y: 6, z: 0 },
+			orientation: noseUp(30),
+			speed: 80
+		};
+		const shaken = chaseCamera(pose, null, STEP_MS, 0.2);
+		expect(shaken.eye.y).toBeLessThan(0);
+
+		const { gated } = runMainCamera({ pose, shaken });
+		expect(gated.eye.y).toBeGreaterThanOrEqual(HOLD_CLEARANCE.craft - 1e-3);
+		for (const corner of nearCorners(gated, CAMERA_NEAR)) expect(corner.y).toBeGreaterThan(0);
+	});
+
+	it('keeps the chase camera above the ground plane when rolled inverted or zoomed out past 900 m', () => {
+		const inverted: FlightState = {
+			position: { x: 920, y: 6, z: 0 },
+			orientation: { x: 0, y: 0, z: 1, w: 0 },
+			speed: 80
+		};
+		const invShaken = chaseCamera(inverted, null, STEP_MS, 0.2);
+		expect(invShaken.eye.y).toBeLessThan(0);
+		expect(runMainCamera({ pose: inverted, shaken: invShaken }).gated.eye.y).toBeGreaterThanOrEqual(
+			HOLD_CLEARANCE.craft - 1e-3
+		);
+
+		const zoomedPose: FlightState = {
+			position: { x: 920, y: 12, z: 0 },
+			orientation: noseUp(30),
+			speed: 80
+		};
+		const zoomedShaken = chaseCamera(zoomedPose, null, STEP_MS, 0.2, {
+			scale: 1.5,
+			firstPerson: false
+		});
+		expect(zoomedShaken.eye.y).toBeLessThan(0);
+		expect(
+			runMainCamera({ pose: zoomedPose, shaken: zoomedShaken }).gated.eye.y
+		).toBeGreaterThanOrEqual(HOLD_CLEARANCE.craft - 1e-3);
+	});
+
+	it('keeps the camera above ground past EARTH_TOWN.ground without clamping horizontally to x1 = 1175', () => {
+		const lowFar: FlightState = {
+			position: { x: 1500, y: 6, z: 0 },
+			orientation: noseUp(30),
+			speed: 85
+		};
+		const low = runMainCamera({ pose: lowFar }).gated;
+		expect(low.eye.y).toBeGreaterThanOrEqual(HOLD_CLEARANCE.craft - 1e-3);
+		expect(low.eye.x).toBeGreaterThan(1450);
+
+		const highFar: FlightState = {
+			position: { x: 1500, y: 200, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			speed: 85
+		};
+		const high = runMainCamera({ pose: highFar }).gated;
+		expect(high.eye.x).toBeCloseTo(1500, 3);
+		expect(high.eye.y).toBeCloseTo(200 + CHASE_BOOM.up, 3);
+
+		// Landed on wheels out in the desert keeps the full chase boom behind and above.
+		const landed: FlightState = {
+			position: { x: 1500, y: TAKEOFF.rideHeight, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			speed: 0
+		};
+		const wheels = runMainCamera({ pose: landed }).gated;
+		expect(wheels.eye.y).toBeGreaterThanOrEqual(TAKEOFF.rideHeight + CHASE_BOOM.up - 1e-3);
+		expect(wheels.eye.x).toBeCloseTo(1500, 3);
+	});
+
+	it('clips against solid terrain past 900 m (such as the mesa) and clamps MIA turns above ground', () => {
+		const mesaPose: FlightState = {
+			position: { x: -920, y: 20, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			speed: 80
+		};
+		const mesaRock = box({ x: -920, y: 18, z: -18 }, { x: 20, y: 18, z: 6 });
+		const byMesa = runMainCamera({ pose: mesaPose, solids: [mesaRock] }).gated;
+		// Without solid clipping the eye sits at z = -32 (past the rock at z = -12..-24).
+		expect(byMesa.eye.z).toBeGreaterThan(-12);
+
+		const miaPose: FlightState = {
+			position: { x: 920, y: 6, z: 0 },
+			orientation: noseUp(30),
+			speed: 0
+		};
+		const miaGated = runMainCamera({
+			pose: miaPose,
+			mia: { progress: 0.6, at: miaPose.position, from: { x: 950, y: 2, z: 20 } }
+		}).gated;
+		expect(miaGated.eye.y).toBeGreaterThanOrEqual(HOLD_CLEARANCE.craft - 1e-3);
+	});
+
+	it('still uses holdOf(cityNow) for non-Alpha craft and co-op watchEye', () => {
+		const outsideWall: ChaseView = {
+			eye: { x: EARTH_TOWN.ground.x1 + 20, y: 12, z: 0 },
+			target: { x: EARTH_TOWN.ground.x1 - 10, y: 12, z: 0 },
+			up: { x: 0, y: 1, z: 0 },
+			boomOrientation: { x: 0, y: 0, z: 0, w: 1 }
+		};
+		const watched = runMainCamera({
+			pose: {
+				position: { x: 2500, y: 100, z: 0 },
+				orientation: { x: 0, y: 0, z: 0, w: 1 },
+				speed: 0
+			},
+			inAlpha: true,
+			watchEye: outsideWall,
+			watchFoot: false
+		}).gated;
+		expect(watched.eye.x).toBeLessThanOrEqual(EARTH_TOWN.ground.x1 - HOLD_CLEARANCE.craft + 1e-3);
 	});
 });
