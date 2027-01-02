@@ -2048,7 +2048,8 @@ function showBattloidButton() {
 	// As Transform's hold chip (#1480) on every device, under the tap chip.
 	const show =
 		guardianOffered &&
-		(chips ? !transformButton.hidden : isPhone() || input.device === 'touch') &&
+		!transformButton.hidden &&
+		(chips || isPhone() || input.device === 'touch') &&
 		modeShows(modeNow, 'battloid') &&
 		!alphaNow;
 	if (battloidButton.hidden === show) battloidButton.hidden = !show;
@@ -4226,7 +4227,7 @@ let repairOffered = false;
 function depotFrame(eye: Vec3, live: boolean) {
 	const kit = cityHere()?.depots ?? null;
 	const r = run.repair;
-	const ended = msSinceEnd(run) !== null;
+	const ended = msSinceEnd(run) !== null || runSoundEnded(run, rules) || earthEnding.open;
 	if (!kit || !r || !rules.repair) {
 		kitMark.update(kitShown(false, { ended, forced: kitShow }));
 		repairRing.show(null);
@@ -4770,9 +4771,10 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
 	const c = run.cassette;
 	const kit = cityHere()?.cassette ?? null;
 	const sites = rules.cassette?.sites ?? null;
+	const ended = msSinceEnd(run) !== null || runSoundEnded(run, rules) || earthEnding.open;
 	kit?.show(c && sites ? c : null);
 	if (!c || !kit || !sites) {
-		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
+		discMark.update(discShown(null, { ended, forced: discShow }));
 		return 0;
 	}
 	cassetteView ??= kit.view();
@@ -4802,9 +4804,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean): number {
 		document.body.dataset['cassetteDrawn'] = said;
 	// Another player's disc (#3037) is not in this one's hand.
 	const inHand = c.phase !== 'carried' || carriedHere(c);
-	discMark.update(
-		discShown(inHand ? c.phase : null, { ended: msSinceEnd(run) !== null, forced: discShow })
-	);
+	discMark.update(discShown(inHand ? c.phase : null, { ended, forced: discShow }));
 	// David's recording (#569): fetched once the tape is picked up, never at boot.
 	if (!cassetteAudioAsked && (c.phase === 'carried' || c.phase === 'playing')) {
 		cassetteAudioAsked = true;
@@ -4903,7 +4903,13 @@ const pileNow = () => {
  * The Use prompt (#920), each frame in the new scheme: the glyph, what a press
  * does, and the ring while the repair's hold fills; the thumb buttons' keys.
  */
-function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null, armour = false) {
+function useFrame(
+	offer: ExitOffer,
+	fighter: boolean,
+	drive: DriveOffer = null,
+	armour = false,
+	live = true
+) {
 	// The shared hold's ring (#1764): the repair's, the lift's or the beacon's, from core's one hold record,
 	// the lift's and the beacon's over the press too (#1842, #1868: the press's share before `held`).
 	// A Use still down from something else (earth/cells `deaf`) is no press toward a hold (#4332).
@@ -4914,7 +4920,9 @@ function useFrame(offer: ExitOffer, fighter: boolean, drive: DriveOffer = null, 
 	labelThumbButtons(keyedButtons, device, fighter, armour);
 	// The grapple's ring (#2418): the mash's meter, core's grip, the whole grip long.
 	// ...and a Shock Trooper's claw's (#4073).
-	const mash = run.mode?.grip?.fill ?? rules.scouts?.troopers?.struggleOf(run) ?? null;
+	const mash = live
+		? (run.mode?.grip?.fill ?? rules.scouts?.troopers?.struggleOf(run) ?? null)
+		: null;
 	if (chips) return chipFrame(offer, drive, device, fill, mash);
 	const view = useView(offer, device, held, fill, mash, mendPriceNow(), pileNow());
 	repairRadial.show(view);
@@ -5349,6 +5357,7 @@ input.setCanZoom(
 		!run.intro &&
 		arrivalOver(run.arrival) &&
 		msSinceEnd(run) === null &&
+		!waveSoundEnded(run, rules) &&
 		!run.death.mia &&
 		!document.querySelector('dialog[open]')
 );
@@ -7262,7 +7271,7 @@ engine.runRenderLoop(() => {
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	// In space (#905) it waits for free flight: the title, the deck and the launch stay as they were.
 	// On the Cyclone (#2915) it folds it into armour and back.
-	const live = ended === null && down === null && !paused;
+	const live = !audioEnded && down === null && !paused;
 	// The Alpha Fighter's (#4473) are quiet on the ground, and with its tank dry.
 	const alphaQuiet = inAlphaNow() && !rules.alphaHangar!.flight.armed(run);
 	const armed = gunPodArmed(run, rules, live) && !alphaQuiet;
@@ -7272,18 +7281,21 @@ engine.runRenderLoop(() => {
 	const transformHidden =
 		// The Alpha Fighter has one form so far (#4473).
 		inAlphaNow() ||
+		// Gone with the run (#4562), not with a pause: the chips stay drawn behind the menu.
+		audioEnded ||
 		(!modeShows(playerMode, 'transform') && !(rider && live)) ||
 		(!!rules.guardian?.space &&
 			['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? ''));
-	if (guardianOffered && transformButton.hidden !== transformHidden)
+	if (guardianOffered && transformButton.hidden !== transformHidden) {
 		transformButton.hidden = transformHidden;
+		showBattloidButton();
+	}
 	// Battloid's Jump (#705): on touch, standing up with the pilot in; before
 	// Get out, which sits over whatever of the column shows. On foot (#416,
 	// #971 S5) the same button is the pilot's jump, and Crouch, held, ducks.
 	// In Battloid Crouch sits over Jump too, and kneels it (#1108).
 	// In a car (#810) the pilot neither jumps nor ducks: only the car's Get out (#1383).
-	const touching =
-		(isPhone() || input.device === 'touch') && ended === null && down === null && !paused;
+	const touching = (isPhone() || input.device === 'touch') && live;
 	const thumbs = touching && !run.drive;
 	// What they have instead (#3294): the button that drives it, not while the opening does.
 	const wheel = rules.drive;
@@ -7305,23 +7317,17 @@ engine.runRenderLoop(() => {
 			(caps.body === 'pilot' ||
 				(guardianOffered && !!rules.guardian?.tuning.cover && (run.mode?.stand ?? 0) >= 1))
 	);
-	const useOffer = paused || ended !== null || down !== null ? null : exitOffer();
-	const drive = !paused && ended === null && down === null ? driveOffer(run, rules) : null;
+	const useOffer = live ? exitOffer() : null;
+	const drive = live ? driveOffer(run, rules) : null;
 	if (useScheme === 'old') exitButton.show(useOffer);
 	else {
 		// Get out is always there in the Veritech (#942): a side button, not the centred prompt.
 		const use = pickUse(useOffer, caps.side);
 		exitButton.show(use.side);
-		useFrame(use.centre, caps.input.map === 'flight', drive, armoured);
+		useFrame(use.centre, caps.input.map === 'flight', drive, armoured, live);
 	}
 	// The Drop button (#918, #924): on foot while the pilot holds something; in the Veritech hidden.
-	dropButton.show(
-		!paused &&
-			ended === null &&
-			down === null &&
-			modeShows(playerMode, 'drop') &&
-			!!heldBy(run, rules)
-	);
+	dropButton.show(live && modeShows(playerMode, 'drop') && !!heldBy(run, rules));
 	// The car's button (#810, #1383): beside a parked car on foot, Get in; in one, Get out (nothing while too fast, #1473).
 	// Input prompts (#1480): getting in is centred with the other context actions; getting out stays here.
 	// Off the ground there is no getting off, but the button stays for the mine its hold drops (#4017).
@@ -7331,11 +7337,12 @@ engine.runRenderLoop(() => {
 		!!drive && offersBike(run, rules)
 	);
 	input.setArmed(armed || armourArmed, caps.input.map === 'flight');
-	input.setChanges(!!rider);
+	input.setChanges(!!rider && live);
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
 	// The hand blaster (#2896), on foot on Earth: on touch the same button, a press a shot.
 	const handArmed =
+		live &&
 		!!rules.blaster &&
 		// Put away in the opening (#2913).
 		!run.opening &&
@@ -7343,10 +7350,7 @@ engine.runRenderLoop(() => {
 		playerMode === 'foot' &&
 		!run.drive &&
 		!run.tramRide &&
-		!run.lift &&
-		ended === null &&
-		down === null &&
-		!paused;
+		!run.lift;
 	// The Cyclone's saddle gun (#3270) is the same press.
 	const saddled = live && !!rules.drive?.code.saddled(run, rules);
 	input.setLeftFires(!!rules.blaster);
@@ -7392,7 +7396,7 @@ engine.runRenderLoop(() => {
 		device: input.device,
 		depth: !!worldReticle
 	});
-	const reticleShown = reticleHow === 'world' && !watchEye && reticleVisible();
+	const reticleShown = reticleHow === 'world' && !watchEye && !audioEnded && reticleVisible();
 	if (reticleShown) placeReticle(reticleAt);
 	else worldReticle?.hide();
 	engineSound.film.gun(gunPodSoundOn(run, rules, { armed, firing: input.firing, audioEnded }));
@@ -7406,14 +7410,7 @@ engine.runRenderLoop(() => {
 	const missiles = run.missiles;
 	// Never where the pilot's place says not (#1731, #1763): the hangar.
 	const launchable =
-		!!missiles &&
-		missileReady(run) &&
-		!alphaQuiet &&
-		ended === null &&
-		down === null &&
-		!paused &&
-		!disarmed &&
-		canShootNow(run.places);
+		live && !!missiles && missileReady(run) && !alphaQuiet && !disarmed && canShootNow(run.places);
 	contact = contactMade(contact, run);
 	missileButton.show(
 		armourArmed || (launchable && (contact || alphaNow) && modeShows(playerMode, 'missile'))
@@ -7953,7 +7950,7 @@ engine.runRenderLoop(() => {
 			camera;
 		seenEar = seen;
 		cassetteHeard = cassetteFrame(seen?.eye ?? view.eye, seen, inCity && !audioEnded && !paused);
-		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
+		depotFrame(seen?.eye ?? view.eye, inCity && !audioEnded && !paused && down === null);
 		// High in the sky (#3431) one is a light and no more: its body comes out of that.
 		const shapes = shapesOf(run.scouts ?? []);
 		// What the Regis says through one of them (#3916).
@@ -8581,7 +8578,7 @@ engine.runRenderLoop(() => {
 	marks.cracksFrame(inCity, frozen || paused ? 0 : fxDt);
 	{
 		const on =
-			ended === null &&
+			!audioEnded &&
 			!paused &&
 			speedLinesActive(run.boost, run.craft.speed, flightTuning.boostSpeed, prefersReducedMotion());
 		// Where the fighter is heading, through the camera that just drew.
@@ -8606,17 +8603,17 @@ engine.runRenderLoop(() => {
 	);
 	// Mission text (#3829): the line core has up, clear of the marker just placed.
 	// In the yard on Earth (#3830) they are on foot: no telemetry of a machine's to wait for.
-	const speaks = (sensors || !!run.opening) && ended === null;
+	const speaks = (sensors || !!run.opening) && !audioEnded;
 	missionLine.update(speaks ? (run.nudge?.line ?? null) : null, hudDevice());
 	hangarRaidAlert.update(
-		ended === null && !run.death.mia
+		!audioEnded && !run.death.mia
 			? (rules.alphaHangar?.code.hangarRaidAlert(run.alphaHangar, run.clock) ?? null)
 			: null
 	);
-	tankWords.update(ended === null && !run.death.mia ? (alphaWords() ?? emptyWords(run)) : null);
+	tankWords.update(!audioEnded && !run.death.mia ? (alphaWords() ?? emptyWords(run)) : null);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes, and its countdown (#1969).
 	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
-	const marked = ended === null ? noted : [];
+	const marked = !audioEnded ? noted : [];
 	songMarks.update(
 		marked.map((foe) =>
 			game.project({
@@ -8687,7 +8684,7 @@ engine.runRenderLoop(() => {
 	const shopSites = rules.cassette?.sites ?? null;
 	const shopsShown = shopMarks(shopKit && shopSites ? run.cassette?.phase : null, {
 		flying: caps.body === 'machine' && !run.autopilot,
-		ended: ended !== null,
+		ended: audioEnded,
 		beacon: rules.beacon ? (run.beacon?.phase ?? null) : null,
 		hangar: inAlphaNow()
 	}).flatMap((kind) => {
@@ -8770,7 +8767,7 @@ engine.runRenderLoop(() => {
 	});
 	// The run's meters (#442): the bars while the run goes on; the shield's from its own state.
 	meterHud.update(
-		run.meters && ended === null && sensors
+		run.meters && !audioEnded && sensors
 			? meterBars(
 					run.meters,
 					rules.shield ? shieldFraction(run.shield, fxClock, rules.shield) : 1,
@@ -8793,13 +8790,12 @@ engine.runRenderLoop(() => {
 						armourSalvoOf(run.trucks, rider.armour.missiles.salvo, rules.trucks?.tuning)
 					)
 				: // The Alpha Fighter's hull (#4473).
-					ended === null
+					!audioEnded
 					? alphaBars(rules.alphaHangar?.flight.hullOf(run) ?? null)
 					: null,
 		// What the Cyclone has left (#2897), on foot too: it is what the pilot plans by.
 		// ...and in the Alpha Fighter its own (#4473).
-		(ended === null && down === null && (rules.alphaHangar?.flight.tankOf(run) ?? run.tank)) ||
-			null,
+		(!audioEnded && down === null && (rules.alphaHangar?.flight.tankOf(run) ?? run.tank)) || null,
 		// ...and what they carry for it (#3436), in canisters.
 		run.cells ? { level: run.cells.belt / CELLS.cell, max: PICKUP.cans } : null
 	);
@@ -8837,7 +8833,7 @@ engine.runRenderLoop(() => {
 		takeoff: takeoffHintOn && waitingOnBrakes(run.wheels) && !machineBelow(run.spacy),
 		// The hint's time on a phone (#687) counts only while the HUD is up.
 		hudShown:
-			ended === null && !['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? '')
+			!audioEnded && !['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? '')
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).
 	fps.frame(engine.getDeltaTime());
