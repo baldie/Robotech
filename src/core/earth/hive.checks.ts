@@ -11,11 +11,15 @@ import { stepRun, type Run } from '../run';
 import { groundTop } from '../city/ground';
 import type { Rect } from '../city/layout';
 import { riding } from './armourSkid.checks';
-import { raycast, sweep } from '../collision/proxy';
+import { nearestOn, raycast, sweep } from '../collision/proxy';
 import { atHive, cansOf, fromHive, HIVE, type Hive } from './hive';
+import { PODS, podSolid } from './hivePods';
+import { podExit } from './hivePodStep';
 import { landTop, outwards, RINGS } from './land';
 import { FLOWERS, PATCH, type Patch } from './flowers';
 import { toRect } from './garage';
+import { openGroundOf } from './openGround';
+import { TROOPER_GROUND } from './scout';
 import { dataOf, townOf } from './scout.checks';
 import { townSpawn } from './town';
 
@@ -275,4 +279,41 @@ export function checkSneak(seed: number, k: number): void {
 	expect(shot.hive!.alarm, `seed ${seed}: a shot sets it off`).not.toBeNull();
 	const shelter = r.flowers!.code.shelterNow(shot, r);
 	expect(shelter?.(mine[0]!.position, shot.foot!.position) ?? false).toBe(false);
+}
+
+/**
+ * Its pods (#4502): a dozen or more, each flat on the wall, off its neighbours and the ways in.
+ * A Shock Trooper out of any of them stands clear of the wall, with a way to the middle.
+ */
+export function checkPods(seed: number): void {
+	const { ground, sim } = townOf(seed, ON);
+	const { hive } = sim.layout;
+	if (!hive) return;
+	const world = hiveRulesOf(seed).hive!.world;
+	// As a Shock Trooper gets about in it (./trooperGround), and as a Scout does.
+	const big = openGroundOf(world.layout, world.world, undefined, TROOPER_GROUND);
+	expect(hive.pods.length, `seed ${seed}: pods`).toBeGreaterThanOrEqual(12);
+	const boxes = hive.built.map((e) => e.box);
+	hive.pods.forEach((pod, k) => {
+		const where = `seed ${seed}: pod ${k}`;
+		const [s, c] = [Math.sin(pod.yaw), Math.cos(pod.yaw)];
+		// The wall is behind all of it, within a hand or so of where the pod has it, leaning in over it.
+		for (const u of [-PODS.rim[0], 0, PODS.rim[0]])
+			for (const y of [0.3, pod.at.y, pod.at.y + PODS.rim[1]]) {
+				const from = { x: pod.at.x + s * 5 + c * u, y, z: pod.at.z + c * 5 - s * u };
+				const hit = raycast(boxes, from, { x: -s, y: 0, z: -c }, 12);
+				expect(hit, where).not.toBeNull();
+				expect(hit! - 5 + (y - pod.at.y) * Math.tan(pod.lean), where).toBeCloseTo(0, 1);
+			}
+		const solid = podSolid(pod, true);
+		for (const o of hive.pods.slice(k + 1))
+			expect(gap(o.at, pod.at), where).toBeGreaterThan(2 * solid.half.x + 0.5);
+		for (const can of cansOf(hive))
+			expect(gap(nearestOn(solid, { ...can, y: 1 }), can), where).toBeGreaterThan(0.5);
+		const out = podExit(world, pod);
+		expect(gap(big.free(out), out), where).toBeLessThan(0.05);
+		expect(gap(out, pod.at), where).toBeLessThan(PODS.out[1]);
+		expect(gap(big.way(out, hive).at(-1)!, hive), where).toBeLessThan(1);
+		expect(ground.straight(out, { x: out.x + s * 4, z: out.z + c * 4 }), where).toBe(true);
+	});
 }
