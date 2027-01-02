@@ -146,6 +146,7 @@ export const ARMOUR = {
 		// Longer than the change (#3298): they may outlast the armour, and their rider's stay (`Run.aloft`).
 		lifeMs: 1450,
 		fuse: 1.7,
+		meets: 2.6,
 		hardpoints: [
 			{ x: -0.5, y: 0.22, z: 0 },
 			{ x: 0.5, y: 0.22, z: 0 },

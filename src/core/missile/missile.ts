@@ -79,6 +79,8 @@ export const MISSILE = {
 	lifeMs: 4200,
 	/** Metres: a missile this near the intruder bursts on it (its hit sphere and some). */
 	fuse: 9,
+	/** Metres: an enemy missile this near it on its way is met, and both burst (#4532). */
+	meets: 12,
 	/**
 	 * Under the wings, in the craft's frame (x right, y up, z forward,
 	 * metres): the four hardpoints, outboard left, outboard right, inboard
@@ -186,6 +188,8 @@ export interface Burst {
 	readonly from?: Vec3;
 	/** The id of the foe it burst on (#1540), of `MissileWorld.foes`. Absent: none, or no foes listed. */
 	readonly foe?: number;
+	/** Which of `MissileWorld.incoming` it met in the air, both of them gone (#4532). Absent: none. */
+	readonly met?: number;
 }
 
 export interface MissileStep {
@@ -223,6 +227,14 @@ export interface MissileWorld {
 	 * bursts on whichever it truly meets. Absent: `target` alone (space).
 	 */
 	readonly foes?: readonly MissileFoe[];
+	/** The enemy's missiles in the air (#4532): one of these met bursts both. A Heavy Rocket flies on through them. */
+	readonly incoming?: readonly Incoming[];
+}
+
+/** An enemy missile in the air (#4532), over its last step. */
+export interface Incoming {
+	readonly before: Vec3;
+	readonly at: Vec3;
 }
 
 /** A foe a missile may meet (#1540): its stable id and where it is. */
