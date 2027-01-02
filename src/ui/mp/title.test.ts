@@ -292,6 +292,21 @@ describe('Tab on the title (#4495)', () => {
 		t.overlay.pollPads(t.pad.now());
 		expect(t.on()).toBe('Single player campaign');
 	});
+
+	it('past the end of a window is left to go on round it, not pulled back to the end', async () => {
+		const t = await title();
+		t.reach(() => t.press('down'), NEW);
+		t.press('A', 'down');
+		expect(t.on()).toBe('Back');
+		// The browser takes the focus off the last button, and frames go by before the next Tab.
+		key(doc, 'Tab');
+		doc.activeElement!.blur();
+		t.overlay.pollPads(t.pad.now());
+		expect(doc.activeElement).toBe(doc.body);
+		// Anything but Tab picks it up where it was.
+		t.press('up');
+		expect(t.on()).toContain('City');
+	});
 });
 
 describe('a new server asks for one thing (#4495)', () => {
