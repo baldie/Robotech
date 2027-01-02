@@ -670,7 +670,7 @@ describe('down and watching a teammate (#3193)', () => {
 				'watchEye',
 				'downed',
 				'dt',
-				'camZoom',
+				'drawnZoom',
 				'ownEyes',
 				'ownLivery',
 				'lowered',

@@ -7,10 +7,10 @@
  *
  * Engine-free.
  */
-import { CAMERA_ZOOM, type CameraZoom } from '../camera/zoom';
+import { CAMERA_ZOOM, fpOf, type CameraZoom } from '../camera/zoom';
 import type { Box } from '../collision/proxy';
 import { approach } from '../math';
-import { boomClear, type FootView } from '../onfoot/camera';
+import { blendViews, boomClear, type FootView } from '../onfoot/camera';
 import type { Pilot } from '../onfoot/pilot';
 
 export interface DriveCamera {
@@ -98,7 +98,8 @@ export function driveCamera(
 	const floor = previous
 		? approach(previous.floor, pilot.position.y, dtMs, c.lag)
 		: pilot.position.y;
-	if (zoom?.firstPerson) {
+	const fp = fpOf(zoom);
+	const firstView = (): FootView => {
 		const bike = seat ? seat.astride !== undefined : c === BIKE_CAMERA;
 		let ex = x;
 		let ez = z;
@@ -131,7 +132,8 @@ export function driveCamera(
 			pivot: eye,
 			floor
 		};
-	}
+	};
+	if (fp >= 1) return firstView();
 	// Along the look, tilted by it: the eye rises as the look goes down, and
 	// once it is as low as it goes, the aim lifts as the look goes up (#1496).
 	const lean = -pilot.pitch - 0.12;
@@ -153,7 +155,7 @@ export function driveCamera(
 		y: Math.max(floor + 0.5, from.y + (want.y - from.y) * t),
 		z: from.z + (want.z - from.z) * t
 	};
-	return {
+	const third: FootView = {
 		eye,
 		target: { x: x + dx * c.aim, y: floor + c.aimUp + lift, z: z + dz * c.aim },
 		up: { x: 0, y: 1, z: 0 },
@@ -161,4 +163,6 @@ export function driveCamera(
 		pivot: from,
 		floor
 	};
+	if (fp <= 0) return third;
+	return blendViews(third, firstView(), fp);
 }

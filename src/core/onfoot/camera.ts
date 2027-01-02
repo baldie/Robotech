@@ -11,7 +11,7 @@
  * Engine-free. The numbers are taste guesses (pacing, ship-and-log).
  */
 import type { ChaseView } from '../camera/chase';
-import type { CameraZoom } from '../camera/zoom';
+import { fpOf, type CameraZoom } from '../camera/zoom';
 import type { Partition } from '../city/interior';
 import { floorBelow } from '../collision/floor';
 import type { Box } from '../collision/proxy';
@@ -160,22 +160,22 @@ export function footCamera(
 	const floor = Math.max(feet - tuning.stepUp, Math.min(feet + tuning.stepUp, eased));
 	const y = head.y - feet + floor;
 	const from = { x: head.x, y, z: head.z };
-	if (zoom?.firstPerson) {
-		return {
-			eye: from,
-			target: {
-				x: from.x + dir.x * SHOULDER.aim,
-				y: from.y + dir.y * SHOULDER.aim,
-				z: from.z + dir.z * SHOULDER.aim
-			},
-			up: { x: 0, y: 1, z: 0 },
-			boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
-			pivot: from,
-			reach: 0,
-			door: 0,
-			floor
-		};
-	}
+	const fp = fpOf(zoom);
+	const first: FootView = {
+		eye: from,
+		target: {
+			x: from.x + dir.x * SHOULDER.aim,
+			y: from.y + dir.y * SHOULDER.aim,
+			z: from.z + dir.z * SHOULDER.aim
+		},
+		up: { x: 0, y: 1, z: 0 },
+		boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
+		pivot: from,
+		reach: 0,
+		door: 0,
+		floor
+	};
+	if (fp >= 1) return first;
 	const r = rightOf(pilot.yaw);
 	const shoulder = {
 		x: head.x + r.x * SHOULDER.right,
@@ -220,7 +220,7 @@ export function footCamera(
 		y: eye.y + dir.y * aimSpan,
 		z: eye.z + dir.z * aimSpan
 	};
-	return {
+	const third: FootView = {
 		eye,
 		target,
 		up: { x: 0, y: 1, z: 0 },
@@ -230,6 +230,12 @@ export function footCamera(
 		reach: t,
 		door: doorOut,
 		floor
+	};
+	if (fp <= 0) return third;
+	return {
+		...blendViews(third, first, fp),
+		reach: t * (1 - fp),
+		door: doorOut * (1 - fp)
 	};
 }
 

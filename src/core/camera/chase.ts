@@ -1,7 +1,7 @@
 import type { FlightState } from '../flight/model';
 import { raycast, type Box } from '../collision/proxy';
 import { decay, dot, rotateVector, slerp, type Quat, type Vec3 } from '../math';
-import type { CameraZoom } from './zoom';
+import { fpOf, type CameraZoom } from './zoom';
 
 export function interpolatePose(
 	previous: FlightState,
@@ -85,7 +85,8 @@ export function chaseCamera(
 	lagSeconds: number,
 	zoom?: CameraZoom
 ): ChaseView {
-	if (zoom?.firstPerson) return cockpitCamera(pose);
+	const fp = fpOf(zoom);
+	if (fp >= 1) return cockpitCamera(pose);
 	// Damp the boom around the ship. Translating the ship always translates the camera
 	// immediately, preserving framing even at full boost.
 	// Limit the initial arc before damping. This bounds framing through high-rate loops
@@ -113,7 +114,7 @@ export function chaseCamera(
 	const scale = zoom?.scale ?? 1;
 	const back = CHASE_BOOM.back * scale;
 	const lift = CHASE_BOOM.up * scale;
-	return {
+	const third: ChaseView = {
 		eye: {
 			x: x - back * forward.x + lift * up.x,
 			y: y - back * forward.y + lift * up.y,
@@ -122,6 +123,22 @@ export function chaseCamera(
 		target: pose.position,
 		up,
 		boomOrientation
+	};
+	if (fp <= 0) return third;
+	const cockpit = cockpitCamera(pose);
+	const mix = (a: Vec3, b: Vec3): Vec3 => ({
+		x: a.x + (b.x - a.x) * fp,
+		y: a.y + (b.y - a.y) * fp,
+		z: a.z + (b.z - a.z) * fp
+	});
+	const rawUp = mix(third.up, cockpit.up);
+	const upLen = Math.hypot(rawUp.x, rawUp.y, rawUp.z);
+	return {
+		eye: mix(third.eye, cockpit.eye),
+		target: mix(third.target, cockpit.target),
+		up: upLen > 1e-5 ? { x: rawUp.x / upLen, y: rawUp.y / upLen, z: rawUp.z / upLen } : cockpit.up,
+		boomOrientation: slerp(third.boomOrientation, cockpit.boomOrientation, fp),
+		pivot: pose.position
 	};
 }
 
