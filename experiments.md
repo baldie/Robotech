@@ -101,7 +101,7 @@
 | `noticed` events cause David's phone hitches (#3414) | 0 | closed: it is a state set on every step an Invid sees a pilot on foot; capture fix is #4472 | E66 |
 | A fight in the hive's chamber (#4367, PR #4484) costs a phone more than a street fight | 0 | closed on cloud CPU and software pixels: p95 10.6-12.5 against 17.2-19.5 ms, 70 draws against 124; real phone owed | E69 |
 | Flying the Alpha (#4488) slows Earth or hitches | 0 | closed on cloud CPU: p95 7.6-11.0 ms, boarding one 29-40 ms frame, losing it one 41 ms frame, 0 shaders when boarded the normal way; real phone owed | E70 |
-| The missile circus (#4559) looks ahead through doorways, so an early salvo on Earth plans whole houses in its step (#4661) → look ahead at the shut shells | 1 | open until merged (PR #4663): planning `40-57 -> 0 ms` a run, salvo's longest frame middle `67.5 -> 36.5 ms`, 8 pairs | E75 |
+| The missile circus (#4559) looks ahead through doorways, so an early salvo on Earth plans whole houses in its step (#4661) → look ahead at the shut shells | 1 | kept (PR #4663, merged 2027-01-02): planning `40-57 -> 0 ms` a run, salvo's longest frame middle `67.5 -> 36.5 ms`, 8 pairs | E75 |
 | A killed Invid's drop plans the house beside it in one step (#4662) | 0 | open, ticket filed, seen in Node only | E75 |
 
 ## Experiments
@@ -1598,7 +1598,7 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 
 ### E75 — The missile circus furnishes houses (#4559, #4661)
 
-- **Status:** open until merged · **Commit:** `cc50f35b1` against `814dfae13`; fix against `8fc26798d` · **PR:** #4663 · **Ticket:** #4661
+- **Status:** kept · **Commit:** `cc50f35b1` against `814dfae13`; fix against `8fc26798d` · **PR:** #4663 · **Ticket:** #4661
 - **Device / profile:** cloud, headless Chromium, phone page at DPR 0.5, GL draws skipped, readable builds, no profiler, both sides of a pair together
 - **Prior attempts:** E45, E46 (houses planned ahead). Never tried for look-aheads, which #4559 brought.
 - **Scenario:** `harness/circus.sh <build> earth8 <rep>`: `shotbunch=8:3`, the top truck level's eight missiles, twice; first press about 2 s after the card opens. `early` stops after one. `rush` is a fast ride in, then two salvos.
@@ -1627,3 +1627,4 @@ PR #3262 merged (05463f0c 2026-12-26T19:40:33Z), CI green. Kept once a slow runn
 
 - PR #4663: `ci` and `visual` green, independent review passed with no blockers (its own 24 salvos: 35 hits of 96 on both sides). Merge not yet confirmed.
 - **Left over, no ticket:** a missile's real flight that goes in at an opening can still plan that house in its step. Older than #4559. Measure how often before filing.
+- Merged 2027-01-02 12:45Z.
