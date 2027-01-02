@@ -119,8 +119,8 @@ describe('every reticle draws the one way (#983)', () => {
 	it('in every mode and every device that shows one, it draws in the world (#971 S5: its MODE_CAPS row)', () => {
 		for (const mode of PLAYER_MODES)
 			for (const device of ['mouse', 'touch', 'gamepad'] as const) {
-				// Gamepad shows a reticle in Guardian and Battloid (#4580), not in Fighter or on foot.
-				const shows = MODE_CAPS[mode].reticle && (device !== 'gamepad' || mode !== 'fighter');
+				// Every device shows a reticle in Fighter (#4581), Guardian and Battloid (#4580), never on foot.
+				const shows = MODE_CAPS[mode].reticle;
 				const how = reticleDraw({ mode, device, depth: true });
 				expect(how).toBe(shows ? 'world' : 'none');
 				// The kill switch puts each back on the HUD, over everything.

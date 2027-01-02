@@ -10,6 +10,12 @@ import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { reticleShows } from '../core/gun/reticleDepth';
+import { worldAim } from '../core/gun/fighterReticle';
+import { chaseCamera, cockpitCamera } from '../core/camera/chase';
+import { createArcadeModel } from '../core/flight/arcade';
+import { defaultTuning, type FlightState } from '../core/flight/model';
+import { fighterAim } from '../core/gun/gun';
+import { add, scale } from '../core/math';
 import { WORLD_GROUP } from './groups';
 import { CRAFT_BIT, createReticleView, markCraft } from './reticle';
 import { CITY_SMOKE_LOOK, createSmokeView } from './smokeView';
@@ -142,5 +148,51 @@ describe('the reticle in the world (#983)', () => {
 		}
 		view.hide();
 		for (const mesh of view.meshes) expect(mesh.isEnabled(false)).toBe(false);
+	});
+
+	it('worldAim matches Babylon FreeCamera view projection across banked, rolled, inverted and cockpit views (#4581)', () => {
+		const fly = createArcadeModel(defaultTuning);
+		const view = createReticleView(scene, camera);
+		const STEP_MS = 1000 / 60;
+		for (const input of [
+			{ pitch: 0, yaw: 0, roll: 0 },
+			{ pitch: 1, yaw: 0, roll: 0 },
+			{ pitch: 0, yaw: 0, roll: 1 },
+			{ pitch: 1, yaw: 0.7, roll: 1 }
+		]) {
+			let pose: FlightState = {
+				position: { x: 10, y: 200, z: -30 },
+				orientation: { x: 0, y: 0, z: 0, w: 1 },
+				speed: 120
+			};
+			let cam = chaseCamera(pose, null, STEP_MS, 0.12);
+			for (let i = 0; i < 45; i++) {
+				pose = fly(pose, { ...input, throttle: 0.5, boost: false }, STEP_MS);
+				cam = chaseCamera(pose, cam, STEP_MS, 0.12);
+			}
+			const gun = fighterAim(pose);
+			const pt = add(gun.origin, scale(gun.direction, 300));
+			for (const c of [cam, cockpitCamera(pose)]) {
+				camera.position.set(c.eye.x, c.eye.y, c.eye.z);
+				camera.upVector.set(c.up.x, c.up.y, c.up.z);
+				camera.setTarget(new Vector3(c.target.x, c.target.y, c.target.z));
+				const viewM = camera.getViewMatrix(true);
+				const projected = worldAim(c, pt)!;
+				expect(projected).not.toBeNull();
+				const v = Vector3.TransformCoordinates(new Vector3(pt.x, pt.y, pt.z), viewM);
+				expect(projected.aim.x).toBeCloseTo(v.x / v.z, 3);
+				expect(projected.aim.y).toBeCloseTo(v.y / v.z, 3);
+				expect(projected.depth).toBeCloseTo(v.z, 2);
+				// Placing the world reticle with `worldAim` puts the bracket centre on `pt`.
+				view.place(projected.aim, 0.02, projected.depth);
+				scene.render();
+				const centre = view.corners
+					.reduce((acc, corner) => acc.addInPlace(corner), new Vector3())
+					.scaleInPlace(0.25);
+				expect(centre.x).toBeCloseTo(v.x, 2);
+				expect(centre.y).toBeCloseTo(v.y, 2);
+				expect(centre.z).toBeCloseTo(v.z, 2);
+			}
+		}
 	});
 });
