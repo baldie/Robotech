@@ -204,9 +204,14 @@ const copy = (into: Vec3, from: Vec3) => {
 	into.z = from.z;
 };
 
+/** A round going within this (m) of a place is the one going there. */
+const CUT_NEAR = 0.05;
+
 export interface GunView {
 	/** The rounds core/gun fired this step, from the pod's muzzle (null: the craft's centre). */
 	fire(shots: readonly Shot[], muzzle: Vec3 | null): void;
+	/** The round on its way to `to` is gone (#4532): a boss's missile met in the air. It lands on nothing. */
+	cut(to: Vec3): void;
 	/** The intruder is down (core/combat/damage 'killed'), where it fell; `size` scales the star (1 is the intruder's). */
 	kill(at: Vec3, size?: number): void;
 	/**
@@ -608,6 +613,11 @@ export function createGunView(
 				// A new drawing of the flare each round, but now and then the last one again: twos.
 				if (noise(rounds, 3) >= KANADA.muzzleHolds) muzzleSeed = rounds;
 			}
+		},
+		cut(to) {
+			for (const t of tracers)
+				if (t.live && Math.hypot(t.to.x - to.x, t.to.y - to.y, t.to.z - to.z) < CUT_NEAR)
+					t.live = false;
 		},
 		kill(at, size = 1) {
 			pop(KILL, at, look.killRadius * size, look.killMs, true);

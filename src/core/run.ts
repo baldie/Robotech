@@ -686,6 +686,7 @@ import {
 	useBeacon
 } from './beacon/step';
 import { fire } from './gun/step';
+import type { Intercept } from './missile/intercept';
 import { backblast, launch } from './missile/step';
 import { scavenge } from './meters/step';
 import { spacyParked, spacyStep, spacyUse, onSpacyLift } from './spacy/step';
@@ -1885,6 +1886,8 @@ export interface RunStep {
 		 */
 		readonly empty?: true;
 	};
+	/** Enemy missiles the player's own met in the air this step (#4532, missile/intercept), both gone. Absent: none. */
+	readonly intercepts?: readonly Intercept[];
 	/**
 	 * The city intruder's fire this step (#411): its rounds and shells, for the
 	 * tracers and the street hit, and the shells that burst.

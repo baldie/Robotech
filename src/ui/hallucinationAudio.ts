@@ -205,6 +205,7 @@ export function createHallucinationAudio({
 		stopImmediate();
 		rested = false;
 		hushed = 0;
+		peaceS = 0;
 		if (el) clearSource(el);
 		report?.();
 	}
@@ -269,7 +270,8 @@ export function createHallucinationAudio({
 			}
 
 			if (ended) {
-				hush(step, false, true);
+				// Never crossfade back into battle music on an ended run (#4549): wait out its own fade under Victory, and hold it down on End run.
+				hush(step, false, false);
 				if (volume > 0 && !target.paused) {
 					wanted = false;
 					fading = true;
@@ -356,6 +358,7 @@ export function createHallucinationAudio({
 			if (!url) {
 				stopImmediate();
 				hushed = 0;
+				peaceS = 0;
 				if (el) clearSource(el);
 				return;
 			}
@@ -372,6 +375,7 @@ export function createHallucinationAudio({
 			stopImmediate();
 			rested = false;
 			hushed = 0;
+			peaceS = 0;
 		}
 	};
 }

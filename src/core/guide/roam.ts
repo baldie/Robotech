@@ -1033,7 +1033,7 @@ export interface Roam {
 	/** Ms in the current action. */
 	readonly actionMs: number;
 	/** Shells in flight: where each lands and when. */
-	readonly shells: readonly { readonly leftMs: number; readonly at: Vec3 }[];
+	readonly shells: readonly Shell[];
 	/**
 	 * This burst's cannon pair waits on its first round (#1241, `faceFire`):
 	 * the shells leave with it, once the torso faces the line. Absent: none due.
@@ -1128,6 +1128,14 @@ function walkerGuns(model: FoeModelId): readonly Vec3[] | null {
 }
 
 /** A round or a shell it fired this step: from its guns to where it lands, for the tracers and the street. */
+/** A shell in flight: where it lands and when. */
+export interface Shell {
+	readonly leftMs: number;
+	readonly at: Vec3;
+	/** It is one of the boss's missiles (#1395), which the player's can meet on its way (#4532): where it left from, and how long it flies. Absent: a shell. */
+	readonly missile?: { readonly from: Vec3; readonly travelMs: number };
+}
+
 export interface RoamShot {
 	readonly from: Vec3;
 	readonly to: Vec3;
@@ -3289,10 +3297,10 @@ function fire(
 	let marked = false;
 	let blocked = false;
 	// Shells land.
-	const shells: { leftMs: number; at: Vec3 }[] = [];
+	const shells: Shell[] = [];
 	for (const s of roam.shells) {
 		const leftMs = s.leftMs - dtMs;
-		if (leftMs > 0) shells.push({ leftMs, at: s.at });
+		if (leftMs > 0) shells.push({ ...s, leftMs });
 		else blasts.push(s.at);
 	}
 	let { ammo, spent, waitMs, left, bursts, aimFrom, aimTo, target } = roam;

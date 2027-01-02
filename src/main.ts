@@ -449,7 +449,6 @@ import { pickRadarZoom } from './core/onfoot/suitRadar';
 import { createGunView, DAMAGE_TRACERS, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
-import { pickArmourSalvo } from './render/city/armourSalvo';
 import { createWingtipTrailsView } from './render/wingtipTrails';
 import {
 	crouchAngle,
@@ -2220,9 +2219,6 @@ let blasterAsked = false;
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
-/** The armour's missiles curl round one another (#4088), each to where its Invid is. */
-const salvoCurls = pickArmourSalvo(location.search);
-const scoutAtId = (id: number) => run.scouts?.find((s) => s.id === id)?.position ?? null;
 // Soft wingtip condensation ribbons (#2143, standard since #2250; soft look settled on #2270).
 const wingtipTrails = createWingtipTrailsView(game.scene, {
 	lowPower: isLowPower(),
@@ -3618,7 +3614,7 @@ function showHits(
 			hit('round', shot.to, 1, shot.travelMs, !!shot.tree);
 	for (const burst of step.missiles?.bursts ?? [])
 		if (burst.dumb) hit('dumbfire', burst.at);
-		else if (!burst.onTarget) hit('missile', burst.at);
+		else if (!burst.onTarget && burst.met === undefined) hit('missile', burst.at);
 }
 /** The Cyclone's armour (#2915), as core says it happens: booms, shake and shared sounds; its own are armourAudio.wire's (#3448). */
 const armourWire: ArmourWireDeps = {
@@ -6241,14 +6237,21 @@ engine.runRenderLoop(() => {
 				: { weapon: 'blaster', level: truckLevel(step.run.trucks, 'blaster') }
 		);
 		armourSeen(step.armour, armourWire);
+		// Anybody's missile and one of theirs met in the air (#4532): both go up there.
+		for (const { at, to } of step.intercepts ?? []) {
+			if (to) intruderGunView.cut(to);
+			boom(at, { size: BOOM_SIZE.missile * (onEarth ? 0.8 : 1.3) });
+		}
+		if (step.intercepts?.length) engineSound.film.missileBurst();
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
 		if (step.missiles) {
 			if (step.missiles.salvo) engineSound.missileLaunch();
 			// Out of missiles (#989): the press met an empty bay.
 			if (step.missiles.empty) shieldSound.emptyMissiles();
-			if (step.missiles.bursts.length) {
-				for (const b of step.missiles.bursts) boom(b.at, { size: BOOM_SIZE.missile });
+			const alone = step.missiles.bursts.filter((b) => b.met === undefined);
+			if (alone.length) {
+				for (const b of alone) boom(b.at, { size: BOOM_SIZE.missile });
 				engineSound.film.missileBurst();
 			}
 			// A dumbfire (#445): one big blast, the heaviest boom, and a shake by how near it was.
@@ -8027,8 +8030,7 @@ engine.runRenderLoop(() => {
 		frozen || paused ? 0 : fxDt,
 		eyeNow,
 		pixelAngle(),
-		smallOnes ? ARMOUR_FELT.missile : 1,
-		smallOnes && salvoCurls ? scoutAtId : null
+		smallOnes ? ARMOUR_FELT.missile : 1
 	);
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = cityHere()?.supplies ?? null;

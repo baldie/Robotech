@@ -125,7 +125,7 @@ export const ARMOUR = {
 	missiles: {
 		...MISSILE,
 		salvo: 4,
-		rippleMs: 70,
+		rippleMs: 90,
 		// Its panels open first (#4088): the first is away six steps, a tenth of a second, after the press.
 		openMs: 116,
 		reloadMs: 5000,
@@ -137,20 +137,27 @@ export const ARMOUR = {
 		lockMs: 1,
 		launchSpeed: 22,
 		dropMs: 90,
-		fan: 0.35,
+		fan: 0.6,
 		topSpeed: 75,
 		accel: 160,
 		turnDeg: 420,
-		weave: 0.1,
-		weaveNear: 25,
+		// Wide over the road and out to both sides, and hardly under the line: that is the road (#4532).
+		weave: 0.7,
+		weaveTurns: [0.8, 1.2],
+		dip: 0.06,
+		weaveNear: 32,
+		looseMs: 700,
+		dodges: 12,
 		// Longer than the change (#3298): they may outlast the armour, and their rider's stay (`Run.aloft`).
-		lifeMs: 1450,
+		lifeMs: 1750,
 		fuse: 1.7,
+		meets: 1.8,
 		hardpoints: [
-			{ x: -0.5, y: 0.22, z: 0 },
-			{ x: 0.5, y: 0.22, z: 0 },
-			{ x: -0.5, y: 0.08, z: 0 },
-			{ x: 0.5, y: 0.08, z: 0 }
+			// Out of the panels on its two housings (render/city/armourPanels), up and back of its shoulders (#4088).
+			{ x: -0.5, y: 0.5, z: -0.3 },
+			{ x: 0.5, y: 0.5, z: -0.3 },
+			{ x: -0.5, y: 0.4, z: -0.22 },
+			{ x: 0.5, y: 0.4, z: -0.22 }
 		]
 	} as Loose<MissileTuning>,
 	/** How far off the middle of the view one may be to be gone for (degrees), and how far up they leave when they go for one (radians): over the road, not into it. With nothing to go for, `level`: what they drop off the rail, made up. */
