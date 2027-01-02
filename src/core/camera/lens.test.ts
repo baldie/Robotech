@@ -3,8 +3,8 @@ import { begin, openingOf, rulesAt, turned, until } from '../earth/opening.check
 import { openingView } from '../earth/opening';
 import { SHOULDER } from '../onfoot/camera';
 import { CAMERA_NEAR } from '../sdf1';
-import { FOOT_NEAR, HOLD_CLEARANCE } from './hull';
-import { holdClearance, isFootPose, lensNear } from './lens';
+import { CLOSE_NEAR, FOOT_NEAR, HOLD_CLEARANCE } from './hull';
+import { holdClearance, isFootPose, isWalkerPose, lensNear } from './lens';
 
 describe('how near the lens draws (#4331)', () => {
 	it('is a cut’s own while it plays, then that of whoever the eye is back with', () => {
@@ -51,5 +51,13 @@ describe('how near the lens draws (#4331)', () => {
 		expect(holdClearance(isFootPose(pilot))).toBe(HOLD_CLEARANCE.foot);
 		expect(holdClearance(isFootPose(car))).toBe(HOLD_CLEARANCE.foot);
 		expect(holdClearance(isFootPose(craft))).toBe(HOLD_CLEARANCE.craft);
+
+		// Walker near clip and clearance (#4579).
+		const walker = { body: 'craft' as const, progress: 1 };
+		expect(isWalkerPose(walker)).toBe(true);
+		expect(isWalkerPose(craft)).toBe(false);
+		expect(isWalkerPose(pilot)).toBe(false);
+		expect(lensNear(null, false, true)).toBe(CLOSE_NEAR);
+		expect(holdClearance(false, true)).toBe(HOLD_CLEARANCE.close);
 	});
 });

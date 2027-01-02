@@ -33,8 +33,12 @@ import { localeOf, SDF1_HOLD, type Locale } from '../world/locale';
 /** The near clip on foot (m, render/city/footStage): a wall at arm's length must still draw. */
 export const FOOT_NEAR = 0.1;
 
-/** The near clip in Guardian/Battloid (m, #4579): stubbed to CAMERA_NEAR until the fix lands. */
-export const CLOSE_NEAR = CAMERA_NEAR;
+/**
+ * The near clip in Guardian/Battloid in the city (m, #4579): close enough that
+ * a wall behind or beside the machine never slices into a building or forces a
+ * wide fade band that hides the machine. Space keeps CAMERA_NEAR (2.5 m).
+ */
+export const CLOSE_NEAR = 0.5;
 
 /** A closed interior: how far `p` is inside it, metres; negative outside. */
 export interface HullVolume {

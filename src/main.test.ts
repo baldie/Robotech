@@ -2,7 +2,15 @@ import { ScriptTarget, transpileModule } from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { garageDoorGain, tailgateGain } from './core/audio/earthDoors';
 import { spareBaySample } from './core/audio/liftDeck';
-import { boxCaster, CHASE_BOOM, chaseCamera, clipBoom, type ChaseView } from './core/camera/chase';
+import {
+	BOOM_CLIP,
+	boxCaster,
+	CHASE_BOOM,
+	chaseCamera,
+	clipBoom,
+	PADDED_BOOM_CLIP,
+	type ChaseView
+} from './core/camera/chase';
 import {
 	cityHold,
 	floorVolume,
@@ -564,11 +572,11 @@ describe('down and watching a teammate (#3193)', () => {
 	it('uses the watched teammate body for lensNear, last-gate hold clearance and boom cast (#4565)', () => {
 		expect(source).toContain('const watchFoot = !!watchEye && isFootPose(downed?.who?.pose);');
 		expect(source).toContain(
-			'const near = lensNear(shotNear, watchEye ? watchFoot : !!footFrame);'
+			'const near = lensNear(shotNear, watchEye ? watchFoot : !!footFrame, nearClose);'
 		);
 		expect(source).toMatch(/const shotNear = watchEye\s*\?\s*null/);
 		expect(source).toMatch(
-			/keepInHull\(\s*miaView\(seen, miaSeat\),\s*gateHold,\s*holdClearance\(gateFoot\)\s*\)/
+			/keepInHull\(\s*miaView\(seen, miaSeat\),\s*gateHold,\s*holdClearance\(gateFoot, gateClose\)\s*\)/
 		);
 		expect(source).toContain(
 			'const gateHold = openSky && seen === view ? openGroundHold : holdOf(cityNow);'
@@ -1688,6 +1696,10 @@ describe('Earth Alpha Fighter camera floor clamp past 900 m (#4567)', () => {
 			'run',
 			'caps',
 			'clipBoom',
+			'BOOM_CLIP',
+			'PADDED_BOOM_CLIP',
+			'walkerClose',
+			'watchWalker',
 			'fxDt',
 			'keepInHull',
 			'miaProgress',
@@ -1723,6 +1735,10 @@ describe('Earth Alpha Fighter camera floor clamp past 900 m (#4567)', () => {
 			run,
 			{ observer: 'chase' },
 			clipBoom,
+			BOOM_CLIP,
+			PADDED_BOOM_CLIP,
+			false,
+			false,
 			STEP_MS,
 			keepInHull,
 			opts.mia?.progress ?? 0,
