@@ -7,6 +7,7 @@ import {
 	footfallThud,
 	footfallThudAt,
 	gunAim,
+	gunLineAim,
 	landingThud,
 	orbit,
 	pickSeat,
@@ -191,6 +192,38 @@ describe('looking up and down (#546)', () => {
 			const aim = gunAim(pose, stand, { x: 0, y: 0 }, 0.25, { scale: 0.5, firstPerson: true });
 			expect(aim.origin).toEqual(fp.eye);
 			expect(pitchOf(aim.direction)).toBeCloseTo(0.25, 6);
+		}
+	});
+
+	it('gunLineAim puts the reticle on the exact gunAim line at every stand, tilt, heading and zoom (#4580)', () => {
+		const headings = [
+			pose.orientation,
+			{ x: 0, y: 0, z: 0, w: 1 },
+			{ x: 0, y: Math.sin(0.6), z: 0, w: Math.cos(0.6) },
+			{ x: 0, y: -Math.sin(1.1), z: 0, w: Math.cos(1.1) }
+		];
+		const zooms = [
+			undefined,
+			{ scale: 0.5, firstPerson: false },
+			{ scale: 1.5, firstPerson: false },
+			{ scale: 0.5, firstPerson: true }
+		];
+		for (const orientation of headings) {
+			const turned = { ...pose, orientation };
+			for (const stand of [0, 0.5, 1])
+				for (const tilt of [-0.43, 0, 0.3, 0.69])
+					for (const zoom of zooms) {
+						const pt = gunLineAim(turned, stand, tilt, zoom);
+						expect(pt.x).toBeCloseTo(0, 9);
+						if (zoom?.firstPerson) expect(pt.y).toBeCloseTo(0, 9);
+						else expect(pt.y).toBeGreaterThan(0.04);
+						const viaReticle = gunAim(turned, stand, pt, tilt, zoom);
+						const raw = gunAim(turned, stand, null, tilt, zoom);
+						expect(viaReticle.origin).toEqual(raw.origin);
+						expect(viaReticle.direction.x).toBeCloseTo(raw.direction.x, 9);
+						expect(viaReticle.direction.y).toBeCloseTo(raw.direction.y, 9);
+						expect(viaReticle.direction.z).toBeCloseTo(raw.direction.z, 9);
+					}
 		}
 	});
 });
