@@ -72,6 +72,8 @@ interface Open {
 /** `shown`: the marker is up from the start, before the first press says what is in use. */
 export function createMarker(page: Document, shown: boolean): Marker {
 	const layers: Open[] = [];
+	/** Tab was the last thing pressed: the browser is taking the focus round, by way of nothing. */
+	let tabbing = false;
 	const menu = createPadMenu();
 	const edits = createPadEdits();
 
@@ -138,6 +140,7 @@ export function createMarker(page: Document, shown: boolean): Marker {
 			const o = top();
 			if (!o || event.ctrlKey || event.metaKey || event.altKey) return;
 			show(true);
+			tabbing = event.key === 'Tab';
 			o.layer.name?.hold(false);
 			const typing = (event.target as HTMLElement).tagName.toLowerCase() === 'input';
 			const way = WAYS[event.key];
@@ -167,6 +170,7 @@ export function createMarker(page: Document, shown: boolean): Marker {
 	);
 	const pointer = () => {
 		if (!layers.length) return;
+		tabbing = false;
 		layers.at(-1)!.layer.name?.hold(false);
 		show(false);
 	};
@@ -192,9 +196,12 @@ export function createMarker(page: Document, shown: boolean): Marker {
 			const presses = [...menu.poll(pads), ...edits.poll(pads)];
 			const o = top();
 			if (!o) return;
-			if (presses.length) show(true);
+			if (presses.length) {
+				show(true);
+				tabbing = false;
+			}
 			// What a button's removal or a click on nothing left without a selection.
-			if (shown) settle(o);
+			if (shown && !(tabbing && page.activeElement === page.body)) settle(o);
 			const { name, back } = o.layer;
 			for (const press of presses) {
 				// A press that opened or closed a screen is the last one this screen takes.
