@@ -98,7 +98,8 @@ describe('running armour folded into its wheels (#3827)', () => {
 			const run = after(armoured(), 60, input);
 			const pace = speedOf(run.drive!);
 			expect(pace).toBeGreaterThan(sprint ? 14 : 9);
-			const steps = folds(run, input);
+			// Button up through the change: coasts at the armour's speed (#3827; holding sprint pulls away, #4577).
+			const steps = folds(run, STILL);
 			for (const s of steps.filter((q) => inArmour(q.run.drive))) {
 				expect(speedOf(s.run.drive!)).toBeCloseTo(pace, 1);
 				expect(s.run.drive!.vz).toBeCloseTo(0, 1);

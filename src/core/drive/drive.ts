@@ -275,7 +275,7 @@ export const DRIVE: DriveTuning = {
 	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 },
 	air: true,
 	gasButton: true,
-	foldGas: false
+	foldGas: true
 };
 
 /** A car the city parks, as the rules hold it: plain data, by id. */
@@ -537,8 +537,12 @@ export interface Drive extends MovedCar {
 	readonly slide?: BrakeSlide;
 	/** Off the ground on its own speed (#3267), until its wheels are down: they do nothing. Absent: on the ground. */
 	readonly air?: true;
-	/** The Accelerate button was held already as they got in, or as its wheels took over from its armour (#3294): it does nothing till it is let go. Absent: it works. */
+	/** The Accelerate button was held already as they got in, or (under `?foldgas=off`) as its wheels took over from its armour (#3294, #4577): it does nothing till it is let go. Absent: it works. */
 	readonly gasSpent?: true;
+	/** The phone's sprint thumb held through the Cyclone's fold from armour (#4577): drives the bike until eased, braked or handed to Accelerate. Absent: normal controls. */
+	readonly foldGas?: true;
+	/** The brake stick was held already coming out of Cyclone armour (#4577): the brake wins over the button, and wheelie and brake slide wait for a fresh press. Absent: normal controls. */
+	readonly backSpent?: true;
 	/** The Cyclone folded round its rider, or on the way (#2915, ./armour). Absent: never yet this ride. */
 	readonly armour?: Armour;
 	/** The saddle gun's heat (#3270, ./saddleGun). Absent until its first press this ride. */
@@ -598,6 +602,53 @@ export function gasHeld(d: Drive, held: boolean, taken: boolean): Drive {
 	if (spent) next.gasSpent = true;
 	else delete next.gasSpent;
 	return next;
+}
+
+/**
+ * The rider's throttle and brake across the Cyclone's fold from armour (#4577,
+ * replacing #3294's fresh-press wait out of armour; `?foldgas=off` restores it).
+ * Getting into a car or onto the bike (`gotOnto`) still marks a held button
+ * `gasSpent` until let go. With `foldGas` on, Accelerate (or the phone's sprint
+ * thumb) held through the fold pulls as soon as the wheels have the ground, and
+ * a brake held out of armour marks `backSpent` until let go so the brake still
+ * wins and neither wheelie nor brake slide fires by accident.
+ */
+export function foldHands(
+	d: Drive,
+	intent: FootIntent | null,
+	t: Pick<DriveTuning, 'gasButton' | 'foldGas'> = DRIVE
+): { readonly drive: Drive; readonly intent: FootIntent | null } {
+	const holds = holdsWheels(d.armour);
+	if (!t.foldGas) {
+		const held = gasHeld(d, !!intent?.gas, holds);
+		return {
+			drive: held,
+			intent: intent?.gas && held.gasSpent ? { ...intent, gas: false } : intent
+		};
+	}
+	// Boarding still waits for a fresh press; entering armour clears any stale latch.
+	const held = gasHeld(d, holds ? false : !!intent?.gas, false);
+	const back = (intent?.forward ?? 0) <= -BRAKE_OVER;
+	const backSpent = back && (inArmour(held) || !!held.backSpent);
+	// Phone: the sprint thumb held through the fold pulls until eased, braked or handed to Accelerate.
+	const thumb = t.gasButton && engineOn(held) && !!intent?.sprint && !intent?.gas && !back;
+	const foldGas = thumb && (holds || !!held.foldGas);
+	let drive = held;
+	if (foldGas !== !!drive.foldGas || backSpent !== !!drive.backSpent) {
+		const next: { -readonly [K in keyof Drive]: Drive[K] } = { ...drive };
+		if (foldGas) next.foldGas = true;
+		else delete next.foldGas;
+		if (backSpent) next.backSpent = true;
+		else delete next.backSpent;
+		drive = next;
+	}
+	const nextIntent =
+		intent?.gas && drive.gasSpent
+			? { ...intent, gas: false }
+			: foldGas && intent
+				? { ...intent, gas: true }
+				: intent;
+	return { drive, intent: nextIntent };
 }
 
 /** Whether the Accelerate button drives this now (#3294): at its wheel, its engine running and its wheels its own. The phone shows the button by it. */
@@ -1396,11 +1447,13 @@ function stepOnce(
 	// Dry (#2897), its rider still has the bars and the brake; only the engine is gone.
 	const braking = d.dry && intent.forward < 0 && forwardSpeed(d) > 0.5;
 	const lifts = k.bike && t.wheelie;
-	const asked = pedals(intent, t, !!lifts);
+	const canWheelie = !!lifts && (!t.foldGas || (!d.armour?.k && !d.backSpent));
+	const asked = pedals(intent, t, canWheelie);
 	const pedal = off ? (braking ? Math.max(-1, intent.forward) : 0) : asked.pedal;
 	const throttle = free ? 0 : pedal;
 	// The brake slide (#3587): its back wheel loose, or let go and gripping again. In the air it waits.
-	const able = (!off || !!d.dry) && !inArmour(d) && !((d.wheelie ?? 0) > 0);
+	const able =
+		(!off || !!d.dry) && !inArmour(d) && !(t.foldGas && d.backSpent) && !((d.wheelie ?? 0) > 0);
 	const slide =
 		!k.bike || !t.slide
 			? undefined
@@ -1459,8 +1512,8 @@ function stepOnce(
 			? Math.abs(throttle)
 			: 0;
 	// A wheel up (#3235): the front pulled up on the throttle, the back light under the brake.
-	// Not while it is still folding out of its armour.
-	const pulls = !air && !off && asked.floored && !d.armour?.k;
+	// Not while it is still folding out of its armour, nor from a pull held over from it (#4577).
+	const pulls = !air && !off && asked.floored && !d.armour?.k && !(t.foldGas && d.backSpent);
 	const hands = {
 		gas: pulls,
 		pull: pulls ? pulledBack(intent.forward) : 0,

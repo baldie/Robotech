@@ -455,8 +455,8 @@ export function pickGasButton(search: string): boolean {
  * Standard; `?foldgas=off` is the debug kill switch, `sim`: needs a fresh press, as #3294 had it.
  */
 export function pickFoldGas(search: string): boolean {
-	void search;
-	return false;
+	const raw = new URLSearchParams(search).get('foldgas')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {

@@ -10014,9 +10014,10 @@ function drive(
 	const { code, tuning } = kit;
 	const riding = rideAlong(run, code);
 	if (riding) {
-		// The Accelerate button held since before it was the car's (#3294) does nothing until it is let go.
-		const held = code.gasHeld(riding, !!intent?.gas, code.holdsWheels(riding.armour));
-		if (intent?.gas && held.gasSpent) intent = { ...intent, gas: false };
+		// The Accelerate button held since boarding waits for a fresh press (#3294);
+		// held through the Cyclone's fold from armour it pulls away at once (#4577).
+		const { drive: held, intent: hands } = code.foldHands(riding, intent, tuning);
+		intent = hands;
 		// Dry (#4095), a press of it only clicks.
 		const { drive: ride, clicked } = code.tryDry(held, code.asksGas(intent, tuning));
 		const car = kit.cars[ride.id]!;

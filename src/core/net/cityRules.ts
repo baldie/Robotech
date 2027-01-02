@@ -77,6 +77,7 @@ import { clearLine, songRunEnabled } from '../cassette/songRun';
 import {
 	pickCarAir,
 	pickGasButton,
+	pickFoldGas,
 	pickDrive,
 	pickFoot,
 	pickLifts,
@@ -861,6 +862,7 @@ function footRules(
 					tuning: (() => {
 						const air = pickCarAir(search);
 						const gasButton = pickGasButton(search);
+						const foldGas = pickFoldGas(search);
 						const wheelie = !!bike && pickWheelie(search);
 						const skid = !!bike && pickSkid(search);
 						const bootDrop = !!bike && pickBootDrop(search);
@@ -868,12 +870,13 @@ function footRules(
 						const thrown = !!bike && pickThrown(search);
 						const saddleDrop = !!bike && pickSaddleDrop(search);
 						const moves = wheelie || skid || bootDrop || slide || thrown || saddleDrop;
-						return air && gasButton && !moves && !bike
+						return air && gasButton && foldGas && !moves && !bike
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
 									air,
 									gasButton,
+									foldGas,
 									// The Cyclone's wheelie (#3235, #3378; `?wheelie=off`): off, both its wheels stay down.
 									...(wheelie ? { wheelie: WHEELIE } : {}),
 									// Skid into armour (#3372; `?skid=off`): off, it brakes before it stands up.
