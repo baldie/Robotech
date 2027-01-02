@@ -19,7 +19,7 @@
  * Every number in AIM_CONE and AIM_ARC (#929, the gun's own reach, which holds
  * the reticle off the street behind the machine) is a taste guess (pacing).
  */
-import { clamp, cross, sub, type Vec3 } from '../math';
+import { clamp, cross, dot, sub, type Vec3 } from '../math';
 
 export const AIM_CONE = {
 	/** Degrees either side of the view's centre the reticle may go: about the width of a 16:9 screen. */
@@ -164,6 +164,23 @@ export function aimRay(eye: Vec3, target: Vec3, a: AimPoint): { origin: Vec3; di
 			y: forward.y + right.y * a.x + up.y * a.y,
 			z: forward.z + right.z * a.x + up.z * a.y
 		})
+	};
+}
+
+/**
+ * Where a ray along `direction` sits on the aim plane of a camera at `eye`
+ * looking at `target` (world up): the inverse of `aimRay` (#4580).
+ * Null when the direction is not ahead of the camera.
+ */
+export function rayAim(eye: Vec3, target: Vec3, direction: Vec3): AimPoint | null {
+	const forward = unit(sub(target, eye));
+	const along = dot(direction, forward);
+	if (along <= 1e-6) return null;
+	const right = unit(cross({ x: 0, y: 1, z: 0 }, forward));
+	const up = cross(forward, right);
+	return {
+		x: dot(direction, right) / along,
+		y: dot(direction, up) / along
 	};
 }
 
