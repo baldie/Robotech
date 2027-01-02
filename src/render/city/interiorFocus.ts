@@ -7,7 +7,7 @@ import { isFootPose } from '../../core/camera/lens';
 import type { Form } from '../../core/guardian/mode';
 import type { Vec3 } from '../../core/math';
 import type { Pose } from '../../core/net/mp/messages';
-import { lookFrom, PILOT, type Pilot, type PilotTuning } from '../../core/onfoot/pilot';
+import { heightAt, lookFrom, PILOT, type Pilot, type PilotTuning } from '../../core/onfoot/pilot';
 
 /** Human-scale streaming anchor handed to `FootStage.frame`. */
 export interface StreamPoint {
@@ -41,9 +41,25 @@ export function interiorFocusOf(
 	mode: { readonly form: Form; readonly grounded: boolean } | null,
 	tuning: PilotTuning = PILOT
 ): InteriorFocus {
-	// Typed stub (test-first): ignores `watched`, matching pre-#4566 behaviour.
-	void watched;
-	void isFootPose;
+	if (watched) {
+		if (isFootPose(watched)) {
+			const crouch = watched.stance === 'crouch' ? 1 : 0;
+			return {
+				kind: 'foot',
+				x: watched.x,
+				y: watched.y,
+				z: watched.z,
+				headY: watched.y + heightAt(crouch, tuning) - 0.12
+			};
+		}
+		return {
+			kind: 'craft',
+			x: watched.x,
+			y: watched.y,
+			z: watched.z,
+			groundedWalker: watched.form !== 'fighter' && !watched.air
+		};
+	}
 	if (pilot) {
 		return {
 			kind: 'foot',

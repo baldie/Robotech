@@ -321,6 +321,7 @@ import type { Carrier, DepotView } from './render/city/depotView';
 import { pilotHarm } from './core/onfoot/pilotHealth';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
+import { interiorFocusOf } from './render/city/interiorFocus';
 import type { Way } from './render/climb';
 import { beaconFrom } from './render/city/setDown';
 import type { wireBlaster } from './render/blaster.wire';
@@ -6706,7 +6707,11 @@ engine.runRenderLoop(() => {
 		alphaNow = inAlphaNow();
 		showBattloidButton();
 	}
-	if (run.foot && cityNow && rules.foot)
+	// Watching a teammate (#4565, #4566): whether their body is on foot/in a car, for near clip,
+	// hold clearance, and foot-scale interior/door streaming.
+	const watchFoot = !!watchEye && isFootPose(downed?.who?.pose);
+	const watchedPose = watchEye ? (downed?.who?.pose ?? null) : null;
+	if ((run.foot || watchFoot) && cityNow && rules.foot)
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning, ownLivery) ?? null;
 	// The Cyclone's armour lost off the ground (#4089): down with it, and the eye further, to its knees.
 	const fell = cityHere()?.drive?.fell(run, rules, fxClock);
@@ -6831,8 +6836,22 @@ engine.runRenderLoop(() => {
 		climbs
 	);
 	climbs = null;
+	const footPilot = pilotNow && lowered(pilotNow, fell?.eye ?? 0);
+	const streamFocus = interiorFocusOf(
+		watchedPose,
+		footPilot,
+		pose.position,
+		run.mode,
+		rules.foot?.tuning
+	);
 	const footFrame =
-		footStage?.frame(pilotNow && lowered(pilotNow, fell?.eye ?? 0), dt, camZoom, ownEyes) ?? null;
+		footStage?.frame(
+			footPilot,
+			dt,
+			camZoom,
+			ownEyes,
+			watchedPose ? (streamFocus.kind === 'foot' ? streamFocus : null) : undefined
+		) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
 		footFrame && camClipOn && arrivalOver(run.arrival) && !run.intro
@@ -6925,7 +6944,6 @@ engine.runRenderLoop(() => {
 	// The punch-in cut (#1483) is shot in a room: a near plane to suit, as is the opening's look at the
 	// engine (#2913). Watching a teammate (#4565) uses their body's near plane, not the dead player's.
 	// Otherwise the pilot's on foot, or the machine's (#4331).
-	const watchFoot = !!watchEye && isFootPose(downed?.who?.pose);
 	const shotNear = watchEye
 		? null
 		: windowEye && cutEye === windowEye
@@ -6946,22 +6964,22 @@ engine.runRenderLoop(() => {
 	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
 	// A lift opening on the pilot's floor (#867): David's chime, at its doors.
 	for (const chime of footStage?.chimes ?? [])
-		engineSound.film.liftChime(chimeFalloff(chime.d), alarmVoice(chime.at, footView).pan);
+		engineSound.film.liftChime(chimeFalloff(chime.d), alarmVoice(chime.at, listener.ear).pan);
 	// Every building inside (#629): round the Veritech too, standing or flying
-	// low, each drawn whole behind its windows.
-	if (!run.foot && rules.foot && cityNow?.foot?.around)
-		cityNow.foot.around.frame(pose.position.x, pose.position.y, pose.position.z);
+	// low, each drawn whole behind its windows. Watching a teammate (#4566) streams round them.
+	const footStreamed = !!footStage && streamFocus.kind === 'foot';
+	if (!footStreamed && rules.foot && cityNow?.foot?.around)
+		cityNow.foot.around.frame(streamFocus.x, streamFocus.y, streamFocus.z);
 	// The insides round a Veritech standing on the street (#410), built ahead a
 	// slice a frame, so the pilot getting out never waits on one.
 	else if (
-		!run.foot &&
-		run.mode &&
-		run.mode.form !== 'fighter' &&
-		run.mode.grounded &&
+		!footStreamed &&
+		streamFocus.kind === 'craft' &&
+		streamFocus.groundedWalker &&
 		cityNow?.foot
 	) {
 		const stream = cityNow.foot.world.interiors;
-		stream.focus(pose.position.x, pose.position.z);
+		stream.focus(streamFocus.x, streamFocus.z);
 		stream.step(1.5);
 	}
 	// Every building inside (#629): what is drawn and held, for a headless check.
@@ -7720,7 +7738,7 @@ engine.runRenderLoop(() => {
 			})
 			.catch((error: unknown) => console.error('Door sounds could not load', error));
 	}
-	if (run.foot) {
+	if (run.foot || watchFoot) {
 		stepAudio?.warm();
 		doorAudio?.warm();
 	}
