@@ -44,16 +44,15 @@ export function createDowned(
 ): Downed {
 	const watch = createWatch();
 	return {
-		frame: (run, ms, nowMs, dtMs, cast, footCast = null) => {
-			void footCast;
-			return watch.frame({
+		frame: (run, ms, nowMs, dtMs, cast, footCast = null) =>
+			watch.frame({
 				ms,
 				others: ms === null ? [] : mp.remotes(nowMs).filter((r) => aboveHangar(places, r)),
 				up: upIn(run.players, mp.roster),
 				dtMs,
-				cast
-			});
-		},
+				cast,
+				footCast
+			}),
 		get watching() {
 			return watch.who !== null;
 		},

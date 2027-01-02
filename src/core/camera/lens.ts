@@ -16,10 +16,7 @@ export const lensNear = (shot: number | null, onFoot: boolean): number =>
 /** Whether a watched teammate's pose uses on-foot/car camera sizing (near plane and hold clearance). */
 export const isFootPose = (
 	pose: { readonly body: 'craft' | 'pilot'; readonly car?: unknown } | null | undefined
-): boolean => {
-	void pose;
-	return false;
-};
+): boolean => !!pose && (pose.body === 'pilot' || !!pose.car);
 
 /** Hold clearance (m) for the drawn eye: on foot or watching a teammate on foot/in a car, else craft. */
 export const holdClearance = (onFoot: boolean): number =>

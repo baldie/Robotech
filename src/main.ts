@@ -329,7 +329,7 @@ import type { GlassKit } from './render/city/glassView';
 import { wireWindowGlint } from './render/city/windowGlint.wire';
 import { wireScrap } from './render/city/scrap.wire';
 import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
-import { lensNear } from './core/camera/lens';
+import { holdClearance, isFootPose, lensNear } from './core/camera/lens';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
@@ -2950,16 +2950,20 @@ let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
 let boomReach: number | null = null;
 /** The city's solids filed for the boom's cast (#864), made the first frame in each city. */
-let boomCast: { solid: readonly unknown[]; cast: BoomCast } | null = null;
+let boomCast: { solid: readonly unknown[]; cast: BoomCast; footCast: BoomCast } | null = null;
 /** `of`'s, made once a city. */
-function cityCast(of: CityBiome): BoomCast {
-	if (boomCast?.solid !== of.solid)
+function cityCast(of: CityBiome, foot = false): BoomCast {
+	if (boomCast?.solid !== of.solid) {
+		const boxes = boxCaster(of.solid);
+		const hold = holdOf(of);
 		boomCast = {
 			solid: of.solid,
 			// The hold's faces as well as its boxes (#954): the eye keeps the lens's clearance off them.
-			cast: nearestCast(boxCaster(of.solid), hullCast(holdOf(of), HOLD_CLEARANCE.craft))
+			cast: nearestCast(boxes, hullCast(hold, HOLD_CLEARANCE.craft)),
+			footCast: nearestCast(boxes, hullCast(hold, HOLD_CLEARANCE.foot))
 		};
-	return boomCast.cast;
+	}
+	return foot ? boomCast.footCast : boomCast.cast;
 }
 /** The player's Veritech is not drawn: it went with them, and they watch a teammate (#3032). */
 let craftGone = false;
@@ -6531,7 +6535,8 @@ engine.runRenderLoop(() => {
 			miaScreenMs(),
 			performance.now(),
 			dt,
-			camClipOn && joinedCity ? cityCast(joinedCity) : null
+			camClipOn && joinedCity ? cityCast(joinedCity) : null,
+			camClipOn && joinedCity ? cityCast(joinedCity, true) : null
 		) ?? null;
 	// Lost with their Veritech, there is none hanging where it went.
 	const wreckGone = !!watchEye && !run.death.mia?.afoot;
@@ -6892,9 +6897,15 @@ engine.runRenderLoop(() => {
 			document.body.dataset['collapseShot'] = said;
 	}
 	// The punch-in cut (#1483) is shot in a room: a near plane to suit, as is the opening's look at the
-	// engine (#2913). Otherwise the pilot's on foot, or the machine's (#4331).
-	const shotNear = windowEye && cutEye === windowEye ? WINDOW_CUT.near : (openingEye?.near ?? null);
-	const near = lensNear(shotNear, !!footFrame);
+	// engine (#2913). Watching a teammate (#4565) uses their body's near plane, not the dead player's.
+	// Otherwise the pilot's on foot, or the machine's (#4331).
+	const watchFoot = !!watchEye && isFootPose(downed?.who?.pose);
+	const shotNear = watchEye
+		? null
+		: windowEye && cutEye === windowEye
+			? WINDOW_CUT.near
+			: (openingEye?.near ?? null);
+	const near = lensNear(shotNear, watchEye ? watchFoot : !!footFrame);
 	const cam = game.scene.activeCamera;
 	// Only as it changes: a debug viewer (the kit's, a room's) has its own.
 	if (cam && near !== lensAt) {
@@ -8157,6 +8168,8 @@ engine.runRenderLoop(() => {
 		// first, so here it is a no-op unless a camera missed one. Not the debug eyes
 		// (?interior=, ?kit=, ?shotcam=), nor the arrival and launch's composed shots.
 		const miaSeat = footDrawn && seen === footDrawn ? 'foot' : seen === view ? 'craft' : null;
+		const gateFoot =
+			(!!footDrawn && seen === footDrawn) || (!!watchEye && seen === watchEye && watchFoot);
 		const gated =
 			camClipOn &&
 			cityNow &&
@@ -8167,11 +8180,7 @@ engine.runRenderLoop(() => {
 			// The opening's (#2913) are composed too, and lower than a machine's eye may go.
 			seen !== openingEye?.shot &&
 			seen !== regisEye
-				? keepInHull(
-						miaView(seen, miaSeat),
-						holdOf(cityNow),
-						footDrawn && seen === footDrawn ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft
-					)
+				? keepInHull(miaView(seen, miaSeat), holdOf(cityNow), holdClearance(gateFoot))
 				: miaView(seen, miaSeat);
 		// After a hit-stop's held frame (#1604) the eye eases from the held view back onto the sim.
 		const drawn = caughtUp(

@@ -5,6 +5,7 @@
  * the sim never reads it.
  */
 import { clipBoom, type BoomCast, type ChaseView } from '../../camera/chase';
+import { isFootPose } from '../../camera/lens';
 import { add, decay, rotateVector, type Vec3 } from '../../math';
 import type { View } from '../view';
 import type { RemotePlayer } from './client';
@@ -93,7 +94,7 @@ export function createWatch(): Watch {
 		return null;
 	};
 	return {
-		frame({ ms, others, up, dtMs, cast = null }) {
+		frame({ ms, others, up, dtMs, cast = null, footCast = null }) {
 			if (ms === null) seat = null;
 			if (ms === null || ms < WATCH.afterMs) return stop();
 			const them = others.filter((r) => up.has(r.id) && !r.held).sort((a, b) => a.id - b.id);
@@ -122,8 +123,9 @@ export function createWatch(): Watch {
 				up: UP,
 				boomOrientation: { x: 0, y: Math.sin(bearing / 2), z: 0, w: Math.cos(bearing / 2) }
 			};
-			if (!cast) return view;
-			const clipped = clipBoom(view, target, cast, reach, dtMs);
+			const boomCast = isFootPose(pose) ? (footCast ?? cast) : cast;
+			if (!boomCast) return view;
+			const clipped = clipBoom(view, target, boomCast, reach, dtMs);
 			reach = clipped.reach;
 			return clipped.view;
 		},
