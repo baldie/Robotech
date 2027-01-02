@@ -153,7 +153,7 @@ describe('the eye behind them (#3032)', () => {
 		);
 
 		const craft = eyeFor({ body: 'craft' }, { cast: () => 12, footCast: open });
-		expect(length(sub(craft.view.eye, craft.view.target))).toBeLessThan(12);
+		expect(length(sub(craft.view.eye, craft.view.pivot ?? craft.view.target))).toBeLessThan(12);
 	});
 
 	it('keeps the camera behind a pilot on a street and a car on the road, seeing ahead (#4565)', () => {

@@ -481,7 +481,7 @@ import {
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
-import { mountInstruments } from './ui/hud/instruments';
+import { deadDriveState, mountInstruments } from './ui/hud/instruments';
 import { applyReticleScale, OLD_RETICLE_REM, pickReticleScale } from './ui/hud/reticleSize';
 import {
 	hudEdges,
@@ -6816,7 +6816,12 @@ engine.runRenderLoop(() => {
 					// Folding into armour (#2915), the camera goes to its shoulder.
 					armour:
 						driven.armour && rules.drive.code.inArmour(driven)
-							? { k: driven.armour.k, legs: rules.drive.code.ARMOUR.legs, air: !!driven.air }
+							? {
+									k: driven.armour.k,
+									legs: rules.drive.code.ARMOUR.legs,
+									air: !!driven.air,
+									aloft: driven.armour.aloft ?? 0
+								}
 							: undefined
 				}
 			: null
@@ -8902,6 +8907,11 @@ engine.runRenderLoop(() => {
 		blaster: handArmed || saddled,
 		armour: armoured,
 		driving: run.drive?.seat === 'driver',
+		deadDrive: deadDriveState(
+			run.drive,
+			!!run.drive && !!rules.drive?.code.slowEnoughToLeave(run.drive),
+			rules.drive?.tuning.deadBrake ?? true
+		),
 		passenger: run.drive?.seat === 'passenger',
 		bike: !!run.drive && offersBike(run, rules),
 		gasButton: rules.drive?.tuning.gasButton ?? true,
