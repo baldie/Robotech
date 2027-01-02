@@ -874,6 +874,7 @@ function footRules(
 						const slide = !!bike && pickBrakeSlide(search);
 						const thrown = !!bike && pickThrown(search);
 						const saddleDrop = !!bike && pickSaddleDrop(search);
+						const armourHop = !bike || driveCode.pickArmourHop(search);
 						const moves = wheelie || skid || bootDrop || slide || thrown || saddleDrop;
 						return air && gasButton && !moves && !bike
 							? driveCode.DRIVE
@@ -881,6 +882,18 @@ function footRules(
 									...driveCode.DRIVE,
 									air,
 									gasButton,
+									// Cyclone armour immediate landing jumps & air speed cap (#4573; `?armourhop=off`): off, 10 m/s knee bend and uncapped air strafe-jumping.
+									...(armourHop
+										? {}
+										: {
+												classes: {
+													...driveCode.DRIVE.classes,
+													cyclone: {
+														...driveCode.DRIVE.classes.cyclone,
+														armour: driveCode.oldArmourJump(driveCode.ARMOUR)
+													}
+												}
+											}),
 									// The Cyclone's wheelie (#3235, #3378; `?wheelie=off`): off, both its wheels stay down.
 									...(wheelie ? { wheelie: WHEELIE } : {}),
 									// Skid into armour (#3372; `?skid=off`): off, it brakes before it stands up.

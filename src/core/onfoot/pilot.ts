@@ -60,6 +60,13 @@ export interface PilotTuning {
 	accelerate: number;
 	/** Quake (#1008): the air's push, the same way (pm_airaccelerate). */
 	airAccelerate: number;
+	/**
+	 * Loose horizontal speed cap in the air (m/s, #4573): air acceleration may
+	 * carry speed up to this, never past it, while preserving any higher speed
+	 * already carried into the air (e.g. from a Cyclone skid). Absent on foot,
+	 * where strafe-jumping stays uncapped (#1008).
+	 */
+	airCap?: number;
 	/** Quake (#1008): ground friction, per second (pm_friction). */
 	friction: number;
 	/** Quake (#1008): under this speed (m/s) friction takes off a fixed amount, so it stops dead (pm_stopspeed). */
@@ -401,6 +408,7 @@ export function stepPilot(
 			: slides
 				? sliding(vx, vz, dt)
 				: friction(vx, vz, dt, tuning));
+	const beforeAir = air && tuning.airCap !== undefined ? Math.hypot(vx, vz) : 0;
 	({ vx, vz } = accelerate(
 		vx,
 		vz,
@@ -408,6 +416,14 @@ export function stepPilot(
 		wantZ,
 		(air ? tuning.airAccelerate : tuning.accelerate) * dt
 	));
+	if (air && tuning.airCap !== undefined) {
+		const limit = Math.max(tuning.airCap, beforeAir);
+		const now = Math.hypot(vx, vz);
+		if (now > limit) {
+			vx *= limit / now;
+			vz *= limit / now;
+		}
+	}
 
 	// The body turns to face the look as it moves (#657), or with `?strafe=off`
 	// the way it is told to run.
