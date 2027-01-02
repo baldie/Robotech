@@ -31,6 +31,7 @@ import {
 	type PilotTuning
 } from '../onfoot/pilot';
 import type { Slash } from './armBlade';
+import { BOOT_DROP } from './bootDrop';
 import type { Drive } from './drive';
 import type { SkidTuning } from './skid';
 
@@ -80,6 +81,8 @@ export const ARMOUR = {
 		gravity: 30,
 		// Enough to come down on the roof it jumped beside; no friction, so a run carries on.
 		airAccelerate: 1.5,
+		// Loose air speed cap (#4573): 1.5x sprint, so hopping well gains a little without passing the bike; higher speed from a skid is kept.
+		airCap: 24,
 		// No edge stops it: it walks off a roof as it jumped onto it.
 		ledge: Infinity,
 		landFull: 28,
@@ -95,11 +98,11 @@ export const ARMOUR = {
 	 * a three-storey roof's parapet (13.2) and short of a fourth storey (16). A jump, never
 	 * a hover: one burn, from its feet only, and holding past `burnMs` adds nothing.
 	 *
-	 * Down from as fast as `hard` (m/s), its knees take it for `bentMs`, and it walks but
-	 * does not jump till they have. A Scout's claw is up and down in 560 ms, so nobody
-	 * hops on the spot over one for ever.
+	 * Down from as fast as `hard` (m/s, matching `BOOT_DROP.hard`, #4573), its knees take
+	 * it for `bentMs`, and it walks but does not jump till they have. Smaller hops land ready
+	 * immediately; a pack of Scouts still catches somebody hopping in place.
 	 */
-	jump: { burnMs: 530, thrust: 51.5, hard: 10, bentMs: 500 },
+	jump: { burnMs: 530, thrust: 51.5, hard: BOOT_DROP.hard, bentMs: 500 },
 	/**
 	 * Its sprint is a glide just over the ground on its back's jets (#3393), no steps
 	 * taken. It is up once it goes faster than `from` (m/s); the stick let go, it glides
@@ -180,10 +183,17 @@ export const ARMOUR = {
 
 /** `?armourhop=off` (standard on Earth, #4573): `sim`. Off, brings back the old 10 m/s knee bend and uncapped air strafe-jumping. */
 export function pickArmourHop(search: string): boolean {
-	return search === '__stub__';
+	return new URLSearchParams(search).get('armourhop')?.trim().toLowerCase() !== 'off';
 }
 
 export type ArmourTuning = typeof ARMOUR;
+
+/** Legacy Cyclone armour jump rules before #4573 (`?armourhop=off`): 10 m/s knee bend and uncapped air strafe-jumping. */
+export function oldArmourJump(t: ArmourTuning = ARMOUR): ArmourTuning {
+	const legs: PilotTuning = { ...t.legs };
+	delete legs.airCap;
+	return { ...t, legs, jump: { ...t.jump, hard: 10 } };
+}
 
 /** Slots for the missiles in the air: two full upgraded salvos (8 x 2, #3439; fits inside MISSILE_SLOTS = 24). */
 export const ARMOUR_SLOTS = 16;
