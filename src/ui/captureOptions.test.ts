@@ -91,6 +91,15 @@ describe('the options a capture ran with (#2817)', () => {
 		expect(line({ startWave: 6, link })).not.toContain('Wave #');
 	});
 
+	it('names Start with Alpha Fighter, only where a run starts in it (#4509)', () => {
+		const said = 'Start with Alpha Fighter: On (?startalpha=on)';
+		expect(line({ startBiome: 'earth', startAlpha: true })).toContain(said);
+		expect(line({ startBiome: 'earth' })).not.toContain('Alpha');
+		expect(line({ startAlpha: true })).toBe(ALL_DEFAULT);
+		const link = '?biome=earth&at=chase&startalpha=on';
+		expect(line({ startAlpha: true, link })).toContain('startalpha=on');
+	});
+
 	it('lists the other switches in the link, and a run held still', () => {
 		expect(line({ link: '?supplyseed=4294967295&supplydraw=2' })).toBe(
 			'in the link: supplyseed=4294967295, supplydraw=2'

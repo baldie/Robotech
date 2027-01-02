@@ -1,9 +1,20 @@
+import { ScriptTarget, transpileModule } from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { garageDoorGain, tailgateGain } from './core/audio/earthDoors';
 import { spareBaySample } from './core/audio/liftDeck';
 import { CASSETTE, createCassette, playDisc, songOn, takeDisc } from './core/cassette/cassette';
 import type { CassetteSites, Shop } from './core/cassette/sites';
+import {
+	buildingHeight,
+	COLLAPSE_SHAKE,
+	collapseDone,
+	collapseShakeAt,
+	type CollapseClock
+} from './core/city/collapseShake';
+import { footprintOf } from './core/city/ruin';
+import { defaultGrazeTuning } from './core/collision/graze';
 import { box } from './core/collision/proxy';
+import { createShake, kick, settle } from './core/collision/shake';
 import { garageFront } from './core/earth/garage';
 import { townLayout, townSpawn } from './core/earth/town';
 import { truckTail } from './core/earth/trucks';
@@ -12,11 +23,14 @@ import { gunner, SMALL } from './core/net/mp/coop.checks';
 import { record } from './core/net/mp/script.checks';
 import { createSharedRoom } from './core/net/mp/sharedRoom.checks';
 import * as onFoot from './core/onfoot';
-import type { Run, RunRules } from './core/run';
+import { worldJolt } from './core/onfoot/footShake';
+import { clockHeld, endlessRun, quitRun, type Run, type RunRules } from './core/run';
 import { riseOf, SPARE } from './core/spare/spare';
 import { streetView } from './core/guardian/view';
 import { length, sub } from './core/math';
+import { WAVES } from './core/waves/waves';
 import { createCassetteAudio, type SongElement } from './ui/cassetteAudio';
+import { runSoundEnded } from './ui/soundWire';
 import source from './main.ts?raw';
 import spaceRulesSource from './core/net/rules.ts?raw';
 
@@ -1105,5 +1119,284 @@ describe('scoreOffer and retryDue wiring (#3939)', () => {
 
 		expect(source).toContain('const over = scoreOffer.take();');
 		expect(source).toContain('if (earthOverPending && retryReady()) {');
+	});
+});
+
+describe('collapse shake stops under Victory, Run over, and pause (#4564)', () => {
+	function cut(from: string, to: string): string {
+		const start = source.indexOf(from);
+		const end = source.indexOf(to, start);
+		if (start < 0 || end < 0) throw new Error(`main.ts no longer holds "${from}" … "${to}"`);
+		return source.slice(start, end);
+	}
+
+	function buildHarness(state: {
+		run: Run;
+		rules: RunRules;
+		earthEndingOpen?: boolean;
+		paused?: boolean;
+		frozen?: boolean;
+		fxDt?: number;
+	}) {
+		const def = cut(
+			'const collapsing = new Set<number>();',
+			'/** The rocks come loose over the way into the Earth town'
+		);
+		const call = cut(
+			'// A building coming down shakes the view hard nearby (#1869)',
+			'// An air conditioner smashing on the sidewalk'
+		);
+		const code = `
+			${def}
+			let run = init.run;
+			let audioEnded = init.audioEnded;
+			let paused = init.paused;
+			let frozen = init.frozen;
+			let fxDt = init.fxDt;
+			return {
+				collapsing,
+				set(next) {
+					if ('run' in next) run = next.run;
+					if ('audioEnded' in next) audioEnded = next.audioEnded;
+					if ('paused' in next) paused = next.paused;
+					if ('frozen' in next) frozen = next.frozen;
+					if ('fxDt' in next) fxDt = next.fxDt;
+				},
+				frame(ruins, eyeNow) {
+					${call}
+				}
+			};
+		`;
+		const js = transpileModule(code, {
+			compilerOptions: { target: ScriptTarget.ES2022 }
+		}).outputText;
+		const building = {
+			parts: [{ x0: -10, x1: 10, z0: -10, z1: 10, y0: 0, y1: 24 }]
+		};
+		let shake = createShake();
+		let jolts = 0;
+		const graze = {
+			jolt(amp: number) {
+				jolts++;
+				shake = kick(shake, amp);
+			}
+		};
+		const audioEnded = runSoundEnded(state.run, state.rules) || !!state.earthEndingOpen;
+		const fn = new Function(
+			'cityHere',
+			'collapseDone',
+			'collapseShakeAt',
+			'footprintOf',
+			'buildingHeight',
+			'graze',
+			'worldJolt',
+			'init',
+			js
+		) as (
+			cityHere: () => { layout: { buildings: (typeof building)[] } },
+			collapseDoneFn: typeof collapseDone,
+			collapseShakeAtFn: typeof collapseShakeAt,
+			footprintOfFn: typeof footprintOf,
+			buildingHeightFn: typeof buildingHeight,
+			grazeObj: typeof graze,
+			worldJoltFn: typeof worldJolt,
+			init: {
+				run: Run;
+				audioEnded: boolean;
+				paused: boolean;
+				frozen: boolean;
+				fxDt: number;
+			}
+		) => {
+			collapsing: Set<number>;
+			set(next: {
+				run?: Run;
+				audioEnded?: boolean;
+				paused?: boolean;
+				frozen?: boolean;
+				fxDt?: number;
+			}): void;
+			frame(
+				ruins: { collapse(id: number): CollapseClock },
+				eyeNow: { x: number; y: number; z: number }
+			): void;
+		};
+		const harness = fn(
+			() => ({ layout: { buildings: [building] } }),
+			collapseDone,
+			collapseShakeAt,
+			footprintOf,
+			buildingHeight,
+			graze,
+			worldJolt,
+			{
+				run: state.run,
+				audioEnded,
+				paused: state.paused ?? false,
+				frozen: state.frozen ?? false,
+				fxDt: state.fxDt ?? STEP_MS
+			}
+		);
+		return {
+			harness,
+			get jolts() {
+				return jolts;
+			},
+			get shake() {
+				return shake;
+			},
+			resetJolts() {
+				jolts = 0;
+			},
+			kickInitial(amp: number) {
+				shake = kick(shake, amp);
+			},
+			stepSettle(dtMs: number) {
+				shake = settle(shake, dtMs, defaultGrazeTuning.shakeDecay);
+			}
+		};
+	}
+
+	const rules = { waves: WAVES } as unknown as RunRules;
+	const makeRun = (
+		waves: NonNullable<Run['waves']>,
+		extra?: { drive?: Run['drive']; foot?: Run['foot'] }
+	): Run =>
+		({
+			waves,
+			death: { mia: null },
+			drive: extra?.drive ?? null,
+			foot: extra?.foot ?? null
+		}) as unknown as Run;
+
+	const victoryRun = (extra?: { drive?: Run['drive']; foot?: Run['foot'] }) =>
+		makeRun(
+			{
+				wave: 2,
+				phase: 'won',
+				phaseMs: WAVES.victoryMs + 500,
+				over: null,
+				quit: false,
+				endless: false,
+				score: 100
+			} as unknown as NonNullable<Run['waves']>,
+			extra
+		);
+
+	const eye = { x: 20, y: 10, z: 0 };
+
+	it('stops kicking collapse shake under Victory and lets active shake settle to zero', () => {
+		const won = victoryRun();
+		expect(clockHeld(won, rules)).toBe(true);
+		expect(runSoundEnded(won, rules)).toBe(true);
+
+		const ctx = buildHarness({ run: won, rules, fxDt: STEP_MS });
+		// Building 0 was mid-collapse when Victory froze run.clock (fallT stays stuck at 1.0 s).
+		ctx.harness.collapsing.add(0);
+		// Camera was already shaking hard on the last live frame before the stamp landed.
+		ctx.kickInitial(COLLAPSE_SHAKE.max);
+		const frozenRuins = { collapse: (): CollapseClock => ({ rumbleT: null, fallT: 1.0 }) };
+
+		for (let i = 0; i < 300; i++) {
+			ctx.stepSettle(STEP_MS);
+			ctx.harness.frame(frozenRuins, eye);
+		}
+
+		expect(ctx.jolts).toBe(0);
+		expect(ctx.shake.amplitude).toBe(0);
+		// Building stays tracked so choosing "Go for high score" resumes its remaining collapse shake.
+		expect(ctx.harness.collapsing.has(0)).toBe(true);
+	});
+
+	it('stops kicking collapse shake on Pause -> End run (both mid-rumble and mid-fall) and in cars/on foot', () => {
+		const endless = endlessRun(victoryRun());
+		const quit = quitRun(endless);
+		expect(clockHeld(quit, rules)).toBe(true);
+		expect(runSoundEnded(quit, rules)).toBe(true);
+
+		for (const clock of [
+			{ rumbleT: 1.0, fallT: null },
+			{ rumbleT: null, fallT: 1.0 }
+		] as const) {
+			for (const mode of [
+				{},
+				{ drive: { id: 0, x: 20, y: 0, z: 0 } as unknown as Run['drive'] },
+				{ foot: { position: { x: 20, y: 0, z: 0 } } as unknown as Run['foot'] }
+			]) {
+				const run = { ...quit, ...mode } as Run;
+				const ctx = buildHarness({ run, rules, fxDt: STEP_MS });
+				ctx.harness.collapsing.add(0);
+				const frozenRuins = { collapse: (): CollapseClock => clock };
+
+				for (let i = 0; i < 300; i++) {
+					ctx.stepSettle(STEP_MS);
+					ctx.harness.frame(frozenRuins, eye);
+				}
+
+				expect(ctx.jolts).toBe(0);
+				expect(ctx.shake.amplitude).toBe(0);
+			}
+		}
+	});
+
+	it('resumes collapse shake after Victory when the player chooses Go for high score, then clears when done', () => {
+		const won = victoryRun();
+		const ctx = buildHarness({ run: won, rules, fxDt: STEP_MS });
+		ctx.harness.collapsing.add(0);
+		let fallT = 1.0;
+		const ruins = { collapse: (): CollapseClock => ({ rumbleT: null, fallT }) };
+
+		// Held behind Victory: no jolts.
+		ctx.harness.frame(ruins, eye);
+		expect(ctx.jolts).toBe(0);
+
+		// Go for high score lifts the Victory hold: shake resumes.
+		const endless = endlessRun(won);
+		expect(runSoundEnded(endless, rules)).toBe(false);
+		ctx.harness.set({ run: endless, audioEnded: runSoundEnded(endless, rules) });
+		ctx.harness.frame(ruins, eye);
+		expect(ctx.jolts).toBe(1);
+		expect(ctx.shake.amplitude).toBeGreaterThan(0);
+
+		// Once the collapse finishes, the building is removed from `collapsing`.
+		fallT = 10;
+		ctx.resetJolts();
+		ctx.harness.frame(ruins, eye);
+		expect(ctx.jolts).toBe(0);
+		expect(ctx.harness.collapsing.size).toBe(0);
+	});
+
+	it('holds collapse shake during Earth ending, pause, hit-stop, and MIA freeze', () => {
+		const live = endlessRun(victoryRun());
+		const ruins = { collapse: (): CollapseClock => ({ rumbleT: null, fallT: 1.0 }) };
+
+		for (const opts of [
+			{ earthEndingOpen: true },
+			{ paused: true },
+			{ frozen: true },
+			{ fxDt: 0 }
+		]) {
+			const ctx = buildHarness({ run: live, rules, ...opts });
+			ctx.harness.collapsing.add(0);
+			for (let i = 0; i < 60; i++) {
+				ctx.stepSettle(STEP_MS);
+				ctx.harness.frame(ruins, eye);
+			}
+			expect(ctx.jolts).toBe(0);
+			expect(ctx.shake.amplitude).toBe(0);
+		}
+	});
+
+	it('clears collapsing on single-player wholeCity reset and gates adjacent ruin dust timers on ending', () => {
+		const wholeCityStart = source.indexOf('function wholeCity() {');
+		expect(wholeCityStart).toBeGreaterThan(-1);
+		const wholeCityBody = source.slice(wholeCityStart, source.indexOf('\n}', wholeCityStart));
+		expect(wholeCityBody).toContain('collapsing.clear();');
+
+		const ruinBlock = cut(
+			'// The building the pilot is in rumbling (#581): heavier dust, again and again (#806).',
+			"if (import.meta.env.MODE !== 'production') {"
+		);
+		expect(ruinBlock).toContain('!audioEnded');
 	});
 });
