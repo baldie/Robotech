@@ -276,15 +276,13 @@ describe('the Cyclone’s armour and the button (#3294)', () => {
 	};
 	const held = { forward: 1, sprint: true, gas: true };
 
-	it('folded back to wheels with the button held, it waits for a fresh press', () => {
+	it('folded back to wheels with the button held, it pulls away at once (#4577)', () => {
 		const folding = play(armoured(), 1, foot(held, change), earth);
 		const down = play(folding, CHANGE + 60, foot(held), earth);
 		expect(inArmour(down.drive)).toBe(false);
-		expect(down.drive!.boost).toBe(0);
-		const free = play(down, 1, foot({ forward: 1 }), earth);
-		expect(free.drive!.gasSpent).toBeUndefined();
-		const from = forwardSpeed(free.drive!);
-		expect(forwardSpeed(play(free, 60, foot(held), earth).drive!)).toBeGreaterThan(from + 8);
+		expect(down.drive!.gasSpent).toBeUndefined();
+		expect(down.drive!.boost).toBe(1);
+		expect(forwardSpeed(down.drive!)).toBeGreaterThan(20);
 	});
 
 	it('pressed anew once it is more bike than not, it pulls away early, as before', () => {
@@ -302,7 +300,7 @@ describe('the Cyclone’s armour and the button (#3294)', () => {
 			for (const input of [foot({ gas: true }), hands()]) {
 				const run = play(play(riding(speed), 1, hands(change), earth), 180, input, earth);
 				expect(standsArmoured(run.drive), `${speed} m/s`).toBe(true);
-				expect(run.drive!.gasSpent ?? false, `${speed} m/s`).toBe(!!input.foot!()!.gas);
+				expect(run.drive!.gasSpent, `${speed} m/s`).toBeUndefined();
 			}
 	});
 
@@ -313,6 +311,6 @@ describe('the Cyclone’s armour and the button (#3294)', () => {
 		expect(ran.drive!.x - run.drive!.x).toBeGreaterThan(walked.drive!.x - run.drive!.x + 1);
 		const stood = play(run, 60, foot({ gas: true }), earth);
 		expect(stood.drive!.x).toBeCloseTo(run.drive!.x, 1);
-		expect(stood.drive!.gasSpent).toBe(true);
+		expect(stood.drive!.gasSpent).toBeUndefined();
 	});
 });

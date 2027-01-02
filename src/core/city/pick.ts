@@ -450,6 +450,15 @@ export function pickGasButton(search: string): boolean {
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
+/**
+ * Accelerate held through the Cyclone's fold from armour pulls away at once (#4577, David).
+ * Standard; `?foldgas=off` is the debug kill switch, `sim`: needs a fresh press, as #3294 had it.
+ */
+export function pickFoldGas(search: string): boolean {
+	void search;
+	return false;
+}
+
 export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
 	// eslint-disable-next-line robotech/kill-switch-tag -- predates #1434: whether this switch is sim or view is not yet checked

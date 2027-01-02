@@ -176,6 +176,8 @@ export interface DriveTuning {
 	readonly air: boolean;
 	/** The Accelerate button is the throttle (#3294). Off (`?gasbutton=off`): the stick forward is, and the sprint floors it. */
 	readonly gasButton: boolean;
+	/** Accelerate (or the phone's sprint thumb) held through the Cyclone's fold from armour pulls away at once (#4577). Off (`?foldgas=off`): needs a fresh press as #3294 had it. */
+	readonly foldGas: boolean;
 	/** A bike lifts a wheel for its rider's hands (#3235, #3378, standard on Earth since #3731, `?wheelie=off`, ./wheelie). Absent: both stay down. */
 	readonly wheelie?: WheelieTuning;
 	/** The Cyclone folds into armour at any speed, and skids to a stop on its feet (#3372, standard on Earth since #3731, `?skid=off`, ./skid). Absent: it brakes first. */
@@ -272,7 +274,8 @@ export const DRIVE: DriveTuning = {
 	},
 	boost: { accel: 1.7, top: 1.25, rise: 5, fall: 3 },
 	air: true,
-	gasButton: true
+	gasButton: true,
+	foldGas: false
 };
 
 /** A car the city parks, as the rules hold it: plain data, by id. */
