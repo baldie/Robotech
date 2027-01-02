@@ -8,6 +8,8 @@ import {
 	fly,
 	flying,
 	inAir,
+	LEVEL,
+	press,
 	rolledOut,
 	rulesOf,
 	toward
@@ -17,6 +19,7 @@ import { NO_ALPHA_LEVELS, pileCans } from '../earth/alphaPile';
 import { CELLS } from '../earth/cells';
 import { spotFrom } from '../earth/garage';
 import {
+	atHangarDoors,
 	doorBefore,
 	HANGAR_RAID,
 	hangarDoorAt,
@@ -478,5 +481,82 @@ describe('Invid raids on the Alpha Fighter’s hangar (#4369)', () => {
 		const stepped = stepRun({ ...start, scouts: [thief] }, hands(), rules).run;
 		expect(droppedCans(stepped)).toHaveLength(1);
 		expect(stepped.scouts!.find((s) => s.id === 800)?.thief?.carries).toBeUndefined();
+	});
+
+	/** A raid past its warning, the door down. */
+	const BROKEN_IN = {
+		raid: { wave: 1, phase: 'breach', startedAt: 0, breachAt: 0, stolen: 0, banked: 0 },
+		doorSmashedAt: 0
+	} as const;
+	/** One thief on its way in through the broken door. */
+	const comingIn = (id: number): Scout => ({
+		...scoutAt(rules.scouts!.world, doorBefore(hangarAt, 1), hangarAt.yaw + Math.PI, id),
+		guest: true,
+		thief: { phase: 'breach' }
+	});
+
+	it('a thief that spotted a player goes back to its stealing once they have backed off', () => {
+		const inside = placePilot(
+			besideJet(rules, { ...READY, pile: 5 * can, ...BROKEN_IN }),
+			rules,
+			{ ...spotFrom(hangarAt, 0, ALPHA_HANGAR.deep / 2 - 4), y: 0 },
+			hangarAt.yaw
+		);
+		const spotted = runFor(
+			{ ...inside, scouts: [comingIn(720)] },
+			2000,
+			(r) => r.scouts![0]!.alert.state === 'spotted'
+		).run;
+		expect(spotted.scouts![0]!.alert.state).toBe('spotted');
+
+		const backedOff = placePilot(spotted, rules, { x: hiveAt.x + 110, y: 0, z: hiveAt.z }, 0);
+		const after = runFor(backedOff, 15_000, (r) => !!r.alphaHangar?.raid?.stolen).run;
+		expect(after.alphaHangar!.raid!.stolen).toBe(1);
+		expect(pileCans(after.alphaHangar)).toBe(4);
+		const thief = after.scouts!.find((s) => s.id === 720)!;
+		expect(thief.thief).toEqual({ phase: 'flee', carries: true });
+		expect(thief.alert.state).toBe('unaware');
+	}, 30_000);
+
+	it('never touches a parked jet with a pilot sat in it, who can still get out', () => {
+		const empty = { ...READY, pile: 0, ...BROKEN_IN };
+		const start = { ...awayRun(empty), scouts: [comingIn(730)] };
+		const aboard = end(besideJet(rules, empty), fly(besideJet(rules, empty), rules, 50, press()));
+		expect(aboard.foot).toBeNull();
+		// Home again and sat in the stall, with the other player far away: nobody to fight.
+		const sat: Run = { ...aboard, alphaFlight: { phase: 'stall' } };
+		const jet = { ...aboard.alphaHangar!.jet!, by: 'ben', home: true as const };
+		let world = joinWorld(
+			createWorld({ ...start, alphaHangar: { ...empty, jet } }, SOLO),
+			'ben',
+			sat
+		);
+		for (let k = 0; k < 12_000 / STEP_MS; k++)
+			world = stepWorld(
+				world,
+				{ [SOLO]: hands(), ben: hands({ intent: () => LEVEL }) },
+				rules
+			).world;
+		expect(world.alphaHangar!.stage).toBe(3);
+		expect(world.alphaHangar!.jet?.by).toBe('ben');
+		// It found nothing to take, and left.
+		expect(world.scouts!.find((s) => s.id === 730)?.thief?.phase).not.toBe('breach');
+
+		const out = hands({ intent: () => LEVEL, exit: () => true });
+		world = stepWorld(world, { [SOLO]: hands(), ben: out }, rules).world;
+		expect(seatOf(world, 'ben').foot).not.toBeNull();
+	}, 30_000);
+
+	it('opens the shut doors for whoever is at them, warning or not, and keeps them shut otherwise', () => {
+		const calm = { ...READY };
+		const warned = { ...READY, raid: { ...BROKEN_IN.raid, phase: 'warn' as const } };
+		const { x, z } = doorBefore(hangarAt, HANGAR_RAID.doorClear - 1);
+		const at = { x, y: 0, z };
+		const street = { ...doorBefore(hangarAt, 18), y: 0 };
+		expect(hangarDoorState(warned, true, atHangarDoors(hangarAt, at))).toBe('open');
+		expect(hangarDoorState(warned, true, atHangarDoors(hangarAt, street))).toBe('shut');
+		expect(hangarDoorState(calm, true, atHangarDoors(hangarAt, street))).toBe('open');
+		// Over the roof is not at the doors.
+		expect(atHangarDoors(hangarAt, { ...at, y: 40 })).toBe(false);
 	});
 });
