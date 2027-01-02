@@ -7,7 +7,7 @@ import type { StreetSim } from '../city/street';
 import { armoured } from '../earth/armourJump.checks';
 import { riding } from '../earth/armourSkid.checks';
 import { ENFORCER, enforcerAt, FRESH } from '../earth/enforcer';
-import { ENFORCER_FALL, into, outOf } from '../earth/enforcerBody';
+import { CRUSH, ENFORCER_FALL, into, outOf } from '../earth/enforcerBody';
 import { pickCrush } from '../earth/enforcerCrush';
 import { royalAt } from '../earth/royal';
 import { scoutAt, scoutUp, type Scout } from '../earth/scout';
@@ -21,7 +21,15 @@ import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands } from '../players/hands.checks';
 import { createWorld, joinWorld, seatOf, stepWorld } from '../players/world';
-import { applyHit, stepRun, type Run, type RunInput, type RunRules, type RunStep } from '../run';
+import {
+	applyHit,
+	pilotInvincible,
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules,
+	type RunStep
+} from '../run';
 import { buildCityRules } from './cityRules';
 import { jsonUnsafe } from './json.checks';
 import { startRun } from './start';
@@ -39,8 +47,8 @@ const FEET = { x: 140, z: 0 };
 const FAR = at(-420, -300);
 
 /** One killed, `ms` from hitting the ground. */
-function falling(spot = FEET, heading = EAST, ms = 60): Scout {
-	const s = enforcerAt(world, spot, heading, 50);
+function falling(spot = FEET, heading = EAST, ms = 60, id = 50): Scout {
+	const s = enforcerAt(world, spot, heading, id);
 	return {
 		...s,
 		health: { ...s.health, left: 0 },
@@ -133,6 +141,84 @@ describe('a falling Enforcer (#4461)', () => {
 		const steps = play(run, 200);
 		expect(!!end(steps).death.mia).toBe(true);
 		expect(steps.find((s) => s.death?.mia)?.pilotDown).toEqual({ blast: false });
+	});
+
+	it('never kills a whole player when two land together, on foot or on the Cyclone (#4514)', () => {
+		const pair = (gapTicks: number) => [
+			falling(FEET, EAST, 60, 50),
+			falling({ x: FEET.x + 2, z: FEET.z }, EAST, 60 + gapTicks * STEP_MS, 51)
+		];
+		const crashes = (steps: readonly RunStep[]) =>
+			steps.flatMap((s) => s.scouts?.heavy?.crash ?? []).length;
+
+		for (const gap of [0, 1, 10]) {
+			// On foot: both crash, only the first hurts and puts them down, never MIA.
+			const footSteps = play(stood(by(7), pair(gap)), 500);
+			expect(crashes(footSteps), `foot gap=${gap}: both crash`).toBe(2);
+			expect(end(footSteps).death.mia, `foot gap=${gap}: alive`).toBeFalsy();
+			const footHits = footSteps.filter((s) => s.death?.pilot);
+			expect(footHits, `foot gap=${gap}: hurt once`).toHaveLength(1);
+			expect(pilotInvincible(footHits[0]!.run), `foot gap=${gap}: grace active`).toBe(true);
+			expect(harm(end(footSteps)), `foot gap=${gap}: one crush`).toBeCloseTo(CRUSH.pilot, 6);
+
+			// On the Cyclone (standing and riding): thrown once, hurt once, alive.
+			for (const speed of [0, 12]) {
+				const p = by(5, 1);
+				const ride = { ...riding(ON, p.x, p.z, EAST, speed), scouts: pair(gap) };
+				const rideSteps = play(ride, 500);
+				expect(crashes(rideSteps), `bike v=${speed} gap=${gap}: both crash`).toBe(2);
+				expect(end(rideSteps).death.mia, `bike v=${speed} gap=${gap}: alive`).toBeFalsy();
+				const off = rideSteps.filter((s) => s.drive?.thrown);
+				expect(off, `bike v=${speed} gap=${gap}: thrown once`).toHaveLength(1);
+				expect(pilotInvincible(off[0]!.run), `bike v=${speed} gap=${gap}: grace active`).toBe(true);
+				expect(
+					rideSteps.filter((s) => s.death?.pilot),
+					`bike v=${speed} gap=${gap}: hurt once`
+				).toHaveLength(1);
+				expect(harm(end(rideSteps)), `bike v=${speed} gap=${gap}: one crush`).toBeCloseTo(
+					CRUSH.pilot,
+					6
+				);
+			}
+		}
+
+		// Sibling vehicle paths (armour and car): two landing together still take only one hit.
+		for (const gap of [0, 10]) {
+			const p = by(7, 1);
+			const arm = { ...armoured(ON, p.x, p.z, 0), scouts: pair(gap) };
+			const armSteps = play(arm, 500);
+			expect(crashes(armSteps), `armour gap=${gap}: both crash`).toBe(2);
+			expect(arm.drive!.health - end(armSteps).drive!.health, `armour gap=${gap}: one hit`).toBe(1);
+			expect(end(armSteps).death.mia, `armour gap=${gap}: alive`).toBeFalsy();
+
+			const kit = ON.drive!;
+			const parked = kit.cars.find((c) => c.cls === 'car')!;
+			const base = stood(p, pair(gap));
+			const boarded = kit.code.boardCar(
+				{ car: parked, runs: false, seized: true },
+				base.cars,
+				kit.tuning
+			);
+			const drive = { ...boarded, x: p.x, y: p.y, z: p.z, heading: 0, health: 3, dead: false };
+			const foot = kit.code.seatedPilot(base.foot!, drive, kit.code.STILL, ON.foot!.tuning);
+			const inCar: Run = { ...base, drive, foot, footBefore: foot };
+			const carSteps = play(inCar, 500);
+			expect(crashes(carSteps), `car gap=${gap}: both crash`).toBe(2);
+			expect(inCar.drive!.health - end(carSteps).drive!.health, `car gap=${gap}: one hit`).toBe(1);
+			expect(end(carSteps).death.mia, `car gap=${gap}: alive`).toBeFalsy();
+		}
+
+		// Once the short grace window expires, a later Enforcer landing on the still-injured player finishes them.
+		const p = by(5, 1);
+		const first = end(play({ ...riding(ON, p.x, p.z, EAST, 0), scouts: [falling()] }, 2000));
+		expect(first.death.mia).toBeFalsy();
+		expect(pilotInvincible(first)).toBe(false);
+		expect(harm(first)).toBeCloseTo(CRUSH.pilot, 6);
+		const now = first.foot!.position;
+		const second = end(
+			play({ ...first, scouts: [falling({ x: now.x - 5, z: now.z }, EAST, 60, 52)] }, 200)
+		);
+		expect(!!second.death.mia).toBe(true);
 	});
 
 	it('takes one hit off the Cyclone’s armour', () => {
@@ -229,6 +315,25 @@ describe('a falling Enforcer in a shared world (#4461)', () => {
 			expect(hurt).toEqual(under);
 			expect(told.sort()).toEqual(under);
 			for (const id of who) expect(shared.players[id]!.mia).toBeFalsy();
+		}
+	});
+
+	it('never kills a whole player when two land together in a shared world (#4514)', () => {
+		const who = ['ada', 'ben'];
+		for (const gap of [0, 1]) {
+			const pair = [
+				falling(FEET, EAST, 60, 50),
+				falling({ x: FEET.x + 2, z: FEET.z }, EAST, 60 + gap * STEP_MS, 51)
+			];
+			const ada = stood(by(7, 1), pair);
+			const p = by(5, -1);
+			const ben = { ...riding(ON, p.x, p.z, EAST, 0), scouts: pair };
+			let shared = joinWorld(createWorld(ada, 'ada'), 'ben', ben);
+			for (let t = 0; t < 30; t++) shared = stepWorld(shared, { ada: STILL, ben: STILL }, ON).world;
+			for (const id of who) {
+				expect(shared.players[id]!.mia, `${id} gap=${gap}: alive`).toBeFalsy();
+				expect(harm(seatOf(shared, id)), `${id} gap=${gap}: one crush`).toBeCloseTo(CRUSH.pilot, 6);
+			}
 		}
 	});
 });

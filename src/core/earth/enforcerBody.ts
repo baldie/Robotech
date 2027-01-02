@@ -36,7 +36,9 @@ export const CRUSH = {
 	pilot: 0.6,
 	big: 0.6,
 	/** A player is thrown out from under it, this far clear (m). */
-	clear: 0.6
+	clear: 0.6,
+	/** Nothing else hurts a player for this long after one lands on them (ms): two together never kill one who was whole (#4514). */
+	safeMs: 1500
 } as const;
 
 /** Where its body came down, as it stood: its feet, and the way it fell. Plain data. */
