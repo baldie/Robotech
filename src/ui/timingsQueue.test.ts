@@ -121,6 +121,32 @@ describe('sending a session (#3864)', () => {
 		expect(q.waiting).toBe(0);
 	});
 
+	it("a relay from before the chip's speed refuses it: the part goes again without it, and nothing else is lost (#4561)", async () => {
+		// The relay deploys a few minutes after the page (#2602), and holds a part to its own list.
+		const older = (init: RequestInit) => ((init.body as string).includes('"chip":0.') ? 400 : 201);
+		const s = setup(201);
+		s.fetch.mockImplementation((_, init) => Promise.resolve({ status: older(init) }));
+		const q = s.make();
+		const plain = nth(0);
+		const bare = plain.stretches[0]!;
+		q.keep({ ...plain, stretches: [Object.assign({ ...bare }, { chip: 0.31 }), bare] });
+		await q.send();
+		expect(s.sent()).toHaveLength(2);
+		expect(s.sent()[1]).toEqual(JSON.parse(JSON.stringify({ ...plain, stretches: [bare, bare] })));
+		expect(s.wait).toHaveBeenCalledOnce();
+		expect(q.waiting).toBe(0);
+		expect(s.kept.get(TIMINGS_SENT_KEY)).toBe('2026-12-30');
+	});
+
+	it('refused without the chip too, it is dropped: nothing is asked for ever (#4561)', async () => {
+		const s = setup(400);
+		const q = s.make();
+		q.keep(part({ stretches: [Object.assign({ ...part().stretches[0]! }, { chip: 0.31 })] }));
+		await q.send();
+		expect(s.fetch).toHaveBeenCalledTimes(2);
+		expect(q.waiting).toBe(0);
+	});
+
 	it('a full, blocked or broken store on the device loses the part and nothing else', async () => {
 		const full = setup(201, memory(10));
 		const q = full.make();

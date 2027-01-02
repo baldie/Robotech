@@ -48,6 +48,17 @@ describe('reading the sessions (#3864)', () => {
 		expect(lines[1]).not.toMatch(/loaded|again/);
 	});
 
+	it("says the chip's first and slowest speed of the session, in the order played (#4561)", () => {
+		const timed = (chip: number) => Object.assign(stretch(), { chip });
+		const lines = sessionLines([
+			part({ part: 1, stretches: [timed(0.52), timed(0.47)] }),
+			part({ part: 0, stretches: [stretch(), timed(0.31), timed(0.33)] }),
+			part({ id: 'ffffffffffff', day: '2026-12-29', stretches: [stretch()] })
+		]);
+		expect(lines[0]).toContain('chip 0.31 ms at first, 0.52 ms at its slowest');
+		expect(lines[1]).not.toMatch(/chip/);
+	});
+
 	it('copies a day once it is over, once, and drops copies past thirty days', () => {
 		const now = new Date('2026-12-31T00:10:00Z');
 		expect(

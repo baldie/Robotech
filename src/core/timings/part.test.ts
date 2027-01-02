@@ -113,6 +113,17 @@ describe('a part of a session (#3864)', () => {
 		expect(isPart(JSON.parse(said))).toBe(true);
 	});
 
+	it("takes a stretch with the chip's own speed, and one from before it was sent (#4561)", () => {
+		const timed = (chip: unknown) =>
+			part({ stretches: [Object.assign(stretch(), { chip }) as never] });
+		expect(isPart(timed(0.31))).toBe(true);
+		// The fixture's stretch is one from before.
+		expect(stretch()).not.toHaveProperty('chip');
+		expect(isPart(part({ stretches: [stretch()] }))).toBe(true);
+		for (const bad of [-1, Number.NaN, 'Adreno', 'unknown', null, 1e9])
+			expect(isPart(timed(bad)), String(bad)).toBe(false);
+	});
+
 	it("leaves the link's seeds out of a shared world's options", () => {
 		expect(sharedOptions(['hotwire=on', 'cityseed=5', 'supplyseed=7', 'supplydraw=2'])).toEqual([
 			'hotwire=on'
@@ -139,6 +150,7 @@ describe('a part of a session (#3864)', () => {
 					bodies: BODIES,
 					p99: 1234.5,
 					worst: 12345.6,
+					...{ chip: 123.45 },
 					supply: { seed: 2 ** 32 - 1, draw: 999 }
 				})
 			),

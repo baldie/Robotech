@@ -80,6 +80,10 @@ export interface SessionRecorder {
 	frame(intervalMs: number, loopMs: number, renderMs: number, gpuMs: number): boolean;
 	step(clockMs: number, step: object): void;
 	fell(metres: number): void;
+	/** The stretch under way wants the chip timed once more, between frames. */
+	readonly wantsChip: boolean;
+	/** One timing of the chip's fixed sum (render/chipSpeed), ms. */
+	chip(ms: number): void;
 	/** The tab was hidden: its next interval is the time away. */
 	gap(): void;
 	/** The part so far, the stretch under way in it. */
@@ -294,6 +298,8 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 			if (recorder.idle || !(metres <= TIMINGS.fallM)) return;
 			fell = Math.min(fell ?? Infinity, Math.round(metres));
 		},
+		wantsChip: false,
+		chip() {},
 		gap() {
 			settle = SETTLE_FRAMES;
 		},
