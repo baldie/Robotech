@@ -239,6 +239,20 @@ describe('Cyclone armour in a full jump: shots land on the mark from level to 45
 		// No bogus lift from y=10 floor clamp.
 		expect(angleDeg(viewDir, lookFrom(pilot, ARMOUR.legs).dir)).toBeLessThan(0.05);
 		expect(mark.z).toBeCloseTo(28, 2);
+		const shot = traceBlaster(
+			pilot,
+			ARMOUR.legs,
+			worldOf(boxes),
+			null,
+			null,
+			[],
+			1,
+			ARMOUR.gun as BlasterTuning,
+			[],
+			undefined,
+			SHOULDER.aloft
+		);
+		expect(length(sub(shot.to, mark))).toBeLessThan(0.05);
 	});
 });
 

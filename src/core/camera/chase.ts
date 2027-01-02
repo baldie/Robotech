@@ -159,7 +159,9 @@ export interface BoomClip {
  * line to just short of it. In at once, so it never sits inside a wall even
  * for a frame; back out eased, so a row of pillars does not pump it. `held`
  * is last frame's reach, null after a cut (the eye then takes the line as it
- * is). The target and up are the seat's own.
+ * is). The target shifts by the same offset as the eye (#4578), so pulling in
+ * moves the camera closer without swinging the view or magnifying jolts, and
+ * `pivot` keeps `from` so `keepInHull` never marches from a shifted target.
  */
 export function clipBoom(
 	view: ChaseView,
@@ -183,14 +185,24 @@ export function clipBoom(
 			? allowed
 			: allowed - (allowed - held) * decay(dtMs, t.easeOutSeconds);
 	if (reach >= full - 1e-9) return { view, reach: full };
+	const eye = {
+		x: from.x + direction.x * reach,
+		y: from.y + direction.y * reach,
+		z: from.z + direction.z * reach
+	};
+	const sx = eye.x - view.eye.x;
+	const sy = eye.y - view.eye.y;
+	const sz = eye.z - view.eye.z;
 	return {
 		view: {
 			...view,
-			eye: {
-				x: from.x + direction.x * reach,
-				y: from.y + direction.y * reach,
-				z: from.z + direction.z * reach
-			}
+			eye,
+			target: {
+				x: view.target.x + sx,
+				y: view.target.y + sy,
+				z: view.target.z + sz
+			},
+			pivot: view.pivot ?? from
 		},
 		reach
 	};

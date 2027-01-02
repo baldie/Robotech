@@ -29,6 +29,8 @@ export interface CarSeatPose {
 				readonly legs: PilotTuning;
 				/** Off the ground (#3299): the camera stands back. */
 				readonly air?: boolean;
+				/** 0..1: how far back the shoulder camera has eased in a jump, stepped in core (#4578). Absent: eased here from `air`. */
+				readonly aloft?: number;
 		  }
 		| undefined;
 }

@@ -6760,7 +6760,12 @@ engine.runRenderLoop(() => {
 					// Folding into armour (#2915), the camera goes to its shoulder.
 					armour:
 						driven.armour && rules.drive.code.inArmour(driven)
-							? { k: driven.armour.k, legs: rules.drive.code.ARMOUR.legs, air: !!driven.air }
+							? {
+									k: driven.armour.k,
+									legs: rules.drive.code.ARMOUR.legs,
+									air: !!driven.air,
+									aloft: driven.armour.aloft ?? 0
+								}
 							: undefined
 				}
 			: null

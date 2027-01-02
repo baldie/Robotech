@@ -8,6 +8,7 @@
 // pilot in it, seen through their eyes (#634).
 // The insides are streamed round the pilot (core/city/stream) and laid out a
 // slice at a time inside FRAME_MS, so walking down a street never hitches.
+import { ARMOUR_ALOFT_LAG } from '../../core/drive/armour';
 import { BIKE_CAMERA, DRIVE_CAMERA, driveCamera, driveReach } from '../../core/drive/camera';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
@@ -964,7 +965,7 @@ export function createFootStage(
 			// Every box the boom can reach, zoomed out too (#3396).
 			const arm = footReach(tuning, zoom);
 			const boxes = [
-				...met.near(x, z, Math.max(4, arm.reach), y - 2, y + Math.max(5, arm.up)),
+				...met.near(x, z, Math.max(4, arm.reach), y - arm.down, y + Math.max(5, arm.up)),
 				...leaves,
 				...moverBoxes
 			];
@@ -985,7 +986,7 @@ export function createFootStage(
 				const legs = armour && footReach(armour.legs, zoom, SHOULDER.aloft);
 				const round = legs
 					? [
-							...met.near(x, z, Math.max(10, legs.reach), y - 2, y + Math.max(6, legs.up)),
+							...met.near(x, z, Math.max(10, legs.reach), y - legs.down, y + Math.max(6, legs.up)),
 							...leaves,
 							...moverBoxes
 						]
@@ -996,7 +997,14 @@ export function createFootStage(
 				// The pilot's own shoulder camera at its size: what it fires is traced through that.
 				if (armour) {
 					// Off the ground (#3299) it stands further back, for the ground it comes down on.
-					aloft = approach(aloft, armour.air ? 1 : 0, dtMs, armour.air ? 0.3 : 0.2);
+					aloft =
+						armour.aloft ??
+						approach(
+							aloft,
+							armour.air ? 1 : 0,
+							dtMs,
+							armour.air ? ARMOUR_ALOFT_LAG.up : ARMOUR_ALOFT_LAG.down
+						);
 					const further = aloft > 1e-3 ? aloft * SHOULDER.aloft : 0;
 					const over = footCamera(pilot, before, dtMs, armour.legs, round, doorways, further, zoom);
 					camera =
