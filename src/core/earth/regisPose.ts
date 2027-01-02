@@ -62,13 +62,14 @@ export function regisPose(run: Run, rules: RunRules, { who, off }: RegisStage): 
 		const regis: Regis = { ...QUIET, quietMs: 0, restMs: 0, waits: [wait], wave };
 		return { ...staged, scouts: [one, ...rest], regis };
 	}
-	const { ms: lastsMs } = CUES.spotted.lines[0]!;
+	const { ms: lastsMs, clip } = CUES.spotted.lines[0]!;
 	const regis: Regis = {
 		...QUIET,
 		speaks: { who: one.id, moment: 'spotted', line: 0, at: AT, ms: 0, lastsMs },
 		quietMs: 0,
 		restMs: 0,
 		used: { spotted: [0] },
+		lastClip: clip,
 		wave: run.waves?.index ?? -1
 	};
 	return { ...staged, scouts: [{ ...one, alert }], regis };
