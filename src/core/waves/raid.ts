@@ -112,8 +112,12 @@ export const RAID = {
 	street: { back: 130, up: 50 },
 	/** ...counting from this far over the street, metres: it is all the way round once the lead is this low. */
 	low: 20,
-	/** The camera turns from the hole to the lead over this span, ms from the blast. */
-	turn: [900, 2600] as const
+	/** The camera swings from its first stand round onto the follow shot over this far past the hole, metres. */
+	swing: [0, 260] as const,
+	/** The aim eases from the hole onto the lead over the first this many metres inside the hold. */
+	aim: 30,
+	/** The follow eye stays at most this far above the hole's centre, metres: clear of the ceiling girders. */
+	overHole: 8
 } as const;
 
 export type RaidTuning = typeof RAID;
@@ -534,24 +538,29 @@ const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => ({
 });
 
 /**
- * The cutscene's camera at `ms` from the blast: first from down the hold,
- * off to one side and below, on the hole; then, over `turn`, round onto the
- * wave's lead at `lead` (drawn between steps), from behind it on its line to
- * its landing and over it, all the way down; and, as it comes down onto the
- * street (#1033), round to look down that street at it. With the boss's
- * `moment` (#1471, core/waves/flight bossMoment, 0 to 1), the eye pushes in
- * on her along its line, about twice as tight, holds, and pulls back out.
+ * The cutscene's camera: first from down the hold, off to one side (toward the
+ * hold's middle) and below, watching the hole until the lead crosses the wall;
+ * then, driven by how far the lead has flown past the hole (`swing`, #4572),
+ * orbiting smoothly round the lead onto the follow shot behind it on its line
+ * to its landing and over it (capped under the ceiling girders); and, as it
+ * comes down onto the street (#1033), round to look down that street at it.
+ * With the boss's `moment` (#1471, core/waves/flight bossMoment, 0 to 1), the
+ * eye pushes in on her along its line, about twice as tight, holds, and pulls
+ * back out.
  */
 export function raidView(
 	hole: CeilingBreach,
 	to: Vec3,
 	lead: Vec3 | null,
-	ms: number,
+	_ms: number,
 	t: RaidTuning = RAID,
 	moment: number | null = null
 ): { eye: Vec3; target: Vec3 } {
 	const h = hole.heading;
-	const side = { x: -h.z, y: 0, z: h.x };
+	// Stand off to the side toward the hold's middle, away from the adjacent wall and rounded corner.
+	const baseSide = { x: -h.z, y: 0, z: h.x };
+	const sideSign = dot(hole.hole, baseSide) > 0 ? -1 : 1;
+	const side = { x: baseSide.x * sideSign, y: 0, z: baseSide.z * sideSign };
 	const { ahead, side: off, below } = t.vantage;
 	const stand = {
 		x: hole.hole.x + h.x * ahead + side.x * off,
@@ -559,6 +568,12 @@ export function raidView(
 		z: hole.hole.z + h.z * ahead + side.z * off
 	};
 	if (!lead) return { eye: stand, target: hole.hole };
+	// Progress past the wall (#4572): 0 while the lead is still outside, then its distance from the
+	// hole (smoothed over the first 5 m in) so perimeter-street flights never turn the camera back.
+	const rel = sub(lead, hole.hole);
+	const into = dot(rel, h);
+	const dist = Math.hypot(rel.x, rel.y, rel.z);
+	const progress = into <= 0 ? 0 : dist * smoothstep(0, 5, into);
 	const line = { x: to.x - hole.hole.x, y: 0, z: to.z - hole.hole.z };
 	// Down under `to` (#1033, touching down), the eye comes round to the street's
 	// own line, nearest its flight's, and in over it: the rooftops never block the shot.
@@ -568,26 +583,71 @@ export function raidView(
 			? { x: Math.sign(line.x) || 1, z: 0 }
 			: { x: 0, z: Math.sign(line.z) || 1 };
 	const n0 = Math.hypot(line.x, line.z) || 1;
+	const dir0 = { x: line.x / n0, y: 0, z: line.z / n0 };
 	const mix = {
-		x: line.x / n0 + (along.x - line.x / n0) * low,
-		z: line.z / n0 + (along.z - line.z / n0) * low
+		x: dir0.x + (along.x - dir0.x) * low,
+		z: dir0.z + (along.z - dir0.z) * low
 	};
 	const n = Math.hypot(mix.x, mix.z) || 1;
 	const dir = { x: mix.x / n, y: 0, z: mix.z / n };
-	const across = { x: -dir.z, y: 0, z: dir.x };
+	// Lean the follow offset inward toward the hold so a flight along a wall never pushes the eye out.
+	const across0 = { x: -dir0.z, y: 0, z: dir0.x };
+	const acrossSign = dot(across0, h) < 0 ? -1 : 1;
+	const across = { x: -dir.z * acrossSign, y: 0, z: dir.x * acrossSign };
 	const back = t.follow.back + (t.street.back - t.follow.back) * low;
 	const up = t.follow.up + (t.street.up - t.follow.up) * low;
 	const aside = t.follow.side * (1 - low);
 	const behind = {
 		x: lead.x - dir.x * back + across.x * aside,
-		y: lead.y + up,
+		y: Math.min(lead.y + up, hole.hole.y + t.overHole),
 		z: lead.z - dir.z * back + across.z * aside
 	};
-	const k = smoothstep(t.turn[0], t.turn[1], ms);
-	// The aim leaves the hole a little ahead of the eye, so the lead stays framed.
-	const aim = clamp(k * 1.4, 0, 1);
-	const eye = lerp(stand, behind, k);
-	const target = lerp(hole.hole, lead, aim);
+	const k = smoothstep(t.swing[0], t.swing[1], progress);
+	const aim = smoothstep(0, t.aim, progress);
+	const target = aim <= 0 ? hole.hole : aim >= 1 ? lead : lerp(hole.hole, lead, aim);
+	let eye: Vec3;
+	if (k <= 0) {
+		eye = stand;
+	} else if (k >= 1) {
+		eye = behind;
+	} else {
+		// Orbit round `target` in the (h, side) plane so the eye never cuts through the lead.
+		// Pick the swing side once from (hole, to) so a ±π wrap never flips the orbit mid-flight.
+		const follow0 = {
+			x: -dir0.x * t.follow.back + across0.x * acrossSign * t.follow.side,
+			y: 0,
+			z: -dir0.z * t.follow.back + across0.z * acrossSign * t.follow.side
+		};
+		const swingPos = dot(follow0, side) >= 0;
+		const v0 = sub(stand, target);
+		const v1 = sub(behind, target);
+		const h0 = dot(v0, h),
+			s0 = dot(v0, side);
+		const h1 = dot(v1, h),
+			s1 = dot(v1, side);
+		const r0 = Math.hypot(h0, s0);
+		const r1 = Math.hypot(h1, s1);
+		const a0 = Math.atan2(s0, h0);
+		const a1 = Math.atan2(s1, h1);
+		let da = a1 - a0;
+		if (swingPos) {
+			while (da < -Math.PI * 0.5) da += Math.PI * 2;
+			while (da > Math.PI * 1.5) da -= Math.PI * 2;
+		} else {
+			while (da > Math.PI * 0.5) da -= Math.PI * 2;
+			while (da < -Math.PI * 1.5) da += Math.PI * 2;
+		}
+		const a = a0 + da * k;
+		const r = r0 + (r1 - r0) * k;
+		const dy = v0.y + (v1.y - v0.y) * k;
+		const rh = Math.cos(a) * r;
+		const rs = Math.sin(a) * r;
+		eye = {
+			x: target.x + h.x * rh + side.x * rs,
+			y: target.y + dy,
+			z: target.z + h.z * rh + side.z * rs
+		};
+	}
 	// Her moment (#1471): in along the eye's line toward her, and back out.
 	const zoom = momentZoom(moment);
 	return { eye: zoom === 1 ? eye : lerp(lead, eye, zoom), target };
