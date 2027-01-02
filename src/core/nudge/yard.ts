@@ -1,8 +1,8 @@
 /**
  * Mission text in the yard on Earth (#3830): when each line is due, on the sim
- * clock. For whoever has never heard of Protoculture or a Cyclone: pour in a
- * canister of the two they carry (#4330), and, if they still only stand there,
- * get on. With nothing left to pour and none in the tank, find some.
+ * clock. For whoever has never heard of Protoculture or a Cyclone: find a
+ * canister (#4505), pour it in (#4330), and, if they still only stand there,
+ * get on.
  *
  * What the Invid do when the engine starts is theirs to find out: no line hints
  * at it (#2734), and there is none once the yard is over.
@@ -19,8 +19,8 @@ export const YARD_NUDGE = {
 	firstMs: 2000,
 	/** Each line stays up this long. */
 	holdMs: 5000,
-	/** ...but the pour's, which says how (#4330) and is a walk away. */
-	pourMs: 8000,
+	/** ...but the canister's and the pour's, which say how (#4330, #4505) and are a walk away. */
+	howMs: 8000,
 	/** Still not done this long after it went, and it comes back. */
 	againMs: 30_000,
 	/** Fuel in the tank and nobody on it for this long, and they are told to get on. */
@@ -92,7 +92,7 @@ export function stepYard(n: YardNudge, seen: YardSeen, dtMs: number): YardNudge 
 	if (seen.triedDry) return up();
 	if (n.line) {
 		const ms = n.line.ms + dtMs;
-		const holdMs = errand === 'refuel' ? YARD_NUDGE.pourMs : YARD_NUDGE.holdMs;
+		const holdMs = errand === 'board' ? YARD_NUDGE.holdMs : YARD_NUDGE.howMs;
 		return { ...n, line: ms < holdMs ? { ...n.line, ms } : null };
 	}
 	// Still pouring is not standing about.
@@ -103,6 +103,7 @@ export function stepYard(n: YardNudge, seen: YardSeen, dtMs: number): YardNudge 
 /** How long each waits before its first showing. */
 const FIRST: Readonly<Record<Errand, number>> = {
 	fuel: YARD_NUDGE.firstMs,
-	refuel: YARD_NUDGE.firstMs,
+	// The canister in hand, what it is for is said at once.
+	refuel: 0,
 	board: YARD_NUDGE.boardMs
 };

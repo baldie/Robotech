@@ -93,3 +93,118 @@ export function readWorkers(text: string | null, now: Date, code: WorkerCounts):
 			(pulled.length ? `; pulled back inside the limits: ${pulled.join(', ')}` : '')
 	};
 }
+
+// AGY's own allowances (#4512). AGY builds on two: Gemini, and the Claude
+// models it falls back to. When neither can start a job its launcher starts
+// nothing, so dispatch sets AGY's slots to 0 rather than hold a ticket for it.
+// Tower's `usage.json` on `keel-data` carries the percent REMAINING.
+
+export const USAGE_FILE = 'usage.json';
+
+/** The launcher's floors, percent remaining, read from it on 2027-01-02. A job starts only when BOTH its window and its week are at or over the floor. */
+export const AGY_FLOOR_FIVE_HOUR = 15;
+export const AGY_FLOOR_WEEK = 15;
+/** Gemini's week only: when it resets within this long (and has not reset), its floor is lower. */
+export const GEMINI_WEEK_RESET_SOON_MS = 48 * 3_600_000;
+export const GEMINI_WEEK_FLOOR_RESET_SOON = 5;
+/** Used when `usage.json` gives no `stale_after_minutes`. */
+const DEFAULT_STALE_MINUTES = 60;
+
+interface Window {
+	remaining: number;
+	resetsAt: number;
+}
+
+function readWindow(v: unknown): Window | null {
+	if (!isRecord(v)) return null;
+	const remaining = v['remaining_percentage'];
+	const at = typeof v['resets_at'] === 'string' ? Date.parse(v['resets_at']) : NaN;
+	if (typeof remaining !== 'number' || !Number.isFinite(remaining)) return null;
+	return { remaining, resetsAt: at };
+}
+
+/** Whether a window is under its floor now. Unreadable, or past its reset: not low. */
+function windowLow(w: Window | null, floor: number, now: Date): boolean {
+	if (w === null) return false;
+	if (!Number.isNaN(w.resetsAt) && w.resetsAt <= now.getTime()) return false;
+	return w.remaining < floor;
+}
+
+/** Why an allowance cannot start a job, or null when it can (or cannot be told). */
+function lowReason(
+	name: string,
+	five: Window | null,
+	week: Window | null,
+	weekFloor: number,
+	now: Date
+): string | null {
+	const parts: string[] = [];
+	if (windowLow(five, AGY_FLOOR_FIVE_HOUR, now)) {
+		parts.push(`5 h ${five!.remaining}% under ${AGY_FLOOR_FIVE_HOUR}%`);
+	}
+	if (windowLow(week, weekFloor, now)) parts.push(`week ${week!.remaining}% under ${weekFloor}%`);
+	return parts.length ? `${name} ${parts.join(', ')}` : null;
+}
+
+/**
+ * The reason AGY's slots should be 0: the text of `usage.json` says neither
+ * Gemini nor the Claude models can start a job. Null when either can, or when
+ * the file is missing, broken, has no `agy` block or is past its
+ * `stale_after_minutes`: then the pace file's number stands. Pure.
+ */
+export function agyLowReason(text: string | null, now: Date): string | null {
+	if (text === null) return null;
+	let usage: unknown;
+	try {
+		usage = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	if (!isRecord(usage)) return null;
+	const agy = usage['agy'];
+	if (!isRecord(agy)) return null;
+	const stamp = agy['updated_at'] ?? usage['updated_at'];
+	const at = typeof stamp === 'string' ? Date.parse(stamp) : NaN;
+	if (Number.isNaN(at)) return null;
+	const minutes = usage['stale_after_minutes'];
+	const stale =
+		(typeof minutes === 'number' && minutes > 0 ? minutes : DEFAULT_STALE_MINUTES) * 60_000;
+	if (now.getTime() - at > stale) return null;
+
+	const geminiWeek = readWindow(agy['seven_day']);
+	const soon =
+		geminiWeek !== null &&
+		!Number.isNaN(geminiWeek.resetsAt) &&
+		geminiWeek.resetsAt > now.getTime() &&
+		geminiWeek.resetsAt - now.getTime() <= GEMINI_WEEK_RESET_SOON_MS;
+	const gemini = lowReason(
+		'Gemini',
+		readWindow(agy['five_hour']),
+		geminiWeek,
+		soon ? GEMINI_WEEK_FLOOR_RESET_SOON : AGY_FLOOR_WEEK,
+		now
+	);
+	const models = agy['claude_models'];
+	const claude = isRecord(models)
+		? lowReason(
+				'Claude models',
+				readWindow(models['five_hour']),
+				readWindow(models['seven_day']),
+				AGY_FLOOR_WEEK,
+				now
+			)
+		: null;
+	if (gemini === null || claude === null) return null;
+	return `${gemini}; ${claude}`;
+}
+
+/** The workers with AGY at 0 when both its allowances are low, saying when and why. Pure. */
+export function withAgyUsage(workers: Workers, usageText: string | null, now: Date): Workers {
+	const why = agyLowReason(usageText, now);
+	if (why === null || workers.agy === 0) return workers;
+	return {
+		...workers,
+		agy: 0,
+		from: `${workers.from}; AGY set to 0 at ${now.toISOString()}, ${why}`
+	};
+}

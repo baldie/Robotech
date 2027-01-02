@@ -88,16 +88,19 @@ describe('createRegisAudio (#3917)', () => {
 	};
 	it('fetches the opening’s order with no press to play yet, and says when it is in (#4500)', async () => {
 		await make(false).warm(true);
-		expect(fetched).toHaveLength(1);
+		// Her cry as they all turn (#4505) comes after it, and nothing waits for that.
+		expect(fetched[0]).toContain('regis_lost_2');
+		expect(fetched.length).toBeLessThanOrEqual(2);
 	});
 
-	it('fetches the opening’s order alone, then the rest once (#4330)', async () => {
+	it('fetches the opening’s two lines alone (#4330, #4505), then the rest once', async () => {
 		const audio = make();
 		audio.warm(true);
 		audio.warm(true);
 		await settle();
-		expect(fetched).toHaveLength(1);
+		expect(fetched).toHaveLength(2);
 		expect(fetched[0]).toContain('regis_lost_2');
+		expect(fetched[1]).toContain('regis_decoy_1');
 		audio.warm();
 		await vi.waitFor(() => expect(fetched).toHaveLength(71));
 		expect(new Set(fetched).size).toBe(71);

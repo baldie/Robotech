@@ -65,3 +65,10 @@ prints the numbers it used and where they came from.
   numbers in its code (`claude` 4, `agy` 0, `review` 2) and prints why. So
   refresh `changed_at` daily even when nothing changes.
 - With `agy` at 0, every ticket waits its turn for a Claude slot.
+- **AGY's allowances (#4512).** Dispatch also reads `usage.json` on `keel-data`
+  and treats `agy` as 0 when neither Gemini nor the Claude models can start a
+  job: a window under the launcher's floor (15% of the five-hour window and of
+  the week; Gemini's week 5% when it resets within 48 h), not counting a window
+  past its `resets_at`. A missing, broken or stale (`stale_after_minutes`) file
+  leaves the number above alone. The `Workers:` line says when and why. The
+  floors are constants in `tools/autonomy/workers.ts`.
