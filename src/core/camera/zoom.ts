@@ -24,7 +24,12 @@ export const CAMERA_ZOOM = {
 	/** Farthest third-person distance multiplier (1.5x default). */
 	max: 1.5,
 	/** Change per mouse-wheel notch (10% of default distance). */
-	step: 0.1
+	step: 0.1,
+	/**
+	 * Time constant (seconds) for camera zoom changes to glide (#4584):
+	 * settles ~91% in a sixth of a second (~3 tau ≈ 0.21 s). Taste guess (pacing, Taste.md).
+	 */
+	easeSeconds: 0.07
 } as const;
 
 /** Plain view zoom consumed by camera and aim helpers. */
@@ -33,6 +38,16 @@ export interface CameraZoom {
 	readonly scale: number;
 	/** True when scrolled all the way in to first person. */
 	readonly firstPerson: boolean;
+	/**
+	 * Continuous blend into first person (`0` third-person .. `1` first-person, #4584).
+	 * Absent means `firstPerson ? 1 : 0` (immediate, for sim aim rays and tests).
+	 */
+	readonly fp?: number;
+}
+
+/** Eased view zoom kept by the render loop between frames (#4584). */
+export interface EasedCameraZoom extends CameraZoom {
+	readonly fp: number;
 }
 
 /** Full wheel-accumulator state kept by the input layer. */
@@ -70,7 +85,37 @@ export function stepCameraZoom(state: CameraZoomState, notches: number): CameraZ
 	return { pos, scale, firstPerson };
 }
 
+/** Continuous first-person blend (`0`..`1`) of `zoom`. */
+export function fpOf(zoom: CameraZoom | null | undefined): number {
+	return zoom ? (zoom.fp ?? (zoom.firstPerson ? 1 : 0)) : 0;
+}
+
+/** Immediate drawn zoom for cuts (boot, reset, arrival under black). */
+export function drawnCameraZoom(target: CameraZoom | null | undefined): EasedCameraZoom {
+	if (!target) return { scale: CAMERA_ZOOM.default, firstPerson: false, fp: 0 };
+	const fp = fpOf(target);
+	return { scale: target.scale, firstPerson: fp >= 0.5, fp };
+}
+
+/**
+ * Eases the drawn camera zoom toward `target` over `dtMs` (#4584).
+ * Stub mirroring pre-fix immediate snapping for the test-first commit.
+ */
+export function easeCameraZoom(
+	current: EasedCameraZoom | null,
+	target: CameraZoom | null | undefined,
+	dtMs: number,
+	easeSeconds = CAMERA_ZOOM.easeSeconds
+): EasedCameraZoom {
+	void easeSeconds;
+	if (current && dtMs <= 0) return current;
+	return drawnCameraZoom(target);
+}
+
 /** Whether `zoom` sits at the untouched default third-person view. */
 export function isDefaultCameraZoom(zoom: CameraZoom | null | undefined): boolean {
-	return !zoom || (!zoom.firstPerson && Math.abs(zoom.scale - CAMERA_ZOOM.default) <= EPS);
+	return (
+		!zoom ||
+		(fpOf(zoom) <= EPS && !zoom.firstPerson && Math.abs(zoom.scale - CAMERA_ZOOM.default) <= EPS)
+	);
 }

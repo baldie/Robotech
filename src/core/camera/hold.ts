@@ -107,7 +107,14 @@ export function holdEye(hold: Hold, nowMs: number): Vec3 {
 }
 
 /** The view held in space: the chase view's eye replaced, its aim and up eased onto the hole. */
-export function heldView(view: ChaseView, breach: Breach, hold: Hold, nowMs: number): ChaseView {
+export function heldView(
+	view: ChaseView,
+	breach: Breach,
+	hold: Hold,
+	nowMs: number,
+	eyeOffset?: Vec3
+): ChaseView {
+	void eyeOffset;
 	const t = Math.max(0, (nowMs - hold.startMs) / 1000);
 	const w = smoothstep(0, 1, clamp(t / AIM_SECONDS, 0, 1));
 	const target = add(view.target, scale(sub(breach.center, view.target), w));
