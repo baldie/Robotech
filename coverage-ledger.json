@@ -2,10 +2,10 @@
 	"version": 1,
 	"areas": {
 		"boot-and-assets": {
-			"at": "2026-12-31T06:15:47.056Z",
-			"sha": "7de32bbf23e7077c5b900fe1a0962470edaba5a5",
-			"result": "2 filed (#4188, #4189), 0 dropped by verifier, 0 by gate",
-			"scans": 4
+			"at": "2027-01-02T03:31:17.812Z",
+			"sha": "4892cfd348df70695493a82db24f8630b60865d4",
+			"result": "6 filed (#4562, #4563, #4564, #4565, #4566, #4567), 0 dropped by verifier, on Antigravity",
+			"scans": 5
 		},
 		"run-loop": {
 			"at": "2027-01-01T14:57:01.076Z",
