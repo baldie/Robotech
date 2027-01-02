@@ -5,6 +5,7 @@ import { spareBaySample } from './core/audio/liftDeck';
 import { boxCaster, CHASE_BOOM, chaseCamera, clipBoom, type ChaseView } from './core/camera/chase';
 import {
 	cityHold,
+	floorVolume,
 	HOLD_CLEARANCE,
 	holdVolume,
 	hullCast,
@@ -564,7 +565,10 @@ describe('down and watching a teammate (#3193)', () => {
 		);
 		expect(source).toMatch(/const shotNear = watchEye\s*\?\s*null/);
 		expect(source).toMatch(
-			/keepInHull\(\s*miaView\(seen, miaSeat\),\s*holdOf\(cityNow\),\s*holdClearance\(gateFoot\)\s*\)/
+			/keepInHull\(\s*miaView\(seen, miaSeat\),\s*gateHold,\s*holdClearance\(gateFoot\)\s*\)/
+		);
+		expect(source).toContain(
+			'const gateHold = openSky && seen === view ? openGroundHold : holdOf(cityNow);'
 		);
 		expect(source).toContain('watchEye && seen === watchEye && watchFoot');
 		expect(source).toContain('cityCast(joinedCity, true)');
@@ -1468,7 +1472,6 @@ describe('Earth Alpha Fighter camera floor clamp past 900 m (#4567)', () => {
 		const holdOf = (c: { readonly holdVolume: HullVolume } | null | undefined) =>
 			c?.holdVolume ?? earthHold;
 		const shaken = opts.shaken ?? chaseCamera(opts.pose, null, STEP_MS, 0.2);
-		const floorVolumeStub = (floor = 0): HullVolume => ({ depth: (p) => p.y - floor });
 		const run = {
 			arrival: null,
 			intro: null,
@@ -1519,7 +1522,7 @@ describe('Earth Alpha Fighter camera floor clamp past 900 m (#4567)', () => {
 			boxCaster,
 			nearestCast,
 			hullCast,
-			floorVolumeStub,
+			floorVolume,
 			holdOf,
 			HOLD_CLEARANCE,
 			holdClearance,

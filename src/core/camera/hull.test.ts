@@ -4,6 +4,7 @@ import {
 	bunkerVolume,
 	cityHold,
 	cityVolume,
+	floorVolume,
 	HOLD_CLEARANCE,
 	holdVolume,
 	hullCast,
@@ -58,6 +59,40 @@ describe('the hold as a volume (#954)', () => {
 		expect(CAMERA_NEAR).toBeGreaterThan(1.5);
 		expect(HOLD_CLEARANCE.craft).toBeCloseTo(c);
 		expect(HOLD_CLEARANCE.foot).toBeLessThan(1);
+	});
+});
+
+describe('floorVolume (#4567)', () => {
+	const ground = floorVolume();
+	const c = HOLD_CLEARANCE.craft;
+
+	it('measures height over the floor everywhere on plan with no walls or ceiling', () => {
+		expect(ground.depth({ x: 0, y: 12, z: 0 })).toBe(12);
+		expect(ground.depth({ x: 2500, y: 6, z: -2500 })).toBe(6);
+		expect(ground.depth({ x: 1500, y: -3, z: 0 })).toBe(-3);
+		expect(ground.depth({ x: 0, y: 750, z: 0 })).toBe(750);
+		expect(floorVolume(2).depth({ x: 920, y: 5, z: 0 })).toBe(3);
+	});
+
+	it('clamps an eye below ground without pulling x or z back inside town bounds', () => {
+		const target = { x: 1500, y: 6, z: 0 };
+		const low = view({ x: 1500, y: -3.07, z: -23.7 }, target);
+		const solved = keepInHull(low, ground, c);
+		expect(solved.eye.y).toBeGreaterThanOrEqual(c - 1e-6);
+		expect(solved.eye.x).toBeCloseTo(1500, 6);
+		for (const corner of nearCorners(solved, CAMERA_NEAR)) expect(corner.y).toBeGreaterThan(0);
+
+		const high = view({ x: 2500, y: 200, z: -1800 }, { x: 2500, y: 192, z: -1770 });
+		expect(keepInHull(high, ground, c)).toBe(high);
+	});
+
+	it('clips a downward boom against the floor and leaves high or level booms open', () => {
+		const cast = hullCast(ground, c);
+		const hit = cast({ x: 920, y: 6, z: 0 }, { x: 0, y: -0.5, z: -Math.SQRT1_2 }, 32);
+		expect(hit).not.toBeNull();
+		expect(6 - 0.5 * hit!).toBeGreaterThanOrEqual(c - 1e-3);
+		expect(cast({ x: 1500, y: 200, z: 0 }, { x: 0, y: 0.24, z: -0.97 }, 32)).toBeNull();
+		expect(cast({ x: 1500, y: 2.55, z: 0 }, { x: 0, y: 0.243, z: -0.97 }, 32)).toBeNull();
 	});
 });
 
