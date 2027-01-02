@@ -67,6 +67,19 @@ class Counts {
 	}
 }
 
+/** Of a stretch's chip timings, the slowest quarter is left out: a run something else broke into. */
+const CHIP_KEPT = 0.75;
+/**
+ * The chip's speed from a stretch's timings, ms to 0.01. The mean, not the best:
+ * a browser's clock steps by 0.1 ms, a third of one run, and the best of a few
+ * would only say which step it landed on.
+ */
+function chipOf(runs: readonly number[]): number | null {
+	if (!runs.length) return null;
+	const kept = [...runs].sort((a, b) => a - b).slice(0, Math.ceil(runs.length * CHIP_KEPT));
+	return Math.round((kept.reduce((a, b) => a + b, 0) / kept.length) * 100) / 100;
+}
+
 const tenth = (x: number) => Math.round(x * 10) / 10;
 const sameRun = (a: SupplyAt | null = null, b: SupplyAt | null = null) =>
 	a?.seed === b?.seed && a?.draw === b?.draw;
@@ -80,6 +93,10 @@ export interface SessionRecorder {
 	frame(intervalMs: number, loopMs: number, renderMs: number, gpuMs: number): boolean;
 	step(clockMs: number, step: object): void;
 	fell(metres: number): void;
+	/** The stretch under way wants the chip timed once more, between frames. */
+	readonly wantsChip: boolean;
+	/** One timing of the chip's fixed sum (render/chipSpeed), ms. */
+	chip(ms: number): void;
 	/** The tab was hidden: its next interval is the time away. */
 	gap(): void;
 	/** The part so far, the stretch under way in it. */
@@ -127,6 +144,8 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 	let shown = 0;
 	const bodies = new Set<Body>();
 	let fell: number | null = null;
+	let wantsChip = false;
+	const chipRuns: number[] = [];
 
 	// This frame's events, and when each kind last happened up to the frame before: a
 	// long interval is measured as the frame after the one that ran long begins.
@@ -148,10 +167,13 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 		now = busiest = null;
 		bodies.clear();
 		fell = null;
+		wantsChip = false;
+		chipRuns.length = 0;
 	};
 	const stretch = (): Stretch | null => {
 		if (!now || !busiest || playedMs < LEAST_MS) return null;
 		const p5 = interval.at(0.05) as number;
+		const chip = chipOf(chipRuns);
 		return {
 			clock: tenth(from / 1000),
 			seconds: tenth(playedMs / 1000),
@@ -176,7 +198,8 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 			shown,
 			drawn: drawn(),
 			fell,
-			supply: now.supply ?? null
+			supply: now.supply ?? null,
+			...(chip !== null && { chip })
 		};
 	};
 	/** Closes the stretch under way; whether there was one to keep. */
@@ -265,6 +288,7 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 				shown = Math.max(shown, seen.shown);
 				players = Math.max(players, seen.players);
 				nextLook = playedMs + LOOK_MS;
+				wantsChip = true;
 			}
 			interval.add(intervalMs);
 			cpu.add(loopMs);
@@ -293,6 +317,13 @@ export function createSessionRecorder(look: () => PlayLook, drawn: () => string)
 		fell(metres) {
 			if (recorder.idle || !(metres <= TIMINGS.fallM)) return;
 			fell = Math.min(fell ?? Infinity, Math.round(metres));
+		},
+		get wantsChip() {
+			return wantsChip && !recorder.idle && !recorder.covered;
+		},
+		chip(ms) {
+			wantsChip = false;
+			if (ms >= 0) chipRuns.push(ms);
 		},
 		gap() {
 			settle = SETTLE_FRAMES;
