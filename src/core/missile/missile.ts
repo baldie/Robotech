@@ -585,7 +585,7 @@ function widest(m: Missile, away: Away, world: MissileWorld, t: MissileTuning): 
 	// Something between them leaves only the wide ones a chance to go round it.
 	const way = foe && between(m.position, foe);
 	const far = way ? Math.hypot(way.x, way.y, way.z) - t.fuse : 0;
-	const shut = !!way && far > 1 && unit(way) && stopped(world, m.position, way, far) !== null;
+	const shut = !!way && far > 1 && unit(way) && foreseen(world, m.position, way, far) !== null;
 	for (const arc of shut ? ARCS.slice(0, 2) : ARCS) {
 		away(arc, false);
 		if (!lands(m, foe, 0, world, t)) continue;
@@ -636,7 +636,7 @@ function lands(
 			const way = between(g.checked, there ? foe : g.position);
 			// Up to its foe's own body, which may stand against a wall.
 			const far = Math.hypot(way.x, way.y, way.z) - (there ? t.fuse : 0);
-			if (far > 1e-3 && unit(way) && stopped(world, g.checked, way, far) !== null) return false;
+			if (far > 1e-3 && unit(way) && foreseen(world, g.checked, way, far) !== null) return false;
 			copyInto(g.checked, g.position);
 		}
 		if (there) return true;
@@ -660,9 +660,9 @@ function clears(m: Missile, target: Vec3, world: MissileWorld, t: MissileTuning)
 	const speed = Math.hypot(want.x, want.y, want.z);
 	const off = between(m.position, target);
 	const far = Math.min((speed * LOOKS.ms) / 1000, Math.hypot(off.x, off.y, off.z) - t.fuse);
-	if (far <= 1 || !unit(want) || stopped(world, m.position, want, far) === null) return;
+	if (far <= 1 || !unit(want) || foreseen(world, m.position, want, far) === null) return;
 	// No straighter into the same thing, if that is between them.
-	if (unit(off) && stopped(world, m.position, off, far) === null) m.arc *= LOOKS.keeps;
+	if (unit(off) && foreseen(world, m.position, off, far) === null) m.arc *= LOOKS.keeps;
 }
 
 /** Whether `m` has come to `spot`, or gone by it. */
@@ -808,6 +808,17 @@ function stopped(world: MissileWorld, from: Vec3, dir: Vec3, max: number): numbe
 	else if (world.occluders) wall = rayDistance(world.occluders, from, dir, max, 'missile');
 	for (const car of world.cars ?? []) wall = rayBox(car, from, dir, wall ?? max) ?? wall;
 	return wall;
+}
+
+/**
+ * `stopped`, for a look ahead (`lands`, `clears`): against the city's boxes alone, where a
+ * building is its shut shell. Through `way` every curl tried looked in at the doorways and
+ * windows it passed, which plans all that stands in there, in that step.
+ */
+function foreseen(world: MissileWorld, from: Vec3, dir: Vec3, max: number): number | null {
+	if (!world.occluders) return stopped(world, from, dir, max);
+	const wall = rayDistance(world.occluders, from, dir, max, 'missile');
+	return (world.cars ?? []).reduce((w, car) => rayBox(car, from, dir, w ?? max) ?? w, wall);
 }
 
 /** One of theirs met in the air (#4532): which, where both burst, and how far along its step (m). */
