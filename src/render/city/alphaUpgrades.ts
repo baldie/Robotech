@@ -11,7 +11,9 @@ const LOOK = {
 	steel: rgb('#5d646b'),
 	dark: rgb('#2f3338'),
 	plate: rgb('#d9dccf'),
-	trim: rgb('#c9713a')
+	trim: rgb('#c9713a'),
+	/** Its missiles' noses, as in the air (#4532, ../missiles). */
+	nose: rgb('#f0140f')
 } as const;
 
 type Side = -1 | 1;
@@ -55,7 +57,7 @@ const SHAPES: Readonly<Record<AlphaPart, (box: Box, big: boolean) => void>> = {
 					[-0.13, -0.09],
 					[0.13, -0.09]
 				] as const)
-					box([s * x + dx, y + dy, -2.5 + long], [0.07, 0.06, 0.13], LOOK.dark);
+					box([s * x + dx, y + dy, -2.5 + long], [0.07, 0.06, 0.13], LOOK.nose);
 			}
 	},
 	shields(box, big) {

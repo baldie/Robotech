@@ -3297,10 +3297,10 @@ function fire(
 	let marked = false;
 	let blocked = false;
 	// Shells land.
-	const shells: { leftMs: number; at: Vec3 }[] = [];
+	const shells: Shell[] = [];
 	for (const s of roam.shells) {
 		const leftMs = s.leftMs - dtMs;
-		if (leftMs > 0) shells.push({ leftMs, at: s.at });
+		if (leftMs > 0) shells.push({ ...s, leftMs });
 		else blasts.push(s.at);
 	}
 	let { ammo, spent, waitMs, left, bursts, aimFrom, aimTo, target } = roam;

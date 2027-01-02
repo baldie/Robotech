@@ -15,6 +15,7 @@ import type { Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import { struckBy, scoutOut } from '../drive/armourStep';
 import { missileWay } from '../drive/armourWay';
+import { enemyMissiles, intercepted } from '../missile/intercept';
 import {
 	climbOut,
 	levelAt,
@@ -862,6 +863,10 @@ function left(run: Run): Run {
 const SALVOS = ALPHA_PILE.missiles.map((salvo) => ({
 	...MISSILE,
 	salvo,
+	rippleMs: T.salvo.rippleMs,
+	weaveNear: T.salvo.weaveNear,
+	meets: T.salvo.meets,
+	dodges: T.salvo.dodges,
 	lockMs: 1,
 	lockConeDeg: 60,
 	holdConeDeg: 90,
@@ -943,6 +948,7 @@ function fires(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			: [];
 	const first = marks[0] && marks[0].near > cosine(T.salvo.cone) ? marks[0] : undefined;
 	const empty = press && ready && missiles.reloadMs > 0;
+	const incoming = enemyMissiles(run);
 	const flew = stepMissiles(
 		missiles,
 		press,
@@ -954,6 +960,7 @@ function fires(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			target: first?.at ?? null,
 			targetId: first?.id ?? null,
 			share: first ? marks.map((s) => s.id) : [],
+			incoming,
 			foes: (run.scouts ?? []).filter(scoutOut).map((s) => ({
 				id: s.id,
 				at: scoutBody(s).center
@@ -964,7 +971,7 @@ function fires(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	);
 	next = struckBy({ ...next, missiles }, flew.bursts, HITS, rules);
 	const { shots } = shot;
-	return {
+	const flown: RunStep = {
 		...step,
 		run: next,
 		...(shots.length
@@ -983,6 +990,7 @@ function fires(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 				}
 			: {})
 	};
+	return intercepted(flown, incoming, flew.bursts);
 }
 
 // ---- What the rest of the run asks of it ----

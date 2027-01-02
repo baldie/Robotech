@@ -1,13 +1,13 @@
 // The Cyclone's armour sending its missiles (#4088, move 22): it drops its hips and squares
 // its shoulders, the panels on its two housings open, the missiles leave and rock it back, and
 // the panels shut. ./cycloneArmour asks for it, ./cycloneStance poses the body and
-// ./armourPanels draws the panels; how the missiles fly is ../missileCircus.
+// ./armourPanels draws the panels; how the missiles fly is core's (core/missile/missile).
 //
 // Looks only: it reads the salvo as core has it, and nothing reads it back.
 import type { MissileState } from '../../core/missile/missile';
 import { approach } from '../../core/math';
 
-// `view`: `?armoursalvo=off` draws, flies and sounds a salvo as it was before #4088.
+// `view`: `?armoursalvo=off` draws and sounds a salvo as it was before #4088; they fly the same (#4532).
 export const pickArmourSalvo = (search: string): boolean =>
 	new URLSearchParams(search).get('armoursalvo')?.trim().toLowerCase() !== 'off';
 

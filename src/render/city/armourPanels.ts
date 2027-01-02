@@ -36,7 +36,8 @@ const PAINT = {
 	lining: [0.78, 0.13, 0.05],
 	well: [0.015, 0.015, 0.025],
 	body: [0.75, 0.76, 0.78],
-	tip: [0.9, 0.3, 0.04]
+	/** Their noses: the red of those in the air (#4532, ../missiles). */
+	tip: [0.9, 0.008, 0.008]
 } as const;
 const SIDES = 6;
 

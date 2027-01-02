@@ -15,13 +15,19 @@
  *   the intruder happens to be on it. Then the pods take `reloadMs`, and
  *   they do too when leaving the fighter cuts the ripple short.
  * - **The swarm.** Each missile drops off its rail and fans out before its
- *   motor turns it, and weaves a corkscrew of its own about its course that
- *   tightens as it closes: the curving smoke of the show's missile
- *   sequences (the "Itano Circus"), not one straight line.
+ *   motor turns it, at a height and to a side of its own (#4532), then goes
+ *   round its course in a wide curl, the next one the other way round, that
+ *   straightens as it closes: the curving, crossing smoke of the show's missile
+ *   sequences (the "Itano Circus"), not one straight line. How wide is settled
+ *   as it leaves (`widest`): as wide as still lands it on where its foe is then,
+ *   short of any wall, so close in and between houses it goes straighter.
  * - **Landing.** A missile that passes within `fuse` of the intruder bursts
  *   on it (a hit for the damage model, core/combat/damage DAMAGE.missile);
  *   one that meets a building bursts there; one that runs out of motor after
  *   `lifeMs` bursts in the air.
+ *
+ * - **Theirs** (#4532): an enemy missile within `meets` of it on its way bursts
+ *   it, and is gone too (./intercept).
  *
  * - **The dumbfire** (#445): with the bay holding one, a press sends a single
  *   unguided missile straight down the nose instead (core/missile/dumbfire):
@@ -34,16 +40,17 @@
  */
 import { rayBox, type Box } from '../collision/proxy';
 import { rayDistance, type Occluders } from '../world/occlusion';
+import { STEP_MS } from '../loop';
 import type { FlightState } from '../flight/model';
 import { grounded, type ModeState } from '../guardian/mode';
-import { rotateVector, type Quat, type Vec3 } from '../math';
+import { clamp, rotateVector, type Quat, type Vec3 } from '../math';
 import { DUMBFIRE } from './dumbfire';
 
 export const MISSILE = {
 	/** Missiles a press: three from each of the four hardpoints' pods. */
 	salvo: 12,
-	/** Ms between launches in a salvo: the ripple, about half a second for twelve. */
-	rippleMs: 45,
+	/** Ms between launches in a salvo: the ripple, two thirds of a second for twelve, so each arc is seen to start (#4532). */
+	rippleMs: 60,
 	/** Ms from the press until the first leaves, its panels opening (#4088). The fighter's pods have none to open. */
 	openMs: 0,
 	/** Ms from the last launch, or the ripple cut short, until the pods can fire again. */
@@ -63,18 +70,26 @@ export const MISSILE = {
 	/** Ms it falls clear and fans out before the motor lights and it turns. */
 	dropMs: 150,
 	/** How wide the swarm fans as it leaves: up to this, as a fraction of the way ahead. */
-	fan: 0.5,
+	fan: 0.7,
 	/** Metres a second at full burn, and how fast it gets there (m/s²). */
 	topSpeed: 520,
 	accel: 900,
 	/** Degrees a second it can turn once lit. */
 	turnDeg: 220,
-	/** The corkscrew: how far off its course it steers (a fraction of the way ahead)... */
-	weave: 0.45,
+	/** The curl (#4532): how far off its course it steers, at its widest (a fraction of the way ahead)... */
+	weave: 0.75,
 	/** ...and turns a second (each its own, between these). */
-	weaveTurns: [1.2, 2.4],
-	/** Inside this many metres of the target the corkscrew straightens out, so it lands. */
-	weaveNear: 260,
+	weaveTurns: [0.6, 1],
+	/** How much of the curl's lower half it flies: all of it with the sky under it. */
+	dip: 1,
+	/** Inside this many metres of the target the curl straightens out, so it lands. */
+	weaveNear: 300,
+	/** With nothing to home on, the curl is gone by this long after launch (ms): the swarm gathers and flies on together. */
+	looseMs: 1300,
+	/** It flies at where its foe will be as it gets there, but no further on than this (ms). */
+	leadMs: 700,
+	/** How fast its foe may break to either side (m/s) and the curl it leaves on still land it (`widest`). */
+	dodges: 120,
 	/** Ms of motor: past this it bursts where it is. */
 	lifeMs: 4200,
 	/** Metres: a missile this near the intruder bursts on it (its hit sphere and some). */
@@ -129,6 +144,12 @@ export interface Missile {
 	/** Its corkscrew: turns a second, where it starts, and which way. */
 	weaveRate: number;
 	weavePhase: number;
+	/** Fired at nothing, how far down its course (m, from `from`) the spot it was aimed at is, by where its curl is over. 0: aimed at none. */
+	reach: number;
+	/** How much of the curl it flies, 0 to 1: settled as it leaves (`widest`). */
+	arc: number;
+	/** Where its foe was a step back, homing on it: it flies at where that is going (#4532), or was when it went down. Null: none. */
+	seen: Vec3 | null;
 	steps: number;
 }
 
@@ -227,6 +248,8 @@ export interface MissileWorld {
 	 * bursts on whichever it truly meets. Absent: `target` alone (space).
 	 */
 	readonly foes?: readonly MissileFoe[];
+	/** What a salvo with no lock is aimed at (#4532): it curls in on it, and on past. Absent: down the nose. */
+	readonly spot?: Vec3;
 	/** The enemy's missiles in the air (#4532): one of these met bursts both. A Heavy Rocket flies on through them. */
 	readonly incoming?: readonly Incoming[];
 }
@@ -349,6 +372,9 @@ const emptySlot = (gen = 0): Missile => ({
 	on: -1,
 	weaveRate: 0,
 	weavePhase: 0,
+	reach: 0,
+	arc: 0,
+	seen: null,
 	steps: 0
 });
 
@@ -362,7 +388,8 @@ const copyMissile = (m: Missile | SpentMissile): Missile =>
 				velocity: { ...m.velocity },
 				checked: { ...m.checked },
 				course: { ...m.course },
-				from: { ...m.from }
+				from: { ...m.from },
+				seen: m.seen && { ...m.seen }
 			}
 		: emptySlot(m.gen);
 
@@ -426,7 +453,7 @@ export function stepMissiles(
 		state.rippleMs -= dtMs;
 		while (state.queued > 0 && state.rippleMs <= 1e-6) {
 			if (state.salvoDumb) launchDumb(state, craft);
-			else launch(state, craft, t.salvo - state.queued, t, world.share);
+			else launch(state, craft, t.salvo - state.queued, t, world);
 			state.queued--;
 			state.rippleMs += t.rippleMs;
 			launched++;
@@ -436,10 +463,11 @@ export function stepMissiles(
 	} else if (state.reloadMs > 0) state.reloadMs = Math.max(0, state.reloadMs - dtMs);
 	let bursts: Burst[] | null = null;
 	let hits = 0;
+	const taken = new Set<number>();
 	for (let i = 0; i < state.slots.length; i++) {
 		if (!state.slots[i]!.live) continue;
 		const m = own(state, i);
-		const burst = fly(m, world, dtMs, t);
+		const burst = fly(m, world, dtMs, t, taken);
 		if (!burst) continue;
 		m.live = false;
 		(bursts ??= []).push({ ...burst, from: { ...m.from } });
@@ -463,8 +491,9 @@ function launch(
 	craft: FlightState,
 	index: number,
 	t: MissileTuning,
-	share?: readonly number[]
+	world: MissileWorld
 ): void {
+	const { share } = world;
 	const on = state.salvoHoming && share?.length ? leastSentAt(state, share) : state.salvoOn;
 	const m = own(state, state.next);
 	state.next = (state.next + 1) % state.slots.length;
@@ -473,21 +502,14 @@ function launch(
 	const point = t.hardpoints[index % t.hardpoints.length]!;
 	const side = Math.sign(point.x);
 	const q = craft.orientation;
-	rotateInto(spot, q, point.x, point.y, point.z);
-	m.position.x = craft.position.x + spot.x;
-	m.position.y = craft.position.y + spot.y;
-	m.position.z = craft.position.z + spot.z;
+	rotateInto(turned, q, point.x, point.y, point.z);
+	m.position.x = craft.position.x + turned.x;
+	m.position.y = craft.position.y + turned.y;
+	m.position.z = craft.position.z + turned.z;
 	copyInto(m.before, m.position);
 	copyInto(m.checked, m.position);
 	copyInto(m.from, craft.position);
 	rotateInto(m.course, q, 0, 0, 1);
-	// Off the rail: out to its own side and down, fanning; the craft's own way on.
-	rotateInto(spot, q, side * t.fan * (0.25 + 0.75 * rnd()), t.fan * (rnd() - 0.65), 1);
-	const n = Math.hypot(spot.x, spot.y, spot.z);
-	const speed = Math.max(0, craft.speed) + t.launchSpeed;
-	m.velocity.x = (spot.x / n) * speed;
-	m.velocity.y = (spot.y / n) * speed;
-	m.velocity.z = (spot.z / n) * speed;
 	m.live = true;
 	m.gen++;
 	m.age = 0;
@@ -495,9 +517,192 @@ function launch(
 	m.homing = state.salvoHoming;
 	m.on = on;
 	m.dumb = false;
+	// Out its own side, each at a height of its own, high and low by turns (#4532).
+	const pair = Math.floor(index / 2);
+	const rise =
+		(((pair * 0.618034 + (side > 0 ? 0.31 : 0) + 0.12 * rnd()) % 1) - 0.5) * Math.PI * 0.95;
+	const out = side * Math.cos(rise);
+	const up = Math.sin(rise);
+	// As `basis` has it, whose axes point left and down.
+	m.weavePhase = Math.atan2(-up, -out);
 	const [lo, hi] = t.weaveTurns;
-	m.weaveRate = (lo + (hi - lo) * rnd()) * (rnd() < 0.5 ? -1 : 1);
-	m.weavePhase = rnd() * Math.PI * 2;
+	// Over the top or under, every other pair the other way: their trails cross.
+	m.weaveRate = (lo + (hi - lo) * rnd()) * (pair % 2 ? side : -side) * (up < 0 ? -1 : 1);
+	const speed = Math.max(0, craft.speed) + t.launchSpeed;
+	const fans = t.fan * (0.7 + 0.3 * rnd());
+	const away = (arc: number) => {
+		const lift = (up < 0 ? up * t.dip : up) * fans * arc - DROPS * t.fan * t.dip * arc;
+		rotateInto(turned, q, out * fans * arc, lift, 1);
+		const n = Math.hypot(turned.x, turned.y, turned.z);
+		m.arc = arc;
+		m.velocity.x = (turned.x / n) * speed;
+		m.velocity.y = (turned.y / n) * speed;
+		m.velocity.z = (turned.z / n) * speed;
+	};
+	m.seen = null;
+	m.reach = 0;
+	const spot = m.homing ? undefined : world.spot;
+	if (spot) {
+		const way = between(m.from, spot);
+		const far = Math.hypot(way.x, way.y, way.z);
+		if (far > 1 && unit(way)) {
+			copyInto(m.course, way);
+			m.reach = far;
+		}
+	}
+	widest(m, away, world, t);
+}
+
+/** How far down a missile falls off its rail, as a share of the fan. */
+const DROPS = 0.15;
+/** The curls one tries as it leaves (`widest`), widest first. */
+const ARCS = [1, 0.7, 0.45, 0.25, 0.1] as const;
+/** A rehearsal's steps (ms), the run's own, and how many go by between looks for a wall. */
+const REHEARSE = { ms: STEP_MS, look: 6 } as const;
+
+/**
+ * Sends `m` off on the widest curl that lands it (#4532): each is flown through
+ * here at once against where its foe is now and what stands in the
+ * way; straight at it where none does. With nothing to home on, the widest that
+ * meets no wall until its curl is over.
+ */
+function widest(
+	m: Missile,
+	away: (arc: number) => void,
+	world: MissileWorld,
+	t: MissileTuning
+): void {
+	const foe = m.homing
+		? (world.foes?.find((f) => f.id === m.on)?.at ?? world.target)
+		: m.reach
+			? world.spot!
+			: null;
+	const breaks = foe && m.homing ? t.dodges : 0;
+	if (foe && m.homing) m.seen = { x: foe.x, y: foe.y, z: foe.z };
+	for (const arc of ARCS) {
+		away(arc);
+		if (!lands(m, foe, 0, world, t)) continue;
+		// ...and if it breaks to either side as it comes.
+		if (!breaks || (lands(m, foe, breaks, null, t) && lands(m, foe, -breaks, null, t))) return;
+	}
+	away(0);
+}
+
+/**
+ * Whether `m`, as it leaves, comes to `mark` the first time it gets there, going across its
+ * way at `dodges` m/s, with nothing solid of `world` in between. No `mark`: gets through its curl.
+ */
+function lands(
+	m: Missile,
+	mark: Vec3 | null,
+	dodges: number,
+	world: MissileWorld | null,
+	t: MissileTuning
+): boolean {
+	const g = copyMissile(m);
+	const foe = mark && { ...mark };
+	const flat = Math.hypot(m.course.x, m.course.z) || 1;
+	const [right, back] = [m.course.z / flat, -m.course.x / flat];
+	let best = Infinity;
+	const dt = REHEARSE.ms / 1000;
+	const until = foe ? t.lifeMs : t.looseMs;
+	const solid = !!world && (!!world.occluders || !!world.way || !!world.cars?.length);
+	for (let k = 1; k * REHEARSE.ms <= until; k++) {
+		g.age += REHEARSE.ms;
+		if (foe) {
+			foe.x += right * dodges * dt;
+			foe.z += back * dodges * dt;
+		}
+		copyInto(g.before, g.position);
+		steer(g, foe, REHEARSE.ms, t);
+		g.position.x += g.velocity.x * dt;
+		g.position.y += g.velocity.y * dt;
+		g.position.z += g.velocity.z * dt;
+		const there = !!foe && closest(g.before, g.position, foe) <= t.fuse;
+		if (solid && (there || k % REHEARSE.look === 0)) {
+			const way = between(g.checked, there ? foe : g.position);
+			// Up to its foe's own body, which may stand against a wall.
+			const far = Math.hypot(way.x, way.y, way.z) - (there ? t.fuse : 0);
+			if (far > 1e-3 && unit(way) && stopped(world, g.checked, way, far) !== null) return false;
+			copyInto(g.checked, g.position);
+		}
+		if (there) return true;
+		if (!foe) continue;
+		// Gone by it: coming round again is no way to land.
+		const far = Math.hypot(foe.x - g.position.x, foe.y - g.position.y, foe.z - g.position.z);
+		if (far > best + t.fuse) return false;
+		best = Math.min(best, far);
+	}
+	return !foe;
+}
+
+/** Whether `m` has come to `spot`, or gone by it. */
+function passed({ position: p, velocity: v }: Missile, spot: Vec3, near: number): boolean {
+	const way = between(p, spot);
+	return Math.hypot(way.x, way.y, way.z) < near || way.x * v.x + way.y * v.y + way.z * v.z < 0;
+}
+
+/** Turns a lit missile's velocity: toward `target`, or on down its course, by way of its curl. */
+function steer(m: Missile, target: Vec3 | null, dtMs: number, t: MissileTuning): void {
+	if (m.age <= t.dropMs) {
+		if (m.homing && target) m.seen = { x: target.x, y: target.y, z: target.z };
+		return;
+	}
+	const dt = dtMs / 1000;
+	const speed = Math.min(
+		t.topSpeed,
+		Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z) + t.accel * dt
+	);
+	// Where it wants to go: the target, or on down its course.
+	let near = 1;
+	if (m.homing && target) {
+		const far = Math.hypot(
+			target.x - m.position.x,
+			target.y - m.position.y,
+			target.z - m.position.z
+		);
+		near = Math.min(1, far / t.weaveNear);
+		// At where it will be by then, as it goes now.
+		const ahead = m.seen ? Math.min(t.leadMs, (1000 * far) / Math.max(1, speed)) / dtMs : 0;
+		const s = (m.seen ??= { x: target.x, y: target.y, z: target.z });
+		want.x = target.x + (target.x - s.x) * ahead - m.position.x;
+		want.y = target.y + (target.y - s.y) * ahead - m.position.y;
+		want.z = target.z + (target.z - s.z) * ahead - m.position.z;
+		copyInto(s, target);
+		unit(want);
+	} else {
+		copyInto(want, m.course);
+		near = Math.max(0, 1 - m.age / t.looseMs);
+		if (m.on < 0 && !m.homing) near = Math.min(near, gather(m, t));
+	}
+	// The curl about that line, straightening as it closes.
+	if (!basis(want)) near = 0;
+	const angle = m.weavePhase + 2 * Math.PI * m.weaveRate * (m.age / 1000);
+	const swing = t.weave * m.arc * near;
+	const aside = Math.cos(angle) * swing;
+	const down = Math.sin(angle) * swing * (Math.sin(angle) > 0 ? t.dip : 1);
+	want.x += across.x * aside + over.x * down;
+	want.y += across.y * aside + over.y * down;
+	want.z += across.z * aside + over.z * down;
+	unit(want);
+	turnToward(m.velocity, want, ((t.turnDeg * Math.PI) / 180) * dt, speed);
+}
+
+/**
+ * `want`, for one fired at nothing: back to the line it was fired down, a way
+ * ahead of it. How much of its curl is left: none by the spot it was aimed at.
+ */
+function gather(m: Missile, t: MissileTuning): number {
+	const { course: c, from, position: p, reach } = m;
+	const gone = (p.x - from.x) * c.x + (p.y - from.y) * c.y + (p.z - from.z) * c.z;
+	const left = reach - gone;
+	// At the spot itself while it is ahead; past it, on down the line.
+	const along = gone + (reach && left > t.fuse ? Math.min(left, t.weaveNear) : t.weaveNear);
+	want.x = from.x + c.x * along - p.x;
+	want.y = from.y + c.y * along - p.y;
+	want.z = from.z + c.z * along - p.z;
+	unit(want);
+	return reach ? clamp(left / t.weaveNear, 0, 1) : 1;
 }
 
 /** A dumbfire leaves the centreline, straight down the nose: no fan, no weave (#445). */
@@ -507,10 +712,10 @@ function launchDumb(state: MissileState, craft: FlightState): void {
 	state.launched++;
 	const q = craft.orientation;
 	const p = DUMBFIRE.hardpoint;
-	rotateInto(spot, q, p.x, p.y, p.z);
-	m.position.x = craft.position.x + spot.x;
-	m.position.y = craft.position.y + spot.y;
-	m.position.z = craft.position.z + spot.z;
+	rotateInto(turned, q, p.x, p.y, p.z);
+	m.position.x = craft.position.x + turned.x;
+	m.position.y = craft.position.y + turned.y;
+	m.position.z = craft.position.z + turned.z;
 	copyInto(m.before, m.position);
 	copyInto(m.checked, m.position);
 	copyInto(m.from, craft.position);
@@ -528,6 +733,9 @@ function launchDumb(state: MissileState, craft: FlightState): void {
 	m.dumb = true;
 	m.weaveRate = 0;
 	m.weavePhase = 0;
+	m.reach = 0;
+	m.arc = 0;
+	m.seen = null;
 }
 
 /** Mulberry32 (core/breach/random) on one module seed: no closure per missile. */
@@ -557,13 +765,75 @@ function copyInto(into: Vec3, from: Vec3) {
 }
 
 // Scratch, reused every step.
-const spot = vec();
+const turned = vec();
 const want = vec();
 const across = vec();
 const over = vec();
 
+/** How far along unit `dir` from `from` (m) something solid stops a missile; null with nothing within `max`. */
+function stopped(world: MissileWorld, from: Vec3, dir: Vec3, max: number): number | null {
+	let wall: number | null = null;
+	if (world.way) wall = world.way(from, dir, max);
+	else if (world.occluders) wall = rayDistance(world.occluders, from, dir, max, 'missile');
+	for (const car of world.cars ?? []) wall = rayBox(car, from, dir, wall ?? max) ?? wall;
+	return wall;
+}
+
+/** One of theirs met in the air (#4532): which, where both burst, and how far along its step (m). */
+interface Meeting {
+	readonly which: number;
+	readonly at: Vec3;
+	readonly along: number;
+}
+
+/**
+ * The first of theirs `m` came within `meets` of this step (#4532), each moving
+ * as it goes: so two that close fast never step through one another. None that
+ * is `taken`, past the `wall` it ran into, or with something solid between.
+ */
+function meeting(
+	m: Missile,
+	world: MissileWorld,
+	incoming: readonly Incoming[],
+	taken: ReadonlySet<number>,
+	wall: number | null,
+	meets: number
+): Meeting | null {
+	const far = Math.hypot(
+		m.position.x - m.before.x,
+		m.position.y - m.before.y,
+		m.position.z - m.before.z
+	);
+	let first: Meeting | null = null;
+	for (let i = 0; i < incoming.length; i++) {
+		if (taken.has(i)) continue;
+		const o = incoming[i]!;
+		// From theirs to ours, as the step begins and as it ends.
+		const a = between(o.before, m.before);
+		const b = between(o.at, m.position);
+		if (closest(a, b, ORIGIN) > meets) continue;
+		const k = nearestShare(a, b, ORIGIN);
+		const along = far * k;
+		if ((wall !== null && along > wall) || (first && along >= first.along)) continue;
+		const mine = mix(m.before, m.position, k);
+		const theirs = mix(o.before, o.at, k);
+		const gap = between(mine, theirs);
+		const apart = Math.hypot(gap.x, gap.y, gap.z);
+		if (apart > 1e-3 && unit(gap) && stopped(world, mine, gap, apart) !== null) continue;
+		first = { which: i, at: mix(mine, theirs, 0.5), along };
+	}
+	return first;
+}
+
 /** One step of one missile's flight; the burst, if it met something. */
-function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): Burst | null {
+function fly(
+	m: Missile,
+	world: MissileWorld,
+	dtMs: number,
+	t: MissileTuning,
+	/** Those of `world.incoming` another has met already this step. */
+	taken: Set<number>
+): Burst | null {
 	const dt = dtMs / 1000;
 	m.age += dtMs;
 	m.steps++;
@@ -575,6 +845,8 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 		target = null;
 		if (m.homing) {
 			for (const f of foes) if (f.id === m.on) target = f.at;
+			// Gone: on to where it last was, and whoever is there, then on down its line (#4532).
+			if (!target && m.seen && !passed(m, m.seen, t.fuse)) target = m.seen;
 			if (!target) {
 				m.homing = false;
 				copyInto(want, m.velocity);
@@ -591,50 +863,30 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 		m.velocity.x = m.course.x * speed;
 		m.velocity.y = m.course.y * speed;
 		m.velocity.z = m.course.z * speed;
-	} else if (m.age > t.dropMs) {
-		speed = Math.min(t.topSpeed, speed + t.accel * dt);
-		// Where it wants to go: the target, or on down its course.
-		let near = 1;
-		if (m.homing && target) {
-			want.x = target.x - m.position.x;
-			want.y = target.y - m.position.y;
-			want.z = target.z - m.position.z;
-			const d = Math.hypot(want.x, want.y, want.z);
-			near = Math.min(1, d / t.weaveNear);
-			unit(want);
-		} else copyInto(want, m.course);
-		// The corkscrew about that line, straightening as it closes.
-		if (!basis(want)) near = 0;
-		const angle = m.weavePhase + 2 * Math.PI * m.weaveRate * (m.age / 1000);
-		const swing = t.weave * near;
-		want.x += (Math.cos(angle) * across.x + Math.sin(angle) * over.x) * swing;
-		want.y += (Math.cos(angle) * across.y + Math.sin(angle) * over.y) * swing;
-		want.z += (Math.cos(angle) * across.z + Math.sin(angle) * over.z) * swing;
-		unit(want);
-		turnToward(m.velocity, want, ((t.turnDeg * Math.PI) / 180) * dt, speed);
-	}
+	} else steer(m, target, dtMs, t);
 	m.position.x += m.velocity.x * dt;
 	m.position.y += m.velocity.y * dt;
 	m.position.z += m.velocity.z * dt;
 	// The world first, every step (#971 S2): it must not pass through a wall
 	// or a deck to burst on what is behind it, nor reach a foe through one.
 	let wall: number | null = null;
+	/** Theirs it met in the air (#4532), and how far along this step. */
+	let met: Meeting | null = null;
 	want.x = m.position.x - m.checked.x;
 	want.y = m.position.y - m.checked.y;
 	want.z = m.position.z - m.checked.z;
 	const reach = Math.hypot(want.x, want.y, want.z);
 	if ((world.occluders || world.way || world.cars?.length) && reach > 1e-6) {
 		unit(want);
-		if (world.way) wall = world.way(m.checked, want, reach);
-		else if (world.occluders)
-			wall = rayDistance(world.occluders, m.checked, want, reach, 'missile');
-		for (const car of world.cars ?? []) wall = rayBox(car, m.checked, want, wall ?? reach) ?? wall;
+		wall = stopped(world, m.checked, want, reach);
 	}
+	if (!dumb && world.incoming?.length)
+		met = meeting(m, world, world.incoming, taken, wall, t.meets);
 	// On a foe it truly meets (#1540): the first along its way this step, within the fuse, short of any wall.
 	if (foes) {
 		const fuse = dumb ? DUMBFIRE.fuse : t.fuse;
-		let met: MissileFoe | null = null;
-		let first = Infinity;
+		let on: MissileFoe | null = null;
+		let first = met ? met.along : Infinity;
 		let at: Vec3 | null = null;
 		for (const f of foes) {
 			if (closest(m.before, m.position, f.at) > fuse) continue;
@@ -643,12 +895,12 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 				(p.x - m.checked.x) * want.x + (p.y - m.checked.y) * want.y + (p.z - m.checked.z) * want.z;
 			if ((wall !== null && along > wall) || along >= first) continue;
 			first = along;
-			met = f;
+			on = f;
 			at = p;
 		}
-		if (met && at) {
-			if (dumb) return { at, onTarget: true, dumb, foe: met.id };
-			return { at: { x: met.at.x, y: met.at.y, z: met.at.z }, onTarget: true, foe: met.id };
+		if (on && at) {
+			if (dumb) return { at, onTarget: true, dumb, foe: on.id };
+			return { at: { x: on.at.x, y: on.at.y, z: on.at.z }, onTarget: true, foe: on.id };
 		}
 	}
 	// On the target: the closest it came this step, within the fuse, short of any wall.
@@ -656,10 +908,14 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 		const at = nearest(m.before, m.position, target);
 		const along =
 			(at.x - m.checked.x) * want.x + (at.y - m.checked.y) * want.y + (at.z - m.checked.z) * want.z;
-		if (wall === null || along <= wall) {
+		if ((wall === null || along <= wall) && !(met && met.along < along)) {
 			if (dumb) return { at, onTarget: true, dumb };
 			return { at: { x: target.x, y: target.y, z: target.z }, onTarget: true };
 		}
+	}
+	if (met) {
+		taken.add(met.which);
+		return { at: met.at, onTarget: false, met: met.which };
 	}
 	if (wall !== null) {
 		const at = {
@@ -729,15 +985,27 @@ function turnToward(velocity: Vec3, to: Vec3, maxAngle: number, speed: number): 
 	velocity.z = (fz / k) * speed;
 }
 
+const ORIGIN: Vec3 = { x: 0, y: 0, z: 0 };
+const between = (a: Vec3, b: Vec3): Vec3 => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
+const mix = (a: Vec3, b: Vec3, k: number): Vec3 => ({
+	x: a.x + (b.x - a.x) * k,
+	y: a.y + (b.y - a.y) * k,
+	z: a.z + (b.z - a.z) * k
+});
+
 /** The point on the segment a→b nearest `p`. */
 function nearest(a: Vec3, b: Vec3, p: Vec3): Vec3 {
+	return mix(a, b, nearestShare(a, b, p));
+}
+
+/** How far along the segment a→b (0..1) it comes nearest `p`. */
+function nearestShare(a: Vec3, b: Vec3, p: Vec3): number {
 	const abx = b.x - a.x,
 		aby = b.y - a.y,
 		abz = b.z - a.z;
 	const len2 = abx * abx + aby * aby + abz * abz;
-	let k = len2 > 1e-12 ? ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / len2 : 0;
-	k = Math.max(0, Math.min(1, k));
-	return { x: a.x + abx * k, y: a.y + aby * k, z: a.z + abz * k };
+	const k = len2 > 1e-12 ? ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / len2 : 0;
+	return Math.max(0, Math.min(1, k));
 }
 
 /** The closest the segment a→b comes to `p`, metres. */

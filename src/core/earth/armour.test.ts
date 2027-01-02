@@ -411,8 +411,8 @@ describe('its guns (#2915)', () => {
 		const left = steps.flatMap((s, t) => (s.armour?.launched ? [t] : []));
 		expect(steps[0]!.armour).toMatchObject({ salvo: true });
 		expect(steps[0]!.armour!.away).toBeUndefined();
-		// (Six steps after the press; then one every 70 ms, and one salvo said to leave.)
-		expect(left).toEqual([6, 11, 15, 19]);
+		// (Six steps after the press; then one every 90 ms (#4532), and one salvo said to leave.)
+		expect(left).toEqual([6, 12, 17, 23]);
 		expect(steps.flatMap((s, t) => (s.armour?.away ? [t] : []))).toEqual([6]);
 		expect(steps[left[3]!]!.run.drive!.armour!.missiles.reloadMs).toBe(ARMOUR.missiles.reloadMs);
 	});
@@ -547,7 +547,7 @@ describe('its guns (#2915)', () => {
 	});
 
 	/** Steps from the press to the last of a salvo leaving: its panels open first (#4088). */
-	const ALL_AWAY = 20;
+	const ALL_AWAY = 26;
 
 	/** `run` with Scouts at these spots ahead of it (m) and to its side, all after it. */
 	const bunch = (run: Run, spots: readonly (readonly [ahead: number, aside: number])[]): Run => ({
