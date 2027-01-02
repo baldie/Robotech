@@ -280,6 +280,20 @@ describe('the marker (#4495)', () => {
 	});
 });
 
+describe('Tab on the title (#4495)', () => {
+	it('past the last thing comes round to the campaign, not back to where it left', async () => {
+		const t = await title();
+		t.press('up');
+		expect(t.on()).toContain(NEW);
+		// The game's canvas is next in the page, behind the title.
+		const canvas = doc.createElement('canvas');
+		doc.body.append(canvas);
+		canvas.focus();
+		t.overlay.pollPads(t.pad.now());
+		expect(t.on()).toBe('Single player campaign');
+	});
+});
+
 describe('a new server asks for one thing (#4495)', () => {
 	it('Earth is coming soon and cannot be picked; B and Esc go back to where they were', async () => {
 		const t = await title();

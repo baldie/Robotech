@@ -102,7 +102,9 @@ export function createMarker(page: Document, shown: boolean): Marker {
 	const settle = (o: Open) => {
 		if (inside(o)) return;
 		const all = items(o);
-		focus(o, o.at && all.includes(o.at) ? o.at : (all[0] ?? null));
+		// Tab went past the end, onto the page behind: round to the first.
+		const past = page.activeElement && page.activeElement !== page.body;
+		focus(o, !past && o.at && all.includes(o.at) ? o.at : (all[0] ?? null));
 	};
 	const move = (o: Open, way: Way) => {
 		const rows = o.layer.rows();
