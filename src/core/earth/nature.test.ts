@@ -23,6 +23,7 @@ import { staysOn } from './thrown.checks';
 import { checkEarthNature } from './nature.checks';
 import {
 	NATURE_BARE_IDS,
+	NATURE_BUSH_IDS,
 	NATURE_COVER_IDS,
 	NATURE_LEAFY_IDS,
 	NATURE_OPEN_IDS,
@@ -30,6 +31,8 @@ import {
 	NATURE_TREE_IDS,
 	type NatureId
 } from './naturePlans';
+import { HOME_MID_IDS } from './homePlans';
+import { RUIN_MID_IDS } from './ruinPlans';
 import { checkScrap } from './scrap.checks';
 import { townLayout } from './town';
 
@@ -102,6 +105,42 @@ describe('Earth town plants and rocks, ring by ring (#3407)', () => {
 			);
 			expect(most).toBeLessThan(line);
 		}
+	});
+
+	it('draws each bush and desert shrub finer near the same way, and some buildings with a middle copy before their far one (#4504)', () => {
+		const ends: [ItemRef, number][] = [
+			...NATURE_BUSH_IDS.map((id): [ItemRef, number] => [`nature/${id}`, 90]),
+			...HOME_MID_IDS.map((id): [ItemRef, number] => [`homes/${id}`, 1400]),
+			...RUIN_MID_IDS.map((id): [ItemRef, number] => [`ruins/${id}`, 1400])
+		];
+		expect(ends).toHaveLength(4 + 9 + 1);
+		for (const [item, end] of ends)
+			for (const lowPower of [false, true]) {
+				const copies = standInsOf(item, lowPower);
+				expect(copies.map((s) => s.item)).toEqual([`${item}.mid`, `${item}.far`]);
+				let [near, triangles] = [reachOf(item, lowPower), itemTriangles(item)];
+				for (const s of copies) {
+					expect(s.near, s.item).toBe(near);
+					expect(itemTriangles(s.item), s.item).toBeLessThan(triangles / 1.9);
+					for (const [k, v] of itemSize(s.item).entries())
+						expect(Math.abs(v - itemSize(item)[k]!), s.item).toBeLessThan(
+							item.startsWith('nature/') ? 1e-9 : 1
+						);
+					[near, triangles] = [s.reach, itemTriangles(s.item)];
+				}
+				expect(near).toBeCloseTo(end * (lowPower ? 0.6 : 1), 6);
+			}
+	});
+
+	it('keeps the bushes within 75,000 triangles, 50,000 on low power, where they stand thickest (#4504)', () => {
+		// Seed 5: 67,166 and 45,547, all the way round, counted as the trees are.
+		const bushes = dressCity(layout, { lowPower: false }).filter((p) =>
+			NATURE_BUSH_IDS.some((id) => p.item === `nature/${id}`)
+		);
+		const most = (lowPower: boolean) =>
+			Math.max(...bushes.map((b) => trianglesFrom(bushes, [b.x, b.y + 2, b.z], lowPower, 20)));
+		expect(most(false)).toBeLessThan(75_000);
+		expect(most(true)).toBeLessThan(50_000);
 	});
 
 	it('classifies every nature item cleanly into post, structure, dressing, or open', () => {

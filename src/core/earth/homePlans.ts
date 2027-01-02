@@ -32,6 +32,15 @@ export const isHurt = (id: HomeId): boolean => id === 'ruin' || id.endsWith('-hu
 export const kindOf = (id: HomeId): HomeKind | 'ruin' =>
 	id === 'ruin' ? id : (id.slice(0, id.lastIndexOf('-')) as HomeKind);
 
+/**
+ * The homes whose far copy lost the most to see of them as it took over (#4504: of a home's pixels
+ * there, 17 to 23% changed), so each has a middle copy (`<id>.mid`) between. The ruined house loses
+ * as much, but a middle copy of its rubble cost twice theirs and won back half as much.
+ */
+export const HOME_MID_IDS: readonly HomeId[] = HOME_IDS.filter((id) =>
+	['colonial', 'cape', 'mobile'].includes(kindOf(id))
+);
+
 /** The packs' houses are a tenth or so small for our people and doors: this makes their storeys our 4 m. */
 export const HOME_SCALE = 1.38;
 

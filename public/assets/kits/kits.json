@@ -1730,19 +1730,19 @@
 		"id": "homes",
 		"source": "assets/private/eh98/WornHomes/",
 		"private": true,
-		"sourceHash": "8eafe05ec0a68a5b",
-		"configHash": "1fe47f5d4531e85f",
+		"sourceHash": "5a4dc9b821c0eeb7",
+		"configHash": "50570252f728e5f6",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 497,
-		"sourceTriangles": 101771,
-		"triangles": 101771,
-		"primitives": 38,
+		"sourceTriangles": 121908,
+		"triangles": 121846,
+		"primitives": 47,
 		"items": [
 			{
 				"id": "ranch-a",
-				"triangles": 3915,
+				"triangles": 4139,
 				"size": [
 					18.9,
 					4.9,
@@ -1751,7 +1751,7 @@
 			},
 			{
 				"id": "ranch-a.far",
-				"triangles": 578,
+				"triangles": 582,
 				"size": [
 					18.9,
 					4.9,
@@ -1760,7 +1760,7 @@
 			},
 			{
 				"id": "ranch-b",
-				"triangles": 3969,
+				"triangles": 4361,
 				"size": [
 					18.9,
 					4.9,
@@ -1769,7 +1769,7 @@
 			},
 			{
 				"id": "ranch-b.far",
-				"triangles": 576,
+				"triangles": 584,
 				"size": [
 					18.9,
 					4.9,
@@ -1778,16 +1778,16 @@
 			},
 			{
 				"id": "ranch-hurt",
-				"triangles": 4316,
+				"triangles": 4568,
 				"size": [
-					18.585,
+					18.58,
 					4.9,
 					12.45
 				]
 			},
 			{
 				"id": "ranch-hurt.far",
-				"triangles": 744,
+				"triangles": 752,
 				"size": [
 					18.5,
 					4.9,
@@ -1796,7 +1796,7 @@
 			},
 			{
 				"id": "colonial-a",
-				"triangles": 4771,
+				"triangles": 5359,
 				"size": [
 					11.21,
 					9.15,
@@ -1804,8 +1804,17 @@
 				]
 			},
 			{
+				"id": "colonial-a.mid",
+				"triangles": 1989,
+				"size": [
+					11.21,
+					8.996,
+					10.35
+				]
+			},
+			{
 				"id": "colonial-a.far",
-				"triangles": 790,
+				"triangles": 806,
 				"size": [
 					11.21,
 					8.92,
@@ -1814,7 +1823,7 @@
 			},
 			{
 				"id": "colonial-b",
-				"triangles": 4780,
+				"triangles": 5508,
 				"size": [
 					11.21,
 					9.15,
@@ -1822,8 +1831,17 @@
 				]
 			},
 			{
+				"id": "colonial-b.mid",
+				"triangles": 1985,
+				"size": [
+					11.21,
+					9.046,
+					10.35
+				]
+			},
+			{
 				"id": "colonial-b.far",
-				"triangles": 780,
+				"triangles": 802,
 				"size": [
 					11.21,
 					8.92,
@@ -1832,7 +1850,7 @@
 			},
 			{
 				"id": "colonial-hurt",
-				"triangles": 5182,
+				"triangles": 5910,
 				"size": [
 					11.21,
 					9.15,
@@ -1840,8 +1858,17 @@
 				]
 			},
 			{
+				"id": "colonial-hurt.mid",
+				"triangles": 2282,
+				"size": [
+					11.21,
+					8.999,
+					10.35
+				]
+			},
+			{
 				"id": "colonial-hurt.far",
-				"triangles": 959,
+				"triangles": 979,
 				"size": [
 					11.21,
 					8.92,
@@ -1904,10 +1931,19 @@
 			},
 			{
 				"id": "cape-a",
-				"triangles": 2828,
+				"triangles": 3136,
 				"size": [
 					9.7,
 					7.15,
+					9.4
+				]
+			},
+			{
+				"id": "cape-a.mid",
+				"triangles": 1307,
+				"size": [
+					9.7,
+					7.005,
 					9.4
 				]
 			},
@@ -1922,10 +1958,19 @@
 			},
 			{
 				"id": "cape-b",
-				"triangles": 2847,
+				"triangles": 3155,
 				"size": [
 					9.7,
 					7.15,
+					9.47
+				]
+			},
+			{
+				"id": "cape-b.mid",
+				"triangles": 1308,
+				"size": [
+					9.7,
+					7.039,
 					9.47
 				]
 			},
@@ -1940,10 +1985,19 @@
 			},
 			{
 				"id": "cape-hurt",
-				"triangles": 4052,
+				"triangles": 4276,
 				"size": [
 					9.7,
 					7.251,
+					15.957
+				]
+			},
+			{
+				"id": "cape-hurt.mid",
+				"triangles": 1988,
+				"size": [
+					9.7,
+					7.025,
 					15.957
 				]
 			},
@@ -2012,10 +2066,19 @@
 			},
 			{
 				"id": "mobile-a",
-				"triangles": 3364,
+				"triangles": 3616,
 				"size": [
 					17.035,
 					3.509,
+					8
+				]
+			},
+			{
+				"id": "mobile-a.mid",
+				"triangles": 1428,
+				"size": [
+					17,
+					3.625,
 					8
 				]
 			},
@@ -2030,10 +2093,19 @@
 			},
 			{
 				"id": "mobile-b",
-				"triangles": 3443,
+				"triangles": 3723,
 				"size": [
 					17.194,
 					3.509,
+					8
+				]
+			},
+			{
+				"id": "mobile-b.mid",
+				"triangles": 1462,
+				"size": [
+					17.226,
+					3.613,
 					8
 				]
 			},
@@ -2048,10 +2120,19 @@
 			},
 			{
 				"id": "mobile-hurt",
-				"triangles": 3891,
+				"triangles": 4227,
 				"size": [
-					17.07,
+					17.065,
 					5.291,
+					8
+				]
+			},
+			{
+				"id": "mobile-hurt.mid",
+				"triangles": 1628,
+				"size": [
+					17.017,
+					5.407,
 					8
 				]
 			},
@@ -2507,15 +2588,15 @@
 		"id": "nature",
 		"source": "assets/private/eh98/EarthNature/",
 		"private": true,
-		"sourceHash": "98b71addccd30dba",
-		"configHash": "b168010466151002",
+		"sourceHash": "b0ec490c988bd035",
+		"configHash": "0cab8e8999df48cb",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 557,
-		"sourceTriangles": 31913,
-		"triangles": 31913,
-		"primitives": 50,
+		"sourceTriangles": 35932,
+		"triangles": 35932,
+		"primitives": 58,
 		"items": [
 			{
 				"id": "oak-a",
@@ -2744,7 +2825,7 @@
 			},
 			{
 				"id": "bush-a",
-				"triangles": 100,
+				"triangles": 832,
 				"size": [
 					1.387,
 					0.786,
@@ -2753,7 +2834,7 @@
 			},
 			{
 				"id": "bush-b",
-				"triangles": 80,
+				"triangles": 688,
 				"size": [
 					0.958,
 					0.544,
@@ -2834,7 +2915,7 @@
 			},
 			{
 				"id": "desert-shrub-a",
-				"triangles": 80,
+				"triangles": 635,
 				"size": [
 					0.873,
 					0.648,
@@ -2843,7 +2924,7 @@
 			},
 			{
 				"id": "desert-shrub-b",
-				"triangles": 80,
+				"triangles": 652,
 				"size": [
 					0.667,
 					0.378,
@@ -2947,6 +3028,78 @@
 					2.586,
 					7.065,
 					2.441
+				]
+			},
+			{
+				"id": "bush-a.mid",
+				"triangles": 355,
+				"size": [
+					1.387,
+					0.786,
+					1.661
+				]
+			},
+			{
+				"id": "bush-a.far",
+				"triangles": 100,
+				"size": [
+					1.387,
+					0.786,
+					1.661
+				]
+			},
+			{
+				"id": "bush-b.mid",
+				"triangles": 291,
+				"size": [
+					0.958,
+					0.544,
+					1.136
+				]
+			},
+			{
+				"id": "bush-b.far",
+				"triangles": 80,
+				"size": [
+					0.958,
+					0.544,
+					1.136
+				]
+			},
+			{
+				"id": "desert-shrub-a.mid",
+				"triangles": 277,
+				"size": [
+					0.873,
+					0.648,
+					1.137
+				]
+			},
+			{
+				"id": "desert-shrub-a.far",
+				"triangles": 80,
+				"size": [
+					0.873,
+					0.648,
+					1.137
+				]
+			},
+			{
+				"id": "desert-shrub-b.mid",
+				"triangles": 289,
+				"size": [
+					0.667,
+					0.378,
+					0.743
+				]
+			},
+			{
+				"id": "desert-shrub-b.far",
+				"triangles": 80,
+				"size": [
+					0.667,
+					0.378,
+					0.743
 				]
 			},
 			{
@@ -4899,15 +5052,15 @@
 		"id": "ruins",
 		"source": "assets/private/eh98/WornRuins/",
 		"private": true,
-		"sourceHash": "4704171aa4faf1d2",
-		"configHash": "814e57e20ee2cb6f",
+		"sourceHash": "9a8e503e7ce2f2b2",
+		"configHash": "0a5f54fe04187229",
 		"outputs": [
 			"license.txt"
 		],
 		"bytes": 486,
-		"sourceTriangles": 20936,
-		"triangles": 20932,
-		"primitives": 10,
+		"sourceTriangles": 23430,
+		"triangles": 23426,
+		"primitives": 11,
 		"items": [
 			{
 				"id": "ruin-shop",
@@ -4934,6 +5087,15 @@
 					12.265,
 					10.047,
 					9.267
+				]
+			},
+			{
+				"id": "ruin-shell.mid",
+				"triangles": 2494,
+				"size": [
+					12.12,
+					10.047,
+					9.222
 				]
 			},
 			{

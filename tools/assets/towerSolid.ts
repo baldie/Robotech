@@ -32,16 +32,19 @@ export async function openKit(kit: KitId): Promise<Document> {
 /**
  * Each item of a committed sealed kit as triangles in its own frame, the
  * pack's (glTF: not mirrored in x as render/city/kitView draws it), by item id;
- * no coarse copies (`.far`). The Tactical City prefabs' parts are held to it
+ * no coarse copies, or only those named `copy`. The Tactical City prefabs' parts are held to it
  * too (#1413, core/city/prefabs).
  */
-export async function kitTriangles(kit: KitId): Promise<Map<string, Triangles>> {
+export async function kitTriangles(
+	kit: KitId,
+	copy?: '.mid' | '.far'
+): Promise<Map<string, Triangles>> {
 	const doc = await openKit(kit);
 	const out = new Map<string, Triangles>();
 	const scene = doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0]!;
 	for (const top of scene.listChildren()) {
 		const name = top.getName();
-		if (name.includes('.')) continue;
+		if (copy ? !name.endsWith(copy) : name.includes('.')) continue;
 		const tris: number[] = [];
 		const walk = (n: Node) => {
 			const mesh = n.getMesh();

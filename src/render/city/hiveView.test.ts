@@ -96,8 +96,8 @@ describe('the Invid hive, drawn (#4365)', () => {
 		view.frame({ alarm: { at: near, ms: 0, quietMs: 0 } }, null, 0, near);
 		expect(on().length).toBe(HIVE_LOOK.shapes);
 		expect(on().every((m) => m.name.endsWith('shut'))).toBe(true);
-		// The chamber has a limit of its own, below (#4367): seen or not, the rest keeps to what it had.
-		const drawn = view.meshes.filter((m) => m.isEnabled() && !m.name.includes('chamber'));
+		// The chamber has a limit of its own, below (#4367), and its pods in hivePods.test.ts (#4502): seen or not, the rest keeps to what it had.
+		const drawn = view.meshes.filter((m) => m.isEnabled() && !/chamber|pod|sleeper/.test(m.name));
 		const tris = drawn.reduce(
 			(n, m) => n + (m.getTotalIndices() / 3) * Math.max(1, m.thinInstanceCount),
 			0
@@ -109,7 +109,7 @@ describe('the Invid hive, drawn (#4365)', () => {
 		view.dispose();
 		const light = createHiveView(scene, layout, CITY_LOOK, true)!;
 		light.frame({ alarm: null }, null, 0, near);
-		const some = light.meshes.filter((m) => m.isEnabled() && !m.name.includes('chamber'));
+		const some = light.meshes.filter((m) => m.isEnabled() && !/chamber|pod|sleeper/.test(m.name));
 		const few = some.reduce(
 			(n, m) => n + (m.getTotalIndices() / 3) * Math.max(1, m.thinInstanceCount),
 			0
