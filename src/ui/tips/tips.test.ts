@@ -378,13 +378,9 @@ describe('the title’s one tip (#4202)', () => {
 			},
 			classList: { toggle: () => false }
 		};
-		const classes = new Set<string>();
 		const root = {
 			firstElementChild: line,
-			style: {},
-			parentElement: {
-				classList: { toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)) }
-			}
+			style: {}
 		};
 		const page = {
 			root: root as never,
@@ -396,9 +392,8 @@ describe('the title’s one tip (#4202)', () => {
 		const deck = createTipDeck(store);
 		const tip = showTitleTip(page, search, deck);
 		const first = line.words;
-		const tipped = classes.has('tipped');
 		vi.advanceTimersByTime(ms);
-		return { tip, deck, first, tipped, said, classes, words: () => line.words };
+		return { tip, deck, first, said, words: () => line.words };
 	}
 	const idOf = (words: string) => TIPS.find((t) => t.words === words)?.id;
 
@@ -419,9 +414,9 @@ describe('the title’s one tip (#4202)', () => {
 	it('is up at once, and goes with the launch prompt or a failed load, its clock with it', () => {
 		for (const how of ['ready', 'clear'] as const) {
 			const one = load();
-			expect(one.tipped).toBe(true);
+			expect(one.first).not.toBe('');
 			one.tip[how]();
-			expect([one.words(), one.classes.size, vi.getTimerCount()]).toEqual(['', 0, 0]);
+			expect([one.words(), vi.getTimerCount()]).toEqual(['', 0]);
 		}
 	});
 
@@ -433,7 +428,7 @@ describe('the title’s one tip (#4202)', () => {
 
 	it('?tips=off shows none', () => {
 		const one = load(memory(), '?tips=off');
-		expect([one.first, one.tipped]).toEqual(['', false]);
+		expect(one.first).toBe('');
 	});
 });
 
@@ -458,11 +453,11 @@ describe('main.ts and the page wire it (#4108)', () => {
 		expect(read('../intro.css')).toMatch(/body\[data-covered\] main > :not\([^)]*#tip/);
 	});
 
-	it('the title’s own is under its bar, up before the models load, gone before the prompt (#4202)', () => {
+	it('the title’s own is under its servers, up before the models load, gone before they come (#4202, #4495)', () => {
 		const html = read('../../../index.html');
 		const title = html.slice(html.indexOf('id="intro"'), html.indexOf('</section>'));
 		const at = title.indexOf('<p class="intro-tip" role="status"><span></span></p>');
-		expect(at).toBeGreaterThan(title.indexOf('class="intro-progress"'));
+		expect(at).toBeGreaterThan(title.indexOf('id="mp-new"'));
 		expect(main.indexOf('? showTitleTip(')).toBeLessThan(main.indexOf('function failLoad'));
 		expect(main).toMatch(/titleTip\?\.ready\(\);\s*overlay\?\.ready\(\);/);
 		const fail = main.slice(main.indexOf('function failLoad')).slice(0, 200);

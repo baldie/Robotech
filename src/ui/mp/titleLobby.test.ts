@@ -6,7 +6,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { El, FakeDoc } from './fakePage.checks';
+import { createMarker } from '../marker';
+import { FakeDoc, firstPaint, type El } from './fakePage.checks';
 import { enterBehind } from './enterWorld';
 import { mountTitleJoin, type JoinedWorld } from './titleJoin';
 import { leaveWayBack, takeWayBack } from './turnedAway';
@@ -56,7 +57,7 @@ describe('the title’s way into a lobby (#4494)', () => {
 		vi.useFakeTimers();
 		FakeSocket.made = [];
 		doc = new FakeDoc();
-		intro = doc.createElement('div');
+		intro = firstPaint(doc);
 		said = [];
 		joins = [];
 		vi.stubGlobal('document', doc);
@@ -76,6 +77,7 @@ describe('the title’s way into a lobby (#4494)', () => {
 		mountTitleJoin({
 			serverUrl: 'ws://localhost:1',
 			introRoot: intro as never,
+			marker: createMarker(doc as never, true),
 			storage: { getItem: (k) => kept.get(k) ?? null, setItem: () => {} },
 			initialWorld,
 			shared: true,
@@ -92,28 +94,31 @@ describe('the title’s way into a lobby (#4494)', () => {
 		ws.emit('open');
 		return ws.sent.find((m) => m['kind'] === 'hello');
 	};
-	const dialog = () => doc.body.querySelector('dialog')!;
+	const dialog = () => doc.body.querySelector('#mp-join')!;
 	const press = (label: string) => {
 		const button = intro.button(label);
 		expect(button, label).not.toBeNull();
 		button!.click();
 	};
 
-	it('New server asks for one in the city by the name of last time, with no window first', async () => {
+	/** Start a new server, and the city for it. */
+	const startNew = () => {
+		press('Start a new server');
+		doc.body.querySelector('#mp-choose')!.button('City')!.click();
+	};
+
+	it('Start a new server, then City, asks for one by the name of last time (#4495)', async () => {
 		await mount();
-		press('New server · City');
+		press('Start a new server');
+		expect(doc.body.querySelector('#mp-choose')?.open).toBe(true);
+		expect(said).toEqual([]);
+		doc.body.querySelector('#mp-choose')!.button('City')!.click();
 		expect(said).toEqual([true]);
 		expect(dialog().open).toBe(false);
 		expect(hello()).toMatchObject({ name: 'Rick', create: 'city' });
 		FakeSocket.made.at(-1)!.emit('message', welcome({ host: 1, loaded: [], start: [] }));
 		expect(joins).toHaveLength(1);
 		expect(joins[0]!.client.lobby).toMatchObject({ host: 1 });
-	});
-
-	it('Earth is coming soon, and cannot be pressed', async () => {
-		await mount();
-		const earth = intro.button('New server · Earth · coming soon');
-		expect(earth?.disabled).toBe(true);
 	});
 
 	it('a world in its lobby is gone into at once; one that has started still asks the name first', async () => {
@@ -134,7 +139,7 @@ describe('the title’s way into a lobby (#4494)', () => {
 
 	it('with every server busy it says so on the row, and the title is there again', async () => {
 		await mount();
-		press('New server · City');
+		startNew();
 		hello();
 		FakeSocket.made.at(-1)!.emit('message', { kind: 'refused', why: 'cap' });
 		await vi.advanceTimersByTimeAsync(200);
@@ -142,28 +147,11 @@ describe('the title’s way into a lobby (#4494)', () => {
 		expect(intro.said).toContain('All servers are busy. Join one, or try again soon.');
 	});
 
-	it('the focus stays on its button as the list is read again and changes', async () => {
-		await mount();
-		for (const label of ['New server · City', 'City · wave 3']) {
-			intro.button(label)!.focus();
-			vi.stubGlobal('fetch', async () => ({
-				ok: true,
-				json: async () => ({
-					worlds: [{ ...PLAYING, playing: label.length % 7 }, WAITING],
-					offers: OFFERS
-				})
-			}));
-			await vi.advanceTimersByTimeAsync(3100);
-			expect(intro.contains(doc.activeElement), label).toBe(true);
-			expect(doc.activeElement!.said).toContain(label);
-		}
-	});
-
 	it('pressed twice, it asks once', async () => {
 		await mount();
 		const before = FakeSocket.made.length;
-		press('New server · City');
-		press('New server · City');
+		startNew();
+		press('Start a new server');
 		expect(FakeSocket.made.length - before).toBe(1);
 	});
 });

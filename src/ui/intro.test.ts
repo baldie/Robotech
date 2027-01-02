@@ -1,70 +1,40 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createIntro, defaultIntroTuning, stepIntro } from '../core/intro/launch';
 import { introEnabled } from '../core/intro/launch';
-import { clearLeftoverTitle, createIntroOverlay, launchPrompt, titleSearch } from './intro';
+import { clearLeftoverTitle, createIntroOverlay, flyHint, titleSearch } from './intro';
+import { FakeDoc, fakePad, firstPaint, key, type PadButton } from './mp/fakePage.checks';
 
-describe('launchPrompt', () => {
-	it('tells a mouse player they can click or press Space', () => {
-		expect(launchPrompt('mouse')).toBe('Click or press Space to launch');
-	});
-	it('tells a pad player to press A', () => {
-		expect(launchPrompt('gamepad')).toBe('Press A to launch');
-	});
-	it('tells a touch player how to launch and steer in one short line (#76)', () => {
-		expect(launchPrompt('touch')).toBe('Tap to launch · drag to steer');
-		expect(launchPrompt('touch', 'tilt')).toBe('Tap to launch · tilt to steer');
-		for (const scheme of ['drag', 'tilt'] as const)
-			expect(launchPrompt('touch', scheme).length).toBeLessThanOrEqual(32);
+describe('flyHint (#4495)', () => {
+	it('tells a touch player how to steer, in a word or three (#76), and nobody else anything', () => {
+		expect(flyHint('touch')).toBe('Drag to steer');
+		expect(flyHint('touch', 'tilt')).toBe('Tilt to steer');
+		expect([flyHint('mouse'), flyHint('gamepad')]).toEqual(['', '']);
 	});
 });
 
-type Listener = (event: unknown) => void;
-
+/** The page's own title, and the ways to press its campaign button. */
 function stubIntroDom() {
-	const clicks = new Set<Listener>();
-	const keys = new Set<Listener>();
-	/** As the browser does: a listener goes when its signal aborts. */
-	const listen =
-		(into: Set<Listener>) => (_type: string, l: Listener, o?: { signal?: AbortSignal }) => {
-			into.add(l);
-			o?.signal?.addEventListener('abort', () => into.delete(l));
-		};
-	const classes = new Set<string>();
-	const attrs = new Map<string, string>();
-	const fill = { style: { transform: '' } };
-	const bar = { hidden: false, firstElementChild: fill, setAttribute: vi.fn() };
-	const prompt = { textContent: '' };
-	const root = {
-		classList: {
-			add: (c: string) => classes.add(c),
-			toggle: (c: string, on?: boolean) => (on ? classes.add(c) : classes.delete(c)),
-			contains: (c: string) => classes.has(c)
-		},
-		toggleAttribute: (name: string, on?: boolean) =>
-			on ? attrs.set(name, '') : attrs.delete(name),
-		setAttribute: (name: string, val: string) => attrs.set(name, val),
-		addEventListener: listen(clicks),
-		querySelector: (sel: string) => (sel === '.intro-progress' ? bar : prompt)
-	};
-	const body = { dataset: {} as Record<string, string> };
-	const page = { dialogOpen: false };
-	vi.stubGlobal('document', {
-		body,
-		querySelector: (sel: string) => {
-			if (sel === 'dialog[open]') return page.dialogOpen ? {} : null;
-			return sel === '#intro' ? root : null;
-		}
-	});
-	vi.stubGlobal('window', { addEventListener: listen(keys) });
+	const doc = new FakeDoc();
+	const root = firstPaint(doc);
+	const campaign = root.querySelector('#campaign');
+	vi.stubGlobal('document', doc);
+	vi.stubGlobal('window', { addEventListener() {} });
 	return {
-		classes,
-		attrs,
-		body,
-		page,
-		prompt,
-		click: () => clicks.forEach((l) => l({ target: null })),
-		space: () =>
-			keys.forEach((l) => l({ code: 'Space', repeat: false, target: null, preventDefault() {} }))
+		doc,
+		root,
+		gone: () => root.classList.contains('gone'),
+		prompt: root.querySelector('.intro-prompt')!,
+		click: () => campaign?.click(),
+		space: () => key(doc, ' ', 'Space')
+	};
+}
+/** A pad, and what it holds given to the overlay. */
+function pads(overlay: { pollPads(pads: readonly (Gamepad | null)[]): void }) {
+	const pad = fakePad();
+	return (...down: PadButton[]) => {
+		pad.held.clear();
+		for (const b of down) pad.held.add(b);
+		overlay.pollPads(pad.now());
 	};
 }
 
@@ -110,34 +80,34 @@ describe('IntroOverlay launch and dismiss (#2213)', () => {
 	});
 
 	it('dismiss() keeps #intro hidden when update("title") runs on subsequent frames', () => {
-		const { classes, body } = stubIntroDom();
+		const { gone, doc } = stubIntroDom();
 		const onLaunch = vi.fn();
 		const overlay = createIntroOverlay(onLaunch);
 		overlay.ready();
 		overlay.dismiss();
 		expect(onLaunch).not.toHaveBeenCalled();
-		expect(classes.has('gone')).toBe(true);
-		expect(body.dataset['intro']).toBe('flight');
+		expect(gone()).toBe(true);
+		expect(doc.body.dataset['intro']).toBe('flight');
 
 		// Next frame before async city load finishes still reports phase 'title'.
 		overlay.update('title', 'mouse');
-		expect(classes.has('gone')).toBe(true);
-		expect(body.dataset['intro']).toBe('flight');
+		expect(gone()).toBe(true);
+		expect(doc.body.dataset['intro']).toBe('flight');
 	});
 });
 
 describe('a title that says why the last join came to nothing (#3344)', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('keeps the line over the launch prompt, and launches as ever', () => {
+	it('keeps the line under the campaign button, with the steering hint, and launches as ever (#4495)', () => {
 		const { prompt, click } = stubIntroDom();
 		const onLaunch = vi.fn();
 		const overlay = createIntroOverlay(onLaunch);
 		overlay.ready();
 		overlay.say('Away.');
-		expect(prompt.textContent).toBe(`Away.\n${launchPrompt('mouse')}`);
-		overlay.update('title', 'gamepad');
-		expect(prompt.textContent).toBe(`Away.\n${launchPrompt('gamepad')}`);
+		expect(prompt.textContent).toBe('Away.');
+		overlay.update('title', 'touch');
+		expect(prompt.textContent).toBe('Away.\nDrag to steer');
 		click();
 		expect(onLaunch).toHaveBeenCalledTimes(1);
 	});
@@ -146,8 +116,6 @@ describe('a title that says why the last join came to nothing (#3344)', () => {
 describe('a joined city that could not load gives the title back (#2512)', () => {
 	afterEach(() => vi.unstubAllGlobals());
 	const FAILED = 'The city could not load.';
-	const pad = (down: boolean) =>
-		[{ buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: down && i === 0 })) }] as never;
 
 	/** Ready, a world joined (the title dismissed), then its city's code did not come. */
 	function stranded() {
@@ -172,8 +140,9 @@ describe('a joined city that could not load gives the title back (#2512)', () =>
 	it.each(['click', 'space', 'pad'] as const)('a %s launches again, once', (press) => {
 		const s = stranded();
 		if (press === 'pad') {
-			s.overlay.pollPads(pad(false));
-			s.overlay.pollPads(pad(true));
+			const hold = pads(s.overlay);
+			hold();
+			hold('A');
 		} else s[press]();
 		expect(s.phaseAfterStep()).toBe('deck');
 		s.click();
@@ -183,21 +152,22 @@ describe('a joined city that could not load gives the title back (#2512)', () =>
 
 	it('shows the title and says why, whatever device is in use', () => {
 		const s = stranded();
-		expect(s.classes.has('gone')).toBe(false);
-		expect(s.attrs.has('inert')).toBe(false);
-		expect(s.attrs.get('aria-hidden')).toBe('false');
-		expect(s.body.dataset['intro']).toBe('title');
-		expect(s.prompt.textContent).toBe(`${FAILED}\n${launchPrompt('mouse')}`);
+		expect(s.gone()).toBe(false);
+		expect(s.root.attrs.has('inert')).toBe(false);
+		expect(s.root.attrs.get('aria-hidden')).toBe('false');
+		expect(s.doc.body.dataset['intro']).toBe('title');
+		expect(s.prompt.textContent).toBe(FAILED);
 		s.overlay.update('title', 'gamepad');
-		expect(s.prompt.textContent).toBe(`${FAILED}\n${launchPrompt('gamepad')}`);
+		expect(s.prompt.textContent).toBe(FAILED);
 	});
 
 	it('a button held since before the failure is not a launch', () => {
 		const s = stranded();
+		const hold = pads(s.overlay);
 		s.overlay.dismiss();
-		s.overlay.pollPads(pad(true));
+		hold('A');
 		s.overlay.restore(FAILED);
-		s.overlay.pollPads(pad(true));
+		hold('A');
 		expect(s.phaseAfterStep()).toBe('title');
 	});
 
@@ -205,8 +175,9 @@ describe('a joined city that could not load gives the title back (#2512)', () =>
 		const s = stranded();
 		s.overlay.dismiss();
 		s.overlay.update('title', 'mouse');
-		expect(s.classes.has('gone')).toBe(true);
+		expect(s.gone()).toBe(true);
 		s.click();
+		s.space();
 		expect(s.onLaunch).not.toHaveBeenCalled();
 	});
 });
@@ -214,37 +185,36 @@ describe('a joined city that could not load gives the title back (#2512)', () =>
 describe('a gamepad behind an open dialog (#2509)', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	const pad = (...down: number[]) =>
-		({ buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: down.includes(i) })) }) as never;
-
 	function readyOverlay() {
-		const { page } = stubIntroDom();
+		const { doc } = stubIntroDom();
+		const dialog = doc.createElement('dialog');
+		doc.body.append(dialog);
 		const onLaunch = vi.fn();
 		const overlay = createIntroOverlay(onLaunch);
 		overlay.ready();
-		return { page, onLaunch, overlay };
+		return { dialog, onLaunch, overlay, hold: pads(overlay) };
 	}
 
 	it.each([
-		['A', 0],
-		['Start', 9]
-	])('%s does not launch while the join window is open', (_name, button) => {
-		const { page, onLaunch, overlay } = readyOverlay();
-		page.dialogOpen = true;
-		overlay.pollPads([pad(button)]);
+		['A', 'A'],
+		['Start', 'start']
+	] as const)('%s does not launch while the join window is open', (_name, button) => {
+		const { dialog, onLaunch, overlay, hold } = readyOverlay();
+		dialog.showModal();
+		hold(button);
 		expect(onLaunch).not.toHaveBeenCalled();
 		expect(overlay.consume()).toBe(false);
 	});
 
 	it('a button held as the window closes is not a fresh press; the next one launches', () => {
-		const { page, onLaunch, overlay } = readyOverlay();
-		page.dialogOpen = true;
-		overlay.pollPads([pad(0)]);
-		page.dialogOpen = false;
-		overlay.pollPads([pad(0)]);
+		const { dialog, onLaunch, overlay, hold } = readyOverlay();
+		dialog.showModal();
+		hold('A');
+		dialog.close();
+		hold('A');
 		expect(onLaunch).not.toHaveBeenCalled();
-		overlay.pollPads([pad()]);
-		overlay.pollPads([pad(0)]);
+		hold();
+		hold('A');
 		expect(onLaunch).toHaveBeenCalledTimes(1);
 		expect(overlay.consume()).toBe(true);
 	});

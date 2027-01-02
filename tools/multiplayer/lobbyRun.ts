@@ -97,13 +97,21 @@ async function open(touch: boolean, pad: boolean, link = url) {
 let code = 0;
 try {
 	const host = await open(way === 'touch', way === 'gamepad');
-	const fresh = host.locator('.mp-world-btn', { hasText: 'New server · City' });
-	await fresh.waitFor({ timeout: LOAD_MS });
-	// Tab reaches it, but on a machine drawing a frame a second the list's 2 s limit empties the row
-	// between two presses. A pad has no way along the row until the title's own marker (#4495).
-	if (way === 'touch') await fresh.tap();
-	else if (way === 'keyboard' || way === 'again') await fresh.press('Enter');
-	else await fresh.click();
+	// From the title by the same way in (#4495): Start a new server, then the city.
+	await host.locator('#mp-new:not([disabled])').waitFor({ timeout: LOAD_MS });
+	if (way === 'touch') {
+		await host.locator('#mp-new').tap();
+		await host.locator('#mp-choose button', { hasText: 'City' }).tap();
+	} else {
+		const step = (b: 'down' | 'A') => () =>
+			way === 'gamepad'
+				? press(host, b)
+				: host.keyboard.press(b === 'down' ? 'ArrowDown' : 'Enter');
+		await until(host, step('down'), 'Start a new server');
+		await step('A')();
+		await until(host, step('down'), 'City');
+		await step('A')();
+	}
 	const lobby = host.locator('.mp-lobby[open]');
 	await lobby.waitFor({ timeout: LOAD_MS });
 	console.log('host in the lobby');

@@ -58,6 +58,13 @@ class El {
 	}
 	setAttribute() {}
 	toggleAttribute() {}
+	focus() {}
+	contains() {
+		return false;
+	}
+	querySelectorAll() {
+		return [];
+	}
 	addEventListener(type: string, l: (e: unknown) => void) {
 		if (type === 'click') this.clicks.add(l);
 	}
@@ -208,7 +215,7 @@ function start(page: Page, search: string, load: Load, cardOn: boolean) {
 	const overlay = createIntroOverlay(() => (launched = true));
 	overlay.ready();
 	for (let f = 0; f < 5; f++) expect(page.frame({}, { cardOn })).toBe(false);
-	page.intro.clicks.forEach((l) => l({ target: null }));
+	page.intro.querySelector('#campaign').clicks.forEach((l) => l({ target: null }));
 	expect(launched).toBe(true);
 	let intro = createIntro();
 	intro = stepIntro(intro, STEP_MS, overlay.consume(), defaultIntroTuning, 0);

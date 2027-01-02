@@ -303,7 +303,7 @@ function armFallback(nodes: {
 	bar?: Line;
 	loading?: Line;
 	card?: Line;
-	titleTip?: Line & { parentElement: unknown };
+	titleTip?: Line;
 }) {
 	let listener: ((event: FakeError) => void) | null = null;
 	let capture = false;
@@ -333,6 +333,41 @@ function armFallback(nodes: {
 		listener!({ target, ...extra });
 }
 
+describe('the title’s first paint offers both ways to play (#4495)', () => {
+	const section = /<section id="intro"[\s\S]*?\n\t\t<\/section>/.exec(html)![0];
+
+	it('has the campaign button, Multiplayer and its spinner in the page itself, no script run', () => {
+		expect(section).toMatch(
+			/<button[^>]*id="campaign"[^>]*>\s*Single player campaign\s*<\/button>/
+		);
+		expect(section).toMatch(/class="mp-row-label"[^>]*>Multiplayer</);
+		// Turning from the start: nothing has to come in for it to show.
+		expect(section).toMatch(/<span class="mp-spinner"(?![^>]*hidden)/);
+		expect(section).toMatch(/<button[^>]*id="mp-new"[^>]*\sdisabled[\s\S]*?Start a new server/);
+		expect(section).not.toContain('<script');
+		expect(section.indexOf('id="campaign"')).toBeLessThan(section.indexOf('mp-row-label'));
+	});
+
+	it('styles them in the stylesheet the first paint waits for', () => {
+		const css = readFileSync(new URL('./ui/intro.css', import.meta.url), 'utf-8');
+		for (const rule of ['#campaign', '.mp-spinner', '.mp-row', '.mp-world-btn'])
+			expect(css, rule).toMatch(new RegExp(`^${rule.replace(/[.#]/, '\\$&')}[ ,{]`, 'm'));
+		expect(readFileSync(new URL('./style.css', import.meta.url), 'utf-8')).toContain(
+			"@import './ui/intro.css'"
+		);
+		expect(css).toMatch(/\.mp-spinner[^}]*animation: [^;]*infinite/);
+		// A failed load stops it: nothing is being looked for.
+		expect(css).toMatch(/:has\(\.intro-progress\[hidden\]\) \.mp-spinner/);
+	});
+
+	it('with JavaScript off it offers neither', () => {
+		const head = html.slice(0, html.indexOf('</head>'));
+		const off = /<noscript>\s*<style>([\s\S]*?)<\/style>/.exec(head)![1];
+		expect(off).toContain('#intro > #campaign');
+		expect(off).toContain('#intro > .mp-row');
+	});
+});
+
 describe('a load that fails before the game can say so (#115)', () => {
 	it('the prompt says it is loading before any script runs', () => {
 		expect(html).toContain(
@@ -360,17 +395,12 @@ describe('a load that fails before the game can say so (#115)', () => {
 		for (const target of [OWN_SCRIPT, {}]) {
 			const prompt = { textContent: LOADING_PROMPT };
 			const bar = { textContent: '', hidden: false };
-			const tipped: string[] = ['tipped'];
-			const titleTip = {
-				textContent: 'A tip.',
-				hidden: false,
-				parentElement: { classList: { remove: () => tipped.pop() } }
-			};
+			const titleTip = { textContent: 'A tip.', hidden: false };
 			armFallback({ prompt, bar, titleTip })(target);
 			expect(prompt.textContent).toBe(LOAD_FAILED);
 			expect(bar.hidden).toBe(true);
 			// Nor is a tip left over the reason why (#4202).
-			expect([titleTip.hidden, tipped]).toEqual([true, []]);
+			expect(titleTip.hidden).toBe(true);
 		}
 	});
 

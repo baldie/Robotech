@@ -34,8 +34,7 @@ describe('the binding table (#99)', () => {
 			(code) =>
 				Object.entries(KEYS).filter(
 					([action, codes]) =>
-						!['menu', 'replay', 'launch'].includes(action) &&
-						(codes as readonly string[]).includes(code)
+						!['menu', 'replay'].includes(action) && (codes as readonly string[]).includes(code)
 				).length
 		);
 		expect(uses.every((n) => n === 1)).toBe(true);

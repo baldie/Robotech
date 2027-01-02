@@ -17,7 +17,7 @@ import {
 } from '../../src/render/settle.ts';
 import { readTouchControls, touchLayoutProblems } from './touchLayout.ts';
 import { noCard } from './noCard.ts';
-import { answerRelay } from '../release/relay.ts';
+import { answerRelay, type Servers } from '../release/relay.ts';
 import { HELD_LOCK } from './heldLock.ts';
 import { UNDRAWN } from './undrawn.ts';
 
@@ -278,6 +278,8 @@ export interface CaptureOptions {
 	 * empty and a strip is refused. For a `probe` that reads the scene.
 	 */
 	undrawn?: boolean;
+	/** What the title's server list is told (#4495); no servers by default. */
+	servers?: Servers;
 	/** How long each load the capture waits on may take, in ms (default BACKDROP_WAIT_MS). */
 	settleMs?: number;
 }
@@ -312,8 +314,8 @@ export async function capture(
 		if (!shot.locked) await page.addInitScript(UNLOCK_DEVICE);
 		await page.addInitScript(HELD_LOCK);
 		if (opts.undrawn) await page.addInitScript(UNDRAWN);
-		// The title's world list (#2258): a fixed relay answer, the same every run.
-		await answerRelay(page);
+		// The title's server list (#2258): a fixed relay answer, the same every run.
+		await answerRelay(page, opts.servers);
 		// Paused from the first script on: no frame renders until stepped.
 		await page.clock.install({ time: 0 });
 		await page.clock.pauseAt(1000);

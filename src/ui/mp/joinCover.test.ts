@@ -19,52 +19,10 @@ import { SLOW_MS, type BiomeCardView } from '../biomeCard';
 import { createJoinCover } from './joinCover';
 import { enterBehind, LOST_WORLD } from './enterWorld';
 import { openSharedWorld } from './sharedWorld';
+import { createMarker } from '../marker';
+import { FakeDoc, firstPaint, type El } from './fakePage.checks';
 import { mountTitleJoin, type JoinedWorld } from './titleJoin';
 import { AWAY_TOO_LONG } from './turnedAway';
-
-/** As much of an element as the title's join row and window touch. */
-class El {
-	[key: string]: unknown;
-	children: El[] = [];
-	listeners = new Map<string, ((e: unknown) => void)[]>();
-	style: Record<string, string> = {};
-	classList = { contains: () => false };
-	textContent = '';
-	hidden = false;
-	disabled = false;
-	open = false;
-	value = '';
-	append(...kids: El[]) {
-		this.children.push(...kids);
-	}
-	replaceChildren(...kids: El[]) {
-		this.children = kids;
-	}
-	setAttribute() {}
-	focus() {}
-	remove() {}
-	showModal() {
-		this.open = true;
-	}
-	close() {
-		this.open = false;
-	}
-	addEventListener(type: string, l: (e: unknown) => void) {
-		this.listeners.set(type, [...(this.listeners.get(type) ?? []), l]);
-	}
-	click() {
-		for (const l of this.listeners.get('click') ?? []) l({});
-	}
-	/** The first element under this one that says `text`. */
-	find(text: string): El | null {
-		if (this.textContent === text) return this;
-		for (const c of this.children) {
-			const hit = c.find(text);
-			if (hit) return hit;
-		}
-		return null;
-	}
-}
 
 class FakeSocket {
 	static OPEN = 1;
@@ -93,7 +51,7 @@ const WORLD = { id: 'w1', biome: 'City', wave: 1, playing: 1, seats: 8, taken: [
 
 describe('the Join click shows the loading at once (#2876)', () => {
 	let intro: El;
-	let body: El;
+	let doc: FakeDoc;
 	let said: boolean[];
 	let joins: JoinedWorld[];
 
@@ -101,11 +59,8 @@ describe('the Join click shows the loading at once (#2876)', () => {
 		vi.useFakeTimers();
 		FakeSocket.made = [];
 		FakeSocket.refuses = false;
-		body = new El();
-		intro = new El();
 		said = [];
 		joins = [];
-		vi.stubGlobal('document', { createElement: () => new El(), body });
 		vi.stubGlobal('WebSocket', FakeSocket);
 		vi.stubGlobal('requestIdleCallback', undefined);
 		vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ worlds: [WORLD] }) }));
@@ -114,14 +69,17 @@ describe('the Join click shows the loading at once (#2876)', () => {
 	/** The title mounted, with the join window open on the world. */
 	const openTitle = async () => {
 		await mountTitle();
-		expect(body.children[0]!.open).toBe(true);
+		expect(window().open).toBe(true);
 		FakeSocket.made = [];
 	};
 	const mountTitle = async () => {
-		body.children = [];
+		doc = new FakeDoc();
+		vi.stubGlobal('document', doc);
+		intro = firstPaint(doc);
 		mountTitleJoin({
 			serverUrl: 'ws://localhost:1',
 			introRoot: intro as never,
+			marker: createMarker(doc as never, true),
 			storage: null,
 			initialWorld: 'w1',
 			onJoining: (on) => said.push(on),
@@ -134,7 +92,8 @@ describe('the Join click shows the loading at once (#2876)', () => {
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
 	});
-	const press = (text: string) => body.find(text)!.click();
+	const window = () => doc.body.querySelector('#mp-join')!;
+	const press = (text: string) => window().button(text)!.click();
 	const socket = () => FakeSocket.made.at(-1)!;
 
 	it('says so in the click itself, before the server has answered', () => {
@@ -200,16 +159,15 @@ describe('the Join click shows the loading at once (#2876)', () => {
 				ok: true,
 				json: async () => ({ worlds: [{ ...WORLD, playing: 8, ...world }] })
 			}));
-			intro.children = [];
 			await mountTitle();
 			FakeSocket.made = [];
 		};
 
 		it('the title opens it again, and Join sends the token', async () => {
 			await drop({ held: [8] });
-			expect(intro.find(LABEL)?.disabled).toBe(false);
+			expect(intro.button(LABEL)?.disabled).toBe(false);
 			// `?world=` opens the window by itself, as it does for a world with room.
-			expect(body.children[0]!.open).toBe(true);
+			expect(window().open).toBe(true);
 			press('Join');
 			socket().emit('open');
 			expect(socket().sent.find((m) => m.kind === 'hello')?.token).toBe('seat-eight');
@@ -217,20 +175,20 @@ describe('the Join click shows the loading at once (#2876)', () => {
 
 		it('refused all the same, it is locked like any full world', async () => {
 			await drop({ held: [8] });
-			expect(intro.find(LABEL)).not.toBeNull();
+			expect(intro.button(LABEL)).not.toBeNull();
 			press('Join');
 			socket().emit('open');
 			socket().emit('message', { kind: 'refused', why: 'full' });
 			await vi.advanceTimersByTimeAsync(200);
-			expect(intro.find(LOCKED)?.disabled).toBe(true);
+			expect(intro.button(LOCKED)?.disabled).toBe(true);
 		});
 
 		it('only the seat this tab had opens it: another player’s does not', async () => {
 			await drop({ held: [8] });
-			expect(intro.find(LABEL)?.disabled).toBe(false);
+			expect(intro.button(LABEL)?.disabled).toBe(false);
 			await drop({ held: [7] });
-			expect(intro.find(LOCKED)?.disabled).toBe(true);
-			expect(body.children[0]!.open).toBe(false);
+			expect(intro.button(LOCKED)?.disabled).toBe(true);
+			expect(window().open).toBe(false);
 		});
 	});
 
@@ -261,7 +219,7 @@ describe('the Join click shows the loading at once (#2876)', () => {
 		FakeSocket.refuses = true;
 		press('Join');
 		expect(said.at(-1) ?? false).toBe(false);
-		expect(body.find("Can't reach the server.")).not.toBeNull();
+		expect(window().said).toContain("Can't reach the server.");
 	});
 });
 

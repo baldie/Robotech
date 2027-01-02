@@ -1,23 +1,27 @@
 import { introEnabled, type IntroPhase } from '../core/intro/launch';
-import { createPadReplay } from './hud/replay';
-import { KEYS, keyOf, PAD, padOf } from '../core/input/bindings';
+import { MULTIPLAYER_OFFLINE } from '../core/net/host';
+import { createMarker, type Marker } from './marker';
 import type { InputDevice } from '../core/input/intent';
 import type { TouchScheme } from '../core/input/touch';
 
 /**
- * Beat 1's screen (spec, "Settled after the builder check"): dark, a title, a
- * progress line while the models load, then one launch press. The press is a
- * real user gesture (key or click), so `onLaunch` runs inside it and can start
- * the music. A gamepad's A or Start also launches, but browsers do not count
- * gamepad input as a gesture, so music may wait for the next click or key.
+ * Beat 1's screen: dark, a title, a progress line while the models load, and two
+ * ways to play (#4495): the campaign button, which launches, and the multiplayer
+ * servers under it (./mp/titleJoin). The press is a real user gesture (key or
+ * click), so `onLaunch` runs inside it and can start the music. A gamepad's press
+ * is not one to a browser, so music may wait for the next click or key.
  */
 export interface IntroOverlay {
+	/** What is selected on the title, and in the windows over it (#4495). */
+	readonly marker: Marker;
 	/** Load progress, 0..1. Never moves backward. */
 	progress(fraction: number): void;
 	/** The models did not load: say so where the prompt would be. */
 	fail(message: string): void;
-	/** The models are in: offer the launch press. */
+	/** The models are in: the campaign can be launched. */
 	ready(): void;
+	/** The server list's code did not come: say multiplayer is offline, not looking for ever (#4495). */
+	noServers(): void;
 	/** Polled every frame with the gamepads, so a held button is not a fresh press. */
 	pollPads(pads: readonly (Gamepad | null)[]): void;
 	/** True once per launch press, for the next simulation step. */
@@ -28,23 +32,22 @@ export interface IntroOverlay {
 	dismiss(): void;
 	/** Undoes `dismiss` when the joined world could not load (#2512): the title again, armed, saying why. */
 	restore(message: string): void;
-	/** Says why the last join came to nothing, ahead of the launch prompt (#3344). */
+	/** Says why the last join came to nothing, under the campaign button (#3344). */
 	say(message: string): void;
 	/**
 	 * Reflects the intro phase on <body data-intro>, which hides the HUD until
-	 * flight, and names the launch input for the device in use.
+	 * flight, and gives the steering hint for the device in use.
 	 */
 	update(phase: IntroPhase, device: InputDevice): void;
 }
 
 /**
- * The launch prompt names only what works on the device in use. A touch player
- * gets the one line they need to fly as well (#76): no tutorial wall.
+ * The one line a touch player needs to fly (#76): no tutorial wall. The buttons
+ * say the rest, and the marker shows what a key or a pad would press (#4495).
  */
-export function launchPrompt(device: InputDevice, scheme: TouchScheme = 'drag'): string {
-	if (device === 'gamepad') return `Press ${padOf('launch')} to launch`;
-	if (device === 'touch') return `Tap to launch · ${scheme} to steer`;
-	return `Click or press ${keyOf('launch')} to launch`;
+export function flyHint(device: InputDevice, scheme: TouchScheme = 'drag'): string {
+	if (device !== 'touch') return '';
+	return scheme === 'tilt' ? 'Tilt to steer' : 'Drag to steer';
 }
 
 /** index.html's prompt until the models are in; ready() and fail() overwrite it (#115). */
@@ -87,18 +90,24 @@ export function createIntroOverlay(
 	const bar = root.querySelector<HTMLElement>('.intro-progress')!;
 	const fill = bar.firstElementChild as HTMLElement;
 	const prompt = root.querySelector<HTMLElement>('.intro-prompt')!;
-	const pad = createPadReplay(PAD.launch);
-	const events = new AbortController();
+	const campaign = root.querySelector<HTMLElement>('#campaign')!;
+	// A phone has no keys or pad to move a marker with until one is pressed.
+	const marker = createMarker(document, device !== 'touch');
+	const layer = {
+		scope: root,
+		rows: () => [...root.querySelectorAll('button')].filter((b) => !b.disabled).map((b) => [b])
+	};
+	let closeLayer = marker.open(layer, campaign);
 	let shown = 0;
 	let armed = false;
 	let pressed = false;
 	let dismissed = false;
 	let phase: IntroPhase = 'title';
 	let inUse = device;
-	/** What went wrong, said ahead of the launch prompt; '' until something has (#2512). */
+	/** What went wrong, said on a line of its own; '' until something has (#2512). */
 	let said = '';
 	const offer = () => {
-		prompt.textContent = `${said}${launchPrompt(inUse, scheme())}`;
+		prompt.textContent = [said, flyHint(inUse, scheme())].filter(Boolean).join('\n');
 	};
 	document.body.dataset['intro'] = phase;
 
@@ -106,38 +115,13 @@ export function createIntroOverlay(
 		if (!armed) return;
 		armed = false;
 		pressed = true;
-		events.abort();
+		closeLayer();
 		onLaunch();
 	}
-	// eslint-disable-next-line robotech/input-through-presses -- the title card's launch key, before any run exists
-	window.addEventListener(
-		'keydown',
-		(event) => {
-			const target = event.target as HTMLElement | null;
-			if (
-				dismissed ||
-				event.repeat ||
-				target?.closest('button, a, input, select, dialog') ||
-				document.querySelector('dialog[open]')
-			)
-				return;
-			if (!(KEYS.launch as readonly string[]).includes(event.code)) return;
-			event.preventDefault();
-			launch();
-		},
-		{ signal: events.signal }
-	);
-	root.addEventListener(
-		'click',
-		(event) => {
-			const target = event.target as HTMLElement | null;
-			if (target?.closest('.mp-row, button, a, input, select, dialog')) return;
-			launch();
-		},
-		{ signal: events.signal }
-	);
+	campaign.addEventListener('click', launch);
 
 	return {
+		marker,
 		progress(fraction) {
 			const next = Math.max(shown, Math.min(1, fraction));
 			if (next === shown) return;
@@ -156,10 +140,14 @@ export function createIntroOverlay(
 			root.classList.add('ready');
 			offer();
 			armed = true;
+			campaign.setAttribute('aria-disabled', 'false');
+		},
+		noServers() {
+			root.querySelector('.mp-row-label')!.textContent = MULTIPLAYER_OFFLINE;
+			root.querySelector<HTMLElement>('.mp-spinner')!.hidden = true;
 		},
 		pollPads(pads) {
-			// Polled first, dialog or not, so a button held as it closes is not a fresh press (#2509).
-			if (pad.pressed(pads) && !document.querySelector('dialog[open]')) launch();
+			marker.poll(pads);
 		},
 		consume() {
 			const was = pressed;
@@ -170,6 +158,7 @@ export function createIntroOverlay(
 		dismiss() {
 			dismissed = true;
 			armed = false;
+			closeLayer();
 			phase = 'flight';
 			document.body.dataset['intro'] = 'flight';
 			root.classList.add('gone');
@@ -179,13 +168,14 @@ export function createIntroOverlay(
 		restore(message) {
 			if (!dismissed) return;
 			dismissed = false;
-			said = `${message}\n`;
+			said = message;
 			this.update('title', inUse);
 			offer();
 			armed = true;
+			closeLayer = marker.open(layer, campaign);
 		},
 		say(message) {
-			said = `${message}\n`;
+			said = message;
 			if (armed) offer();
 		},
 		update(next, device) {

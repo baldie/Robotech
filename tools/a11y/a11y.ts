@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { launchChromium } from '../release/chromium.ts';
+import { answerRelay } from '../release/relay.ts';
 import { DESKTOP } from '../release/devices.ts';
 import { serveDir } from '../visual/serve.ts';
 import { UNLOCK_DEVICE } from '../visual/capture.ts';
@@ -25,6 +26,7 @@ import {
 	raidFailures,
 	type AxeViolation
 } from './judge.ts';
+import { titleFaults } from './titleFit.ts';
 import { noCard } from '../visual/noCard.ts';
 import { SCREENS as TOUCH_SCREENS, touchTargetFaults } from '../visual/touchTargets.ts';
 
@@ -49,7 +51,26 @@ interface Screen {
 }
 
 const SCREENS: Screen[] = [
-	{ name: 'title', about: "The title screen a friend's link opens on", query: '' },
+	{
+		name: 'title',
+		about: "The title screen a friend's link opens on",
+		query: '',
+		// The servers answered for (answerRelay): Start a new server can be pressed.
+		reach: async (page) => {
+			await page.waitForSelector('#mp-new:not([disabled])', { timeout: 90_000 });
+		},
+		tabRoot: '#intro'
+	},
+	{
+		name: 'new server',
+		about: 'City or Earth for a new multiplayer server (#4495)',
+		query: '',
+		reach: async (page) => {
+			await page.locator('#mp-new:not([disabled])').press('Enter', { timeout: 90_000 });
+			await page.waitForSelector('#mp-choose[open]', { timeout: 10_000 });
+		},
+		tabRoot: '#mp-choose'
+	},
 	{
 		name: 'menu',
 		about: 'The pause menu over flight: settings, experiments, controls, credits',
@@ -167,6 +188,7 @@ async function check(browser: Browser, base: string, screen: Screen): Promise<Fo
 		const page = await context.newPage();
 		// David's unlocked device (#1597): the Experimental section and Restart pass stay in the check.
 		await page.addInitScript(UNLOCK_DEVICE);
+		await answerRelay(page);
 		// The screens, not the biome card's black over them (#2021).
 		await page.goto(`${base}?${noCard(screen.query ?? '')}`, { waitUntil: 'load' });
 		await waitForFrames(page, 10);
@@ -207,6 +229,10 @@ async function main(): Promise<number> {
 			for (const line of lines) console.log(line);
 			if (unsure.length) console.log(`  undecided by axe: ${unsure.join(', ')}`);
 		}
+		const covered = await titleFaults(browser, served.url);
+		console.log(`title on short and narrow screens: ${covered.length ? '' : 'clean'}`);
+		for (const fault of covered) console.log(`FAIL ${fault}`);
+		fatal += covered.length;
 		// Tap targets (#4311): every phone button 48 px, 6 px apart, on screen, everywhere.
 		const faults = await touchTargetFaults(browser);
 		console.log(
