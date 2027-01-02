@@ -17,6 +17,7 @@ import { createLifts, rideLift } from '../../core/onfoot/lift';
 import { buttonCentre, buttonPanel } from '../../core/city/liftButtons';
 import { seatSpot } from '../../core/drive/drive';
 import { createFootStage } from './footStage';
+import type { StreamPoint } from './interiorFocus';
 import { pilotCaster } from '../casters';
 import { ALL_FAST_LOW_POWER, ALL_HIGH, createAllInsides } from './allInsides';
 import type { CityView, DoorCut } from './index';
@@ -739,6 +740,140 @@ describe('downed on foot, the pilot takes the guard and holds still (#1102)', ()
 		expect(stage.guard).toBe(0);
 		for (let i = 0; i < 180; i++) stage.frame(pilot, 16);
 		expect(stage.breathing).toBeGreaterThan(0.9);
+		stage.dispose();
+	});
+});
+
+describe('co-op spectating streams interiors and street doors round the watched teammate (#4566)', () => {
+	let engine: NullEngine;
+	let scene: Scene;
+	beforeEach(() => {
+		engine = new NullEngine();
+		scene = new Scene(engine);
+		new FreeCamera('eye', new Vector3(0, 2, 0), scene);
+	});
+	afterEach(() => {
+		scene.dispose();
+		engine.dispose();
+	});
+
+	/** Two street doors in the city more than 250 m apart (past desktop drop radius 180 m). */
+	function distantDoors() {
+		const world = createFootWorld(layout, proxies);
+		const a = busyDoor();
+		const ax = (a.door.a[0] + a.door.b[0]) / 2,
+			az = (a.door.a[1] + a.door.b[1]) / 2;
+		let best: { id: number; door: StreetDoor; d: number } | null = null;
+		for (let id = 0; id < layout.buildings.length; id++) {
+			if (id === a.id) continue;
+			const door = world.interior(id).doors.find((d) => d.street && d.y0 <= 1);
+			if (!door) continue;
+			const bx = (door.a[0] + door.b[0]) / 2,
+				bz = (door.a[1] + door.b[1]) / 2;
+			const d = Math.hypot(bx - ax, bz - az);
+			if (d > 250 && (!best || d > best.d)) best = { id, door, d };
+		}
+		return { a, b: best! };
+	}
+
+	const frontOf = (door: StreetDoor, dist: number) => ({
+		x: (door.a[0] + door.b[0]) / 2 + door.out[0] * dist,
+		y: door.y0,
+		z: (door.a[1] + door.b[1]) / 2 + door.out[1] * dist
+	});
+
+	it('streams interiors, cuts street doors and opens shutters round a watched teammate on foot while keeping your dead pilot at their own spot', () => {
+		const { a, b } = distantDoors();
+		const tuning = ALL_INTERIORS.desktop;
+		const world = createFootWorld(layout, proxies, { stream: tuning });
+		const cuts: (readonly DoorCut[])[] = [];
+		const seen: ReadonlySet<number>[] = [];
+		const city: CityView = {
+			meshes: [],
+			stats: { triangles: 0, meshes: 0 },
+			doors: (d) => cuts.push(d),
+			seeInto: (ids) => seen.push(new Set(ids))
+		};
+		const all = createAllInsides(scene, world, city, CITY_LOOK, tuning, { now: fakeClock() });
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { all });
+
+		// Player A died on foot right outside Door A.
+		const spotA = frontOf(a.door, 2);
+		const deadPilotA = createPilot(spotA, 0);
+		stage.downed(true);
+		for (let i = 0; i < 40; i++) stage.frame(deadPilotA, 16);
+		expect(stage.building).toBe(a.id);
+		expect(cuts.at(-1)).toContainEqual(a.door);
+
+		// Player A spectates Player B on foot walking up to Door B (> 250 m away).
+		const spotB = frontOf(b.door, 2);
+		const focusB: StreamPoint = { ...spotB, headY: spotB.y + 1.68 };
+		const opened: string[] = [];
+		for (let i = 0; i < 120; i++) {
+			stage.frame(deadPilotA, 16, undefined, false, focusB);
+			for (const s of stage.sounds) if (s.kind === 'open') opened.push(s.kind);
+		}
+
+		// Interiors, street door cuts and shutters moved to Player B's building across town.
+		expect(stage.building).toBe(b.id);
+		expect(all.views.drawn().has(b.id)).toBe(true);
+		expect(seen.at(-1)?.has(b.id)).toBe(true);
+		expect(cuts.at(-1)).toContainEqual(b.door);
+		expect(cuts.at(-1)).not.toContainEqual(a.door);
+		expect(opened.length).toBeGreaterThanOrEqual(1);
+		// Local dead pilot's own body stays at Door A (never teleported onto Player B).
+		const caster = pilotCaster(scene);
+		expect(caster).not.toBeNull();
+		expect(Math.hypot(caster!.x - spotA.x, caster!.z - spotA.z)).toBeLessThan(0.01);
+
+		// Switching to watch a teammate in a Veritech clears street door cuts/shutters while keeping local corpse drawn.
+		stage.frame(deadPilotA, 16, undefined, false, null);
+		expect(stage.building).toBe(-1);
+		expect(cuts.at(-1)).toEqual([]);
+		expect(stage.shutters).toBe(0);
+		expect(pilotCaster(scene)).not.toBeNull();
+
+		stage.dispose();
+	});
+
+	it('streams interiors, cuts street doors and opens shutters round a watched teammate on foot when you died in your Veritech (pilot === null)', () => {
+		const { b } = distantDoors();
+		const tuning = ALL_INTERIORS.desktop;
+		const world = createFootWorld(layout, proxies, { stream: tuning });
+		const cuts: (readonly DoorCut[])[] = [];
+		const seen: ReadonlySet<number>[] = [];
+		const city: CityView = {
+			meshes: [],
+			stats: { triangles: 0, meshes: 0 },
+			doors: (d) => cuts.push(d),
+			seeInto: (ids) => seen.push(new Set(ids))
+		};
+		const all = createAllInsides(scene, world, city, CITY_LOOK, tuning, { now: fakeClock() });
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { all });
+
+		const spotB = frontOf(b.door, 2);
+		const focusB: StreamPoint = { ...spotB, headY: spotB.y + 1.68 };
+		const opened: string[] = [];
+		for (let i = 0; i < 120; i++) {
+			const view = stage.frame(null, 16, undefined, false, focusB);
+			expect(view).toBeNull();
+			for (const s of stage.sounds) if (s.kind === 'open') opened.push(s.kind);
+		}
+
+		// No ghost local pilot drawn, yet interiors, street doors and shutters stream round Player B.
+		expect(pilotCaster(scene)).toBeNull();
+		expect(stage.building).toBe(b.id);
+		expect(all.views.drawn().has(b.id)).toBe(true);
+		expect(seen.at(-1)?.has(b.id)).toBe(true);
+		expect(cuts.at(-1)).toContainEqual(b.door);
+		expect(opened.length).toBeGreaterThanOrEqual(1);
+
+		// Switching away from watching a foot teammate clears street door cuts and shutters.
+		stage.frame(null, 16, undefined, false, null);
+		expect(stage.building).toBe(-1);
+		expect(cuts.at(-1)).toEqual([]);
+		expect(stage.shutters).toBe(0);
+
 		stage.dispose();
 	});
 });
