@@ -36,6 +36,7 @@ import {
 	isTap,
 	lockOnClick,
 	lockOnFoot,
+	lockOnResume,
 	unlockOnTouch,
 	type FootIntent
 } from '../../core/input/foot';
@@ -243,6 +244,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	const mouseLook = opts.mouseLook ?? true;
 	const radarAt = opts.radarAt ?? radarBox;
 	const locked = () => document.pointerLockElement === canvas;
+	/** Whether the canvas held pointer lock at the last check, and whether the game asked to drop it (#4585). */
+	let wasLocked = locked();
+	let releasingLock = false;
+	let onLookLost: (() => void) | null = null;
 	/**
 	 * Ask for the lock (#397); a refusal (no gesture yet) waits for a click.
 	 * Raw travel (#1008): `unadjustedMovement` leaves out the OS's pointer
@@ -251,6 +256,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	 * the option; then the plain lock.
 	 */
 	function requestLock() {
+		releasingLock = false;
 		const plain = () => {
 			try {
 				const asked = canvas.requestPointerLock?.() as unknown;
@@ -270,10 +276,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		} catch {
 			plain();
 		}
+		if (locked()) wasLocked = true;
 	}
 	function releaseLock() {
 		mouseX = mouseY = 0;
-		if (locked()) document.exitPointerLock?.();
+		if (locked()) {
+			if (typeof document.exitPointerLock === 'function') releasingLock = true;
+			document.exitPointerLock?.();
+		}
 	}
 	let padLook = { x: 0, y: 0 };
 	// In Guardian and Battloid the right stick (#546) and right thumb (#4580) look up and down, up positive.
@@ -474,8 +484,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	function mouseDown(button: number) {
 		// On foot (#397): a click locks the pointer, and the mouse looks. That click does nothing else.
 		const locks = lockOnClick(foot, mouseLook, locked());
-		if (locks) requestLock();
-		if (foot && !locks) {
+		if (locks) {
+			requestLock();
+			return;
+		}
+		if (foot) {
 			if (button === 0) {
 				// The left button presses what the reticle is on (#577), and fires the
 				// hand blaster or the saddle gun on Earth, or holds the radar elsewhere (#3376).
@@ -818,7 +831,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	document.addEventListener(
 		'pointerlockchange',
 		() => {
-			if (!locked()) mouseX = mouseY = 0;
+			const nowLocked = locked();
+			const lost = wasLocked && !nowLocked;
+			wasLocked = nowLocked;
+			const expected = releasingLock;
+			releasingLock = false;
+			if (!nowLocked) mouseX = mouseY = 0;
+			// Unexpected unlock (e.g. Esc on foot, #4585): tell the page so single player can open the menu.
+			if (lost && !expected && foot && mouseLook && pointer === 'mouse') onLookLost?.();
 		},
 		options
 	);
@@ -1560,6 +1580,18 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		/** The menu opens (#397): the pointer is the menu's again. A click on the canvas re-locks. */
 		releaseLook: releaseLock,
+		/** Returning to live on-foot play (#4585): ask for the pointer lock back when mouse look is active. */
+		requestLook() {
+			if (lockOnResume(foot, mouseLook, pointer, locked())) requestLock();
+		},
+		/** Whether this canvas holds the pointer lock right now (#4585). */
+		get lookLocked() {
+			return locked();
+		},
+		/** Called when pointer lock drops without the game releasing it (#4585). */
+		setOnLookLost(listener: (() => void) | null) {
+			onLookLost = listener;
+		},
 		dispose() {
 			releaseLock();
 			events.abort();
