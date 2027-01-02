@@ -19,7 +19,8 @@ import { NAME_MAX } from '../../core/net/mp/names';
 import { loadSavedName, saveName } from '../../core/net/mp/worlds';
 import { createPadEdits, padEdit, type NameEditAct } from '../hud/nameEdit';
 import { mountChat, type ChatPanel } from './chat';
-import { lobbyLine, playerRows, startLabel, stepSpot, type Way } from './lobbyView';
+import { stepSpot, type Way } from '../marker';
+import { lobbyLine, playerRows, startLabel } from './lobbyView';
 
 /** What the lobby reads of the page's client, and asks of it. */
 export type LobbyClient = Pick<

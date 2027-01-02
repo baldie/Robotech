@@ -1,7 +1,8 @@
 /** What the lobby says, and where its marker goes (#4494), written first. */
 import { describe, expect, it } from 'vitest';
 import type { LobbyInfo, RosterEntry } from '../../core/net/mp/messages';
-import { lobbyLine, playerRows, startLabel, stepSpot, type LobbySight } from './lobbyView';
+import { stepSpot } from '../marker';
+import { lobbyLine, playerRows, startLabel, type LobbySight } from './lobbyView';
 
 const RICK: RosterEntry = { id: 1, name: 'Rick', colour: '#d8322c' };
 const LISA: RosterEntry = { id: 2, name: 'Lisa', colour: '#2f6fe0' };

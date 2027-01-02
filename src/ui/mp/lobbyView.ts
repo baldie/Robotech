@@ -1,6 +1,5 @@
 /**
- * What the lobby's page says and where its marker goes (#4494), apart from the
- * page so it can be tested. It only words what the room said (core/net/mp/lobby).
+ * What the lobby's page says (#4494), apart from the page so it can be tested. It only words what the room said (core/net/mp/lobby).
  */
 import type { LobbyInfo, RosterEntry, SeatId } from '../../core/net/mp/messages';
 
@@ -66,25 +65,4 @@ export function startLabel(sight: LobbySight): string | null {
 	const { you, lobby } = sight;
 	if (you === null || !lobby?.start.includes(you)) return null;
 	return othersHere(sight) ? 'Start' : 'Start alone';
-}
-
-export type Way = 'up' | 'down' | 'left' | 'right';
-export interface Spot {
-	readonly row: number;
-	readonly col: number;
-}
-
-/** From `at` one step `way` over rows of so many things each; null where there is nothing at all. */
-export function stepSpot(rows: readonly number[], at: Spot | null, way: Way): Spot | null {
-	if (!rows.some((n) => n > 0)) return null;
-	if (!at) return { row: rows.findIndex((n) => n > 0), col: 0 };
-	const here = rows[at.row] ?? 0;
-	if (way === 'left' || way === 'right') {
-		if (!here) return stepSpot(rows, null, way);
-		return { row: at.row, col: (at.col + (way === 'right' ? 1 : -1) + here) % here };
-	}
-	let row = at.row;
-	do row = (row + (way === 'down' ? 1 : -1) + rows.length) % rows.length;
-	while (!rows[row]);
-	return { row, col: Math.min(at.col, rows[row]! - 1) };
 }

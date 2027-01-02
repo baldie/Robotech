@@ -13,6 +13,7 @@ import {
 	loadSavedName,
 	medianPing,
 	mpHttpUrl,
+	nextRow,
 	refusalNotice,
 	rowStateFrom,
 	WORLDS_TIMEOUT_MS,
@@ -22,7 +23,8 @@ import {
 	worldsRowView,
 	worldsToClose,
 	type IdleWorld,
-	type WorldInfo
+	type WorldInfo,
+	type WorldsRow
 } from './worlds';
 
 describe('world row ships on for everyone (#2258, card #2254 A)', () => {
@@ -41,21 +43,43 @@ describe('world row ships on for everyone (#2258, card #2254 A)', () => {
 });
 
 describe('an unreachable or slow relay never gets in the way of the title (#2258)', () => {
-	it('keeps the row hidden while the relay has not answered, and when it is down', () => {
-		expect(worldsRowView({ kind: 'waking' }).hidden).toBe(true);
-		expect(worldsRowView({ kind: 'offline' }).hidden).toBe(true);
-		expect(worldsRowView({ kind: 'offline' }).buttons).toHaveLength(0);
-		expect(worldsRowView({ kind: 'empty' }).hidden).toBe(false);
+	it('says it is looking until the first answer, and offline when none comes (#4495)', () => {
+		expect(worldsRowView({ kind: 'waking' })).toMatchObject({
+			looking: true,
+			label: 'Multiplayer',
+			canStart: false
+		});
+		expect(worldsRowView({ kind: 'offline' })).toMatchObject({
+			looking: false,
+			label: 'Multiplayer offline',
+			canStart: false,
+			buttons: []
+		});
 	});
 
-	it('a refused connection becomes a hidden row, never a throw', async () => {
+	it('one answer missed changes nothing; two in a row are offline, till the next one (#4495)', () => {
+		const miss = { ok: false, reason: 'timeout' } as const;
+		const good = { ok: true, data: { worlds: [], playing: 0 }, pingMs: 30 } as const;
+		const kinds: string[] = [];
+		let row: WorldsRow = { state: { kind: 'waking' }, missed: 0 };
+		for (const res of [miss, miss, miss, good, miss, good, miss, miss]) {
+			row = nextRow(row, res, null);
+			kinds.push(row.state.kind);
+		}
+		expect(kinds).toEqual([
+			...['waking', 'offline', 'offline', 'ready'],
+			...['ready', 'ready', 'ready', 'offline']
+		]);
+	});
+
+	it('a refused connection is an offline row, never a throw (#4495)', async () => {
 		const refused = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
 		const res = await fetchWorlds('wss://relay.invalid', { fetchImpl: refused });
 		expect(rowStateFrom(res, null)).toEqual({ kind: 'offline' });
-		expect(worldsRowView(rowStateFrom(res, null)).hidden).toBe(true);
+		expect(worldsRowView(rowStateFrom(res, null)).label).toBe('Multiplayer offline');
 	});
 
-	it('a relay that never answers is given up on at the 2 s limit, hidden', async () => {
+	it('a relay that never answers is given up on at the 2 s limit, as offline (#4495)', async () => {
 		vi.useFakeTimers();
 		try {
 			const hang = vi.fn(
@@ -70,13 +94,13 @@ describe('an unreachable or slow relay never gets in the way of the title (#2258
 			await vi.advanceTimersByTimeAsync(WORLDS_TIMEOUT_MS);
 			const res = await pending;
 			expect(res).toEqual({ ok: false, reason: 'timeout' });
-			expect(worldsRowView(rowStateFrom(res, null)).hidden).toBe(true);
+			expect(worldsRowView(rowStateFrom(res, null)).label).toBe('Multiplayer offline');
 		} finally {
 			vi.useRealTimers();
 		}
 	});
 
-	it('an answer with worlds shows them, an empty one says so', () => {
+	it('an answer is ready, with worlds or with none (#4495)', () => {
 		const world: WorldInfo = {
 			id: 'w',
 			biome: 'City',
@@ -86,10 +110,12 @@ describe('an unreachable or slow relay never gets in the way of the title (#2258
 			taken: []
 		};
 		const ready = rowStateFrom({ ok: true, data: { worlds: [world], playing: 1 }, pingMs: 30 }, 12);
-		expect(ready).toEqual({ kind: 'ready', playing: 1, worlds: [world], pingMs: 12 });
-		expect(worldsRowView(ready).hidden).toBe(false);
+		expect(ready).toEqual({ kind: 'ready', worlds: [world], pingMs: 12 });
+		expect(worldsRowView(ready).looking).toBe(false);
 		expect(rowStateFrom({ ok: true, data: { worlds: [], playing: 0 }, pingMs: 30 }, null)).toEqual({
-			kind: 'empty'
+			kind: 'ready',
+			worlds: [],
+			pingMs: 30
 		});
 	});
 });
@@ -107,16 +133,6 @@ describe('title world row and quiet states (#2213)', () => {
 	it('formats a world button as biome, wave, n/8, and ping in that order', () => {
 		expect(formatWorldButton(world, 42)).toBe('City · wave 1 · 2/8 · 42 ms');
 		expect(formatWorldButton(world, null)).toBe('City · wave 1 · 2/8');
-	});
-
-	it('renders the four quiet states concisely', () => {
-		expect(worldsRowView({ kind: 'waking' }).heading).toBe('MULTIPLAYER · waking up…');
-		expect(worldsRowView({ kind: 'offline' }).heading).toBe('Multiplayer offline');
-		expect(worldsRowView({ kind: 'empty' }).heading).toBe('MULTIPLAYER · No worlds yet');
-		const ready = worldsRowView({ kind: 'ready', playing: 2, worlds: [world], pingMs: 42 });
-		expect(ready.heading).toBe('MULTIPLAYER · 2 playing');
-		expect(ready.buttons).toHaveLength(1);
-		expect(ready.buttons[0]?.label).toBe('City · wave 1 · 2/8 · 42 ms');
 	});
 
 	it('converts ws/wss URLs to http/https for GET /worlds', () => {
@@ -271,7 +287,7 @@ describe('directory fresh-world rule, ordering, lock, ping, and ?world= (#2214)'
 			'w-full',
 			'w-wave3'
 		]);
-		const row = worldsRowView({ kind: 'ready', playing: 23, worlds: unsorted, pingMs: 35 });
+		const row = worldsRowView({ kind: 'ready', worlds: unsorted, pingMs: 35 });
 		expect(row.buttons.map((b) => b.world.id)).toEqual([
 			'w-busy',
 			'w-old',
@@ -291,7 +307,7 @@ describe('directory fresh-world rule, ordering, lock, ping, and ?world= (#2214)'
 			taken: []
 		};
 		expect(formatWorldButton(fullWorld, 42)).toBe('City · wave 4 · 8/8 · full 🔒');
-		const row = worldsRowView({ kind: 'ready', playing: 8, worlds: [fullWorld], pingMs: 42 });
+		const row = worldsRowView({ kind: 'ready', worlds: [fullWorld], pingMs: 42 });
 		expect(row.buttons[0]?.full).toBe(true);
 	});
 
@@ -304,8 +320,7 @@ describe('directory fresh-world rule, ordering, lock, ping, and ?world= (#2214)'
 			seats: 8,
 			taken: []
 		};
-		const row = worldsRowView({ kind: 'ready', playing: 8, worlds: [full], pingMs: 42 });
-		expect(row).toMatchObject({ hidden: false, heading: 'MULTIPLAYER · 8 playing' });
+		const row = worldsRowView({ kind: 'ready', worlds: [full], pingMs: 42 });
 		expect(row.buttons.map((b) => [b.label, b.full])).toEqual([
 			['City · wave 1 · 8/8 · full 🔒', true]
 		]);
@@ -353,7 +368,7 @@ describe('a full world that is keeping your seat (#4429)', () => {
 	});
 	const button = (held: unknown, own: { world: string; seat: number } | null) => {
 		const worlds = [full(held) as unknown as WorldInfo];
-		const b = worldsRowView({ kind: 'ready', playing: 8, worlds, pingMs: 42 }, own).buttons[0]!;
+		const b = worldsRowView({ kind: 'ready', worlds, pingMs: 42 }, own).buttons[0]!;
 		return [b.label, b.full];
 	};
 
@@ -407,19 +422,21 @@ describe('worlds in their lobby, and new ones to be had (#4494)', () => {
 		expect(formatWorldButton({ ...waiting, lobby: false }, 42)).toBe('City · wave 1 · 2/8 · 42 ms');
 	});
 
-	it('a new server in the city is always on offer; Earth is coming soon', () => {
-		const row = worldsRowView({ kind: 'ready', playing: 2, worlds: [waiting], pingMs: 42, offers });
+	it('a new server can be started in the city at wave 1; Earth is coming soon (#4495)', () => {
+		const row = worldsRowView({ kind: 'ready', worlds: [waiting], pingMs: 42, offers });
 		expect(row.buttons).toHaveLength(1);
-		expect(row.offers).toEqual([
-			{ label: 'New server · City', create: 'city' },
-			{ label: 'New server · Earth · coming soon', create: null }
+		expect(row.canStart).toBe(true);
+		expect(row.biomes).toEqual([
+			{ label: 'City · wave 1', create: 'city' },
+			{ label: 'Earth · Coming soon', create: null }
 		]);
 		const none = rowStateFrom(
 			{ ok: true, data: { worlds: [], playing: 0, offers }, pingMs: 30 },
 			null
 		);
-		expect(none.kind).toBe('ready');
-		expect(worldsRowView(none).offers).toHaveLength(2);
+		expect(worldsRowView(none).canStart).toBe(true);
+		const earth = worldsRowView({ kind: 'ready', worlds: [], pingMs: 1, offers: [offers[1]!] });
+		expect(earth.canStart).toBe(false);
 	});
 
 	it('the list carries both, and drops what is neither', async () => {

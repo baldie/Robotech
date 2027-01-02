@@ -33,6 +33,7 @@ import {
 	type WorldInfo,
 	type WorldsRowState
 } from '../../core/net/mp/worlds';
+import type { Marker } from '../marker';
 import { LOST_WORLD } from './enterWorld';
 
 export interface JoinedWorld {
@@ -47,6 +48,8 @@ export interface JoinedWorld {
 export interface TitleJoinOptions {
 	readonly serverUrl: string;
 	readonly introRoot: HTMLElement;
+	/** What is selected, on the title and in its windows (#4495). */
+	readonly marker: Marker;
 	readonly onJoin: (joined: JoinedWorld) => void;
 	/** A join is on its way (true, on the click itself), or came to nothing (false): #2876. */
 	readonly onJoining?: (on: boolean) => void;

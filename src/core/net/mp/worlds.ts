@@ -105,14 +105,18 @@ export interface WorldsResponse {
 export type WorldsRowState =
 	| { readonly kind: 'waking' }
 	| { readonly kind: 'offline' }
-	| { readonly kind: 'empty' }
 	| {
 			readonly kind: 'ready';
-			readonly playing: number;
 			readonly worlds: readonly WorldInfo[];
 			readonly pingMs: number | null;
 			readonly offers?: readonly WorldOffer[];
 	  };
+
+/** The title's list as it stands, and how many answers in a row have been missed. */
+export interface WorldsRow {
+	readonly state: WorldsRowState;
+	readonly missed: number;
+}
 
 export interface WorldButtonView {
 	readonly world: WorldInfo;
@@ -120,16 +124,16 @@ export interface WorldButtonView {
 	readonly full: boolean;
 }
 
+/** What the title says under Multiplayer (#4495): always there, whatever the server does. */
 export interface WorldsRowView {
-	/**
-	 * True until the relay answers, and whenever it cannot be reached (#2258): every
-	 * visitor's title contacts it, so a slow or down relay shows nothing at all.
-	 */
-	readonly hidden: boolean;
-	readonly heading: string;
+	/** No answer yet: the spinner turns. */
+	readonly looking: boolean;
+	readonly label: string;
 	readonly buttons: readonly WorldButtonView[];
-	/** The new-world buttons, after the worlds (#4494). */
-	readonly offers?: readonly { readonly label: string; readonly create: WorldBiome | null }[];
+	/** Start a new server can be pressed. */
+	readonly canStart: boolean;
+	/** What it then asks: where. One with nothing to create cannot be picked. */
+	readonly biomes: readonly { readonly label: string; readonly create: WorldBiome | null }[];
 }
 
 /** Whether `world` is keeping this tab's own seat (#4429): its token gets it back, full or not. */
@@ -153,30 +157,9 @@ export function formatWorldButton(
 	return pingMs === null ? base : `${base} · ${Math.round(pingMs)} ms`;
 }
 
-/** Derives the title row's concise heading and buttons for every state (§6.1). */
-export function worldsRowView(state: WorldsRowState, own: OwnSeat | null = null): WorldsRowView {
-	switch (state.kind) {
-		case 'waking':
-			return { hidden: true, heading: 'MULTIPLAYER · waking up…', buttons: [] };
-		case 'offline':
-			return { hidden: true, heading: 'Multiplayer offline', buttons: [] };
-		case 'empty':
-			return { hidden: false, heading: 'MULTIPLAYER · No worlds yet', buttons: [] };
-		case 'ready':
-			return {
-				hidden: false,
-				heading: `MULTIPLAYER · ${state.playing} playing`,
-				buttons: sortWorlds(state.worlds).map((world) => ({
-					world,
-					label: formatWorldButton(world, state.pingMs, own),
-					full: world.playing >= world.seats && !keepsSeat(world, own)
-				})),
-				offers: (state.offers ?? []).map(({ biome, create }) => ({
-					label: `New server · ${biome}${create ? '' : ' · coming soon'}`,
-					create: create ?? null
-				}))
-			};
-	}
+/** Derives the title's list for every state (§6.1). Stub: the tests come first. */
+export function worldsRowView(_state: WorldsRowState, _own: OwnSeat | null = null): WorldsRowView {
+	return { looking: false, label: '', buttons: [], canStart: false, biomes: [] };
 }
 
 /** What the join window says when the server turns a join down, and the ways on it offers. */
@@ -361,20 +344,16 @@ export function colourNotice(wanted: string | null, assigned: string): string | 
 	return `${colourName(wanted)} was taken: you're ${colourName(assigned)}`;
 }
 
-/**
- * The row's state from one `GET /worlds` answer (#2258): any failure, refused or
- * timed out, is `offline` (hidden); `pingMs` is the socket ping once measured,
- * else the fetch's own round trip.
- */
-export function rowStateFrom(res: FetchWorldsResult, pingMs: number | null): WorldsRowState {
-	if (!res.ok) return { kind: 'offline' };
-	const { offers } = res.data;
-	if (res.data.worlds.length === 0 && !offers?.length) return { kind: 'empty' };
-	return {
-		kind: 'ready',
-		playing: res.data.playing,
-		worlds: res.data.worlds,
-		pingMs: pingMs ?? res.pingMs,
-		...(offers ? { offers } : {})
-	};
+/** The list's state from one `GET /worlds` answer. Stub: the tests come first. */
+export function rowStateFrom(_res: FetchWorldsResult, _pingMs: number | null): WorldsRowState {
+	return { kind: 'waking' };
+}
+
+/** The list after one more answer, or none. Stub: the tests come first. */
+export function nextRow(
+	row: WorldsRow,
+	_res: FetchWorldsResult,
+	_pingMs: number | null
+): WorldsRow {
+	return row;
 }

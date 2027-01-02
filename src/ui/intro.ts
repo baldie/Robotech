@@ -1,5 +1,6 @@
 import { introEnabled, type IntroPhase } from '../core/intro/launch';
 import { createPadReplay } from './hud/replay';
+import { createMarker, type Marker } from './marker';
 import { KEYS, keyOf, PAD, padOf } from '../core/input/bindings';
 import type { InputDevice } from '../core/input/intent';
 import type { TouchScheme } from '../core/input/touch';
@@ -12,6 +13,8 @@ import type { TouchScheme } from '../core/input/touch';
  * gamepad input as a gesture, so music may wait for the next click or key.
  */
 export interface IntroOverlay {
+	/** What is selected on the title, and in the windows over it (#4495). */
+	readonly marker: Marker;
 	/** Load progress, 0..1. Never moves backward. */
 	progress(fraction: number): void;
 	/** The models did not load: say so where the prompt would be. */
@@ -45,6 +48,11 @@ export function launchPrompt(device: InputDevice, scheme: TouchScheme = 'drag'):
 	if (device === 'gamepad') return `Press ${padOf('launch')} to launch`;
 	if (device === 'touch') return `Tap to launch · ${scheme} to steer`;
 	return `Click or press ${keyOf('launch')} to launch`;
+}
+
+/** Stub: the tests come first (#4495). */
+export function flyHint(_device: InputDevice, _scheme: TouchScheme = 'drag'): string {
+	return 'stub';
 }
 
 /** index.html's prompt until the models are in; ready() and fail() overwrite it (#115). */
@@ -138,6 +146,7 @@ export function createIntroOverlay(
 	);
 
 	return {
+		marker: createMarker(document, true),
 		progress(fraction) {
 			const next = Math.max(shown, Math.min(1, fraction));
 			if (next === shown) return;
