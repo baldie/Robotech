@@ -13,7 +13,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { Color3, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
+import { Color3, Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import {
@@ -35,7 +35,7 @@ import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/ci
 import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
-import { CREEPER_DEFINE, LAND_DEFINE } from './land';
+import { CREEPER_DEFINE, HIVE_DEFINE, LAND_DEFINE } from './land';
 import { OLD_ROAD_SIZE, oldPaved, oldRoadDefine, oldRoadTexels, oldStreets } from './oldRoad';
 import { createBeacons } from './beacons';
 import type { Beacon } from './build';
@@ -283,6 +283,7 @@ export function cityMaterial(
 				...(day?.uniforms ?? []),
 				...(old ? ['oldStreets', 'oldPaved'] : []),
 				...(old?.land ? ['stormRise'] : []),
+				...(old?.hive ? ['hiveAt'] : []),
 				...(look.lights ? ['warmth'] : [])
 			],
 			samplers: [
@@ -299,6 +300,7 @@ export function cityMaterial(
 				...cover.defines,
 				...(old ? [oldRoadDefine(old.streets.length)] : []),
 				...(old?.land ? [LAND_DEFINE] : []),
+				...(old?.hive ? [HIVE_DEFINE] : []),
 				...(creepers ? [CREEPER_DEFINE] : []),
 				...(lowSun ? ['#define LOW_SUN'] : []),
 				...(hole ? ['#define HOLE', `#define HOLES ${cuts}`] : []),
@@ -322,6 +324,7 @@ export function cityMaterial(
 	if (old) {
 		m.setArray4('oldStreets', oldStreets(old));
 		m.setArray2('oldPaved', oldPaved(old));
+		if (old.hive) m.setVector2('hiveAt', new Vector2(old.hive.x, old.hive.z));
 		// The place's own, so it goes with the material that draws it.
 		const road = roadTexture(scene, 'Old road', oldRoadTexels(), OLD_ROAD_SIZE);
 		m.setTexture('oldRoad', road);
