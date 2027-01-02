@@ -106,7 +106,11 @@ export function holdEye(hold: Hold, nowMs: number): Vec3 {
 	return add(hold.from, scale(hold.velocity, (hold.seconds * (1 - left * left * left)) / 3));
 }
 
-/** The view held in space: the chase view's eye replaced, its aim and up eased onto the hole. */
+/**
+ * The view held in space: the chase view's eye replaced, its aim and up eased
+ * onto the hole. An optional `eyeOffset` carries the easing zoom's residual
+ * offset smoothly down to zero so a zoomed chase never jumps when the hold starts (#4584).
+ */
 export function heldView(
 	view: ChaseView,
 	breach: Breach,
@@ -114,7 +118,6 @@ export function heldView(
 	nowMs: number,
 	eyeOffset?: Vec3
 ): ChaseView {
-	void eyeOffset;
 	const t = Math.max(0, (nowMs - hold.startMs) / 1000);
 	const w = smoothstep(0, 1, clamp(t / AIM_SECONDS, 0, 1));
 	const target = add(view.target, scale(sub(breach.center, view.target), w));
@@ -123,5 +126,7 @@ export function heldView(
 	const up = n > 1e-3 ? scale(blended, 1 / n) : breach.up;
 	const closing = smoothstep(0, 1, clamp(t / ZOOM_SECONDS, 0, 1));
 	const zoom = 1 + (hold.zoom - 1) * closing;
-	return { ...view, eye: holdEye(hold, nowMs), target, up, zoom };
+	const baseEye = holdEye(hold, nowMs);
+	const eye = eyeOffset ? add(baseEye, eyeOffset) : baseEye;
+	return { ...view, eye, target, up, zoom };
 }

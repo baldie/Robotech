@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CAMERA_ZOOM, defaultCameraZoom, isDefaultCameraZoom, stepCameraZoom } from './zoom';
+import {
+	CAMERA_ZOOM,
+	defaultCameraZoom,
+	drawnCameraZoom,
+	easeCameraZoom,
+	fpOf,
+	isDefaultCameraZoom,
+	stepCameraZoom
+} from './zoom';
 
 describe('camera zoom (#3396)', () => {
 	it('starts at default third-person distance (scale 1)', () => {
@@ -83,5 +91,30 @@ describe('camera zoom (#3396)', () => {
 		expect(stepCameraZoom(z, 1)).not.toBe(z);
 		expect(stepCameraZoom(z, 0)).toBe(z);
 		expect(stepCameraZoom(z, Number.NaN)).toBe(z);
+	});
+
+	it('eases zoom framerate-independently, holds still at dtMs = 0, and settles to the target (#4584)', () => {
+		const target = { scale: CAMERA_ZOOM.min, firstPerson: true };
+		const atRate = (fps: number) => {
+			let cur = drawnCameraZoom(defaultCameraZoom());
+			for (let i = 0; i < fps / 6; i++) cur = easeCameraZoom(cur, target, 1000 / fps);
+			return cur;
+		};
+		const slow = atRate(30);
+		const fast = atRate(120);
+		expect(slow.scale).toBeCloseTo(fast.scale, 4);
+		expect(slow.fp).toBeCloseTo(fast.fp, 4);
+		expect(fpOf(slow)).toBeGreaterThan(0.85);
+		expect(fpOf(slow)).toBeLessThan(1);
+
+		// Holds still while paused (dtMs = 0).
+		expect(easeCameraZoom(slow, defaultCameraZoom(), 0)).toBe(slow);
+
+		// Settles cleanly onto the exact target and becomes a no-op once settled.
+		let settled = slow;
+		for (let i = 0; i < 60; i++) settled = easeCameraZoom(settled, target, 1000 / 60);
+		expect(settled).toEqual({ scale: CAMERA_ZOOM.min, firstPerson: true, fp: 1 });
+		expect(easeCameraZoom(settled, target, 1000 / 60)).toBe(settled);
+		expect(isDefaultCameraZoom({ scale: 1, firstPerson: false, fp: 0.2 })).toBe(false);
 	});
 });

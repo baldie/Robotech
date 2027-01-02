@@ -15,7 +15,14 @@ import {
 	type BoomCast,
 	type ChaseView
 } from './core/camera/chase';
-import type { CameraZoom } from './core/camera/zoom';
+import {
+	drawnCameraZoom,
+	easeCameraZoom,
+	isDefaultCameraZoom,
+	type CameraZoom,
+	type EasedCameraZoom
+} from './core/camera/zoom';
+import { liveCameraZoomOf, zoomLive } from './core/camera/zoomLive';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import { craftFades } from './core/camera/bodyFade';
 import { keepCutInHull } from './core/camera/cut';
@@ -2989,6 +2996,8 @@ const holdOf = (c: { readonly holdVolume: HullVolume } | null | undefined): Hull
 	c?.holdVolume ?? holdShape;
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
+/** The camera zoom as drawn, eased frame by frame toward `liveCameraZoom()` (#4584). */
+let drawnZoom: EasedCameraZoom = drawnCameraZoom(undefined);
 let lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
@@ -5336,7 +5345,7 @@ const menu = createSettingsMenu({
 });
 // No browser menu, callout or selection wherever a finger goes in play (#324).
 guardPlaySurface(document, () => !menu.open);
-// Mouse-wheel camera zoom (#3396) runs only in active third-person gameplay, never over menus or overlays.
+// Mouse-wheel camera zoom (#3396, #4584) runs only in active third-person gameplay, never over menus or overlays.
 input.setCanZoom(
 	() =>
 		!menu.up &&
@@ -5345,8 +5354,7 @@ input.setCanZoom(
 		!worldCover.on &&
 		!(mpChat?.open ?? false) &&
 		!cutPlaying &&
-		!run.intro &&
-		arrivalOver(run.arrival) &&
+		zoomLive(run) &&
 		msSinceEnd(run) === null &&
 		!waveSoundEnded(run, rules) &&
 		!run.death.mia &&
@@ -5415,12 +5423,9 @@ let feetSteer = pickFeetSteer(search) ? FEET_LEVEL : null;
  * down the gun's own line from the street seat, whatever eye is drawing. A pad
  * shows no reticle, so there it is the line its rounds take.
  */
-/** Mouse-wheel camera zoom (#3396) during live gameplay; undefined during composed intros, arrivals and door holds. */
+/** Mouse-wheel camera zoom (#3396, #4584) during live gameplay; undefined during composed intros, arrivals and door holds. */
 function liveCameraZoom(): CameraZoom | undefined {
-	if (run.intro || !arrivalOver(run.arrival)) return undefined;
-	const ended = msSinceEnd(run);
-	if (run.doors && (run.autopilot || ended !== null)) return undefined;
-	return input.cameraZoom;
+	return liveCameraZoomOf(run, input.cameraZoom);
 }
 function headTarget(at: { x: number; y: number }): Vec3 | null {
 	if (!guardianCode || !run.mode) return null;
@@ -6651,11 +6656,17 @@ engine.runRenderLoop(() => {
 	// Slipstream (#267): the streaks lengthen with the wake.
 	const wake = rules.slipstream ? (run.wake ?? 0) : 0;
 	if (rules.slipstream) game.motes.stretch(stretchedBy(wake, prefersReducedMotion()));
-	const camZoom = liveCameraZoom();
+	const liveZoom = liveCameraZoom();
 	{
-		const zoomSaid = camZoom?.firstPerson ? 'fp' : (camZoom?.scale ?? 1).toFixed(2);
+		const zoomSaid = liveZoom?.firstPerson ? 'fp' : (liveZoom?.scale ?? 1).toFixed(2);
 		if (document.body.dataset['camZoom'] !== zoomSaid) document.body.dataset['camZoom'] = zoomSaid;
 	}
+	drawnZoom =
+		camera === null ? drawnCameraZoom(liveZoom) : easeCameraZoom(drawnZoom, liveZoom, fxDt);
+	const ended = msSinceEnd(run);
+	const holding = !!(run.doors && (run.autopilot || ended !== null));
+	const prevCamera = camera;
+	const baseChase = holding ? chaseCamera(pose, prevCamera, fxDt, flightTuning.lag) : null;
 	camera =
 		(run.intro && introCamera(run.intro, rules.intro!)) ||
 		// Down through the ceiling, then round into the chase seat (#215).
@@ -6667,18 +6678,18 @@ engine.runRenderLoop(() => {
 				pose,
 				chaseCamera(pose, null, fxDt, flightTuning.lag)
 			)) ||
-		chaseCamera(pose, camera, fxDt, flightTuning.lag, camZoom);
+		chaseCamera(pose, prevCamera, fxDt, flightTuning.lag, drawnZoom);
 	// The autopilot flies the craft in; the camera eases to a halt in space to
 	// watch it go and the doors close (#200, #343). Before the street seat and
 	// the orbit, which build on it: held after them, it never reached the eye.
-	const ended = msSinceEnd(run);
 	// Continuous world and vehicle loops also fall silent under Victory, End run, and Earth's ending (#3791).
 	const audioEnded = ended !== null || runSoundEnded(run, rules) || earthEnding.open;
-	if (run.doors && (run.autopilot || ended !== null)) {
+	if (holding && baseChase) {
 		const now = run.clock - STEP_MS + alpha * STEP_MS;
 		const breach = run.mission.ship.breach;
-		holdAt ??= startHold(camera, pose, breach, now);
-		camera = heldView(camera, breach, holdAt, now);
+		holdAt ??= startHold(baseChase, pose, breach, now);
+		const zoomOffset = isDefaultCameraZoom(drawnZoom) ? undefined : sub(camera.eye, baseChase.eye);
+		camera = heldView(camera, breach, holdAt, now, zoomOffset);
 	}
 	// On foot (#222): the pilot, drawn between steps, and the shoulder camera.
 	// Not the arrival's city once Restart pass is back in space (#3192).
@@ -6795,7 +6806,7 @@ engine.runRenderLoop(() => {
 	// In first person (#3396) the player's own body or car is put away for their own eyes only: any
 	// other eye that draws this frame (a cut, a teammate's fight, a debug camera) sees it.
 	const ownEyes =
-		!!camZoom?.firstPerson &&
+		drawnZoom.firstPerson &&
 		seat === null &&
 		!(
 			watchEye ??
@@ -6823,7 +6834,7 @@ engine.runRenderLoop(() => {
 	);
 	climbs = null;
 	const footFrame =
-		footStage?.frame(pilotNow && lowered(pilotNow, fell?.eye ?? 0), dt, camZoom, ownEyes) ?? null;
+		footStage?.frame(pilotNow && lowered(pilotNow, fell?.eye ?? 0), dt, drawnZoom, ownEyes) ?? null;
 	// On foot too, the shoulder camera stays inside the hold (#954).
 	const footView =
 		footFrame && camClipOn && arrivalOver(run.arrival) && !run.intro
@@ -7010,7 +7021,7 @@ engine.runRenderLoop(() => {
 						run.mode.progress,
 						run.mode.stand,
 						lookBefore + ((run.look ?? 0) - lookBefore) * alpha,
-						camZoom
+						drawnZoom
 					)
 				)
 			: camera;

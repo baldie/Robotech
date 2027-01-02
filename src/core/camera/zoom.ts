@@ -16,6 +16,8 @@
  * Engine-free. The range and increment are taste guesses (pacing, Taste.md).
  */
 
+import { approach } from '../math';
+
 export const CAMERA_ZOOM = {
 	/** Default third-person distance multiplier. */
 	default: 1,
@@ -97,9 +99,12 @@ export function drawnCameraZoom(target: CameraZoom | null | undefined): EasedCam
 	return { scale: target.scale, firstPerson: fp >= 0.5, fp };
 }
 
+const SETTLE_EPS = 1e-4;
+
 /**
- * Eases the drawn camera zoom toward `target` over `dtMs` (#4584).
- * Stub mirroring pre-fix immediate snapping for the test-first commit.
+ * Eases the drawn camera zoom toward `target` over `dtMs` (#4584), framerate-
+ * independently, so wheel clicks, first-person switches, autopilot handoffs
+ * and city arrival handovers glide smoothly instead of jumping in one frame.
  */
 export function easeCameraZoom(
 	current: EasedCameraZoom | null,
@@ -107,9 +112,26 @@ export function easeCameraZoom(
 	dtMs: number,
 	easeSeconds = CAMERA_ZOOM.easeSeconds
 ): EasedCameraZoom {
-	void easeSeconds;
-	if (current && dtMs <= 0) return current;
-	return drawnCameraZoom(target);
+	const want = drawnCameraZoom(target);
+	if (!current) return want;
+	if (dtMs <= 0) return current;
+	const rawFp = approach(current.fp, want.fp, dtMs, easeSeconds);
+	const fp = Math.abs(want.fp - rawFp) < SETTLE_EPS ? want.fp : rawFp;
+	// Entering first person, keep the current third-person scale until fully inside
+	// (where `scale` is unused), so `scale` and `fp` never compound into a double-speed pull.
+	const scale =
+		want.fp >= 1
+			? fp >= 1
+				? want.scale
+				: current.scale
+			: (() => {
+					const raw = approach(current.scale, want.scale, dtMs, easeSeconds);
+					return Math.abs(want.scale - raw) < SETTLE_EPS ? want.scale : raw;
+				})();
+	const firstPerson = fp >= 0.5;
+	if (scale === current.scale && fp === current.fp && firstPerson === current.firstPerson)
+		return current;
+	return { scale, firstPerson, fp };
 }
 
 /** Whether `zoom` sits at the untouched default third-person view. */

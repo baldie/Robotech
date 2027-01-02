@@ -257,6 +257,17 @@ export function stepIntro(
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/**
+ * Whether the launch intro is over for live play (#4584): none (`?intro=0` or a
+ * city start), or the craft clear of the bow. A run that launched from the
+ * title keeps its intro in `'flight'` to the end (`stepIntro` only keeps time
+ * there), so `!run.intro` is never true in it; as `arrivalOver` in
+ * core/arrival/arrival (#1478, #3088).
+ */
+export function launchOver(intro: IntroState | null): boolean {
+	return !intro || intro.phase === 'flight';
+}
+
 /** Whether the catapult's speed is still easing into the player's throttle (`handoverThrottle`). */
 export function handingOver(state: IntroState | null, tuning: IntroTuning | null): boolean {
 	return (

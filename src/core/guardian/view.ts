@@ -3,7 +3,7 @@
  * camera, and the thuds of its feet. Engine-free; main.ts applies them.
  */
 import type { ChaseView } from '../camera/chase';
-import { CAMERA_ZOOM, type CameraZoom } from '../camera/zoom';
+import { CAMERA_ZOOM, fpOf, type CameraZoom } from '../camera/zoom';
 import type { FlightState } from '../flight/model';
 import { aimRay, type AimPoint, type Gunner } from '../gun/aim';
 import type { Aim } from '../gun/gun';
@@ -62,7 +62,8 @@ function seatAt(pose: FlightState, stand: number, tilt = 0, zoom?: CameraZoom) {
 	const flat = Math.hypot(f.x, f.z) || 1;
 	const ahead = { x: f.x / flat, y: 0, z: f.z / flat };
 	const p = pose.position;
-	if (zoom?.firstPerson) {
+	const fp = fpOf(zoom);
+	const firstSeat = () => {
 		const seat = {
 			back: 0,
 			up: fpUp,
@@ -77,7 +78,8 @@ function seatAt(pose: FlightState, stand: number, tilt = 0, zoom?: CameraZoom) {
 			z: p.z + ahead.z * seat.aimAhead
 		};
 		return { seat, ahead, eye, target: tiltTarget(eye, level, tilt) };
-	}
+	};
+	if (fp >= 1) return firstSeat();
 	const mix = (key: keyof typeof STREET_SEAT) =>
 		STREET_SEAT[key] + (BATTLOID_SEAT[key] - STREET_SEAT[key]) * k;
 	const scale = zoom?.scale ?? 1;
@@ -109,7 +111,15 @@ function seatAt(pose: FlightState, stand: number, tilt = 0, zoom?: CameraZoom) {
 		y: p.y + seat.aimUp,
 		z: p.z + ahead.z * seat.aimAhead + right.z * seat.side
 	};
-	return { seat, ahead, eye, target: tiltTarget(eye, level, tilt) };
+	const third = { seat, ahead, eye, target: tiltTarget(eye, level, tilt) };
+	if (fp <= 0) return third;
+	const first = firstSeat();
+	return {
+		seat,
+		ahead,
+		eye: lerp(third.eye, first.eye, fp),
+		target: lerp(third.target, first.target, fp)
+	};
 }
 
 /**
@@ -227,7 +237,7 @@ export function streetView(
 		...chase,
 		eye: lerp(chase.eye, eye, t),
 		target: lerp(chase.target, target, t),
-		...(zoom?.firstPerson ? { pivot: pose.position } : {})
+		...(fpOf(zoom) > 0 ? { pivot: pose.position } : {})
 	};
 }
 
