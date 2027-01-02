@@ -145,6 +145,34 @@ describe('a dead car keeps its steering and brake (#4575)', () => {
 		}
 	});
 
+	it('a light brake on a stick never slows a dead car less than letting go', () => {
+		for (const car of [hatch, van]) {
+			for (const way of [1, -1]) {
+				const start = flatOut(car, true);
+				const rolling = { ...start, vz: start.vz * way };
+				/** Steps until it is slow enough to get out. */
+				const toLeave = (forward: number) => {
+					let d: Drive = rolling;
+					let steps = 0;
+					while (!slowEnoughToLeave(d) && steps < 1200) {
+						d = stepDrive(d, car, { ...STILL, forward }, open, STEP_MS).drive;
+						steps++;
+					}
+					return steps;
+				};
+				const handsOff = toLeave(0);
+				let last = handsOff;
+				for (const pull of [0.06, 0.1, 0.2, 0.3, 0.5, 1]) {
+					const steps = toLeave(-pull);
+					expect(steps, `${car.cls} way ${way} pull ${pull}`).toBeLessThanOrEqual(last);
+					last = steps;
+				}
+				// A full pull is still the full brake.
+				expect(last, `${car.cls} way ${way} full`).toBeLessThan(handsOff / 2);
+			}
+		}
+	});
+
 	it('a small car and a van that die flat out can be steered round an obstacle', () => {
 		const barrier: Box = box({ x: 0, y: 1, z: 24 }, { x: 2, y: 2, z: 2 });
 		const blocked: FootSurroundings = { near: () => [street, barrier] };
