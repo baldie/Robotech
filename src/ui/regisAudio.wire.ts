@@ -1,8 +1,8 @@
 /**
  * Page wiring for the Regis's voice (#3917): nothing of it is fetched but in a run
- * she is in (every one on Earth, #4340), and only once it is under way. Earth's opening has one
- * line of hers before she takes anybody over (#4330), and fetches that alone, behind the
- * card (#4500): asked for as it starts, a slow line would bring it too late to be said.
+ * she is in (every one on Earth, #4340), and only once it is under way. Earth's opening has two
+ * lines of hers before she takes anybody over (#4330, #4505), and fetches those alone, the first
+ * behind the card (#4500): asked for as it starts, a slow line would bring it too late to be said.
  */
 import type { Run } from '../core/run';
 import { lazySound } from './lazySound';

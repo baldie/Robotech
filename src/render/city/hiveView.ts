@@ -9,6 +9,7 @@
 // The flowers are a few shapes drawn many times over, in one draw call each, and not at all
 // from far off. taste:silhouettes, taste:colour-lighting: every colour is a guess, not yet
 // seen by David. That hives glow blue at night is the show's (Canon.md).
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Matrix, Quaternion, Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -20,7 +21,9 @@ import { seeded } from '../../core/breach/random';
 import type { CityLayout } from '../../core/city/layout';
 import { boxFaces } from '../../core/collision/cuts';
 import type { Box } from '../../core/collision/proxy';
-import { HIVE, wallAt, type Hive, type HiveRun } from '../../core/earth/hive';
+import { flowerSize } from '../../core/earth/flowerSize';
+import { fromHive, HIVE, wallAt, type Hive, type HiveRun } from '../../core/earth/hive';
+import { PODS } from '../../core/earth/hivePods';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
 import type { Vec3 } from '../../core/math';
 import type { Waves } from '../../core/waves/waves';
@@ -32,6 +35,7 @@ import { FLOWER_LIGHT } from './flowerView';
 import { bloomShape, patchShape, type BloomState } from './flowerShape';
 import { rgb, scaleRGB, type RGB, type V3 } from './geometry';
 import { chamberMaterial, chamberShape, SILL, sillOf, type Lit } from './hiveChamber';
+import { createHivePodsView } from './hivePods';
 import { clipped, LIP_IN, stepsOf, waysOf } from './hiveWays';
 import { facesOver } from './land';
 import type { CityLook } from './looks';
@@ -263,12 +267,34 @@ function mouth(
 	});
 }
 
+/** How far into the wall a root is drawn from its outside (m from the chamber): past any pod's niche (#4502), and short of the dome's own face. */
+const ROOTED = PODS.deep + 0.1;
+/** A root's face `plate`, less what of it is deep in the dome's wall, where a pod's niche would show it. */
+function outOfWall(plate: Plate, hive: Hive, root: Box): Plate[] {
+	const { center: c, cuts = [] } = hive.chamber;
+	const [dx, dz] = [root.center.x - hive.x, root.center.z - hive.z];
+	const far = Math.hypot(dx, dz);
+	/** How far out of each plate of the chamber that faces its way (m). */
+	const planes = cuts
+		.filter(({ normal: n }) => (n.x * dx + n.z * dz) / far > 0.5)
+		.map(
+			({ normal: n, offset }) =>
+				(p: V3) =>
+					n.x * (p[0] - c.x) + n.y * (p[1] - c.y) + n.z * (p[2] - c.z) - offset - ROOTED
+		);
+	return planes.flatMap((out, k) => {
+		const past = cut(plate.ring, (p) => -out(p));
+		const ring = planes.slice(0, k).reduce<readonly V3[]>((r, o) => cut(r, o), past);
+		return ring.length > 2 ? [{ out: plate.out, ring }] : [];
+	});
+}
+
 /** Its roots, its mouths and the rim of the crater, in flat faces. */
 function groundShape(shell: Paint, hive: Hive): void {
 	const L = HIVE_LOOK;
 	hive.roots.forEach((box, k) => {
 		const tone = scaleRGB(L.root, 0.88 + 0.06 * (k % 5));
-		for (const { ring } of faces(box))
+		for (const { ring } of faces(box).flatMap((f) => outOfWall(f, hive, box)))
 			for (let i = 1; i + 1 < ring.length; i++)
 				shell.tri(ring[0]!, ring[i]!, ring[i + 1]!, tone, [true, i + 2 === ring.length, i === 1]);
 	});
@@ -372,7 +398,16 @@ export function seesIn(hive: Hive, eye: Vec3): boolean {
 
 export interface HiveView {
 	readonly meshes: readonly Mesh[];
-	frame(hive: HiveRun | undefined, waves: Waves | null | undefined, clock: number, eye: Vec3): void;
+	/** `now`: the run's own clock (ms), which its pods go by (#4502). Absent: `clock`. */
+	frame(
+		hive: HiveRun | undefined,
+		waves: Waves | null | undefined,
+		clock: number,
+		eye: Vec3,
+		now?: number
+	): void;
+	/** Settles once its sleepers are there to be drawn. */
+	readonly ready: Promise<void>;
 	dispose(): void;
 }
 
@@ -380,7 +415,9 @@ export function createHiveView(
 	scene: Scene,
 	layout: Pick<CityLayout, 'hive' | 'land' | 'flowers'>,
 	look: CityLook,
-	lowPower: boolean
+	lowPower: boolean,
+	/** Who sleeps in its wall: a test's; the game fetches it. */
+	sleeper?: Promise<AssetContainer>
 ): HiveView | null {
 	const { hive } = layout;
 	if (!hive) return null;
@@ -456,7 +493,7 @@ export function createHiveView(
 	const patches = (layout.flowers ?? []).filter((p) => p.kind === 'hive');
 	const many = Math.min(HIVE_LOOK.shapes, patches.length);
 	const make = lowPower ? HIVE_LOOK.flowersLow : HIVE_LOOK.flowers;
-	const [turn, unit, matrix] = [new Quaternion(), Vector3.One(), new Matrix()];
+	const [turn, size, matrix] = [new Quaternion(), new Vector3(), new Matrix()];
 	const grown = Array.from({ length: many }, (_, k) => {
 		// The light make of them on any device: there are fifty-odd.
 		const one = patches[k]!;
@@ -472,7 +509,9 @@ export function createHiveView(
 		const at = new Float32Array(mine.length * 16);
 		mine.forEach((p, i) => {
 			Quaternion.RotationYawPitchRollToRef(p.seed * 2 * Math.PI, 0, 0, turn);
-			Matrix.ComposeToRef(unit, turn, new Vector3(p.x, 0, p.z), matrix);
+			// The nearer the dome, the bigger (#4520).
+			size.setAll(flowerSize(fromHive(hive, p)));
+			Matrix.ComposeToRef(size, turn, new Vector3(p.x, 0, p.z), matrix);
 			matrix.copyToArray(at, i * 16);
 		});
 		return [OPEN, SHUT].map((state) => {
@@ -491,14 +530,17 @@ export function createHiveView(
 	const flowers = grown.flat();
 	castShadow(scene, flowers);
 
-	const meshes = [dome, inside, insideFloor, glow, rim, floor, ...flowers];
+	const pods = createHivePodsView(scene, hive, look, within, lowPower, sleeper);
+
+	const meshes = [dome, inside, insideFloor, glow, rim, floor, ...flowers, ...pods.meshes];
 	const breath = new Vector2();
 	const eyeAt = new Vector3();
 	const colour = new Color3();
 	const [r, g, b] = HIVE_LOOK.glow;
 	return {
 		meshes,
-		frame(run, waves, clock, eye) {
+		ready: pods.ready,
+		frame(run, waves, clock, eye, now = clock) {
 			// The eye that draws: a shot's is not the run's.
 			const from = scene.activeCamera?.globalPosition ?? eye;
 			eyeAt.set(from.x, from.y, from.z);
@@ -514,6 +556,7 @@ export function createHiveView(
 			const off = Math.hypot(from.x - hive.x, from.z - hive.z);
 			const sees = seesIn(hive, from);
 			for (const m of [inside, insideFloor]) if (m.isEnabled(false) !== sees) m.setEnabled(sees);
+			pods.frame(run, now, from, sees, k / HIVE_LOOK.calm);
 			const near = off < make.reach;
 			const shut = !!run?.alarm;
 			for (const [open, closed] of grown) {
@@ -523,6 +566,7 @@ export function createHiveView(
 		},
 		dispose() {
 			for (const m of meshes) m.dispose();
+			pods.dispose();
 			warm.dispose();
 			for (const m of [paint, petals, ground, light, within, underfoot]) m.dispose();
 		}

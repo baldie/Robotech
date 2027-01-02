@@ -50,9 +50,9 @@ import {
 	type RoofPlantItem,
 	type KitId
 } from '../../src/core/city/kits';
-import { HOME_IDS, YARD_IDS } from '../../src/core/earth/homePlans';
+import { HOME_IDS, HOME_MID_IDS, YARD_IDS } from '../../src/core/earth/homePlans';
 import { NATURE_COPY_IDS, NATURE_IDS } from '../../src/core/earth/naturePlans';
-import { RUIN_IDS } from '../../src/core/earth/ruinPlans';
+import { RUIN_IDS, RUIN_MID_IDS } from '../../src/core/earth/ruinPlans';
 import { SALVAGE_ITEMS } from '../../src/core/earth/salvageKit';
 import type { Slot } from '../../src/core/city/slots';
 import { repaintTape } from './tape';
@@ -2341,7 +2341,8 @@ Model License:
 	// Post-Apocalyptic City's ruin, worn, boarded, overgrown and holed by tools/assets/homes
 	// (run it first: it writes the source here), their rooms out so the game's own inside
 	// shows through their broken windows. Every one a model of its own, stood once in a
-	// town, with a coarse copy (`<id>.far`) past its reach.
+	// town, with a coarse copy (`<id>.far`) past its reach, and a middle one (`<id>.mid`) before it for
+	// those that lost the most to it (#4504).
 	{
 		id: 'homes',
 		source: EH98_PACKS.homes,
@@ -2357,6 +2358,7 @@ Model License:
 		origin: 'pack',
 		items: HOME_IDS.flatMap((id): KitItem[] => [
 			{ id, file: `${id}.glb` },
+			...(HOME_MID_IDS.includes(id) ? [{ id: `${id}.mid`, file: `${id}.mid.glb` }] : []),
 			{ id: `${id}.far`, file: `${id}.far.glb` }
 		]),
 		maxTextureSize: 64,
@@ -2403,6 +2405,7 @@ Model License:
 		origin: 'pack',
 		items: RUIN_IDS.flatMap((id): KitItem[] => [
 			{ id, file: `${id}.glb` },
+			...(RUIN_MID_IDS.includes(id) ? [{ id: `${id}.mid`, file: `${id}.mid.glb` }] : []),
 			{ id: `${id}.far`, file: `${id}.far.glb` }
 		]),
 		maxTextureSize: 64,

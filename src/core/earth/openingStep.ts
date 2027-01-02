@@ -11,6 +11,7 @@
  * A skip is a straight cut to nearer the ruins, where the chase starts.
  */
 import type { Drive } from '../drive';
+import { drop, type Hand } from '../hand/hand';
 import { createAlert } from '../guide/alert';
 import { INVID_SCOUT } from '../guide/skill';
 import { STEP_MS } from '../loop';
@@ -19,7 +20,9 @@ import { heldInCut, pressesOf, type Run, type RunInput, type RunRules, type RunS
 import { approach, type Vec3 } from '../math';
 import { landTop } from './land';
 import {
+	criesOut,
 	OPENING,
+	openingCans,
 	openingStart,
 	ordersSearch,
 	posesAt,
@@ -27,13 +30,12 @@ import {
 	type Opening,
 	type OpeningPhase
 } from './opening';
-import { fromMesa, MESA_AT, tunnelAt, TUNNEL, type Spot } from './passage';
+import { atYard, fromMesa, MESA_AT, tunnelAt, TUNNEL, type Spot } from './passage';
 import { invidSide, rideAt, rideOver, rideSide, type RideTick } from './ride';
 import { SCOUT, scoutAt, type Scout } from './scout';
-import { CELLS } from './cellTuning';
 import { weaponKey } from './invidWeaponEvents';
 import { QUIET, type RegisSaid } from './regis';
-import { SEARCH_ORDER } from './regisLines';
+import { ALARM, SEARCH_ORDER } from './regisLines';
 import type { Flight } from './scoutFly';
 import { cycloneSpot, townSpawn } from './town';
 
@@ -94,17 +96,25 @@ function heard(was: readonly Scout[], now: readonly Scout[], landed: Vec3 | null
 	};
 }
 
-/** The Regis's order to go on looking (#4330), through the one that landed: nothing else of hers is in the yard. */
-const searchOrder = (s: Scout): RegisSaid => {
-	const { moment, line, ms: lastsMs } = SEARCH_ORDER;
-	return { kind: 'starts', who: s.id, what: 'scout', at: s.position, moment, line, lastsMs };
-};
+/** What the Regis says between two moments of a part: her order to go on looking (#4330), and her cry as the engine has them all turn (#4505). Nothing else of hers is in the opening. */
+function regisWords({ phase, ms: from }: Opening, to: number) {
+	if (phase === 'land' && ordersSearch(from, to)) return SEARCH_ORDER;
+	return phase === 'turn' && criesOut(from, to) ? ALARM : null;
+}
+/** ...said through `s`, the one that landed. */
+const saidBy = (
+	s: Scout,
+	{ moment, line, ms: lastsMs }: NonNullable<ReturnType<typeof regisWords>>
+): RegisSaid => ({
+	...({ kind: 'starts', who: s.id, what: 'scout', at: s.position } as const),
+	...{ moment, line, lastsMs }
+});
 
-/** `run` as it starts, in the opening: hidden, the Cyclone dry, and the canisters for it on their belt (#4330). */
+/** `run` as it starts, in the opening: hidden, the Cyclone dry, and the canisters for it on the ground by it (#4505). */
 function begun(run: Run, rules: RunRules, seed: number): Run {
 	const world = rules.scouts?.world;
-	const { foot, tank, cells } = run;
-	if (!world || !foot || !tank || !cells) return run;
+	const { foot, tank, hand } = run;
+	if (!world || !foot || !tank || !hand) return run;
 	const opening: Opening = { phase: 'land', ms: 0, walkMs: 0, seed };
 	const { x, z, heading } = openingStart();
 	const pilot = {
@@ -114,7 +124,6 @@ function begun(run: Run, rules: RunRules, seed: number): Run {
 		facing: heading,
 		crouch: 1
 	};
-	const belt = OPENING.cans * CELLS.cell;
 	const scouts = posesAt(opening).map((p, k) => scoutAt(world, p, p.heading, k + 1));
 	return {
 		...run,
@@ -123,7 +132,10 @@ function begun(run: Run, rules: RunRules, seed: number): Run {
 		footBefore: pilot,
 		tank: { ...tank, level: 0 },
 		...(rules.nudge ? { nudge: createYardNudge() } : {}),
-		cells: { ...cells, belt, whole: belt },
+		hand: openingCans().reduce<Hand>(
+			(had, at, k) => drop(had, { kind: 'cell' }, at, 0.7 + 1.9 * k, run.clock),
+			hand
+		),
 		scouts: placed(scouts, opening, true)
 	};
 }
@@ -155,8 +167,8 @@ function cutStep(run: Run, input: RunInput, rules: RunRules): RunStep | null {
 	const ms = o.ms + STEP_MS;
 	const walkMs = o.walkMs + STEP_MS;
 	const was = run.scouts ?? [];
-	const ordered = o.phase === 'land' && ordersSearch(o.ms, ms);
-	const now: Opening = { ...o, ms, walkMs, ...(ordered ? { ordered: true as const } : {}) };
+	const words = regisWords(o, ms);
+	const now: Opening = { ...o, ms, walkMs, ...(words ? { lastClip: words.clip } : {}) };
 	const scouts = placed(was, now);
 	const landed = o.phase === 'land' && touchesDown(o.ms, ms) ? scouts[0]!.position : null;
 	const step: RunStep = {
@@ -164,7 +176,7 @@ function cutStep(run: Run, input: RunInput, rules: RunRules): RunStep | null {
 		contact: null,
 		hit: null,
 		...heard(was, scouts, landed),
-		...(ordered ? { regis: [searchOrder(scouts[0]!)] } : {})
+		...(words ? { regis: [saidBy(scouts[0]!, words)] } : {})
 	};
 	const skipped = o.phase === 'land' && o.ms >= OPENING.deafMs && seen.any();
 	return skipped || ms >= LASTS[o.phase] ? next(step, now) : step;
@@ -417,6 +429,15 @@ function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
 		...(rest.tank ? { tank: { ...rest.tank, level: Math.max(rest.tank.level, start) } } : {}),
 		// The canisters were the yard's Cyclone's: a cut to town has what a run there starts with.
 		...(rest.cells && !rode ? { cells: { ...rest.cells, belt: 0, whole: 0 } } : {}),
+		// ...and any left lying there is out of reach for good (#4505).
+		...(rest.hand
+			? {
+					hand: {
+						...rest.hand,
+						dropped: rest.hand.dropped.filter(({ at }) => !atYard(at.x, at.z))
+					}
+				}
+			: {}),
 		...(rules.mesa && !rode ? { mesa: rules.mesa.code.mesaShut() } : {}),
 		scouts: rules.scouts?.start ?? []
 	};
@@ -444,8 +465,8 @@ function inTown(step: RunStep, rules: RunRules, rode = false): RunStep {
 			: begun;
 	const { kills, worth, ms } = opening.carried ?? { kills: 0, worth: 0, ms: 0 };
 	const regis =
-		opening.ordered && rules.scouts?.regis
-			? { ...(town.regis ?? QUIET), lastClip: SEARCH_ORDER.clip }
+		opening.lastClip && rules.scouts?.regis
+			? { ...(town.regis ?? QUIET), lastClip: opening.lastClip }
 			: town.regis;
 	const into: Run = { ...town, ...(regis ? { regis } : {}) };
 	return {

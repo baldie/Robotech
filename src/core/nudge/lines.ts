@@ -23,6 +23,7 @@ export type LineId = keyof typeof LINES;
 
 /** How a line's errand is done (#4330), by the Use's `key`; on touch there is none, and the prompt is the button. */
 export const HOW: Partial<Record<LineId, (key: string | null) => string>> = {
+	fuel: () => 'Walk up to one to pick it up',
 	refuel: (key) =>
 		key
 			? `Stand beside it and hold ${key} to pour in a canister`

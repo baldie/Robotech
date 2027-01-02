@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hands, use } from '../players/hands.checks';
 import { stepRun, tankNow, type Run, type RunInput, type RunRules } from '../run';
-import { openingBike } from '../earth/opening';
+import { openingBike, openingCans } from '../earth/opening';
 import {
 	after,
 	begin,
@@ -12,6 +12,7 @@ import {
 	until,
 	walked
 } from '../earth/opening.checks';
+import { PICKUP } from '../earth/pickups';
 import { LINES, type LineId } from './lines';
 import { YARD_NUDGE } from './yard';
 
@@ -44,9 +45,11 @@ function said(run: Run, ticks: number, rules = every, input: RunInput = STILL) {
 const yardOf = (rules: RunRules): Run =>
 	until(begin(rules), (r) => openingOf(r).phase === 'yard', 500, rules).at(-1)!.run;
 const yard = yardOf(every);
-/** With nothing on their belt: not how it starts, but a tank can only be filled by what there is. */
-const bare: Run = { ...yard, cells: { ...yard.cells!, belt: 0, whole: 0 } };
-const atBike = facing(walked(yard, [openingBike()], every), openingBike(), every);
+/** With no canister lying about: whoever walks up to the Cyclone has none. */
+const bare: Run = { ...yard, hand: { ...yard.hand!, dropped: [] } };
+/** Both picked up (#4505). */
+const fetched = after(walked(yard, openingCans(), every), 40, STILL, every);
+const atBike = facing(walked(fetched, [openingBike()], every), openingBike(), every);
 const filled = after(after(atBike, 1, use, every), 75, POUR, every);
 
 /** `run` as it was, with nothing said of what it does next. */
@@ -55,21 +58,35 @@ const fresh = (run: Run): Run => ({ ...run, nudge: { ...yard.nudge!, line: null 
 const press = (run: Run, rules = every) => stepRun(stepRun(run, use, rules).run, TAP, rules).run;
 
 describe('mission text in the yard (#3830)', () => {
-	it('asks for the pour a couple of seconds in (#4330), the Cyclone marked, never while the game holds the camera', () => {
+	it('asks for a canister a couple of seconds in (#4505), never while the game holds the camera', () => {
 		const run = begin(every);
 		const steps = until(run, (r) => openingOf(r).phase === 'yard', 500, every);
 		expect(steps.map((s) => lineOf(s.run)).filter(Boolean)).toEqual([]);
 		const { out, run: later } = said(yard, 12 * S);
-		expect(out.map((l) => l.id)).toEqual(['refuel']);
+		expect(out.map((l) => l.id)).toEqual(['fuel']);
 		expect(out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.firstMs), 1);
-		expect(out[0]!.to - out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.pourMs), 1);
+		expect(out[0]!.to - out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.howMs), 1);
+		expect(later.nudge).toMatchObject({ bike: null });
+	});
+
+	it('asks for the pour the moment they have one (#4505), in place of the first line, the Cyclone marked', () => {
+		const near = walked(yard, openingCans().slice(0, 1), every, PICKUP.foot + 0.5);
+		const asking: Run = { ...near, nudge: { ...yard.nudge!, line: { id: 'fuel', ms: 0 } } };
+		const taken = walked(asking, openingCans().slice(0, 1), every, 1);
+		const seen = until(taken, (r) => r.cells!.belt > 0, S, every).at(-1)?.run ?? taken;
+		expect(lineOf(seen)).toBe('refuel');
 		const { x, z } = openingBike();
-		expect(later.nudge).toMatchObject({ bike: { x, z } });
+		expect(seen.nudge).toMatchObject({ bike: { x, z } });
+		// Then again after a while, for as long as the line that says how is up.
+		const { out } = said({ ...seen, nudge: { ...seen.nudge!, line: null } }, 42 * S);
+		expect(out.map((l) => l.id)).toEqual(['refuel']);
+		expect(out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.againMs), 1);
+		expect(out[0]!.to - out[0]!.from).toBeCloseTo(secs(YARD_NUDGE.howMs), 1);
 	});
 
 	it('comes back to whoever has done nothing, again and again', () => {
 		const { out } = said(yard, 85 * S);
-		expect(out.map((l) => l.id)).toEqual(['refuel', 'refuel', 'refuel']);
+		expect(out.map((l) => l.id)).toEqual(['fuel', 'fuel', 'fuel']);
 		for (const k of [1, 2])
 			expect(out[k]!.from - out[k - 1]!.to).toBeCloseTo(secs(YARD_NUDGE.againMs), 1);
 	});
@@ -126,7 +143,7 @@ describe('mission text in the yard (#3830)', () => {
 	it('greets the next run as it did the first, with nothing chosen', () => {
 		const one = after(filled, 12 * S, use, every);
 		expect(openingOf(one).phase).not.toBe('yard');
-		expect(said(yardOf(every), 8 * S).out.map((l) => l.id)).toEqual(['refuel']);
+		expect(said(yardOf(every), 8 * S).out.map((l) => l.id)).toEqual(['fuel']);
 	});
 
 	it('says only what is next, and gives nothing away', () => {

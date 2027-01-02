@@ -54,6 +54,15 @@ function onInvid(run: Run, fell: readonly Fell[], rules: RunRules): Run {
 	return run;
 }
 
+/** `run` where nothing hurts its pilot for `ms` from now. */
+function spared(run: Run, ms: number): Run {
+	const { damage = 0, safeUntil = 0 } = run.pilotHurt ?? {};
+	return {
+		...run,
+		pilotHurt: { ...run.pilotHurt, damage, safeUntil: Math.max(safeUntil, run.clock + ms) }
+	};
+}
+
 /** `run` with its player hurt by `body`, if they are under it. */
 function onPlayer(run: Run, body: Fell, rules: RunRules): Run {
 	const { foot, drive, death } = run;
@@ -72,7 +81,13 @@ function onPlayer(run: Run, body: Fell, rules: RunRules): Run {
 		throws: true
 	} as const;
 	const next = applyHit(run, hit, rules).run;
-	if (next === run || next.death.mia || drive || !next.foot) return next;
+	if (next === run || next.death.mia) return next;
+	const hurt = next.pilotHurt !== run.pilotHurt;
+	const hitRide =
+		next.drive !== run.drive && (!next.drive || next.drive.health < (run.drive?.health ?? 0));
+	if (!hurt && !hitRide) return run;
+	const safe = spared(next, CRUSH.safeMs);
+	if (drive || !safe.foot) return safe;
 	// On the ground, as one thrown by a Shock Trooper lands (onfoot/tossed): on their back if they faced it.
 	const out = outOf(
 		{ position: { x: 0, y: 0, z: 0 }, heading: body.heading },
@@ -81,10 +96,10 @@ function onPlayer(run: Run, body: Fell, rules: RunRules): Run {
 	const way = Math.atan2(out.x, out.z);
 	const back = Math.cos(foot.facing - way) < 0;
 	const speed = Math.sqrt(2 * SLIDE.brake * (CRUSH.shell + CRUSH.clear - Math.abs(x)));
-	const { reaction: _, tumble: __, slide: ___, ...rest } = next.foot;
+	const { reaction: _, tumble: __, slide: ___, ...rest } = safe.foot;
 	void [_, __, ___];
 	return {
-		...next,
+		...safe,
 		foot: {
 			...rest,
 			vx: out.x * speed,
