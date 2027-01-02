@@ -373,11 +373,26 @@ export function discTick(c: Cassette): TickFill {
 	return (c.from === null ? undefined : c.stores[c.from]?.tick) ?? FRESH_TICK;
 }
 
+/** `c` without its song starter (#4582): when a song stops or a new one starts. */
+function withoutPlayedBy(c: Cassette): Cassette {
+	if (c.playedBy === undefined) return c;
+	const out = { ...c };
+	delete (out as { playedBy?: PlayerId }).playedBy;
+	return out;
+}
+
 /** The disc carried put into boombox `j` (#450, #881): the song starts at `songAt`. */
 export function playDisc(c: Cassette, j: number, songAt: number, by?: PlayerId): Cassette {
-	void by;
 	if (!carriedHere(c) || !stereoStands(c, j)) return c;
-	return { ...c, phase: 'playing', on: j, playedAt: songAt, shot: null, from: null };
+	return {
+		...withoutPlayedBy(c),
+		phase: 'playing',
+		on: j,
+		playedAt: songAt,
+		...(by === undefined ? {} : { playedBy: by }),
+		shot: null,
+		from: null
+	};
 }
 
 /** The disc put down gone home (#924): back on the shelf of the store it came from. */
@@ -408,7 +423,7 @@ export function playingStereo(
  */
 export function songEnded(c: Cassette): Cassette {
 	if (c.phase !== 'playing') return c;
-	return settle({ ...c, phase: 'shelf', on: null, shot: null });
+	return settle({ ...withoutPlayedBy(c), phase: 'shelf', on: null, shot: null });
 }
 
 /** The song has played out in full by `clock` (#1969): `songMs` from its start. */
@@ -430,7 +445,7 @@ export function stereoLost(c: Cassette): Cassette {
 	const j = c.on;
 	// The cutscene goes with its song (#1482: the next song has its own).
 	return settle({
-		...c,
+		...withoutPlayedBy(c),
 		phase: 'shelf',
 		on: null,
 		shot: null,
@@ -494,17 +509,21 @@ export function beatEnds(
 	return beatOver(c, clock, t) && !beatOver(c, clock - stepMs, t);
 }
 
-/** The cutscene is on at `clock`: from the beat's end (#748), for `cutsceneMs`. */
+/**
+ * The cutscene is on for `you` at `clock`: from the beat's end (#748), for
+ * `cutsceneMs`. In co-op (#4582) only the player who started the song watches
+ * it; in single player both `playedBy` and `you` are undefined.
+ */
 export function cutsceneOn(
 	c: Cassette | null | undefined,
 	clock: number,
 	t: CassetteTuning = CASSETTE,
 	you?: PlayerId
 ) {
-	void you;
 	return (
 		!!c?.shot &&
 		c.playedAt !== null &&
+		c.playedBy === you &&
 		beatOver(c, clock, t) &&
 		clock - c.playedAt < t.leadMs + t.cutsceneMs
 	);
@@ -911,7 +930,7 @@ export function wreckBuilding(c: Cassette, s: CassetteSites, building: number): 
 	// The playing one gone: the song cuts out, and another disc may play it again.
 	const cut =
 		c.phase === 'playing' && c.on !== null && !stereos[c.on]?.standing
-			? { ...next, phase: 'shelf' as const, on: null, shot: null }
+			? { ...withoutPlayedBy(next), phase: 'shelf' as const, on: null, shot: null }
 			: next;
 	return settle(cut);
 }
