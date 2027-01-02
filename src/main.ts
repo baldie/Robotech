@@ -53,6 +53,8 @@ import {
 	deathTuningOf,
 	dollShown,
 	gearGround,
+	gunWindows,
+	occludersOf,
 	wonOver,
 	type Run,
 	type RunInput,
@@ -331,7 +333,7 @@ import { wireWindowGlint } from './render/city/windowGlint.wire';
 import { wireScrap } from './render/city/scrap.wire';
 import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
 import { holdClearance, isFootPose, lensNear } from './core/camera/lens';
-import { CAMERA_NEAR } from './core/sdf1';
+import { CAMERA_FOV, CAMERA_NEAR } from './core/sdf1';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
 import type { RuinKit } from './render/city/ruinView';
@@ -483,6 +485,7 @@ import { applyReticleScale, OLD_RETICLE_REM, pickReticleScale } from './ui/hud/r
 import {
 	hudEdges,
 	inPlay,
+	NEAREST,
 	pickReticleDepth,
 	playArea,
 	reticleDepth,
@@ -490,6 +493,7 @@ import {
 	type HudBox,
 	type PlayArea
 } from './core/gun/reticleDepth';
+import { fighterReticle, fighterTargets } from './core/gun/fighterReticle';
 import { heldSight } from './core/gun/sight';
 import { createMeterBars, pickHullRow } from './ui/hud/meterBars';
 import {
@@ -723,7 +727,7 @@ import {
 import { collapseShot, type CollapseView } from './core/camera/collapseShot';
 import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
-import { length, multiply, rotateVector, smoothstep, sub } from './core/math';
+import { clamp, length, multiply, rotateVector, smoothstep, sub } from './core/math';
 import { headingOf as craftHeading } from './core/onfoot/shape';
 import { carriedCar, shownThrow, stoodAt, throwReach } from './core/guardian/carThrow';
 import { stretchedBy, wakeShiver } from './core/mission/slipstream';
@@ -5440,10 +5444,10 @@ function headTarget(at: { x: number; y: number }): Vec3 | null {
 	return lookPoint(line, hit, GUN.range);
 }
 /** The camera's lens now, as core/gun/aim reads it. */
-function lens(): Lens {
+function lens(zoom?: number): Lens {
 	const w = engine.getRenderWidth();
 	const h = engine.getRenderHeight();
-	const fov = game.scene.activeCamera?.fov ?? 0.83;
+	const fov = zoom !== undefined ? CAMERA_FOV / zoom : (game.scene.activeCamera?.fov ?? CAMERA_FOV);
 	return { fov, aspect: h > 0 ? w / h : 1, vertical: w >= h };
 }
 /**
@@ -5564,6 +5568,20 @@ function placeReticle(at: { x: number; y: number }) {
 	const eye = camera.globalPosition;
 	const hit = world ? rayDistance(world, eye, reticleRay, far, 'playerRound') : null;
 	worldReticle.place(aim, half, reticleDepth(aim, hit, far));
+}
+/**
+ * The Fighter's reticle in the world (#4581): placed directly at the projected
+ * `aim` and view `depth` of `fighterAim(pose)` through this frame's final
+ * camera `drawn`, with no playArea clamp so a hard pull stays on the gun line.
+ */
+function placeFighterReticle(aim: AimPoint, depth: number, zoom?: number) {
+	const camera = game.scene.activeCamera;
+	if (!worldReticle || !camera) return;
+	const l = lens(zoom);
+	const h = canvas.clientHeight || 1;
+	const half = Math.abs(screenToAim({ x: 0, y: (2 * reticleHalf()) / h }, l).y);
+	const far = Math.min(GUN.range, camera.maxZ * 0.5);
+	worldReticle.place(aim, half, clamp(depth, NEAREST, far));
 }
 /** Radians a pixel spans, down the middle of the screen: tracers keep a visible width. */
 function pixelAngle(): number {
@@ -7410,7 +7428,7 @@ engine.runRenderLoop(() => {
 					camZoom
 				)
 			: null;
-	const reticleAt = inPlay(
+	let reticleAt = inPlay(
 		sight
 			? aimToScreen(sight.point, lens())
 			: walkerLine
@@ -7418,14 +7436,13 @@ engine.runRenderLoop(() => {
 				: input.reticle,
 		playNow()
 	);
+	let reticleBehind = false;
 	const reticleHow = reticleDraw({
 		mode: playerMode,
 		device: input.device,
 		depth: !!worldReticle
 	});
 	const reticleShown = reticleHow === 'world' && !watchEye && !audioEnded && reticleVisible();
-	if (reticleShown) placeReticle(reticleAt);
-	else worldReticle?.hide();
 	engineSound.film.gun(gunPodSoundOn(run, rules, { armed, firing: input.firing, audioEnded }));
 	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
 	if (run.gun) {
@@ -8471,6 +8488,26 @@ engine.runRenderLoop(() => {
 			if ((document.body.dataset['hallucination'] ?? '') !== said)
 				document.body.dataset['hallucination'] = said;
 		}
+		// Place the reticle after `drawn` is final (#4581): in Fighter, project
+		// `fighterAim(pose)` through `drawn` without playArea clamping so the
+		// screen edge never pushes the brackets off the gun's line.
+		if (playerMode === 'fighter') {
+			const fighter = fighterReticle(pose, drawn, {
+				occluders: occludersOf(rules),
+				targets: fighterTargets(run, alpha),
+				windows: gunWindows(run, rules)
+			});
+			if (fighter) {
+				const drawnZoom = 'zoom' in drawn && typeof drawn.zoom === 'number' ? drawn.zoom : 1;
+				reticleAt = aimToScreen(fighter.aim, lens(drawnZoom));
+				if (reticleShown) placeFighterReticle(fighter.aim, fighter.depth, drawnZoom);
+				else worldReticle?.hide();
+			} else {
+				reticleBehind = true;
+				worldReticle?.hide();
+			}
+		} else if (reticleShown) placeReticle(reticleAt);
+		else worldReticle?.hide();
 		if (!holdFrame)
 			game.render(
 				{
@@ -8846,6 +8883,7 @@ engine.runRenderLoop(() => {
 		gasButton: rules.drive?.tuning.gasButton ?? true,
 		reticle: reticleAt,
 		worldReticle: reticleHow === 'world',
+		hideReticle: reticleBehind,
 		guardian: !!rules.guardian && !alphaNow,
 		foot: !!run.foot,
 		machine: !run.noMachine,

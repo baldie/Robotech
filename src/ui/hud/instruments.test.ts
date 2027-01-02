@@ -81,6 +81,15 @@ describe('the flight instruments', () => {
 		expect(parts.reticle.hidden).toBe(true);
 	});
 
+	it('hides the 2D fallback reticle when the gun line is behind the camera (#4581)', () => {
+		const { parts } = elements();
+		const hud = createInstruments(parts);
+		hud.update({ ...flying, worldReticle: false, hideReticle: true });
+		expect(parts.reticle.hidden).toBe(true);
+		hud.update({ ...flying, worldReticle: false, hideReticle: false });
+		expect(parts.reticle.hidden).toBe(false);
+	});
+
 	it('shows the 2D fallback reticle for a pad in Guardian and Battloid when not drawn in the world (#4580)', () => {
 		for (const form of ['guardian', 'battloid'] as const) {
 			const { parts, style } = elements();
