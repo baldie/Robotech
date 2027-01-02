@@ -9,6 +9,7 @@ import {
 	beatOver,
 	CASSETTE,
 	cassetteEnabled,
+	cassetteShotView,
 	cassetteTuning,
 	cassetteOffer,
 	songOn,
@@ -32,6 +33,7 @@ import {
 	caughtBefore,
 	songDone,
 	songEnded,
+	stereoLost,
 	stereoStands
 } from './cassette';
 import { cassetteSites } from './sites';
@@ -487,5 +489,37 @@ describe('the boomboxes on the radar only with a disc in hand (#2312)', () => {
 		expect(boomboxesMarked('playing')).toBe(false);
 		expect(boomboxesMarked('silent')).toBe(false);
 		expect(boomboxesMarked(null)).toBe(false);
+	});
+});
+
+describe('co-op song cutscene belongs to the starter (#4582)', () => {
+	it('records who played the disc, limits cutsceneOn and cassetteShotView to them, and clears it when the song stops', () => {
+		const sites = cassetteSites(macrossCity(7))!;
+		const target = foe({ x: 10, y: 30, z: 20 });
+		const playing = playDisc(takeDisc(createCassette(sites), 0), 0, 1000, 'ada');
+		expect(playing.playedBy).toBe('ada');
+		const withShot = { ...playing, shot: { foe: 0, eye: { x: 10, y: 39, z: -18 } } };
+		const at = 1000 + CASSETTE.leadMs;
+		expect(cutsceneOn(withShot, at, CASSETTE, 'ada')).toBe(true);
+		expect(cutsceneOn(withShot, at, CASSETTE, 'ben')).toBe(false);
+		expect(cutsceneOn(withShot, at, CASSETTE)).toBe(false);
+		expect(
+			cassetteShotView({ cassette: withShot, clock: at, you: 'ada', lead: target }, 0)
+		).not.toBeNull();
+		expect(
+			cassetteShotView({ cassette: withShot, clock: at, you: 'ben', lead: target }, 0)
+		).toBeNull();
+		// Single player (no playedBy, no you) still runs as before; a co-op viewer ignores an unowned shot.
+		const solo = {
+			...playDisc(takeDisc(createCassette(sites), 0), 0, 1000),
+			shot: withShot.shot
+		};
+		expect(solo.playedBy).toBeUndefined();
+		expect(cutsceneOn(solo, at, CASSETTE)).toBe(true);
+		expect(cutsceneOn(solo, at, CASSETTE, 'ben')).toBe(false);
+		// Ending the song, losing the stereo, or wrecking its building clears playedBy.
+		expect(songEnded(withShot).playedBy).toBeUndefined();
+		expect(stereoLost(withShot).playedBy).toBeUndefined();
+		expect(wreckBuilding(withShot, sites, sites.stereos[0]!.building).playedBy).toBeUndefined();
 	});
 });

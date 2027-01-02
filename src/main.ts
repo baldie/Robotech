@@ -89,8 +89,8 @@ import { learnedDrives } from './core/mind/enabled';
 import type { LearnedCode } from './core/mind/cityLearned';
 import {
 	CASSETTE,
+	cassetteShotView,
 	cassetteShown,
-	cutsceneOn,
 	playingStereo,
 	songOn,
 	raptureCountdown,
@@ -4099,18 +4099,9 @@ if (import.meta.env.MODE !== 'production')
 		actOn({ kind: 'transfix', ahead: ahead ?? null });
 		return allFoes(run).filter(songNoted).length;
 	};
-/** Minmei's cassette's cutscene (#450): its camera while it runs, else null. */
+/** Minmei's cassette's cutscene (#450, #4582): its camera while it runs for this player, else null. */
 function cassetteShot(alpha: number) {
-	const c = run.cassette;
-	if (!c?.shot || !cutsceneOn(c, run.clock, rules.cassette?.tuning)) return null;
-	const foe = foeById(run, c.shot.foe);
-	if (!foe) return null;
-	const at = {
-		x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
-		y: foe.before.y + (foe.position.y - foe.before.y) * alpha,
-		z: foe.before.z + (foe.position.z - foe.before.z) * alpha
-	};
-	return shotView(c.shot.eye, at);
+	return cassetteShotView(run, alpha, rules.cassette?.tuning);
 }
 /**
  * A raid's cutscene (#834): its camera while it runs, else null. It watches
