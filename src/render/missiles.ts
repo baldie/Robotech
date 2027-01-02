@@ -1,12 +1,13 @@
 // The fighter's missile swarm (#221), drawn as the show's missile sequences
-// draw it: each missile a small hot star at the head of its own curling smoke
-// trail, the smoke a flat cel ribbon, cream on its lit side, lilac-grey in
+// draw it: each missile a pale body with a bright red nose cap (#4532), a small hot
+// star at its tail and its own curling smoke trail behind, the smoke a flat cel ribbon, cream on its lit side, lilac-grey in
 // shadow, inked at its edges (the city's pastel, inked look, #242), widening
 // and fading as it ages. Where one bursts is a small boom (render/boom, #1303),
 // main.ts's on the step's burst; before #1303 it was a flat star drawn here.
 //
 // Two draw calls while anything flies or fades, none otherwise: one mesh
-// holds every trail, one every head. Their vertices are
+// holds every trail, one every missile and its star. Where each is, curls and all, is
+// core's (core/missile). Their vertices are
 // preallocated and rewritten in place each frame on the CPU, a slot that is
 // idle collapsing to a point; nothing is allocated per missile or per frame.
 // Trail `i` belongs to core/missile's slot `i`, and starts over when the
@@ -21,7 +22,6 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '../core/math';
 import { MISSILE_SLOTS, type MissileState } from '../core/missile/missile';
 import { WORLD_GROUP } from './groups';
-import { createCircus } from './missileCircus';
 
 /** The look, in one place (taste: colour-lighting, ship-and-log). Metres and ms. */
 export const MISSILE_LOOK = {
@@ -45,7 +45,17 @@ export const MISSILE_LOOK = {
 	headRadius: 0.6,
 	headMinPixels: 2.4,
 	headRim: [1, 0.6, 0.3],
-	headCore: [1, 1, 0.9]
+	headCore: [1, 1, 0.9],
+	/**
+	 * The missile itself (#4532), ahead of its star: how long, and its radius (m), which is never under
+	 * so many pixels, the whole of it grown to suit. The cap is so much of its length, a little wider
+	 * than the tube, and red enough to tell against the smoke and the sky.
+	 */
+	body: { long: 3.6, radius: 0.34, minPixels: 1.5, cap: 0.34, lip: 1.25 },
+	bodyLit: [0.97, 0.96, 0.93],
+	bodyShade: [0.62, 0.62, 0.72],
+	capLit: [1, 0.07, 0.05],
+	capShade: [0.72, 0.01, 0.03]
 } as const;
 
 /** Points a trail keeps: a little over the smoke's life at the sample rate. */
@@ -56,6 +66,11 @@ const STARS = MISSILE_SLOTS;
 const STAR = [1, 0.45, 0.84, 0.5, 0.96, 0.42, 0.8, 0.52, 1, 0.46, 0.88, 0.4];
 const STAR_CORE = 0.5;
 const PER_STAR = (1 + STAR.length) * 2;
+
+/** The body (#4532), rings of `SIDES` along it: the tube's two, the cap's two, and its point. */
+const SIDES = 6;
+const RINGS = 4;
+const PER_BODY = SIDES * RINGS + 1;
 
 const SMOKE_VERTEX = /* glsl */ `
 precision highp float;
@@ -122,8 +137,6 @@ export interface MissileView {
 	 * flying), drawn `alpha` of the way from their last step to this one,
 	 * advance by `dtMs`, and redraw facing `eye`; `pixel` is radians a pixel.
 	 * `size`: against the Veritech's own, for something smaller's (the Cyclone's, #2915).
-	 * `circus`: drawn curling round one another on their way (#4088, ./missileCircus),
-	 * given where the foe of an id is; absent, just where core has them.
 	 */
 	frame(
 		state: MissileState | null,
@@ -131,8 +144,7 @@ export interface MissileView {
 		dtMs: number,
 		eye: Vec3,
 		pixel: number,
-		size?: number,
-		circus?: ((id: number) => Vec3 | null) | null
+		size?: number
 	): void;
 	/** A restart: nothing left in the air. */
 	reset(): void;
@@ -177,8 +189,8 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 	prepare(smoke);
 
 	// Heads: per star, a rim fan then a core fan.
-	const starPositions = new Float32Array(STARS * PER_STAR * 3);
-	const starColors = new Float32Array(STARS * PER_STAR * 3);
+	const starPositions = new Float32Array(STARS * (PER_STAR + PER_BODY) * 3);
+	const starColors = new Float32Array(STARS * (PER_STAR + PER_BODY) * 3);
 	const starIndices = new Uint16Array(STARS * 2 * STAR.length * 3);
 	for (let s = 0, k = 0; s < STARS; s++) {
 		for (let layer = 0; layer < 2; layer++) {
@@ -187,6 +199,7 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 				starIndices.set([base, base + 1 + i, base + 1 + ((i + 1) % STAR.length)], k);
 		}
 	}
+	const heads = [...starIndices, ...bodyIndices(STARS * PER_STAR)];
 	const flatMaterial = new ShaderMaterial('missile heads', scene, 'missileFlat', {
 		attributes: ['position', 'color'],
 		uniforms: ['viewProjection']
@@ -195,7 +208,9 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 	const stars = new Mesh('missile heads', scene);
 	stars.setVerticesData(VertexBuffer.PositionKind, starPositions, true, 3);
 	stars.setVerticesData(VertexBuffer.ColorKind, starColors, true, 3);
-	stars.setIndices(starIndices);
+	// Bodies, in the same mesh after the stars: no draw of their own.
+	const bodyAt = STARS * PER_STAR * 3;
+	stars.setIndices(heads);
 	stars.material = flatMaterial;
 	prepare(stars);
 
@@ -206,7 +221,10 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 			starColors.set(core, (base + 1 + STAR.length + v) * 3);
 		}
 	}
-	for (let s = 0; s < MISSILE_SLOTS; s++) paint(s, MISSILE_LOOK.headRim, MISSILE_LOOK.headCore);
+	for (let s = 0; s < MISSILE_SLOTS; s++) {
+		paint(s, MISSILE_LOOK.headRim, MISSILE_LOOK.headCore);
+		starColors.set(bodyColors(), bodyAt + s * PER_BODY * 3);
+	}
 	let colorsDirty = true;
 
 	const trails: Trail[] = Array.from({ length: MISSILE_SLOTS }, () => ({
@@ -219,7 +237,6 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 	/** The view's own clock, ms: the smoke ages on it. */
 	let clock = 0;
 	let scale = 1;
-	const curls = createCircus();
 
 	// Scratch, reused every frame.
 	const tip = { x: 0, y: 0, z: 0 };
@@ -369,8 +386,41 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 		return true;
 	}
 
+	/** Missile `slot`'s body, its tail at `at`, along `way`: lit from above, its cap ahead. */
+	function drawBody(slot: number, at: Vec3, way: Vec3, eye: Vec3, pixel: number): void {
+		const { long, radius, minPixels, cap, lip } = MISSILE_LOOK.body;
+		along.x = way.x;
+		along.y = way.y;
+		along.z = way.z;
+		if (!unit(along)) along.z = 1;
+		cross(right, WORLD_UP, along);
+		if (!unit(right)) {
+			right.x = 1;
+			right.y = 0;
+			right.z = 0;
+		}
+		cross(up, along, right);
+		const far = Math.hypot(eye.x - at.x, eye.y - at.y, eye.z - at.z);
+		const grow = Math.max(scale, (far * pixel * minPixels) / radius);
+		const r = radius * grow;
+		const neck = long * (1 - cap) * grow;
+		let o = bodyAt + slot * PER_BODY * 3;
+		const put = (ahead: number, out: number, turn: number) => {
+			const [c, s] = [Math.cos(turn) * out, Math.sin(turn) * out];
+			starPositions[o++] = at.x + along.x * ahead + right.x * c + up.x * s;
+			starPositions[o++] = at.y + along.y * ahead + right.y * c + up.y * s;
+			starPositions[o++] = at.z + along.z * ahead + right.z * c + up.z * s;
+		};
+		for (let ring = 0; ring < RINGS; ring++) {
+			const ahead = ring === 0 ? 0 : ring < 3 ? neck : neck + long * cap * grow * 0.45;
+			for (let i = 0; i < SIDES; i++)
+				put(ahead, ring < 2 ? r : r * lip, ((i + 0.5) / SIDES) * Math.PI * 2);
+		}
+		put(long * grow, 0, 0);
+	}
+
 	return {
-		frame(state, alpha, dtMs, eye, pixel, size = 1, circus = null) {
+		frame(state, alpha, dtMs, eye, pixel, size = 1) {
 			clock += dtMs;
 			scale = size;
 			let anyStar = false;
@@ -387,8 +437,8 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 					tip.x = m.before.x + (m.position.x - m.before.x) * alpha;
 					tip.y = m.before.y + (m.position.y - m.before.y) * alpha;
 					tip.z = m.before.z + (m.position.z - m.before.z) * alpha;
-					if (circus) curls.bend(tip, i, m, alpha, dtMs, m.homing ? circus(m.on) : null);
 					lay(trail);
+					drawBody(i, tip, m.velocity, eye, pixel);
 					head = drawStar(
 						i,
 						tip,
@@ -428,7 +478,38 @@ export function createMissileView(scene: Scene, { lowPower = false } = {}): Miss
 
 	function collapseStar(slot: number) {
 		starPositions.fill(0, slot * PER_STAR * 3, (slot + 1) * PER_STAR * 3);
+		starPositions.fill(0, bodyAt + slot * PER_BODY * 3, bodyAt + (slot + 1) * PER_BODY * 3);
 	}
+}
+
+/** Every body's triangles, the first's points from `first` on: a tube, its cap's lip and side, and its point. */
+function bodyIndices(first: number): number[] {
+	const out: number[] = [];
+	for (let s = 0; s < STARS; s++) {
+		const base = first + s * PER_BODY;
+		for (let i = 0; i < SIDES; i++) {
+			const j = (i + 1) % SIDES;
+			for (let ring = 0; ring < RINGS - 1; ring++) {
+				const [a, b] = [base + ring * SIDES, base + (ring + 1) * SIDES];
+				out.push(a + i, a + j, b + j, a + i, b + j, b + i);
+			}
+			const top = base + (RINGS - 1) * SIDES;
+			out.push(top + i, top + j, base + RINGS * SIDES);
+		}
+	}
+	return out;
+}
+
+/** One body's colours, its points as `drawBody` lays them: the tube's pale, the cap's red, each lit above and in shade under. */
+function bodyColors(): number[] {
+	const { bodyLit, bodyShade, capLit, capShade } = MISSILE_LOOK;
+	const out: number[] = [];
+	for (let ring = 0; ring < RINGS; ring++)
+		for (let i = 0; i < SIDES; i++) {
+			const lit = i < SIDES / 2;
+			out.push(...(ring < 2 ? (lit ? bodyLit : bodyShade) : lit ? capLit : capShade));
+		}
+	return [...out, ...capLit];
 }
 
 const WORLD_UP: Vec3 = { x: 0, y: 1, z: 0 };

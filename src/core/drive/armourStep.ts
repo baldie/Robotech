@@ -86,6 +86,7 @@ import {
 	type StreetProp
 } from './drive';
 import { missileWay } from './armourWay';
+import { enemyMissiles, intercepted } from '../missile/intercept';
 import { bootDropTargets, crushableInFall, dropsOnto } from './bootDrop';
 import { skidOver, skidStep } from './skid';
 import { launched, launches } from './wheelie';
@@ -616,6 +617,7 @@ function missilesMeet(run: Run, rules: RunRules, id: number) {
 	return {
 		occluders: occludersOf(rules),
 		way: (from: Vec3, dir: Vec3, max: number) => way(from, dir, max, 'missile'),
+		incoming: enemyMissiles(run),
 		cars: (run.cars ?? [])
 			.filter((c) => c.id !== id && c.drivenBy === undefined && cars[c.id])
 			.map((c) => carBox(cars[c.id]!, c)),
@@ -726,12 +728,14 @@ function fliesOn(step: RunStep, rules: RunRules): RunStep {
 	const { aloft: _, ...run } = step.run;
 	void _;
 	const missiles = copyMissiles(aloft.missiles);
-	const world = { ...missilesMeet(run, rules, aloft.id), target: null };
+	const meet = missilesMeet(run, rules, aloft.id);
+	const world = { ...meet, target: null };
 	const tuning = t.missiles as unknown as MissileTuning;
 	const { bursts } = stepMissiles(missiles, false, false, run.craft, world, STEP_MS, tuning);
 	const next = struckBy(run, bursts, t, rules);
 	const left = missiles.slots.some((m) => m.live) ? { aloft: { id: aloft.id, missiles } } : {};
-	return told({ ...step, run: { ...next, ...left } }, bursts.length ? { bursts } : {});
+	const flown = told({ ...step, run: { ...next, ...left } }, bursts.length ? { bursts } : {});
+	return intercepted(flown, meet.incoming, bursts);
 }
 
 /**
@@ -809,16 +813,18 @@ export function armourFires(
 	const missileTuning = (salvo === t.missiles.salvo
 		? t.missiles
 		: { ...t.missiles, salvo }) as unknown as MissileTuning;
+	const meet = missilesMeet(run, rules, d.id);
 	const flew = stepMissiles(
 		missiles,
 		launch,
 		ready,
 		first ? launcherAt(pilot, first.at, t, t.loft) : launcherAt(pilot, aim, t, t.level),
 		{
-			...missilesMeet(run, rules, d.id),
+			...meet,
 			target: first?.at ?? null,
 			targetId: first?.id ?? null,
-			share: targets.map((s) => s.id)
+			share: targets.map((s) => s.id),
+			spot: aim
 		},
 		STEP_MS,
 		missileTuning
@@ -835,21 +841,16 @@ export function armourFires(
 	}
 	next = struckBy(next, flew.bursts, t, rules);
 	next = bootDropped(was, next, step.armour?.landed, rules);
-	return told(
-		{ ...step, run: next },
-		{
-			...(target ? { slash: target.at } : {}),
-			...(fires && shot ? { shot } : {}),
-			...(cue ? { cue } : {}),
-			...(flew.launched ? { launched: flew.launched } : {}),
-			...(flew.salvo ? { salvo: true as const } : {}),
-			...(flew.launched && missiles.queued + flew.launched === salvo
-				? { away: true as const }
-				: {}),
-			...(empty ? { empty: true as const } : {}),
-			...(flew.bursts.length ? { bursts: [...(step.armour?.bursts ?? []), ...flew.bursts] } : {})
-		}
-	);
+	return told(intercepted({ ...step, run: next }, meet.incoming, flew.bursts), {
+		...(target ? { slash: target.at } : {}),
+		...(fires && shot ? { shot } : {}),
+		...(cue ? { cue } : {}),
+		...(flew.launched ? { launched: flew.launched } : {}),
+		...(flew.salvo ? { salvo: true as const } : {}),
+		...(flew.launched && missiles.queued + flew.launched === salvo ? { away: true as const } : {}),
+		...(empty ? { empty: true as const } : {}),
+		...(flew.bursts.length ? { bursts: [...(step.armour?.bursts ?? []), ...flew.bursts] } : {})
+	});
 }
 
 /** What the arm blade (#3817) cuts as Fire is held: gliding flat out, the nearest Invid in front, nothing between. */

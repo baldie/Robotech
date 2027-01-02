@@ -10,6 +10,7 @@ import { copyMissiles, stepMissiles, type MissileFoe } from './missile';
 import { backblast as backblastOn, blastHits, blastKillsPilot, DUMBFIRE } from './dumbfire';
 import { capsOf } from '../playerMode';
 import { salvoLoaded, spendSalvo, type Bay } from '../meters/meters';
+import { enemyMissiles, intercepted } from './intercept';
 import type { Vec3 } from '../math';
 import {
 	type Run,
@@ -64,12 +65,13 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 	const loaded = !run.meters || salvoLoaded(run.meters);
 	// What the bay holds (#445): salvos, or a dumbfire.
 	const load: Bay = run.meters?.bay ?? 'salvo';
+	const incoming = enemyMissiles(run);
 	const shot = stepMissiles(
 		missiles,
 		press && loaded,
 		ready,
 		run.craft,
-		{ occluders, target, load, targetId, ...(foes ? { foes } : {}) },
+		{ occluders, target, load, targetId, incoming, ...(foes ? { foes } : {}) },
 		STEP_MS
 	);
 	let hitRun = run;
@@ -141,7 +143,7 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 	const empty = press && ready && !loaded;
 	if (!shot.launched && !shot.bursts.length && !shot.salvo && !empty) return { ...step, run };
 	const meters = shot.salvo && run.meters ? spendSalvo(run.meters) : run.meters;
-	return {
+	const flown: RunStep = {
 		...step,
 		run: hitRun === run && meters === run.meters ? run : { ...hitRun, meters },
 		missiles: {
@@ -154,6 +156,8 @@ export function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep
 			...(empty ? { empty: true as const } : {})
 		}
 	};
+	// Theirs that they met in the air (#4532).
+	return intercepted(flown, incoming, shot.bursts);
 }
 
 /**

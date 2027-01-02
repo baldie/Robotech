@@ -78,7 +78,13 @@ export const ALPHA_FLIGHT = {
 		share: 50,
 		lockRange: 420,
 		reloadMs: 4000,
-		fuse: 4
+		fuse: 4,
+		// As many as 24 of them (./alphaPile): no slower out than they were.
+		rippleMs: 45,
+		// It fires from nearer than the VF-1 (#4532).
+		weaveNear: 180,
+		meets: 8,
+		dodges: 80
 	}
 } as const;
 export type AlphaFlightTuning = typeof ALPHA_FLIGHT;

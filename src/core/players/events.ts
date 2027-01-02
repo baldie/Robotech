@@ -129,6 +129,8 @@ const TOLD: { readonly [K in Field]: Tell<K> } = {
 	blaster: theirs((b) => b.ping?.at),
 	armour: theirs(),
 	missiles: theirs(),
+	// Both missiles are gone for everybody, so everybody sees them burst (#4532).
+	intercepts: worlds((met) => met[0]?.at),
 	intruderFire: worlds((f) => f.shots[0]?.from ?? f.blasts[0]),
 	foeTurns: worlds((at) => at[0]),
 	foeJumps: worlds((at) => at[0]),

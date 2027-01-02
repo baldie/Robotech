@@ -58,5 +58,7 @@ export function armourSeen(event: ArmourEvent | undefined, to: ArmourWireDeps): 
 		});
 	if (event.away) to.launch();
 	if (event.empty) to.empty();
-	for (const { at, foe } of event.bursts ?? []) to.burst(at, ARMOUR_FELT.boom, foe !== undefined);
+	// One that met theirs in the air is everybody's to see (#4532, `RunStep.intercepts`).
+	for (const { at, foe, met } of event.bursts ?? [])
+		if (met === undefined) to.burst(at, ARMOUR_FELT.boom, foe !== undefined);
 }

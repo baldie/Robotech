@@ -50,7 +50,8 @@ import {
 	type Quarry,
 	type RoamShot,
 	type RoamStep,
-	type RoamWorld
+	type RoamWorld,
+	type Shell
 } from '../guide/roam';
 import { edgeKey } from '../city/ways';
 import { healthFraction, isDown } from '../combat/damage';
@@ -425,7 +426,7 @@ export function stepBoss(
 	let moving = lead.moving;
 	let driven = false;
 	const shots: RoamShot[] = [];
-	const shells: { leftMs: number; at: Vec3 }[] = [];
+	const shells: Shell[] = [];
 	// Out of her sight, her target is where she last had it; a lock outlives even
 	// that lead, and fires where it was taken. Null: she knows of nowhere.
 	const had =
@@ -498,7 +499,7 @@ export function stepBoss(
 			const dist = Math.hypot(to.x - muzzle.x, to.y - muzzle.y, to.z - muzzle.z);
 			const travelMs = (dist / t.missileSpeed) * 1000;
 			shots.push({ from: muzzle, to, travelMs, lands: 'world', kind: 'cannon' });
-			shells.push({ leftMs: travelMs, at: to });
+			shells.push({ leftMs: travelMs, at: to, missile: { from: muzzle, travelMs } });
 			queue--;
 			rippleMs += t.rippleMs;
 		}

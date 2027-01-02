@@ -31,7 +31,7 @@ import { holdStep, squatting } from './mien';
 import { foeModel, type FoeModelId, type PodTuning } from './pods';
 import { ALERT, glimpse } from '../guide/alert';
 import { leadAlive, type Lead } from '../guide/lead';
-import { awareOf, type Quarry, type RoamRules, type RoamStep } from '../guide/roam';
+import { awareOf, type Quarry, type RoamRules, type RoamStep, type Shell } from '../guide/roam';
 import { rotateVector, type Vec3 } from '../math';
 import { ray, type Occluders } from '../world/occlusion';
 
@@ -187,11 +187,11 @@ export function stepFootStomp(
 	const stood = holdStep(foe, toward, dtMs, { face: t.turn, brake: t.brake });
 	const aware = awareOf(foe, roam, quarry, dtMs, (a) => a);
 	// Its shells in the air land all the same; its burst is over.
-	const shells: { leftMs: number; at: Vec3 }[] = [];
+	const shells: Shell[] = [];
 	const blasts: Vec3[] = [];
 	for (const s of foe.roam.shells) {
 		const leftMs = s.leftMs - dtMs;
-		if (leftMs > 0) shells.push({ leftMs, at: s.at });
+		if (leftMs > 0) shells.push({ ...s, leftMs });
 		else blasts.push(s.at);
 	}
 	const lead: Lead = {
