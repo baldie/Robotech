@@ -6,6 +6,7 @@ import {
 	decideRefresh,
 	failedRefreshComment,
 	followUpLive,
+	mainCiKilled,
 	outcomeOf,
 	refreshMarks,
 	runRefreshPass,
@@ -94,6 +95,129 @@ describe('decideRefresh (#1415)', () => {
 		expect(decideRefresh(input({ pr: pr(1, { headRef: 'claude/x' }) })).kind).toBe('skip');
 		expect(decideRefresh(input({ headSha: 'newer' })).kind).toBe('skip');
 	});
+
+	it('refreshes a ready clean PR behind a killed main, skipping unready or current ones (#4535)', () => {
+		const clean = (over: Partial<Parameters<typeof decideRefresh>[0]> = {}) =>
+			input({ mergeableState: 'clean', mainCiKilled: true, checksGreen: true, ...over });
+		expect(decideRefresh(clean())).toMatchObject({
+			kind: 'refresh',
+			reason: "main's ci run was killed (parts cancelled, none failed); behind main by 3"
+		});
+		expect(decideRefresh(clean({ mainCiKilled: false })).kind).toBe('skip');
+		expect(decideRefresh(clean({ checksGreen: false })).kind).toBe('skip');
+		expect(decideRefresh(input({ mergeableState: 'clean', mainCiKilled: true })).kind).toBe('skip');
+		expect(decideRefresh(clean({ behindBy: 0 })).kind).toBe('skip');
+		expect(decideRefresh(clean({ labels: ['held'] })).kind).toBe('skip');
+		expect(decideRefresh(clean({ labels: ['stuck'] })).kind).toBe('skip');
+		expect(decideRefresh(clean({ culprit: true })).kind).toBe('skip');
+		expect(decideRefresh(clean({ followUp: true })).kind).toBe('skip');
+		expect(decideRefresh(clean({ running: 'ci fast 1/2 in_progress' })).kind).toBe('skip');
+		expect(
+			decideRefresh(clean({ marks: [{ head: 'sha1', main: MAIN, outcome: 'failed' }] })).kind
+		).toBe('skip');
+	});
+});
+
+describe('mainCiKilled (#4535)', () => {
+	const done = (id: number, name: string, conclusion: string | null): CheckRun => ({
+		id,
+		name,
+		status: 'completed',
+		conclusion
+	});
+	const going = (id: number, name: string, status = 'in_progress'): CheckRun => ({
+		id,
+		name,
+		status,
+		conclusion: null
+	});
+
+	it('matches when main ci ended with parts cancelled and none failed (the 896b532d incident)', () => {
+		expect(
+			mainCiKilled([
+				done(1, 'ci assets', 'success'),
+				done(2, 'ci fast 1/2', 'cancelled'),
+				done(3, 'ci fast 2/2', 'cancelled'),
+				done(4, 'ci build', 'cancelled'),
+				done(5, 'visual shadows', 'success'),
+				done(6, 'visual 1/3', 'cancelled'),
+				done(7, 'sweep', 'success')
+			])
+		).toBe(true);
+		expect(mainCiKilled([done(1, 'ci fast 1/2', 'cancelled'), done(2, 'ci', 'cancelled')])).toBe(
+			true
+		);
+		expect(mainCiKilled([done(1, 'ci fast 1/2', 'cancelled'), done(2, 'ci', 'skipped')])).toBe(
+			true
+		);
+		expect(
+			mainCiKilled([
+				{
+					id: 1,
+					name: 'ci fast 1/2',
+					status: 'in_progress',
+					conclusion: 'cancelled',
+					completedAt: '2026-12-14T17:55:00Z'
+				}
+			])
+		).toBe(true);
+	});
+
+	it('is false when nothing ran, or only non-CI checks were cancelled', () => {
+		expect(mainCiKilled([])).toBe(false);
+		expect(mainCiKilled([done(1, 'sweep', 'cancelled'), done(2, 'deploy', 'success')])).toBe(false);
+		expect(mainCiKilled([done(1, 'visual 1/3', 'cancelled')])).toBe(false);
+	});
+
+	it('is false while main ci is queued, running, waiting on its aggregator, or re-running', () => {
+		expect(mainCiKilled([going(1, 'ci fast 1/2', 'queued')])).toBe(false);
+		expect(mainCiKilled([done(1, 'ci assets', 'success'), going(2, 'ci fast 1/2')])).toBe(false);
+		expect(mainCiKilled([done(1, 'ci fast 1/2', 'cancelled'), going(2, 'ci fast 2/2')])).toBe(
+			false
+		);
+		expect(mainCiKilled([done(1, 'ci fast 1/2', 'cancelled'), going(2, 'visual 1/3')])).toBe(false);
+		expect(mainCiKilled([done(1, 'ci fast 1/2', 'success'), done(2, 'ci assets', 'success')])).toBe(
+			false
+		);
+		expect(
+			mainCiKilled([done(1, 'ci fast 1/2', 'cancelled'), going(2, 'ci fast 1/2', 'queued')])
+		).toBe(false);
+	});
+
+	it('is false when main ci is green or red, or any part really failed', () => {
+		expect(mainCiKilled([done(1, 'ci fast 1/2', 'success'), done(2, 'ci', 'success')])).toBe(false);
+		expect(
+			mainCiKilled([
+				done(1, 'ci fast 1/2', 'cancelled'),
+				done(2, 'ci fast 1/2', 'success'),
+				done(3, 'ci', 'success')
+			])
+		).toBe(false);
+		expect(mainCiKilled([done(1, 'ci', 'success'), done(2, 'visual 1/3', 'cancelled')])).toBe(
+			false
+		);
+		expect(mainCiKilled([done(1, 'ci fast 1/2', 'failure'), done(2, 'ci', 'failure')])).toBe(false);
+		expect(mainCiKilled([done(1, 'ci fast 1/2', 'cancelled'), done(2, 'ci', 'failure')])).toBe(
+			false
+		);
+		expect(
+			mainCiKilled([done(1, 'ci fast 1/2', 'failure'), done(2, 'ci fast 2/2', 'cancelled')])
+		).toBe(false);
+		expect(
+			mainCiKilled([done(1, 'ci fast 1/2', 'timed_out'), done(2, 'ci fast 2/2', 'cancelled')])
+		).toBe(false);
+		expect(
+			mainCiKilled([done(1, 'ci fast 1/2', 'cancelled'), done(2, 'visual 1/3', 'failure')])
+		).toBe(false);
+		// Older red ci stays red when a partial re-run is cancelled without a newer ci check.
+		expect(
+			mainCiKilled([
+				done(1, 'ci fast 1/2', 'failure'),
+				done(2, 'ci', 'failure'),
+				done(3, 'ci fast 1/2', 'cancelled')
+			])
+		).toBe(false);
+	});
 });
 
 describe('outcomeOf (#1415)', () => {
@@ -153,6 +277,8 @@ interface Fake {
 	labelled: number[];
 	comments: { n: number; body: string }[];
 	recorded: { n: number; key: string }[];
+	logs: string[];
+	checkRunCalls: string[];
 }
 
 function fake(
@@ -163,29 +289,41 @@ function fake(
 		comments?: PrComment[];
 		runs?: CheckRun[];
 	}[],
-	refresh: (ref: string) => { merged: boolean; resolved?: string[] }
+	refresh: (ref: string) => { merged: boolean; resolved?: string[] },
+	mainRuns: CheckRun[] = []
 ): Fake {
 	const f: Fake = {
 		refreshed: [],
 		labelled: [],
 		comments: [],
 		recorded: [],
+		logs: [],
+		checkRunCalls: [],
 		deps: undefined as never
 	};
 	const by = new Map(prs.map((p) => [p.pr.number, p]));
 	f.deps = {
 		repo: REPO,
 		now: () => NOW,
-		log: () => undefined,
+		log: (line) => void f.logs.push(line),
 		listOpenPrs: async () => prs.map((p) => p.pr),
 		getPr: async (n) => {
 			const p = by.get(n)!;
-			return { headSha: p.pr.headSha, mergeableState: p.state, draft: p.pr.draft };
+			return {
+				headSha: p.pr.headSha,
+				mergeableState: p.state,
+				draft: p.pr.draft,
+				...(p.pr.labels ? { labels: p.pr.labels } : {})
+			};
 		},
 		mainSha: async () => MAIN,
 		behindBy: async (sha) => [...by.values()].find((p) => p.pr.headSha === sha)?.behind ?? 2,
 		prComments: async (n) => by.get(n)?.comments ?? [],
-		checkRuns: async (sha) => [...by.values()].find((p) => p.pr.headSha === sha)?.runs ?? [],
+		checkRuns: async (sha) => {
+			f.checkRunCalls.push(sha);
+			if (sha === MAIN) return mainRuns;
+			return [...by.values()].find((p) => p.pr.headSha === sha)?.runs ?? [];
+		},
 		ensureLabel: async () => undefined,
 		addLabel: async (n) => void f.labelled.push(n),
 		comment: async (n, body) => void f.comments.push({ n, body }),
@@ -380,5 +518,104 @@ describe('runRefreshPass (#1415)', () => {
 		const f = fake([{ pr: pr(3), state: 'behind' }], () => ({ merged: true }));
 		expect(await runRefreshPass(f.deps, 0)).toEqual([]);
 		expect(f.refreshed).toEqual([]);
+	});
+
+	describe('when main ci was killed (#4535)', () => {
+		const greenPr: CheckRun[] = [done(1, 'ci'), done(2, 'visual')];
+		const killedMain: CheckRun[] = [
+			done(10, 'ci assets', 'success'),
+			done(11, 'ci fast 1/2', 'cancelled'),
+			done(12, 'ci build', 'cancelled'),
+			done(13, 'visual 1/3', 'cancelled')
+		];
+
+		it('refreshes one ready clean PR behind main and logs why', async () => {
+			const f = fake(
+				[
+					{ pr: pr(3), state: 'clean', runs: greenPr },
+					{ pr: pr(4), state: 'clean', runs: greenPr }
+				],
+				() => ({ merged: true }),
+				killedMain
+			);
+			const out = await runRefreshPass(f.deps);
+			expect(f.refreshed).toEqual(['issue-3']);
+			expect(out.map((o) => o.outcome.kind)).toEqual(['pushed']);
+			expect(f.logs).toContain(
+				`#3: refreshing issue-3 onto main ${MAIN.slice(0, 7)} (main's ci run was killed (parts cancelled, none failed); behind main by 2)`
+			);
+			expect(f.checkRunCalls.filter((sha) => sha === MAIN)).toHaveLength(1);
+		});
+
+		it('tries a clean PR at most once per PR head per main head', async () => {
+			const tried = { body: failedRefreshComment('sha3', MAIN, 'network'), trusted: true };
+			const f = fake(
+				[{ pr: pr(3), state: 'clean', runs: greenPr, comments: [tried] }],
+				() => ({ merged: true }),
+				killedMain
+			);
+			expect(await runRefreshPass(f.deps)).toEqual([]);
+			expect(f.refreshed).toEqual([]);
+			expect(f.logs).toContain('#3: no refresh, already tried at this head and this main');
+		});
+
+		it('skips unready, held, current, or culprit clean PRs without spending the one slot', async () => {
+			const culprit = { body: '<!-- batch-culprit: sha5 -->', trusted: true };
+			const f = fake(
+				[
+					{ pr: pr(3, { labels: ['held'] }), state: 'clean', runs: greenPr },
+					{ pr: pr(4), state: 'clean', runs: [done(1, 'ci')] },
+					{ pr: pr(5), state: 'clean', runs: greenPr, comments: [culprit] },
+					{ pr: pr(6), state: 'clean', runs: greenPr, behind: 0 },
+					{ pr: pr(7), state: 'clean', runs: greenPr },
+					{ pr: pr(8), state: 'clean', runs: greenPr }
+				],
+				() => ({ merged: true }),
+				killedMain
+			);
+			await runRefreshPass(f.deps);
+			expect(f.refreshed).toEqual(['issue-7']);
+		});
+
+		it.each<[string, CheckRun[]]>([
+			['queued', [going(10, 'ci fast 1/2', 'queued')]],
+			['running', [done(10, 'ci assets', 'success'), going(11, 'ci fast 1/2')]],
+			['green', [done(10, 'ci fast 1/2', 'success'), done(11, 'ci', 'success')]],
+			['red', [done(10, 'ci fast 1/2', 'failure'), done(11, 'ci', 'failure')]],
+			[
+				'a ci part really failed',
+				[done(10, 'ci fast 1/2', 'failure'), done(11, 'ci fast 2/2', 'cancelled')]
+			],
+			[
+				'a visual part really failed',
+				[done(10, 'ci fast 1/2', 'cancelled'), done(11, 'visual 1/3', 'failure')]
+			]
+		])('does not refresh a clean PR while main ci is %s', async (_, mainRuns) => {
+			const f = fake(
+				[{ pr: pr(3), state: 'clean', runs: greenPr }],
+				() => ({ merged: true }),
+				mainRuns
+			);
+			expect(await runRefreshPass(f.deps)).toEqual([]);
+			expect(f.refreshed).toEqual([]);
+		});
+
+		it('fails closed on clean PRs when main check runs cannot be read, without blocking behind PRs', async () => {
+			const f = fake(
+				[
+					{ pr: pr(3), state: 'clean', runs: greenPr },
+					{ pr: pr(4), state: 'behind' }
+				],
+				() => ({ merged: true })
+			);
+			const orig = f.deps.checkRuns;
+			f.deps.checkRuns = async (sha) => {
+				if (sha === MAIN) throw new Error('502 Bad Gateway');
+				return orig(sha);
+			};
+			await runRefreshPass(f.deps);
+			expect(f.refreshed).toEqual(['issue-4']);
+			expect(f.logs.some((l) => l.includes('could not read check runs'))).toBe(true);
+		});
 	});
 });
