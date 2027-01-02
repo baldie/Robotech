@@ -1,3 +1,4 @@
+import { openingBike, openingCans } from '../../../src/core/earth/opening.ts';
 import { EARTH, type Scenario } from './common.ts';
 
 export const order = 1625;
@@ -16,7 +17,7 @@ const SKIP = [
 	{ frame: 10, up: ['KeyF'] }
 ];
 
-/** The canisters they start with (#4330) brought straight to the Cyclone, and a hold that pours both in. */
+/** Straight to the Cyclone, a canister picked up on the way (#4505), and a hold that pours it in. */
 const FETCH = [
 	...SKIP,
 	{ frame: 14, down: ['KeyW'] },
@@ -34,7 +35,14 @@ const TO_TOWN = [
 	{ frame: 101, down: ['ShiftLeft'] }
 ];
 const RIDES = 128;
-const fetched = { query: `${EARTH}&at=opening&shotpilot=-914.73:0:-834.02:189.9` };
+const bike = openingBike();
+/** From (x, z) off the Cyclone, looking at a spot. */
+const from = (x: number, z: number, to: { x: number; z: number }) => ({
+	query: `${EARTH}&at=opening&shotpilot=${(bike.x + x).toFixed(2)}:0:${(bike.z + z).toFixed(2)}:${((Math.atan2(to.x - bike.x - x, to.z - bike.z - z) * 180) / Math.PI).toFixed(1)}`
+});
+/** Across the yard from it, a canister on the way. */
+const fetched = from(-4, 24.5, bike);
+const [can] = openingCans();
 
 export default {
 	'earth-opening-land': opening('One comes down past the fence (#2913), its shadow first', 14),
@@ -49,12 +57,22 @@ export default {
 		steps: SKIP,
 		hud: true
 	}),
+	'earth-opening-cans': opening(
+		'The canisters near the Cyclone (#4505), from the hiding place',
+		40,
+		{ ...from(-18, 23.5, can!), steps: SKIP, hud: true }
+	),
+	'earth-opening-cans-near': opening('The same, a few steps off', 40, {
+		...from(-9, 12, can!),
+		steps: SKIP,
+		hud: true
+	}),
 	'earth-opening-bike': opening('The empty Cyclone (#2913), left among the crates', 14, {
 		steps: SKIP,
 		camera: '-727:0.6:-668.5,5,60,-14'
 	}),
 	// Up to the press going down: a capture ends before its last step would.
-	'earth-opening-fill': opening('The canisters poured in (#4330), the gauge rising', 68, {
+	'earth-opening-fill': opening('A canister poured in (#4330, #4505), the gauge rising', 67, {
 		...fetched,
 		steps: FETCH.slice(0, -1),
 		hud: true
