@@ -21,6 +21,7 @@ import { craftFades } from './core/camera/bodyFade';
 import { keepCutInHull } from './core/camera/cut';
 import {
 	cityHold,
+	floorVolume,
 	HOLD_CLEARANCE,
 	holdVolume,
 	hullCast,
@@ -2969,10 +2970,17 @@ dollsOut = (p) => dollShown(run, p);
 let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
 let boomReach: number | null = null;
+/** Open ground with no walls or ceiling (#4567): for the Alpha Fighter on Earth, which flies past the town's ground edge. */
+const openGroundHold: HullVolume = floorVolume();
 /** The city's solids filed for the boom's cast (#864), made the first frame in each city. */
-let boomCast: { solid: readonly unknown[]; cast: BoomCast; footCast: BoomCast } | null = null;
+let boomCast: {
+	solid: readonly unknown[];
+	cast: BoomCast;
+	footCast: BoomCast;
+	openCast: BoomCast;
+} | null = null;
 /** `of`'s, made once a city. */
-function cityCast(of: CityBiome, foot = false): BoomCast {
+function cityCast(of: CityBiome, foot = false, open = false): BoomCast {
 	if (boomCast?.solid !== of.solid) {
 		const boxes = boxCaster(of.solid);
 		const hold = holdOf(of);
@@ -2980,10 +2988,11 @@ function cityCast(of: CityBiome, foot = false): BoomCast {
 			solid: of.solid,
 			// The hold's faces as well as its boxes (#954): the eye keeps the lens's clearance off them.
 			cast: nearestCast(boxes, hullCast(hold, HOLD_CLEARANCE.craft)),
-			footCast: nearestCast(boxes, hullCast(hold, HOLD_CLEARANCE.foot))
+			footCast: nearestCast(boxes, hullCast(hold, HOLD_CLEARANCE.foot)),
+			openCast: nearestCast(boxes, hullCast(openGroundHold, HOLD_CLEARANCE.craft))
 		};
 	}
-	return foot ? boomCast.footCast : boomCast.cast;
+	return foot ? boomCast.footCast : open ? boomCast.openCast : boomCast.cast;
 }
 /** The player's Veritech is not drawn: it went with them, and they watch a teammate (#3032). */
 let craftGone = false;
@@ -4886,7 +4895,6 @@ function stormEye(eye: Vec3): Vec3 {
 	return { x: eye.x * k, y: eye.y, z: eye.z * k };
 }
 const CLEAR_OF_STORM = 500;
-const CLIPS_WITHIN = 900;
 /** How much further one sees from up there: as far as the town is to be read from. */
 const skyClear = (eye: Vec3): number => (inAlphaNow() ? 1 + Math.max(0, eye.y - 40) / 150 : 1);
 const mendPriceNow = () => rules.alphaHangar?.code.hangarOfferPrice(run.alphaHangar) ?? null;
@@ -7615,21 +7623,19 @@ engine.runRenderLoop(() => {
 	// The chase camera kept out of the city's walls, ceiling and decks (#864), in
 	// every form; not on the arrival's way down through the ceiling, nor on foot.
 	let view = shaken;
-	// The Alpha Fighter over the roofs, or out past the sand (#4473), has the whole sky: nothing to clip to.
-	const openSky =
-		inAlphaNow() &&
-		(pose.position.y > 70 || Math.hypot(pose.position.x, pose.position.z) > CLIPS_WITHIN);
-	if (
-		camClipOn &&
-		cityNow &&
-		arrivalOver(run.arrival) &&
-		!run.intro &&
-		!openSky &&
-		caps.observer === 'chase'
-	) {
-		const clip = clipBoom(shaken, pose.position, cityCast(cityNow), boomReach, fxDt);
+	// In the Alpha Fighter on Earth (#4473, #4567), there are no hold walls or ceiling — only
+	// the town's solids and the flat ground under it, wherever it flies.
+	const openSky = inAlphaNow();
+	if (camClipOn && cityNow && arrivalOver(run.arrival) && !run.intro && caps.observer === 'chase') {
+		const clip = clipBoom(
+			shaken,
+			pose.position,
+			cityCast(cityNow, false, openSky),
+			boomReach,
+			fxDt
+		);
 		// And never out of the hold (#954), whatever the boom's nearest reach or a seat asked.
-		view = keepInHull(clip.view, holdOf(cityNow), HOLD_CLEARANCE.craft);
+		view = keepInHull(clip.view, openSky ? openGroundHold : holdOf(cityNow), HOLD_CLEARANCE.craft);
 		boomReach = clip.reach;
 	} else boomReach = null;
 	// Riding the U.N. Spacy hangar's lift (#2419): the camera eases up overhead,
@@ -8189,7 +8195,7 @@ engine.runRenderLoop(() => {
 	const miaProgress = miaTurnOn ? miaTurnProgress(fxDown, prefersReducedMotion()) : 0;
 	// Still inside the hold once swung (#954): the turn is about the wreck, which may lie by a wall.
 	const miaHold =
-		camClipOn && !openSky && miaProgress > 0 && !!cityNow && arrivalOver(run.arrival) && !run.intro;
+		camClipOn && miaProgress > 0 && !!cityNow && arrivalOver(run.arrival) && !run.intro;
 	// And out of the buildings (#3090): each seat's swing keeps clear of what its own boom does.
 	const miaView = <V extends ChaseView>(v: V, seat: 'craft' | 'foot' | null): V => {
 		const mia = run.death.mia;
@@ -8198,7 +8204,9 @@ engine.runRenderLoop(() => {
 				? null
 				: seat === 'foot'
 					? footStage && wallReach(footStage.walls)
-					: caps.observer === 'chase' && boomCast && miaBoom(boomCast.cast);
+					: caps.observer === 'chase' &&
+						boomCast &&
+						miaBoom(openSky ? boomCast.openCast : boomCast.cast);
 		const turned = reach
 			? clearTurn(
 					v,
@@ -8210,7 +8218,8 @@ engine.runRenderLoop(() => {
 			: turnToKiller(v, mia, miaProgress);
 		if (!miaHold || turned === v) return turned;
 		const clearance = caps.observer === 'shoulder' ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft;
-		return { ...turned, eye: keepInHull(turned, holdOf(cityNow), clearance).eye };
+		const hold = openSky && seat === 'craft' ? openGroundHold : holdOf(cityNow);
+		return { ...turned, eye: keepInHull(turned, hold, clearance).eye };
 	};
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
 	frameClock.scaled(miaFxScale(fxDown), () => {
@@ -8236,17 +8245,17 @@ engine.runRenderLoop(() => {
 		const miaSeat = footDrawn && seen === footDrawn ? 'foot' : seen === view ? 'craft' : null;
 		const gateFoot =
 			(!!footDrawn && seen === footDrawn) || (!!watchEye && seen === watchEye && watchFoot);
+		const gateHold = openSky && seen === view ? openGroundHold : holdOf(cityNow);
 		const gated =
 			camClipOn &&
 			cityNow &&
 			freeEye === null &&
 			arrivalOver(run.arrival) &&
 			!run.intro &&
-			!openSky &&
 			// The opening's (#2913) are composed too, and lower than a machine's eye may go.
 			seen !== openingEye?.shot &&
 			seen !== regisEye
-				? keepInHull(miaView(seen, miaSeat), holdOf(cityNow), holdClearance(gateFoot))
+				? keepInHull(miaView(seen, miaSeat), gateHold, holdClearance(gateFoot))
 				: miaView(seen, miaSeat);
 		// After a hit-stop's held frame (#1604) the eye eases from the held view back onto the sim.
 		const drawn = caughtUp(

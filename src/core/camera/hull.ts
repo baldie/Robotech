@@ -92,6 +92,15 @@ export function holdVolume(s: HoldShape): HullVolume {
 	};
 }
 
+/**
+ * Flat open ground at `floor` with no walls and no ceiling (#4567): keeps a
+ * flying camera above the ground plane everywhere on plan, past a locale's
+ * horizontal ground bounds where no wall stands.
+ */
+export function floorVolume(floor = 0): HullVolume {
+	return { depth: (p) => p.y - floor };
+}
+
 /** On along a face from where a search starts, and back. */
 const WAYS = [1, -1] as const;
 
