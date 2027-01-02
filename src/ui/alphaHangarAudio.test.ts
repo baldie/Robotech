@@ -197,3 +197,14 @@ it('is silent for a hold let go, and in a run whose cloth is off already', async
 	const bare = { ...coveredHangar(), uncoveredAt: -60_000 };
 	expect((await hearing(besideJet(rules, bare), 3000, holdFor(3000))).begun).toEqual([]);
 });
+
+it('sounds the hangar raid klaxon and breach crash even from across town (#4369)', async () => {
+	const { audio, started } = await ready();
+	audio.play({ at: { x: 0, y: 1, z: 900 }, raidWarn: true }, ear);
+	expect(started.filter((v) => v.kind === 'tone')).toHaveLength(3);
+	const beforeCrash = started.length;
+	audio.play({ at: { x: 0, y: 1, z: 900 }, breached: true }, ear);
+	const crash = started.slice(beforeCrash);
+	expect(crash.map((v) => v.kind)).toEqual(['noise', 'tone']);
+	expect(crash.every((v) => v.ends !== null && v.ends > 1)).toBe(true);
+});

@@ -149,6 +149,10 @@ export interface HiveRun {
 	readonly beaten?: number;
 	/** How long somebody has been inside (ms), and how many more guards that has brought. Absent: nobody is. */
 	readonly inside?: { readonly ms: number; readonly called: number };
+	/** Extra stolen canisters banked into an already-full hive by hangar raiders (#4369), by their slot id (`>= HIVE.cans.many`). */
+	readonly extra?: readonly number[];
+	/** Next extra canister slot offset (#4369). */
+	readonly extraNext?: number;
 	/** Its pods, by their place in `Hive.pods` (#4502). Absent: nothing has happened to any. */
 	readonly pods?: PodStates;
 	/** This raid's sleepers: guards put down with somebody inside, how many woke for it, and the clock the next may from (ms). */

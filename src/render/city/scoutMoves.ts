@@ -156,6 +156,8 @@ const GUARD: Arm = { ahead: -0.2, raise: 0.3, over: 0.4, swing: 1.2, open: 0.7, 
 const FALLEN: Arm = { ahead: -0.17, raise: 0, over: 0.2, swing: 0.9, open: 0.67, thumb: -0.5 };
 /** Both in the air (#3301): folded low and close under its nose, turned in. */
 const TUCKED: Arm = { ahead: -0.17, raise: 0, over: 0.45, swing: 1.15, open: 0.32, thumb: 0 };
+/** Both carrying a stolen canister (#4369): cupped forward in front of its chest. */
+const CARRY: Arm = { ahead: -0.45, raise: 0.35, over: 0.25, swing: 1.25, open: 0.25, thumb: -0.15 };
 /** This far into its legs going out behind it, they no longer mind where its feet stood. */
 const FREE = 0.2;
 /** One sweep of the eye, side to side and back, ms. */
@@ -435,11 +437,13 @@ export function moveScout(
 		const swing = 0.12 * sway * (leg === 'L' ? 1 : -1);
 		// One claw, then the other.
 		const work = WORK.by * m.mood.tend * Math.sin((s.mind.ms / WORK.everyMs + late / 2) * TURN);
+		const carries = s.thief?.carries && scoutUp(s) ? 1 : 0;
 		const arm = (key: keyof Arm, add = 0) => {
 			const blow = strikes ? RAISED[key] * lift + STRUCK[key] * out : GUARD[key] * (lift + out);
 			const rest = held(key) + add + SAID[key] * said[leg];
 			const shown = mien ? mix(rest, armOf(mien, key, rest, !strikes, s.mind.ms), minds) : rest;
-			return mix(mix(shown * free + blow, TUCKED[key], m.air), FALLEN[key], fall);
+			const heldCarry = mix(shown * free + blow, CARRY[key], carries);
+			return mix(mix(heldCarry, TUCKED[key], m.air), FALLEN[key], fall);
 		};
 		model.turn(`Arm.${leg}`, arm('over'), arm('ahead', swing), arm('raise'));
 		model.turn(`Claw.${leg}`, 0, arm('open', 0.45 * flinch + work), -arm('swing', 0.6 * flinch));

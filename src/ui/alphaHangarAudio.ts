@@ -23,6 +23,16 @@ export const lazySfx = JET_CLOTH_URLS;
 
 /** The engines' sweep of noise: how long (s), how loud, and the band it runs through (Hz), start to end. */
 const READY = { lasts: 3.4, gain: 0.3, from: 180, to: 2400 } as const;
+/** Hangar raid alarm klaxon (#4369): three urgent two-tone pulses heard across the whole town. */
+const RAID_WARN = { pulses: 3, step: 0.34, lasts: 0.24, high: 740, low: 520, gain: 0.18 } as const;
+/** Hangar door smashed (#4369): heavy metallic crash + low groan, audible across town and louder up close. */
+const DOOR_CRASH = {
+	lasts: 0.95,
+	noiseGain: 0.3,
+	toneFrom: 165,
+	toneTo: 42,
+	toneGain: 0.24
+} as const;
 /** How fast the cloth follows the camera as it turns and moves (s), and how fast it is cut (s). */
 const FOLLOW_TAU = 0.05;
 const CUT_S = 0.05;
@@ -150,13 +160,81 @@ export function createAlphaHangarAudio(engine: Pick<EngineAudio, 'bus'>): AlphaH
 			tone.onended = () => [tone, level].forEach((n) => n.disconnect());
 		}
 	}
+	/** Urgent hangar raid klaxon (#4369), audible everywhere across town. */
+	function raidKlaxon(ctx: AudioContext, to: AudioNode) {
+		const { pulses, step, lasts, high, low, gain } = RAID_WARN;
+		for (let k = 0; k < pulses; k++) {
+			const t = ctx.currentTime + k * step;
+			const level = ctx.createGain();
+			level.gain.setValueAtTime(0, t);
+			level.gain.linearRampToValueAtTime(gain, t + 0.02);
+			level.gain.setValueAtTime(gain, t + lasts * 0.72);
+			level.gain.linearRampToValueAtTime(0, t + lasts);
+			const band = ctx.createBiquadFilter();
+			band.type = 'bandpass';
+			band.frequency.setValueAtTime(950, t);
+			const tone = ctx.createOscillator();
+			tone.type = 'sawtooth';
+			tone.frequency.setValueAtTime(high, t);
+			tone.frequency.setValueAtTime(low, t + lasts * 0.5);
+			tone.connect(band).connect(level).connect(to);
+			tone.start(t);
+			tone.stop(t + lasts);
+			tone.onended = () => [tone, band, level].forEach((n) => n.disconnect());
+		}
+	}
+	/** Heavy metallic crash as the hangar doors go (#4369). */
+	function doorCrash(ctx: AudioContext, to: AudioNode, loud: number) {
+		const { lasts, noiseGain, toneFrom, toneTo, toneGain } = DOOR_CRASH;
+		const t = ctx.currentTime;
+		const nGain = ctx.createGain();
+		nGain.gain.setValueAtTime(noiseGain * loud, t);
+		nGain.gain.exponentialRampToValueAtTime(0.001, t + lasts);
+		const band = ctx.createBiquadFilter();
+		band.type = 'bandpass';
+		band.frequency.setValueAtTime(620, t);
+		band.frequency.exponentialRampToValueAtTime(140, t + lasts);
+		const src = ctx.createBufferSource();
+		src.buffer = hiss(ctx);
+		src.connect(band).connect(nGain).connect(to);
+		src.start(t);
+		src.stop(t + lasts);
+		src.onended = () => [src, band, nGain].forEach((n) => n.disconnect());
+
+		const tGain = ctx.createGain();
+		tGain.gain.setValueAtTime(toneGain * loud, t);
+		tGain.gain.exponentialRampToValueAtTime(0.001, t + lasts * 0.85);
+		const tone = ctx.createOscillator();
+		tone.type = 'triangle';
+		tone.frequency.setValueAtTime(toneFrom, t);
+		tone.frequency.exponentialRampToValueAtTime(toneTo, t + lasts * 0.85);
+		tone.connect(tGain).connect(to);
+		tone.start(t);
+		tone.stop(t + lasts * 0.85);
+		tone.onended = () => [tone, tGain].forEach((n) => n.disconnect());
+	}
 	return {
 		warm() {
 			const bus = engine.bus();
 			if (bus) load(bus.ctx);
 		},
-		play({ at, uncovered, stage }, ear) {
+		play({ at, uncovered, stage, raidWarn, breached, jetDamaged }, ear) {
 			if (uncovered) unfurl(at, ear);
+			if (raidWarn || breached || jetDamaged) {
+				const bus = engine.bus();
+				if (bus) {
+					if (raidWarn) raidKlaxon(bus.ctx, bus.out);
+					if (breached) {
+						// Heard loud up close and as a distant alarm crash across town.
+						const near = alarmVoice(at, ear).gain;
+						doorCrash(bus.ctx, bus.out, Math.max(0.45, near));
+					}
+					if (jetDamaged) {
+						const near = alarmVoice(at, ear).gain;
+						if (near > 0.001) doorCrash(bus.ctx, bus.out, near * 0.85);
+					}
+				}
+			}
 			if (stage !== 3) return;
 			const heard = alarmVoice(at, ear);
 			const bus = heard.gain > 0.001 ? engine.bus() : null;

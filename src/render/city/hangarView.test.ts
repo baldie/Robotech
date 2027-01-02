@@ -62,25 +62,47 @@ describe('the Alpha Fighter’s hangar, drawn (#4362)', () => {
 
 	it('has no two faces fighting over one plane', () => {
 		const { v } = view();
-		v.frame({ ...COVERED, uncoveredAt: -9000, stage: 3 }, undefined, 0, EYE);
-		const at: number[] = [];
-		for (const m of v.meshes) {
-			if (!m.isEnabled() || m.name.endsWith('cloth')) continue;
-			const p = m.getVerticesData(VertexBuffer.PositionKind)!;
-			for (const i of m.getIndices()!)
-				at.push(
-					...Vector3.TransformCoordinates(
-						Vector3.FromArray(p, i * 3),
-						m.computeWorldMatrix(true)
-					).asArray()
-				);
+		for (const state of [
+			{ ...COVERED, uncoveredAt: -9000, stage: 3 },
+			{ ...COVERED, stage: 0 },
+			{ ...COVERED, uncoveredAt: -9000, stage: 3, doorSmashedAt: -1000 }
+		]) {
+			v.frame(state, undefined, 0, EYE);
+			const at: number[] = [];
+			for (const m of v.meshes) {
+				if (!m.isEnabled() || m.name.endsWith('cloth')) continue;
+				const p = m.getVerticesData(VertexBuffer.PositionKind)!;
+				for (const i of m.getIndices()!)
+					at.push(
+						...Vector3.TransformCoordinates(
+							Vector3.FromArray(p, i * 3),
+							m.computeWorldMatrix(true)
+						).asArray()
+					);
+			}
+			const every = at.slice(0, at.length / 3).map((_, i) => i);
+			const found = coplanarOverlaps(at, every, { limit: 1000 }).map(
+				({ normal, at: p, area, apart }) =>
+					`${normal.map((n) => n.toFixed(1))} at ${p.map((q) => q.toFixed(2))}: ${area.toFixed(2)} m², ${apart.toFixed(3)} m`
+			);
+			expect(found).toEqual([]);
 		}
-		const every = at.slice(0, at.length / 3).map((_, i) => i);
-		const found = coplanarOverlaps(at, every, { limit: 1000 }).map(
-			({ normal, at: p, area, apart }) =>
-				`${normal.map((n) => n.toFixed(1))} at ${p.map((q) => q.toFixed(2))}: ${area.toFixed(2)} m², ${apart.toFixed(3)} m`
-		);
-		expect(found).toEqual([]);
+	});
+
+	it('slides the doors shut when uncovered and left behind, and knocks them off the rail when smashed (#4369)', () => {
+		const { v, named } = view();
+		const leaf = () => named('Hangar: door L inner');
+		// Covered: open beside the jambs.
+		v.frame(COVERED, undefined, 0, EYE);
+		const openPos = leaf().position.clone();
+		// Uncovered & eye far away: shut across the opening.
+		v.frame({ ...COVERED, uncoveredAt: -9000, stage: 3 }, undefined, 0, EYE);
+		const shutPos = leaf().position.clone();
+		expect(Math.abs(shutPos.x)).toBeLessThan(Math.abs(openPos.x) - 2);
+		// Smashed: knocked outward onto the apron and tilted off the rail.
+		v.frame({ ...COVERED, uncoveredAt: -9000, stage: 3, doorSmashedAt: -1000 }, undefined, 0, EYE);
+		expect(leaf().position.z).toBeGreaterThan(shutPos.z + 0.5);
+		expect(Math.abs(leaf().rotation.x)).toBeGreaterThan(1);
 	});
 
 	it('has a shape under each cloth, the one behind much the bigger', () => {
