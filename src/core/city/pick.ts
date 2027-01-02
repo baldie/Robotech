@@ -451,6 +451,15 @@ export function pickGasButton(search: string): boolean {
 }
 
 /**
+ * Accelerate held through the Cyclone's fold from armour pulls away at once (#4577, David).
+ * Standard; `?foldgas=off` is the debug kill switch, `sim`: needs a fresh press, as #3294 had it.
+ */
+export function pickFoldGas(search: string): boolean {
+	const raw = new URLSearchParams(search).get('foldgas')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * A dead car keeps its steering and brake while it rolls (#4575). Standard;
  * `?deadbrake=off` is the debug kill switch, `sim`: it ignores both and coasts straight.
  */

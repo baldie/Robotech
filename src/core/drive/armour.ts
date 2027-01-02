@@ -296,8 +296,8 @@ export function stepChange(
 
 /**
  * Whether its wheels are its own and not its rider's: standing up, stood, or
- * folding and still more armour than bike. The Accelerate button held through
- * it is spent (#3294, ./drive `gasHeld`).
+ * folding and still more armour than bike. Under `?foldgas=off`, the Accelerate
+ * button held through it is spent (#3294, #4577, ./drive `foldHands`).
  */
 export const holdsWheels = (a: Armour | undefined): boolean => !!a && (a.up || a.k >= 0.5);
 

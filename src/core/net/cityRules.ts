@@ -78,6 +78,7 @@ import {
 	pickCarAir,
 	pickDeadBrake,
 	pickGasButton,
+	pickFoldGas,
 	pickDrive,
 	pickFoot,
 	pickLifts,
@@ -870,6 +871,7 @@ function footRules(
 					tuning: (() => {
 						const air = pickCarAir(search);
 						const gasButton = pickGasButton(search);
+						const foldGas = pickFoldGas(search);
 						const deadBrake = pickDeadBrake(search);
 						const wheelie = !!bike && pickWheelie(search);
 						const skid = !!bike && pickSkid(search);
@@ -879,12 +881,13 @@ function footRules(
 						const saddleDrop = !!bike && pickSaddleDrop(search);
 						const armourHop = !bike || driveCode.pickArmourHop(search);
 						const moves = wheelie || skid || bootDrop || slide || thrown || saddleDrop;
-						return air && gasButton && deadBrake && !moves && !bike
+						return air && gasButton && foldGas && deadBrake && !moves && !bike
 							? driveCode.DRIVE
 							: {
 									...driveCode.DRIVE,
 									air,
 									gasButton,
+									foldGas,
 									deadBrake,
 									// Cyclone armour immediate landing jumps & air speed cap (#4573; `?armourhop=off`): off, 10 m/s knee bend and uncapped air strafe-jumping.
 									...(armourHop
