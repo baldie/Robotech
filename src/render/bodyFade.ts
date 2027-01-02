@@ -16,7 +16,7 @@
 import type { Material } from '@babylonjs/core/Materials/material';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { BODY_FADE, bodyFade, boxGap, easeFade } from '../core/camera/bodyFade';
 import type { Vec3 } from '../core/math';
 import type { BodyFadePlugin } from './bodyFadePlugin';
@@ -68,23 +68,33 @@ export function createCraftFade(pivot: TransformNode): CraftFade {
 				(material.pluginManager?.getPlugin('BodyFade') as BodyFadePlugin | null) ??
 				new BodyFadePlugin(material)
 		));
+	const invPivot = new Matrix();
+	const localEye = new Vector3();
+	const corner = new Vector3();
 	const lo = new Vector3();
 	const hi = new Vector3();
 	const want = (eye: Vec3, near: number, fov: number) => {
 		const p = pivot.position;
 		if (Math.hypot(eye.x - p.x, eye.y - p.y, eye.z - p.z) > CRAFT_REACH) return 1;
-		// Close enough to matter: the parts' bounds as posed, read only now.
+		// Close enough to matter: measure in the craft's own frame so diagonal
+		// headings do not inflate a world AABB into phantom corners (#4579).
+		pivot.computeWorldMatrix(true);
+		pivot.getWorldMatrix().invertToRef(invPivot);
+		localEye.set(eye.x, eye.y, eye.z);
+		Vector3.TransformCoordinatesToRef(localEye, invPivot, localEye);
 		lo.setAll(Infinity);
 		hi.setAll(-Infinity);
 		for (const m of parts) {
 			if (!m.isEnabled() || m.isDisposed()) continue;
 			m.computeWorldMatrix(true);
-			const box = m.getBoundingInfo().boundingBox;
-			lo.minimizeInPlace(box.minimumWorld);
-			hi.maximizeInPlace(box.maximumWorld);
+			for (const v of m.getBoundingInfo().boundingBox.vectorsWorld) {
+				Vector3.TransformCoordinatesToRef(v, invPivot, corner);
+				lo.minimizeInPlace(corner);
+				hi.maximizeInPlace(corner);
+			}
 		}
 		if (!Number.isFinite(lo.x)) return 1;
-		const gap = boxGap(eye, {
+		const gap = boxGap(localEye, {
 			min: { x: lo.x, y: lo.y, z: lo.z },
 			max: { x: hi.x, y: hi.y, z: hi.z }
 		});

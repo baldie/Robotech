@@ -108,6 +108,12 @@ export interface Aim {
 	 * stop a barrel poked into a wall.
 	 */
 	readonly pivot?: Vec3;
+	/**
+	 * The walker seat's pull-in shoulder anchor (#4579), matching `ChaseView.shoulder`
+	 * so `clipAim` pulls `origin` along the exact same `pivot -> shoulder -> origin`
+	 * path that `clipBoom` pulls the drawn camera along (#4578).
+	 */
+	readonly shoulder?: Vec3;
 }
 
 /**
@@ -259,17 +265,41 @@ export function crosses(origin: Vec3, direction: Vec3, target: Vec3, t: GunTunin
  */
 export function clipAim(aim: Aim, occluders: Occluders | null): Aim {
 	if (!occluders || !aim.pivot) return aim;
-	const hit = ray(occluders, aim.pivot, aim.origin, 'playerRound');
-	if (!hit) return aim;
-	const span = length(sub(aim.origin, aim.pivot));
-	if (span <= 1e-6) return aim;
+	const shoulder = aim.shoulder ?? aim.pivot;
+	let anchor = shoulder;
+	if (aim.shoulder) {
+		const sHit = ray(occluders, aim.pivot, shoulder, 'playerRound');
+		if (sHit) {
+			const sSpan = length(sub(shoulder, aim.pivot));
+			if (sSpan > 1e-6) {
+				const keep = Math.max(0, sHit.distance - Math.min(0.5, sHit.distance * 0.5)) / sSpan;
+				anchor = {
+					x: aim.pivot.x + (shoulder.x - aim.pivot.x) * keep,
+					y: aim.pivot.y + (shoulder.y - aim.pivot.y) * keep,
+					z: aim.pivot.z + (shoulder.z - aim.pivot.z) * keep
+				};
+			}
+		}
+	}
+	const want: Vec3 =
+		anchor === shoulder
+			? aim.origin
+			: {
+					x: anchor.x + (aim.origin.x - shoulder.x),
+					y: anchor.y + (aim.origin.y - shoulder.y),
+					z: anchor.z + (aim.origin.z - shoulder.z)
+				};
+	const hit = ray(occluders, anchor, want, 'playerRound');
+	if (!hit) return anchor === shoulder ? aim : { ...aim, origin: want };
+	const span = length(sub(want, anchor));
+	if (span <= 1e-6) return { ...aim, origin: anchor };
 	const keep = Math.max(0, hit.distance - Math.min(0.5, hit.distance * 0.5)) / span;
 	return {
 		...aim,
 		origin: {
-			x: aim.pivot.x + (aim.origin.x - aim.pivot.x) * keep,
-			y: aim.pivot.y + (aim.origin.y - aim.pivot.y) * keep,
-			z: aim.pivot.z + (aim.origin.z - aim.pivot.z) * keep
+			x: anchor.x + (want.x - anchor.x) * keep,
+			y: anchor.y + (want.y - anchor.y) * keep,
+			z: anchor.z + (want.z - anchor.z) * keep
 		}
 	};
 }

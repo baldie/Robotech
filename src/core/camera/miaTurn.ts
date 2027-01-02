@@ -120,7 +120,7 @@ const ARC_STEP = Math.PI / 60;
  *
  * It keeps no state: the way round is worked out from the view each frame.
  */
-export function clearTurn<V extends TurnView & { pivot?: Vec3 }>(
+export function clearTurn<V extends TurnView & { pivot?: Vec3; shoulder?: Vec3 }>(
 	view: V,
 	mia: Mia | null,
 	progress: number,
@@ -132,8 +132,8 @@ export function clearTurn<V extends TurnView & { pivot?: Vec3 }>(
 	if (Math.abs(full) < 1e-9) return view;
 	const up = unitOf(view.up);
 	const swing = (p: Vec3, angle: number): Vec3 => add(mia.at, turned(sub(p, mia.at), up, angle));
-	// The boom's root: the pilot's head on foot (#1152), else the machine.
-	const root = view.pivot ?? mia.at;
+	// The boom's root: the walker's shoulder anchor (#4579), else the pilot's head on foot (#1152), else the machine.
+	const root = view.shoulder ?? view.pivot ?? mia.at;
 	const boom = length(sub(view.eye, swing(root, 0)));
 	if (boom < 1e-6) return turnToKiller(view, mia, progress);
 	const roomAt = (angle: number) =>

@@ -45,8 +45,8 @@ export interface BodyFadeTuning {
 export const BODY_FADE = {
 	/** The pilot (1.75 m): the shoulder seat is 3.2 m back, about 2.7 m off these bounds. */
 	pilot: { pad: 0.1, band: 0.5, returnSeconds: 0.08 },
-	/** The Veritech: the chase seat is 33 m out, about 25 m off its bounds in any form. */
-	craft: { pad: 0.5, band: 6, returnSeconds: 0.08 }
+	/** The Veritech (#1090, #4579): tight pad and 1.5 m band so backed against a wall it stays visible without showing its inside. */
+	craft: { pad: 0.2, band: 1.5, returnSeconds: 0.08 }
 } as const satisfies Record<string, BodyFadeTuning>;
 
 /** The pilot's bounds (m): wide enough for the arms' swing and a carried kit, a little over the head. */

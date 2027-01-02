@@ -7,10 +7,12 @@ import { defaultTuning } from './core/flight/model';
 import { defaultGrazeTuning } from './core/collision/graze';
 import { spaceHull } from './core/deckGear';
 import {
+	BOOM_CLIP,
 	interpolatePose,
 	boxCaster,
 	chaseCamera,
 	clipBoom,
+	PADDED_BOOM_CLIP,
 	pickCamClip,
 	type BoomCast,
 	type ChaseView
@@ -333,7 +335,7 @@ import type { GlassKit } from './render/city/glassView';
 import { wireWindowGlint } from './render/city/windowGlint.wire';
 import { wireScrap } from './render/city/scrap.wire';
 import { playsCutScenes, WINDOW_CUT, windowCutView } from './core/guardian/windowCut';
-import { holdClearance, isFootPose, lensNear } from './core/camera/lens';
+import { holdClearance, isFootPose, isWalkerPose, lensNear } from './core/camera/lens';
 import { CAMERA_NEAR } from './core/sdf1';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { AcUnitView } from './render/city/acUnitView';
@@ -2977,23 +2979,32 @@ const openGroundHold: HullVolume = floorVolume();
 let boomCast: {
 	solid: readonly unknown[];
 	cast: BoomCast;
+	closeCast: BoomCast;
 	footCast: BoomCast;
 	openCast: BoomCast;
 } | null = null;
 /** `of`'s, made once a city. */
-function cityCast(of: CityBiome, foot = false, open = false): BoomCast {
+function cityCast(of: CityBiome, foot = false, open = false, close = false): BoomCast {
 	if (boomCast?.solid !== of.solid) {
 		const boxes = boxCaster(of.solid);
+		const closeBoxes = boxCaster(of.solid, HOLD_CLEARANCE.close);
 		const hold = holdOf(of);
 		boomCast = {
 			solid: of.solid,
 			// The hold's faces as well as its boxes (#954): the eye keeps the lens's clearance off them.
 			cast: nearestCast(boxes, hullCast(hold, HOLD_CLEARANCE.craft)),
+			closeCast: nearestCast(closeBoxes, hullCast(hold, HOLD_CLEARANCE.close)),
 			footCast: nearestCast(boxes, hullCast(hold, HOLD_CLEARANCE.foot)),
 			openCast: nearestCast(boxes, hullCast(openGroundHold, HOLD_CLEARANCE.craft))
 		};
 	}
-	return foot ? boomCast.footCast : open ? boomCast.openCast : boomCast.cast;
+	return foot
+		? boomCast.footCast
+		: open
+			? boomCast.openCast
+			: close
+				? boomCast.closeCast
+				: boomCast.cast;
 }
 /** The player's Veritech is not drawn: it went with them, and they watch a teammate (#3032). */
 let craftGone = false;
@@ -6996,7 +7007,10 @@ engine.runRenderLoop(() => {
 		: windowEye && cutEye === windowEye
 			? WINDOW_CUT.near
 			: (openingEye?.near ?? null);
-	const near = lensNear(shotNear, watchEye ? watchFoot : !!footFrame);
+	const watchWalker = !!watchEye && !watchFoot && isWalkerPose(downed?.who?.pose);
+	const walkerClose = !!(cityNow && run.mode && run.mode.progress > 0);
+	const nearClose = !!cityNow && !cutEye && (watchEye ? watchWalker : walkerClose);
+	const near = lensNear(shotNear, watchEye ? watchFoot : !!footFrame, nearClose);
 	const cam = game.scene.activeCamera;
 	// Only as it changes: a debug viewer (the kit's, a room's) has its own.
 	if (cam && near !== lensAt) {
@@ -7661,12 +7675,17 @@ engine.runRenderLoop(() => {
 		const clip = clipBoom(
 			shaken,
 			pose.position,
-			cityCast(cityNow, false, openSky),
+			cityCast(cityNow, false, openSky, walkerClose),
 			boomReach,
-			fxDt
+			fxDt,
+			walkerClose ? PADDED_BOOM_CLIP : BOOM_CLIP
 		);
 		// And never out of the hold (#954), whatever the boom's nearest reach or a seat asked.
-		view = keepInHull(clip.view, openSky ? openGroundHold : holdOf(cityNow), HOLD_CLEARANCE.craft);
+		view = keepInHull(
+			clip.view,
+			openSky ? openGroundHold : holdOf(cityNow),
+			holdClearance(false, walkerClose)
+		);
 		boomReach = clip.reach;
 	} else boomReach = null;
 	// Riding the U.N. Spacy hangar's lift (#2419): the camera eases up overhead,
@@ -7676,7 +7695,9 @@ engine.runRenderLoop(() => {
 	if (liftWeight > 0) {
 		const lifted = liftOverhead(view, pose.position, pose.orientation, liftWeight);
 		view =
-			camClipOn && cityNow ? keepInHull(lifted, holdOf(cityNow), HOLD_CLEARANCE.craft) : lifted;
+			camClipOn && cityNow
+				? keepInHull(lifted, holdOf(cityNow), holdClearance(false, walkerClose))
+				: lifted;
 	}
 	// Tracers, stars, booms, missiles and pickups face and size for the eye that draws (#966 §2.3).
 	const eyeNow = (watchEye ?? observe(view)).eye;
@@ -8248,7 +8269,8 @@ engine.runRenderLoop(() => {
 				)
 			: turnToKiller(v, mia, miaProgress);
 		if (!miaHold || turned === v) return turned;
-		const clearance = caps.observer === 'shoulder' ? HOLD_CLEARANCE.foot : HOLD_CLEARANCE.craft;
+		const clearance =
+			caps.observer === 'shoulder' ? HOLD_CLEARANCE.foot : holdClearance(false, walkerClose);
 		const hold = openSky && seat === 'craft' ? openGroundHold : holdOf(cityNow);
 		return { ...turned, eye: keepInHull(turned, hold, clearance).eye };
 	};
@@ -8276,6 +8298,8 @@ engine.runRenderLoop(() => {
 		const miaSeat = footDrawn && seen === footDrawn ? 'foot' : seen === view ? 'craft' : null;
 		const gateFoot =
 			(!!footDrawn && seen === footDrawn) || (!!watchEye && seen === watchEye && watchFoot);
+		const gateClose =
+			(seen === view && walkerClose) || (!!watchEye && seen === watchEye && watchWalker);
 		const gateHold = openSky && seen === view ? openGroundHold : holdOf(cityNow);
 		const gated =
 			camClipOn &&
@@ -8286,7 +8310,7 @@ engine.runRenderLoop(() => {
 			// The opening's (#2913) are composed too, and lower than a machine's eye may go.
 			seen !== openingEye?.shot &&
 			seen !== regisEye
-				? keepInHull(miaView(seen, miaSeat), gateHold, holdClearance(gateFoot))
+				? keepInHull(miaView(seen, miaSeat), gateHold, holdClearance(gateFoot, gateClose))
 				: miaView(seen, miaSeat);
 		// After a hit-stop's held frame (#1604) the eye eases from the held view back onto the sim.
 		const drawn = caughtUp(

@@ -42,6 +42,17 @@ export const WALKER_FIRST_PERSON = { guardianUp: 1.5, battloidUp: 2.5, aimAhead:
  */
 export const WALKER_MIN_BACK = { guardian: 16.5, battloid: 14.5 } as const;
 
+/**
+ * Share of Battloid's horizontal shoulder offset kept at the pull-in anchor
+ * (#4579): keeps the over-the-shoulder framing when backed against a building
+ * while letting the camera stay further behind when turned against a wall on
+ * the right, and keeping the machine in frame on phones. Guardian's anchor
+ * height is capped at `SHOULDER_MAX_UP` so pulling in close keeps Guardian in
+ * frame rather than looking over its roof.
+ */
+export const SHOULDER_KEEP = 0.4;
+export const SHOULDER_MAX_UP = 4;
+
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({
 	x: a.x + (b.x - a.x) * t,
 	y: a.y + (b.y - a.y) * t,
@@ -76,7 +87,7 @@ function seatAt(pose: FlightState, stand: number, tilt = 0, zoom?: CameraZoom) {
 			y: p.y + fpUp,
 			z: p.z + ahead.z * seat.aimAhead
 		};
-		return { seat, ahead, eye, target: tiltTarget(eye, level, tilt) };
+		return { seat, ahead, eye, target: tiltTarget(eye, level, tilt), shoulder: undefined };
 	}
 	const mix = (key: keyof typeof STREET_SEAT) =>
 		STREET_SEAT[key] + (BATTLOID_SEAT[key] - STREET_SEAT[key]) * k;
@@ -104,12 +115,17 @@ function seatAt(pose: FlightState, stand: number, tilt = 0, zoom?: CameraZoom) {
 		y: p.y + seat.up,
 		z: p.z - ahead.z * seat.back + right.z * seat.side
 	};
+	const shoulder = {
+		x: p.x + right.x * (seat.side * SHOULDER_KEEP),
+		y: p.y + Math.min(seat.up, SHOULDER_MAX_UP),
+		z: p.z + right.z * (seat.side * SHOULDER_KEEP)
+	};
 	const level = {
 		x: p.x + ahead.x * seat.aimAhead + right.x * seat.side,
 		y: p.y + seat.aimUp,
 		z: p.z + ahead.z * seat.aimAhead + right.z * seat.side
 	};
-	return { seat, ahead, eye, target: tiltTarget(eye, level, tilt) };
+	return { seat, ahead, eye, target: tiltTarget(eye, level, tilt), shoulder };
 }
 
 /**
@@ -168,17 +184,19 @@ export function gunAim(
 	tilt = 0,
 	zoom?: CameraZoom
 ): Aim {
-	const { ahead, eye, target } = seatAt(pose, stand, tilt, zoom);
+	const { ahead, eye, target, shoulder } = seatAt(pose, stand, tilt, zoom);
 	const muzzle = walkerMuzzle(pose, stand);
 	const pivot = pose.position;
-	if (point) return { ...aimRay(eye, target, point), muzzle, pivot };
-	if (tilt === 0) return { origin: eye, direction: ahead, muzzle, pivot };
+	const anchor = shoulder ? { shoulder } : {};
+	if (point) return { ...aimRay(eye, target, point), muzzle, pivot, ...anchor };
+	if (tilt === 0) return { origin: eye, direction: ahead, muzzle, pivot, ...anchor };
 	const c = Math.cos(tilt);
 	return {
 		origin: eye,
 		direction: { x: ahead.x * c, y: Math.sin(tilt), z: ahead.z * c },
 		muzzle,
-		pivot
+		pivot,
+		...anchor
 	};
 }
 
@@ -233,11 +251,12 @@ export function streetView(
 ): ChaseView {
 	const t = smoothstep(0, 1, progress);
 	if (t === 0) return chase;
-	const { eye, target } = seatAt(pose, stand, tilt, zoom);
+	const { eye, target, shoulder } = seatAt(pose, stand, tilt, zoom);
 	return {
 		...chase,
 		eye: lerp(chase.eye, eye, t),
 		target: lerp(chase.target, target, t),
+		...(shoulder ? { shoulder: lerp(pose.position, shoulder, t) } : {}),
 		...(zoom?.firstPerson ? { pivot: pose.position } : {})
 	};
 }
@@ -296,7 +315,13 @@ export function orbit(view: ChaseView, centre: Vec3, degrees: number): ChaseView
 		const dz = p.z - centre.z;
 		return { x: centre.x + dx * c + dz * s, y: p.y, z: centre.z - dx * s + dz * c };
 	};
-	return { ...view, eye: turn(view.eye), target: turn(view.target), up: { x: 0, y: 1, z: 0 } };
+	return {
+		...view,
+		eye: turn(view.eye),
+		target: turn(view.target),
+		...(view.shoulder ? { shoulder: turn(view.shoulder) } : {}),
+		up: { x: 0, y: 1, z: 0 }
+	};
 }
 
 /**
@@ -306,7 +331,7 @@ export function orbit(view: ChaseView, centre: Vec3, degrees: number): ChaseView
  */
 export function pull(view: ChaseView, centre: Vec3, factor: number): ChaseView {
 	if (factor === 1) return view;
-	return {
+	const out: ChaseView = {
 		...view,
 		eye: {
 			x: centre.x + (view.eye.x - centre.x) * factor,
@@ -314,4 +339,6 @@ export function pull(view: ChaseView, centre: Vec3, factor: number): ChaseView {
 			z: centre.z + (view.eye.z - centre.z) * factor
 		}
 	};
+	delete out.shoulder;
+	return out;
 }

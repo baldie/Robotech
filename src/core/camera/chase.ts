@@ -1,5 +1,13 @@
 import type { FlightState } from '../flight/model';
-import { raycast, type Box } from '../collision/proxy';
+import {
+	CHAMFER_NORMALS,
+	chamferCut,
+	rayBox,
+	raycast,
+	slopePlane,
+	underSlope,
+	type Box
+} from '../collision/proxy';
 import { decay, dot, rotateVector, slerp, type Quat, type Vec3 } from '../math';
 import type { CameraZoom } from './zoom';
 
@@ -38,6 +46,13 @@ export interface ChaseView {
 	 * ahead, which can be through a wall, so the foot camera sets the head.
 	 */
 	pivot?: Vec3;
+	/**
+	 * The elevated / over-the-shoulder anchor `clipBoom` pulls the eye toward
+	 * before collapsing to `from` (#4579): Guardian keeps its height above the
+	 * fuselage and Battloid keeps its right-shoulder framing when backed up to
+	 * a wall, rather than collapsing straight into the pivot. Absent: `from`.
+	 */
+	shoulder?: Vec3;
 }
 
 /**
@@ -147,6 +162,17 @@ export interface BoomClipTuning {
  */
 export const BOOM_CLIP: BoomClipTuning = { margin: 1.5, nearest: 3, easeOutSeconds: 0.45 };
 
+/**
+ * Clip tuning when the cast already carries its own perpendicular wall
+ * clearance (padded `boxCaster` + `hullCast`, #4579): no extra along-ray
+ * margin and no nearest floor that could push the eye back into a wall.
+ */
+export const PADDED_BOOM_CLIP: BoomClipTuning = {
+	margin: 0,
+	nearest: 0,
+	easeOutSeconds: BOOM_CLIP.easeOutSeconds
+};
+
 export interface BoomClip {
 	readonly view: ChaseView;
 	/** The boom's reach this frame, craft to eye, metres: hand it back next frame. */
@@ -171,24 +197,65 @@ export function clipBoom(
 	dtMs: number,
 	t: BoomClipTuning = BOOM_CLIP
 ): BoomClip {
-	const dx = view.eye.x - from.x;
-	const dy = view.eye.y - from.y;
-	const dz = view.eye.z - from.z;
+	// If the seat names a shoulder anchor (#4579), keep the anchor clear of walls
+	// from `from`, then shorten only the boom behind `anchor`.
+	const shoulder = view.shoulder ?? from;
+	let anchor = shoulder;
+	if (view.shoulder) {
+		const sdx = shoulder.x - from.x;
+		const sdy = shoulder.y - from.y;
+		const sdz = shoulder.z - from.z;
+		const sLen = Math.hypot(sdx, sdy, sdz);
+		if (sLen > 1e-6) {
+			const sDir = { x: sdx / sLen, y: sdy / sLen, z: sdz / sLen };
+			const sHit = cast(from, sDir, sLen + t.margin);
+			if (sHit !== null) {
+				const keep = Math.min(sLen, Math.max(0, sHit - t.margin));
+				if (keep < sLen - 1e-9) {
+					anchor = {
+						x: from.x + sDir.x * keep,
+						y: from.y + sDir.y * keep,
+						z: from.z + sDir.z * keep
+					};
+				}
+			}
+		}
+	}
+	const dx = view.eye.x - shoulder.x;
+	const dy = view.eye.y - shoulder.y;
+	const dz = view.eye.z - shoulder.z;
 	const full = Math.hypot(dx, dy, dz);
-	if (full < 1e-6) return { view, reach: full };
+	if (full < 1e-6) {
+		if (anchor === shoulder) return { view, reach: full };
+		const sx = anchor.x - view.eye.x;
+		const sy = anchor.y - view.eye.y;
+		const sz = anchor.z - view.eye.z;
+		return {
+			view: {
+				...view,
+				eye: anchor,
+				target: { x: view.target.x + sx, y: view.target.y + sy, z: view.target.z + sz },
+				pivot: view.pivot ?? from,
+				...(view.shoulder ? { shoulder: anchor } : {})
+			},
+			reach: 0
+		};
+	}
 	const direction = { x: dx / full, y: dy / full, z: dz / full };
-	const hit = cast(from, direction, full + t.margin);
-	const floor = Math.min(t.nearest, full);
+	const hit = cast(anchor, direction, full + t.margin);
+	// When pulling toward a shoulder anchor, `anchor` is already off the pivot, so
+	// `t.nearest` must not push the eye past the wall behind the shoulder (#4579).
+	const floor = view.shoulder ? 0 : Math.min(t.nearest, full);
 	const allowed = hit === null ? full : Math.min(full, Math.max(floor, hit - t.margin));
 	const reach =
 		held === null || allowed <= held
 			? allowed
 			: allowed - (allowed - held) * decay(dtMs, t.easeOutSeconds);
-	if (reach >= full - 1e-9) return { view, reach: full };
+	if (anchor === shoulder && reach >= full - 1e-9) return { view, reach: full };
 	const eye = {
-		x: from.x + direction.x * reach,
-		y: from.y + direction.y * reach,
-		z: from.z + direction.z * reach
+		x: anchor.x + direction.x * reach,
+		y: anchor.y + direction.y * reach,
+		z: anchor.z + direction.z * reach
 	};
 	const sx = eye.x - view.eye.x;
 	const sy = eye.y - view.eye.y;
@@ -202,7 +269,8 @@ export function clipBoom(
 				y: view.target.y + sy,
 				z: view.target.z + sz
 			},
-			pivot: view.pivot ?? from
+			pivot: view.pivot ?? from,
+			...(view.shoulder ? { shoulder: anchor } : {})
 		},
 		reach
 	};
@@ -212,6 +280,90 @@ export function clipBoom(
 const CAST_CELL = 50;
 /** A box wider than this many cells (the hold's slabs) is read by every cast. */
 const CAST_WIDE = 8;
+const BOX_AXES = ['x', 'y', 'z'] as const;
+
+/**
+ * Ray against a single box grown outward by `pad` perpendicular to every face
+ * (including sloped roofs, chamfered corners and planar cuts, #4579). Keeps
+ * grazing rays a full `pad` metres square off the wall instead of only along
+ * the ray. When `origin` already lies in the pad shell without entering the
+ * unpadded box (e.g. a landed craft over the street), a ray moving strictly
+ * away from the box is allowed to leave it.
+ */
+function rayBoxPadded(
+	b: Box,
+	origin: Vec3,
+	direction: Vec3,
+	maxDistance: number,
+	pad: number
+): number | null {
+	const q = b.orientation;
+	const inv = { x: -q.x, y: -q.y, z: -q.z, w: q.w };
+	const o = rotateVector(inv, {
+		x: origin.x - b.center.x,
+		y: origin.y - b.center.y,
+		z: origin.z - b.center.z
+	});
+	const d = rotateVector(inv, direction);
+	let near = -Infinity;
+	let far = maxDistance;
+	for (const a of BOX_AXES) {
+		const h = b.half[a] + pad;
+		if (Math.abs(d[a]) < 1e-12) {
+			if (o[a] < -h || o[a] > h) return null;
+			continue;
+		}
+		let t0 = (-h - o[a]) / d[a];
+		let t1 = (h - o[a]) / d[a];
+		if (t0 > t1) [t0, t1] = [t1, t0];
+		if (t0 > near) near = t0;
+		if (t1 < far) far = t1;
+		if (near > far) return null;
+	}
+	const plane = slopePlane(b);
+	if (plane) {
+		const [lo, hi] = underSlope({ normal: plane.normal, offset: plane.offset + pad }, o, d);
+		near = Math.max(near, lo);
+		far = Math.min(far, hi);
+		if (near > far) return null;
+	}
+	const cut = chamferCut(b);
+	if (cut > 0) {
+		const offset = (b.half.x + b.half.z - cut) * Math.SQRT1_2 + pad;
+		for (const normal of CHAMFER_NORMALS) {
+			const [lo, hi] = underSlope({ normal, offset }, o, d);
+			near = Math.max(near, lo);
+			far = Math.min(far, hi);
+			if (near > far) return null;
+		}
+	}
+	for (const c of b.cuts ?? []) {
+		const [lo, hi] = underSlope({ normal: c.normal, offset: c.offset + pad }, o, d);
+		near = Math.max(near, lo);
+		far = Math.min(far, hi);
+		if (near > far) return null;
+	}
+	if (far < 0) return null;
+	if (near > 0) return near <= maxDistance ? near : null;
+	if (rayBox(b, origin, direction, maxDistance) !== null) return 0;
+	const gap = (p: Vec3) => {
+		let out = Math.hypot(
+			Math.max(-b.half.x - p.x, 0, p.x - b.half.x),
+			Math.max(-b.half.y - p.y, 0, p.y - b.half.y),
+			Math.max(-b.half.z - p.z, 0, p.z - b.half.z)
+		);
+		if (plane) out = Math.max(out, dot(plane.normal, p) - plane.offset);
+		if (cut > 0) {
+			const off = (b.half.x + b.half.z - cut) * Math.SQRT1_2;
+			for (const n of CHAMFER_NORMALS) out = Math.max(out, dot(n, p) - off);
+		}
+		for (const c of b.cuts ?? []) out = Math.max(out, dot(c.normal, p) - c.offset);
+		return out;
+	};
+	const d0 = gap(o);
+	const d1 = gap({ x: o.x + d.x * 0.01, y: o.y + d.y * 0.01, z: o.z + d.z * 0.01 });
+	return d1 < d0 - 1e-6 ? 0 : null;
+}
 
 /**
  * A BoomCast over fixed boxes (the city's solids). Hundreds of boxes are too
@@ -219,8 +371,10 @@ const CAST_WIDE = 8;
  * footprint covers, and a cast tests only the boxes in the cells its segment
  * crosses. A box is read live at each cast, so one sunk in place (a fallen
  * building, #581) is seen sunk: its footprint, the filing, does not move.
+ * With `pad > 0` (#4579), every face is grown outward by `pad` metres so a
+ * ray keeps that clearance square to walls even at grazing angles.
  */
-export function boxCaster(boxes: readonly Box[]): BoomCast {
+export function boxCaster(boxes: readonly Box[], pad = 0): BoomCast {
 	const cells = new Map<number, Box[]>();
 	const wide: Box[] = [];
 	const key = (i: number, k: number) => (i + 32768) * 65536 + (k + 32768);
@@ -229,7 +383,7 @@ export function boxCaster(boxes: readonly Box[]): BoomCast {
 		const ax = rotateVector(b.orientation, { x: b.half.x, y: 0, z: 0 });
 		const ay = rotateVector(b.orientation, { x: 0, y: b.half.y, z: 0 });
 		const az = rotateVector(b.orientation, { x: 0, y: 0, z: b.half.z });
-		const [rx, rz] = AXES.map((a) => Math.abs(ax[a]) + Math.abs(ay[a]) + Math.abs(az[a])) as [
+		const [rx, rz] = AXES.map((a) => Math.abs(ax[a]) + Math.abs(ay[a]) + Math.abs(az[a]) + pad) as [
 			number,
 			number
 		];
@@ -271,7 +425,17 @@ export function boxCaster(boxes: readonly Box[]): BoomCast {
 						candidates.push(b);
 					}
 			}
-		return raycast(candidates, origin, direction, maxDistance);
+		if (pad <= 0) return raycast(candidates, origin, direction, maxDistance);
+		let best = maxDistance;
+		let found = false;
+		for (const b of candidates) {
+			const hit = rayBoxPadded(b, origin, direction, best, pad);
+			if (hit !== null) {
+				best = hit;
+				found = true;
+			}
+		}
+		return found ? best : null;
 	};
 }
 
