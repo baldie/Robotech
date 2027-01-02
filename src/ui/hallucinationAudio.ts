@@ -11,9 +11,17 @@
  *
  * Uses one single `<audio>` element per session so overlapping patches can
  * never spawn duplicate tracks.
+ *
+ * The same song takes over from battle's music for whoever stays about the Invid
+ * hive (#4520, core/audio/hiveMusic), by the soundtrack's own crossfade. It is this
+ * one element for both, so a flower's spell there neither starts it over nor plays
+ * it twice: the song goes on from where it was, and the spell, whose clock is the
+ * core's, kills when it would have. Only if the song runs out first does the spell
+ * bring it back, at the spell's own place in it.
  */
 import type { HallucinationState } from '../core/earth/hallucination';
-import { MUSIC_MIX } from '../core/audio/musicMix';
+import { musicDuck } from '../core/audio/cassetteSong';
+import { fadeGain, MUSIC_MIX } from '../core/audio/musicMix';
 import { clearSource, throughGain, volumeFixed } from './music';
 
 /** Fade-in time when the spell takes hold (s). */
@@ -24,6 +32,8 @@ const FADE_OUT_S = 2.0;
 const DUCK_S = 0.3;
 /** Quick stop fade on the run's end (s). */
 const CUT_OUT_S = 0.35;
+/** To and from battle's music at the hive (s, #4520): the soundtrack's own crossfade. */
+const HIVE_FADE_S = MUSIC_MIX.fadeMs / 1000;
 /** Maximum allowed drift (s) before syncing playback position to the core spell clock. */
 const SYNC_TOLERANCE_S = 0.75;
 
@@ -65,11 +75,26 @@ export interface HallucinationAudioFrame {
 	readonly muted: boolean;
 	/** How loud it may be under a voice (0 to 1, #4164). Absent: as loud as ever. */
 	readonly duck?: number;
+	/** The hive's part (#4520). Absent: there is none. */
+	readonly hive?: {
+		/** Battle is on. */
+		readonly battle: boolean;
+		/** ...and the player has been about the hive long enough for the song to take over. */
+		readonly takesOver: boolean;
+		/** Battle's music is playing: the song only ever takes over from music, never from silence (#4101). */
+		readonly playing: boolean;
+	};
 }
+
+const NO_HIVE = { battle: false, takesOver: false, playing: false } as const;
+/** How far through its equal-power fade `gain` is (0 to 1). */
+const levelOf = (gain: number): number => (Math.asin(Math.min(1, Math.max(0, gain))) * 2) / Math.PI;
 
 export interface HallucinationAudio {
 	/** Updates playback and volume each render frame. Returns audible level (0..1) for ducking. */
 	frame(ctx: HallucinationAudioFrame): number;
+	/** What the hive's song leaves of the soundtrack (0 to 1, #4520): its side of their crossfade. */
+	leaves(): number;
 	/** Sets or clears the local swap-in object URL for `earth_music_invid_hallucination`. */
 	setOverride(url: string | null, onBroken?: () => void): void;
 	/** Hard stop and rewind on run restart / replay. */
@@ -107,6 +132,28 @@ export function createHallucinationAudio({
 	/** iOS fixes an element's volume: from its first MIA fade on, the gain does the fading. */
 	let fixed = false;
 	let gain: GainNode | null = null;
+	/** The song goes on at the hive's word (#4520), not on the spell's clock. */
+	let hives = false;
+	/** It has played to its end at the hive: silence till the player leaves (#4101). */
+	let rested = false;
+	/** How far the soundtrack has faded out under the hive's song (0 to 1)... */
+	let hushed = 0;
+	/** ...and how long battle has been over (s): its music is fading out by itself, and must not come up again as it goes. */
+	let peaceS = 0;
+
+	/** `volume` a step of the crossfade on, `up` or down. */
+	const crossfaded = (step: number, up: boolean) => {
+		const level = levelOf(volume) + (up ? step : -step) / HIVE_FADE_S;
+		return fadeGain(Math.min(1, Math.max(0, level)));
+	};
+	/** What the soundtrack is to make way for as it does for a spell's song. */
+	const heard = (muted: boolean) => (muted || hives ? 0 : volume);
+
+	function hush(step: number, on: boolean, battle: boolean) {
+		peaceS = battle ? 0 : peaceS + step;
+		if (on) hushed = Math.min(1, hushed + step / HIVE_FADE_S);
+		else if (battle || peaceS > HIVE_FADE_S) hushed = Math.max(0, hushed - step / HIVE_FADE_S);
+	}
 
 	function setVolume(target: HallucinationAudioElement, value: number) {
 		if (gain) gain.gain.value = value;
@@ -141,6 +188,7 @@ export function createHallucinationAudio({
 		wanted = false;
 		fading = false;
 		asking = false;
+		hives = false;
 		volume = 0;
 		if (el) {
 			setVolume(el, 0);
@@ -155,6 +203,8 @@ export function createHallucinationAudio({
 		overrideUrl = null;
 		onOverrideBroken = null;
 		stopImmediate();
+		rested = false;
+		hushed = 0;
 		if (el) clearSource(el);
 		report?.();
 	}
@@ -189,7 +239,7 @@ export function createHallucinationAudio({
 	}
 
 	return {
-		frame({ state, frameMs, paused, ended, mia = false, muted, duck = 1 }) {
+		frame({ state, frameMs, paused, ended, mia = false, muted, duck = 1, hive = NO_HIVE }) {
 			if (!mia) miaRate = null;
 			if (!overrideUrl) return 0;
 			const step = Math.max(0, Math.min(0.25, frameMs / 1000));
@@ -215,10 +265,11 @@ export function createHallucinationAudio({
 					return 0;
 				}
 				setVolume(target, volume * under);
-				return muted ? 0 : volume;
+				return heard(muted);
 			}
 
 			if (ended) {
+				hush(step, false, true);
 				if (volume > 0 && !target.paused) {
 					wanted = false;
 					fading = true;
@@ -226,13 +277,41 @@ export function createHallucinationAudio({
 					volume = Math.max(0, volume - step * fadeRate);
 					setVolume(target, volume * under);
 					if (volume <= 0) stopImmediate();
-					return muted ? 0 : volume;
+					return heard(muted);
 				}
 				stopImmediate();
 				return 0;
 			}
 
-			if (state?.phase === 'trapped') {
+			if (hives && target.ended) {
+				stopImmediate();
+				rested = true;
+			}
+			if (!hive.takesOver) rested = false;
+			const trapped = state?.phase === 'trapped';
+			const sounds = volume > 0 && !target.paused;
+			const on = hive.takesOver && !rested && (hives || sounds || hive.playing) && canFade(target);
+			hush(step, on || rested || (hives && trapped), hive.battle);
+
+			if (trapped ? hives : on) {
+				if (!hives) {
+					// A spell's song goes on as it is, and the soundtrack no louder than it was under it.
+					if (sounds) hushed = Math.max(hushed, 1 - levelOf(musicDuck(muted ? 0 : volume)));
+					else {
+						volume = 0;
+						target.currentTime = 0;
+					}
+					hives = true;
+				}
+				wanted = true;
+				fading = false;
+				volume = crossfaded(step, true);
+				setVolume(target, volume * under);
+				if (target.paused && !target.ended) startPlayback();
+				return 0;
+			}
+
+			if (trapped) {
 				const wasActive = wanted && !fading;
 				wanted = true;
 				fading = false;
@@ -246,21 +325,24 @@ export function createHallucinationAudio({
 				return muted ? 0 : volume;
 			}
 
+			// Left the hive behind the pause menu, which a world with others in it does not stop for.
+			if (hives && !wanted && !fading && target.paused) stopImmediate();
 			// Escaped into recovery (or cleared): fade out smoothly if playing.
 			if (wanted || fading || (!target.paused && volume > 0)) {
 				wanted = false;
 				fading = true;
-				fadeRate = 1 / FADE_OUT_S;
-				volume = Math.max(0, volume - step * fadeRate);
+				fadeRate = 1 / (hives ? HIVE_FADE_S : FADE_OUT_S);
+				volume = hives ? crossfaded(step, false) : Math.max(0, volume - step * fadeRate);
 				setVolume(target, volume * under);
-				if (volume <= 0) {
-					stopImmediate();
-				}
-				return muted ? 0 : volume;
+				const left = heard(muted);
+				if (volume <= 0) stopImmediate();
+				return left;
 			}
 
 			return 0;
 		},
+
+		leaves: () => fadeGain(1 - hushed),
 
 		setOverride(url, onBroken) {
 			if (url === overrideUrl) {
@@ -270,8 +352,10 @@ export function createHallucinationAudio({
 			overrideUrl = url;
 			onOverrideBroken = onBroken ?? null;
 			asking = false;
+			rested = false;
 			if (!url) {
 				stopImmediate();
+				hushed = 0;
 				if (el) clearSource(el);
 				return;
 			}
@@ -286,6 +370,8 @@ export function createHallucinationAudio({
 
 		reset() {
 			stopImmediate();
+			rested = false;
+			hushed = 0;
 		}
 	};
 }

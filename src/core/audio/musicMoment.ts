@@ -25,6 +25,7 @@ import type { RoamWorld } from '../guide/roam';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Run, RunRules, RunStep } from '../run';
+import { NO_LINGER, stepHiveLinger, type HiveLinger } from './hiveMusic';
 import { MUSIC_MOMENT_BY_ID, type MusicMomentId } from './customMusic';
 
 export const MUSIC_MOMENT_TUNING = {
@@ -91,6 +92,8 @@ export interface MusicMomentState {
 	readonly recentDownMs: readonly number[];
 	/** Sim clock (ms) when `earthTriumph` last fired. */
 	readonly lastTriumphMs: number;
+	/** How long this player has been about the Invid hive (#4520). */
+	readonly linger: HiveLinger;
 }
 
 /** The moments that are battle, in any biome: they crossfade (#4101, `./musicMix`). */
@@ -106,6 +109,10 @@ const BATTLE: ReadonlySet<MusicMomentId> = new Set<MusicMomentId>([
 export const inBattle = (state: Pick<MusicMomentState, 'loop' | 'active'>): boolean =>
 	BATTLE.has(state.active) || BATTLE.has(state.loop);
 
+/** Whether the battle's music should give way to the Invid's song at their hive (#4520). */
+export const hiveTakesOver = (state: MusicMomentState): boolean =>
+	state.linger.on && inBattle(state);
+
 export const MUSIC_MOMENT_IDLE: MusicMomentState = {
 	clockMs: -1,
 	loop: 'start',
@@ -116,14 +123,15 @@ export const MUSIC_MOMENT_IDLE: MusicMomentState = {
 	knownUntil: {},
 	combatUntilMs: -Infinity,
 	recentDownMs: [],
-	lastTriumphMs: -Infinity
+	lastTriumphMs: -Infinity,
+	linger: NO_LINGER
 };
 
 export interface MusicMomentContext {
 	readonly biome: Biome;
 	readonly run: Run;
 	readonly step: RunStep;
-	readonly rules: Pick<RunRules, 'invid' | 'scouts' | 'waves'>;
+	readonly rules: Pick<RunRules, 'invid' | 'scouts' | 'waves' | 'hive'>;
 	readonly stepMs?: number;
 }
 
@@ -311,6 +319,7 @@ export function stepMusicMoment(
 	// Update which live Invid THIS player knows of (line of sight, close hearing/peeking, or short memory).
 	const pos = playerPosition(run);
 	const eye = playerEye(run);
+	const linger = stepHiveLinger(state.linger, rules.hive?.at, pos, stepMs);
 	const sight = rules.scouts?.world.sight;
 	const nextKnown: Record<number, number> = {};
 	let knownCount = 0;
@@ -355,7 +364,8 @@ export function stepMusicMoment(
 			deescalateMs: 0,
 			knownUntil: nextKnown,
 			combatUntilMs: -Infinity,
-			recentDownMs: []
+			recentDownMs: [],
+			linger
 		};
 	}
 
@@ -434,7 +444,8 @@ export function stepMusicMoment(
 		knownUntil: nextKnown,
 		combatUntilMs,
 		recentDownMs: nextDownMs,
-		lastTriumphMs
+		lastTriumphMs,
+		linger
 	};
 }
 
