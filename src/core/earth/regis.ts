@@ -187,7 +187,7 @@ export const QUIET: Regis = {
 
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 const moved3 = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-const inFlowers = (at: Vec3, layout?: ScoutWorld['layout']) =>
+export const inFlowers = (at: Vec3, layout?: ScoutWorld['layout']) =>
 	!!layout?.flowers?.some((p) => apart(p, at) < FLOWERS.shelterRadius) && at.y < PATCH.tall[1];
 const hidLongEnough = (ms: number) => ms > REGIS.flowerHideMs + 1e-6;
 const stillAt = (still: readonly FlowerStill[] | undefined, at: Vec3 | null) =>
