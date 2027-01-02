@@ -519,18 +519,22 @@ function launch(
 	m.dumb = false;
 	// Out its own side, each at a height of its own, high and low by turns (#4532).
 	const pair = Math.floor(index / 2);
-	const rise =
+	const slant =
 		(((pair * 0.618034 + (side > 0 ? 0.31 : 0) + 0.12 * rnd()) % 1) - 0.5) * Math.PI * 0.95;
-	const out = side * Math.cos(rise);
-	const up = Math.sin(rise);
-	// As `basis` has it, whose axes point left and down.
-	m.weavePhase = Math.atan2(-up, -out);
 	const [lo, hi] = t.weaveTurns;
-	// Over the top or under, every other pair the other way: their trails cross.
-	m.weaveRate = (lo + (hi - lo) * rnd()) * (pair % 2 ? side : -side) * (up < 0 ? -1 : 1);
+	const turns = lo + (hi - lo) * rnd();
 	const speed = Math.max(0, craft.speed) + t.launchSpeed;
 	const fans = t.fan * (0.7 + 0.3 * rnd());
-	const away = (arc: number) => {
+	const away: Away = (arc, over) => {
+		// Over what is in its way: up, and slow to come round.
+		const rise = over ? 1.35 : slant;
+		const out = side * Math.cos(rise);
+		const up = Math.sin(rise);
+		// As `basis` has it, whose axes point left and down.
+		m.weavePhase = Math.atan2(-up, -out);
+		// Over the top or under, every other pair the other way: their trails cross.
+		const way = (pair % 2 ? side : -side) * (up < 0 ? -1 : 1);
+		m.weaveRate = way * (over ? turns * 0.3 : turns);
 		const lift = (up < 0 ? up * t.dip : up) * fans * arc - DROPS * t.fan * t.dip * arc;
 		rotateInto(turned, q, out * fans * arc, lift, 1);
 		const n = Math.hypot(turned.x, turned.y, turned.z);
@@ -557,6 +561,10 @@ function launch(
 const DROPS = 0.15;
 /** The curls one tries as it leaves (`widest`), widest first. */
 const ARCS = [1, 0.6, 0.3, 0.1] as const;
+/** ...and over the top of something in its way. */
+const OVERS = [0.5, 1] as const;
+/** Sends the one leaving off on so much of its curl (0 to 1), its own way or `over` the top. */
+type Away = (arc: number, over: boolean) => void;
 /** A rehearsal's steps (ms), two of the run's, and how many go by between looks for a wall. */
 const REHEARSE = { ms: 2 * STEP_MS, look: 4 } as const;
 
@@ -566,12 +574,7 @@ const REHEARSE = { ms: 2 * STEP_MS, look: 4 } as const;
  * way; straight at it where none does. With nothing to home on, the widest that
  * meets no wall until its curl is over.
  */
-function widest(
-	m: Missile,
-	away: (arc: number) => void,
-	world: MissileWorld,
-	t: MissileTuning
-): void {
+function widest(m: Missile, away: Away, world: MissileWorld, t: MissileTuning): void {
 	const foe = m.homing
 		? (world.foes?.find((f) => f.id === m.on)?.at ?? world.target)
 		: m.reach
@@ -579,13 +582,23 @@ function widest(
 			: null;
 	const breaks = foe && m.homing ? t.dodges : 0;
 	if (foe && m.homing) m.seen = { x: foe.x, y: foe.y, z: foe.z };
-	for (const arc of ARCS) {
-		away(arc);
+	// Something between them leaves only the wide ones a chance to go round it.
+	const way = foe && between(m.position, foe);
+	const far = way ? Math.hypot(way.x, way.y, way.z) - t.fuse : 0;
+	const shut = !!way && far > 1 && unit(way) && stopped(world, m.position, way, far) !== null;
+	for (const arc of shut ? ARCS.slice(0, 2) : ARCS) {
+		away(arc, false);
 		if (!lands(m, foe, 0, world, t)) continue;
 		// ...and if it breaks to either side as it comes.
 		if (!breaks || (lands(m, foe, breaks, null, t) && lands(m, foe, -breaks, null, t))) return;
 	}
-	away(0);
+	// ...or over the top of it, if that lands; else as it may.
+	if (shut)
+		for (const arc of OVERS) {
+			away(arc, true);
+			if (lands(m, foe, 0, world, t)) return;
+		}
+	away(0, false);
 }
 
 /**
@@ -647,7 +660,9 @@ function clears(m: Missile, target: Vec3, world: MissileWorld, t: MissileTuning)
 	const speed = Math.hypot(want.x, want.y, want.z);
 	const off = between(m.position, target);
 	const far = Math.min((speed * LOOKS.ms) / 1000, Math.hypot(off.x, off.y, off.z) - t.fuse);
-	if (far > 1 && unit(want) && stopped(world, m.position, want, far) !== null) m.arc *= LOOKS.keeps;
+	if (far <= 1 || !unit(want) || stopped(world, m.position, want, far) === null) return;
+	// No straighter into the same thing, if that is between them.
+	if (unit(off) && stopped(world, m.position, off, far) === null) m.arc *= LOOKS.keeps;
 }
 
 /** Whether `m` has come to `spot`, or gone by it. */
@@ -668,14 +683,16 @@ function steer(m: Missile, target: Vec3 | null, dtMs: number, t: MissileTuning):
 		Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z) + t.accel * dt
 	);
 	// Where it wants to go: the target, or on down its course.
-	let near = 1;
+	let near: number;
 	if (m.homing && target) {
 		const far = Math.hypot(
 			target.x - m.position.x,
 			target.y - m.position.y,
 			target.z - m.position.z
 		);
-		near = Math.min(1, far / t.weaveNear);
+		// Less of it the less its motor has to spare over flying straight there: never spent on the way.
+		const spare = ((t.lifeMs - m.age) / 1000) * t.topSpeed - far;
+		near = Math.min(1, far / t.weaveNear, Math.max(0, spare / (far * 0.5)));
 		// At where it will be by then, as it goes now.
 		const ahead = m.seen ? Math.min(t.leadMs, (1000 * far) / Math.max(1, speed)) / dtMs : 0;
 		const s = (m.seen ??= { x: target.x, y: target.y, z: target.z });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arrivalOver, createArrival } from '../arrival/arrival';
 import { ceilingBreach } from '../arrival/ceiling';
-import { stampFoes } from '../body/foes';
+import { foeVictim, stampFoes } from '../body/foes';
 import { cityLayout } from '../city/layout';
 import { createGraze, defaultGrazeTuning } from '../collision/graze';
 import { box } from '../collision/proxy';
@@ -17,7 +17,7 @@ import type { InputIntent } from '../input/intent';
 import { rotateVector } from '../math';
 import { METERS } from '../meters/meters';
 import { defaultMissionTuning } from '../mission/sequencer';
-import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import { applyHit, createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { createWaves, stepWaves, WAVES } from '../waves/waves';
 import { cityWorld } from '../world/city';
 import { createLead, leadAlive, type Lead } from './lead';
@@ -263,11 +263,11 @@ describe('wake across MIA and retry (#2095)', () => {
 				if (crashing) return { pitch: -1, yaw: 0, roll: 0, throttle: 1, boost: true };
 				if (!arrivalOver(run.arrival) || !leadAlive(run.lead))
 					return { pitch: 0, yaw: 0, roll: 0, throttle: 0.6, boost: false };
-				// Keep altitude over the street while lining up a homing salvo on wave 1's pod.
+				// Keep altitude over the street on the way to the pod.
 				const aim = { ...run.lead.position, y: Math.max(run.lead.position.y, 80) };
 				return steerToward(run.craft, aim);
 			},
-			missile: () => !crashing && !!run.missiles?.lock.locked
+			missile: () => false
 		};
 
 		// Play through wave 1 into wave 2's flying entry, then crash to MIA once the wake has crumbs.
@@ -276,6 +276,9 @@ describe('wake across MIA and retry (#2095)', () => {
 				crashing = true;
 			}
 			run = stepRun(run, input, r).run;
+			// Wave 1's pod is brought down outright: what this is about is the wake, not who can hit it (#4532).
+			if (i === 620 && !run.waves?.index)
+				run = applyHit(run, { victim: foeVictim(run, 0), damage: 1000 }, r).run;
 			stepWakeAsMain(trail, run);
 		}
 		expect(run.death.mia).not.toBeNull();
