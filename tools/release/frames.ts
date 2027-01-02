@@ -105,13 +105,15 @@ export function describeProgress(p: IntroProgress): string {
 export async function passIntro(
 	page: Page,
 	afterPress?: () => Promise<void>,
-	/** How the launch is pressed: Space, or a phone's tap on the title (#1430). */
+	/** How the launch is pressed: Space, or a phone's tap on the campaign button (#1430, #4495). */
 	press: 'key' | 'tap' = 'key'
 ): Promise<string | null> {
 	if ((await page.locator('#intro').count()) === 0) return null;
 	if (press === 'tap') {
-		const view = page.viewportSize() ?? { width: 412, height: 839 };
-		await page.touchscreen.tap(view.width / 2, view.height / 2);
+		// The campaign button, by its box: locator.tap waits on frames a slow machine is late with.
+		const box = await page.locator('#campaign').boundingBox();
+		if (!box) return 'The title has no campaign button to tap';
+		await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
 	} else await page.keyboard.press('Space');
 	await afterPress?.();
 	const intro = await pollFrames(

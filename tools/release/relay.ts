@@ -8,19 +8,39 @@ import { MP_RELAY_URL } from '../../src/core/net/host.ts';
 /** The relay's HTTP origin, as the title's `GET /worlds` reaches it. */
 export const RELAY_ORIGIN = MP_RELAY_URL.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
 
-/** The fixed answer: no worlds, so the row reads "No worlds yet" and opens no socket. */
-export const NO_WORLDS = JSON.stringify({ playing: 0, worlds: [] });
+const OFFERS = [{ biome: 'City', create: 'city' }, { biome: 'Earth' }];
+const world = (id: string, wave: number, playing: number, lobby = false) => ({
+	...{ id, biome: 'City', wave, playing, seats: 8, taken: [], ...(lobby ? { lobby } : {}) }
+});
 
-/** Answers every request to the relay with `NO_WORLDS` on this page. */
-export async function answerRelay(page: Page): Promise<void> {
+/** What the title is told (#4495): no servers, so it opens no socket; some; more than fit; or nothing at all. */
+const ANSWERS = {
+	none: [],
+	some: [world('a', 3, 4), world('b', 1, 2, true)],
+	many: [
+		world('a', 3, 4),
+		world('b', 1, 2, true),
+		world('c', 7, 8),
+		world('d', 9, 5),
+		world('e', 12, 1)
+	],
+	down: null
+};
+export type Servers = keyof typeof ANSWERS;
+
+/** Answers every request to the relay on this page, with no servers unless told otherwise. */
+export async function answerRelay(page: Page, servers: Servers = 'none'): Promise<void> {
+	const worlds = ANSWERS[servers];
 	await page.route(
 		(url) => url.origin === RELAY_ORIGIN,
-		(route) =>
-			route.fulfill({
+		(route) => {
+			if (!worlds) return route.abort();
+			return route.fulfill({
 				status: 200,
 				contentType: 'application/json',
 				headers: { 'access-control-allow-origin': '*' },
-				body: NO_WORLDS
-			})
+				body: JSON.stringify({ playing: 0, worlds, offers: OFFERS })
+			});
+		}
 	);
 }

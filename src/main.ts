@@ -889,7 +889,7 @@ const tips = createTipLine(
 	tipDeck
 );
 if (biome !== 'space' && !introEnabled(search)) tips.cover(biome, 1);
-/** The title's own, under its bar (#4202): one space tip until the launch prompt. Null with no title. */
+/** The title's own (#4202): one space tip until the campaign can be launched. Null with no title. */
 const titleTip = introEnabled(search)
 	? showTitleTip(
 			{ ...tipPage, root: document.querySelector<HTMLElement>('#intro .intro-tip')! },
@@ -1382,10 +1382,9 @@ const cardView = createBiomeCardView(
 );
 /** Over a multiplayer join, from the click until its world is drawn (#2876). */
 const joinCover = createJoinCover(cardView, biomeName('city'), biomeName(biome));
-// Multiplayer phase 2, slice 1 (#2213): world row under the title launch line and
-// join window, on every title since #2258 (card #2254 A). Loaded dynamically after
-// the title is up, so the boot chunk does not grow; the row stays hidden until the
-// relay answers, so a slow or down relay changes nothing a visitor sees.
+// The title's multiplayer servers (#2213, #4495), on every title since #2258 (card #2254 A).
+// Loaded dynamically after the title is up, so the boot chunk does not grow; the label and
+// its spinner are the page's own first paint, and single player never waits for any of it.
 if (overlay) {
 	const introRoot = document.querySelector<HTMLElement>('#intro');
 	const mpOverride = new URLSearchParams(search).get('mpserver')?.trim() ?? '';
@@ -1417,6 +1416,7 @@ if (overlay) {
 					const title: Parameters<typeof mountTitleJoin>[0] = {
 						serverUrl,
 						introRoot,
+						marker: overlay.marker,
 						shared: pickMpWorld(search),
 						waves: pickMpCoop(search),
 						onPlaySinglePlayer: () => {
@@ -1681,7 +1681,10 @@ if (overlay) {
 					if (turned) overlay.say(turned);
 				}
 			)
-			.catch((error: unknown) => console.warn('Multiplayer title row could not load', error));
+			.catch((error: unknown) => {
+				console.warn('The multiplayer servers could not load', error);
+				overlay.noServers();
+			});
 	}
 }
 // The biome card (#1756, on for everyone since #2021): after the start (the title's launch
@@ -5340,7 +5343,8 @@ window.addEventListener('keydown', (event) => {
 	else if (action === 'retry') reset(true);
 	else if (action === 'next') downed?.next();
 });
-canvas.focus({ preventScroll: true });
+// The title has the focus while it is up: its campaign button (#4495).
+if (!overlay) canvas.focus({ preventScroll: true });
 /**
  * Aiming the gun with the mouse (#397): in Guardian or Battloid with the gun
  * ready, the cursor is the gun's reticle, clamped to the aim cone (`mouseAim`

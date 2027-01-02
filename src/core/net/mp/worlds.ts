@@ -1,8 +1,9 @@
 /**
  * Multiplayer phase 2, slice 1 (#2213; on for everyone since #2258): the title's
- * world row data and quiet states, `GET /worlds` fetching (2 s limit),
+ * server list and what it says (#4495), `GET /worlds` fetching (2 s limit),
  * `robotech.name` storage, and colour-fallback wording.
  */
+import { MULTIPLAYER_OFFLINE } from '../host';
 import { SEAT_COLOURS } from './colour';
 import type { Refusal, SeatId, WorldBiome } from './messages';
 
@@ -157,9 +158,24 @@ export function formatWorldButton(
 	return pingMs === null ? base : `${base} · ${Math.round(pingMs)} ms`;
 }
 
-/** Derives the title's list for every state (§6.1). Stub: the tests come first. */
-export function worldsRowView(_state: WorldsRowState, _own: OwnSeat | null = null): WorldsRowView {
-	return { looking: false, label: '', buttons: [], canStart: false, biomes: [] };
+/** Derives the title's list for every state (§6.1). */
+export function worldsRowView(state: WorldsRowState, own: OwnSeat | null = null): WorldsRowView {
+	const { worlds, pingMs, offers } =
+		state.kind === 'ready' ? state : { worlds: [], pingMs: null, offers: undefined };
+	return {
+		looking: state.kind === 'waking',
+		label: state.kind === 'offline' ? MULTIPLAYER_OFFLINE : 'Multiplayer',
+		buttons: sortWorlds(worlds).map((world) => ({
+			world,
+			label: formatWorldButton(world, pingMs, own),
+			full: world.playing >= world.seats && !keepsSeat(world, own)
+		})),
+		canStart: !!offers?.some((o) => o.create),
+		biomes: (offers ?? []).map(({ biome, create }) => ({
+			label: `${biome} · ${create ? 'wave 1' : 'Coming soon'}`,
+			create: create ?? null
+		}))
+	};
 }
 
 /** What the join window says when the server turns a join down, and the ways on it offers. */
@@ -344,16 +360,29 @@ export function colourNotice(wanted: string | null, assigned: string): string | 
 	return `${colourName(wanted)} was taken: you're ${colourName(assigned)}`;
 }
 
-/** The list's state from one `GET /worlds` answer. Stub: the tests come first. */
-export function rowStateFrom(_res: FetchWorldsResult, _pingMs: number | null): WorldsRowState {
-	return { kind: 'waking' };
+/**
+ * The list's state from one `GET /worlds` answer (#2258): any failure, refused or
+ * timed out, is `offline`; `pingMs` is the socket ping once measured, else the
+ * fetch's own round trip.
+ */
+export function rowStateFrom(res: FetchWorldsResult, pingMs: number | null): WorldsRowState {
+	if (!res.ok) return { kind: 'offline' };
+	const { worlds, offers } = res.data;
+	return { kind: 'ready', worlds, pingMs: pingMs ?? res.pingMs, ...(offers ? { offers } : {}) };
 }
 
-/** The list after one more answer, or none. Stub: the tests come first. */
-export function nextRow(
-	row: WorldsRow,
-	_res: FetchWorldsResult,
-	_pingMs: number | null
-): WorldsRow {
-	return row;
+/** So many answers missed in a row and the server is out of reach. */
+const OFFLINE_AFTER = 2;
+
+/**
+ * The list after one more answer, or none (#4495). A single miss leaves it as it
+ * was: on a slow connection, or a server waking up, the first answer is often late,
+ * and a list that blinks out between two presses cannot be chosen from.
+ */
+export function nextRow(row: WorldsRow, res: FetchWorldsResult, pingMs: number | null): WorldsRow {
+	const missed = res.ok ? 0 : row.missed + 1;
+	return {
+		state: missed > 0 && missed < OFFLINE_AFTER ? row.state : rowStateFrom(res, pingMs),
+		missed
+	};
 }

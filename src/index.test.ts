@@ -303,7 +303,7 @@ function armFallback(nodes: {
 	bar?: Line;
 	loading?: Line;
 	card?: Line;
-	titleTip?: Line & { parentElement: unknown };
+	titleTip?: Line;
 }) {
 	let listener: ((event: FakeError) => void) | null = null;
 	let capture = false;
@@ -395,17 +395,12 @@ describe('a load that fails before the game can say so (#115)', () => {
 		for (const target of [OWN_SCRIPT, {}]) {
 			const prompt = { textContent: LOADING_PROMPT };
 			const bar = { textContent: '', hidden: false };
-			const tipped: string[] = ['tipped'];
-			const titleTip = {
-				textContent: 'A tip.',
-				hidden: false,
-				parentElement: { classList: { remove: () => tipped.pop() } }
-			};
+			const titleTip = { textContent: 'A tip.', hidden: false };
 			armFallback({ prompt, bar, titleTip })(target);
 			expect(prompt.textContent).toBe(LOAD_FAILED);
 			expect(bar.hidden).toBe(true);
 			// Nor is a tip left over the reason why (#4202).
-			expect([titleTip.hidden, tipped]).toEqual([true, []]);
+			expect(titleTip.hidden).toBe(true);
 		}
 	});
 

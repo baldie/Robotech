@@ -30,7 +30,7 @@ So about nine tenths of a step is what Guardian's kit adds for the one player (i
 - **The seam is real, the second seat is not.** #835 gave the game one protocol, one server module and a pluggable pipe. But the server holds one run, the run holds one player, the client waits for each reply on the same thread, and the snapshot is the whole run every tick. The Worker pipe exists and is not used by the game.
 - **Multiplayer is three pieces of work, not one.** (1) A hosted server with rooms, a join protocol and a client that no longer waits. (2) Splitting `Run` into a world and its players, so one `stepRun` steps several. (3) Everything a player sees of the others: models, colours, names, chat, the list.
 - **Phase 1 is deliberately a stepping stone.** Two windows on one machine, then two browsers, see each other fly in the city, with names and colours, before the split in (2) exists. Each player's own page runs their craft, as single player does, and a room relays poses. The room, its messages and its tests are kept; the relay is replaced by one shared world in phase 4.
-- **Single player never depends on the server.** The title stays as it is today, click or Space to launch, with a row of world buttons under it (#1546). The row asks the server; the launch does not, and the page never waits on the network to start.
+- **Single player never depends on the server.** The title has a Single player campaign button, selected as the page opens, with the multiplayer servers under it (#4495). The list asks the server; the launch does not, and the page never waits on the network to start.
 - **My recommendation for the run** (David asked me to propose): a shared world is **endless**, waves climb for as long as anyone is alive in it, a player who goes MIA comes back at the next wave, and the world ends when everyone is down at once. Single player gets the same endless mode as an Experimental toggle and keeps David's three waves and Victory as the default (section 8). **Decided** (#1548 B, #1549 C) for shared worlds; single player instead offers endless at Victory (#1554, #1590).
 - **Ten calls for David**, section 13, one choice each. **All ten are answered** (#1546 to #1555, recorded in section 13 by #1579): single player as today with a row of world buttons; the relay on Google Cloud Run; endless shared worlds where everyone down at once ends the world; the helmet stripe and every red part of the Veritech take the player's colour; one way from space to the city.
 - **Two hosts, two moments.** A step is about 1 ms a seat and nine tenths of it is the player's own machine, so a full world is some 400 ms of CPU a second: no free tenth of a core can step one. But phases 1b to 3 are a relay that steps nothing, and any free host can carry that. Call 2 was the relay's host: Google Cloud Run (#1547, #1586). The host that steps worlds is a second card after phase 4a measures `stepWorld` for eight players.
@@ -391,57 +391,37 @@ Pure functions in core, `core/net/mp/worlds.ts`, unit-tested without a server; t
 - **Empty** means no seated player and no held seat (section 6.3). A world whose players all dropped at once stays open until their holds run out.
 - **Ping** is measured by the client: three `ping` round trips on the list's socket, the median shown. One process, so every row shows the same number until there are regions; the row still carries it so the layout does not change later.
 - **Races.** The list is a few seconds old. Joining a world that filled meanwhile gets `refused: full`; the client marks the row locked and stays on the list.
-- **The count over the title's row** ("MULTIPLAYER · 9 playing", section 6.1) is the sum of seated players across worlds, from `GET /worlds`.
 
 ## 6. Join flow and screens
 
 Text mock-ups. The look is Decision 0011's (the Cel cockpit tokens in `src/ui/theme.css`, spaced capitals, 44 px targets); these show layout and words only. Each screen is a `<dialog>` like the pause menu, keyboard and pad reachable, checked by `npm run a11y`.
 
-### 6.1 The title (call 1, decided: #1546)
+### 6.1 The title (#4495)
 
-David's answer (#1546, 2026-12-15): "It should be single player as it is today and a row of multiplayer buttons below. Each button shows # of players, biome, ping, wave etc". The card's options A, B and C (two equal buttons; a launch line with one smaller Multiplayer button; no change) are all overtaken by it: there is no Multiplayer button. Each world is its own button.
-
-Today, loaded:
+David, 2027-01-01: "on the opening screen - i want 2 buttons: 1. single player campaign (button) 2. multiplayer (with a spinner as it loads servers) <- this is just a label. Underneath multiplayer it will list servers it has found. There will always be an empty one if the player wants to start a new one." And why: "i have observed people not waiting and not realizing the game has multiplayer." This replaces his first title (#1546: single player as it was, a row of world buttons below, hidden until the relay answered).
 
 ```
             SDF-1 · PROMETHEUS FLIGHT DECK
-                    R O B O T E C H
-                    Veritech launch
-              ━━━━━━━━━━━━━━━━━━━━━━━━━━
-              Click or press Space to launch
+                 R O B O C R O S S
+                    Jet fighter launch
+
+        ▶ [      SINGLE PLAYER CAMPAIGN      ]
+
+          MULTIPLAYER ◌                          ◌ turns until the server answers
+          [ City · In lobby · 2/8 · 42 ms    ]
+          [ City · wave 3 · 4/8 · 42 ms      ]
+          [ City · wave 12 · 8/8 · full 🔒   ]
+          [ + Start a new server             ]
 ```
 
-Decided, with the row (phase 2's `mpjoin` switch on, then standard when the phase lands):
-
-```
-            SDF-1 · PROMETHEUS FLIGHT DECK
-                    R O B O T E C H
-                    Veritech launch
-              ━━━━━━━━━━━━━━━━━━━━━━━━━━
-              Click or press Space to launch          ← single player, exactly as today
-
-        MULTIPLAYER · 9 playing
-        [ City · wave 3 · 4/8 · 42 ms ]  [ City · wave 7 · 5/8 · 60 ms ]  [ City · wave 12 · 8/8 · full 🔒 ]
-```
-
-- **Single player is unchanged.** Click or Space launches, as today, with no delay from the list. Enter and a pad button launch as they do today. A click on a world button is a click on that button, not a launch.
-- **Each world is its own button**: biome, wave, players `n/8`, ping, in that order. Lowest wave first (section 5, already decided). A full world shows `8/8 · full` with the lock (the word since #3023), and cannot be pressed, except by a page whose own seat it is keeping (6.3): that one reads `8/8 · your seat is held` and opens (#4429).
-- **Choosing a world that is still in its lobby, or a new server, goes straight to the lobby** (6.4, #4494). Until the new title (#4495) the row ends with a "New server · City" button.
-- **Choosing a world whose game is on** opens the name and colour window (6.2) for that world, pre-filled from `robotech.name`; its Join joins that world.
-- **The heading** "MULTIPLAYER · N playing" sits over the row: N is the sum of seated players across worlds (section 5). There is no separate Multiplayer button (assumption 16).
-- **The list is fetched once the page is loaded and idle**, with a 2 s limit, and never delays anything; after the first answer it refreshes every 3 s while the title shows. This is new: a single-player visit now contacts the game server (and, on a host that sleeps, wakes it). No name, no id, nothing stored. His answer decides this: a row that shows players, wave and ping on the first screen has to ask before anything is pressed. It is assumption 13.
-- **The row's quiet states.** It never grows into a wall of text, and single player is never delayed by any of them:
-
-```
-  MULTIPLAYER · 9 playing  [ … ]  [ … ]   the server answered
-  MULTIPLAYER · No worlds yet             it answered with none
-  MULTIPLAYER · waking up…                no answer yet (a host that sleeps)
-  Multiplayer offline                     no answer in time; it tries again on the next refresh
-```
-
-- **On a phone** the buttons wrap under the launch line, with at most four visible and the rest scrolled inside the row (assumption 18). Each button is a 44 px target.
-- **Keyboard and pad.** Space still launches single player. Tab reaches each world button in list order; Enter on a focused button chooses that world. The row is a list of `<button>`s, checked by `npm run a11y`.
-- **Until phase 2 lands**, the row exists only with the `mpjoin` switch on. The first screen does not change for anyone who has not turned it on.
+- **The campaign button, the Multiplayer label and its spinner are in `index.html`**, so they are in the first paint, before the game or the list has loaded. With reduced motion the spinner is the words "Looking for servers…".
+- **Single player campaign** launches, and never waits for the list. It is selected as the page opens, so Space, Enter, A or Start flies at once. A click on the empty page does nothing. While the models load it is dimmed and a press does nothing.
+- **The servers**, one button each: biome, wave or "In lobby", players `n/8`, ping. Lowest wave first (section 5). A full one says so and is locked, except for a page whose own seat it keeps (6.3): `8/8 · your seat is held` (#4429).
+- **Start a new server** is always last. It asks City or Earth, both at wave 1, then opens the lobby (6.4). Earth is "Coming soon" until its co-op is built (#3434).
+- **Choosing a server** still in its lobby goes straight there; one whose game is on opens the name and colour window (6.2).
+- **Asking**: once the page is loaded and idle, with a 2 s limit, then every 3 s while the title shows. One missed answer changes nothing; after two in a row the label reads "Multiplayer offline", Start a new server cannot be pressed, and it keeps asking.
+- **The list never moves the campaign button**: its room is kept, empty or full. At most four servers are in sight (three or two on a shorter screen) and the rest scroll, with Start a new server always there. A phone on its side has single player on the left and the servers on the right.
+- **The marker** (`ui/marker.ts`): an arrow and a bright edge on what is selected. Arrows, the stick or the D-pad move it, Enter or A presses, Esc or B goes back. The mouse or a finger puts it out; the next key or pad press brings it back. It stays on its server as the list changes, and goes to the nearest one left if that server goes. The City or Earth choice, the join window and the lobby have the same one.
 
 ### 6.2 The join window
 
@@ -463,6 +443,7 @@ One window, opened by choosing a world on the title (6.1): the name and colour f
 - **Colour**: the five swatches are the chosen world's, because colours are taken per world, and refresh with the title's list while the window is open. A taken swatch is disabled and says so in words, not by colour alone. With no pick, the server gives the first free of the five. **A join is never refused over a colour**: the list is a few seconds old, so if the pick has gone the server gives the lowest free one and the window says "Blue was taken: you're Green". In a world where all five are taken the row reads "A colour will be chosen for you".
 - **Join** is ready at once: the name is pre-filled and a colour is optional, so a friend can choose a world and press Join.
 - **Back** closes the window and returns focus to the world button that opened it.
+- **On a gamepad**, A on the name takes hold of it and up and down turn its letters, as in the lobby (6.4).
 - **Failures stay in the window**:
 
 ```

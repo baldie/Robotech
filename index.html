@@ -140,6 +140,8 @@
 		<!-- JavaScript off: the noscript line replaces a "Loading…" that would never move. -->
 		<noscript>
 			<style>
+				#intro > #campaign,
+				#intro > .mp-row,
 				#intro > .intro-progress,
 				#intro > .intro-prompt {
 					display: none;
@@ -163,6 +165,11 @@
 				<span class="intro-title-sub">City Adrift</span>
 			</h1>
 			<p class="intro-sub">Jet fighter launch</p>
+			<!-- Both ways to play are in the first paint (#4495): single player, and Multiplayer with
+			     its spinner, before the game or the server list is in. src/ui/intro.ts wires the
+			     campaign, src/ui/mp/titleJoin.ts the servers. -->
+			<button id="campaign" type="button" aria-disabled="true">Single player campaign</button>
+			<p class="intro-prompt" role="status" aria-live="polite">Loading…</p>
 			<div
 				class="intro-progress"
 				role="progressbar"
@@ -173,9 +180,20 @@
 			>
 				<div></div>
 			</div>
-			<p class="intro-prompt" role="status" aria-live="polite">Loading…</p>
-			<!-- One space tip while it loads (#4202, src/ui/tips/titleTip.ts); it takes no room of its own. -->
-			<p class="intro-tip" role="status"><span></span></p>
+			<div class="mp-row">
+				<div class="mp-row-heading" role="status">
+					<h2 class="mp-row-label">Multiplayer</h2>
+					<span class="mp-spinner"><span>Looking for servers…</span></span>
+				</div>
+				<div class="mp-row-list"></div>
+				<button id="mp-new" class="mp-world-btn" type="button" disabled>
+					+ Start a new server
+				</button>
+				<p class="mp-row-status" role="status"></p>
+				<!-- One space tip while it loads (#4202, src/ui/tips/titleTip.ts), where the servers
+				     will be: gone before they come. -->
+				<p class="intro-tip" role="status"><span></span></p>
+			</div>
 			<noscript><p class="intro-prompt">Turn on JavaScript to fly.</p></noscript>
 			<!-- The fan-project notice (#2161): also in the README and Menu → Credits. -->
 			<p class="intro-notice">
@@ -730,10 +748,7 @@
 					var tip = document.getElementById('tip');
 					if (tip) tip.hidden = true;
 					var titleTip = prompt && document.querySelector('#intro .intro-tip');
-					if (titleTip) {
-						titleTip.hidden = true;
-						titleTip.parentElement.classList.remove('tipped');
-					}
+					if (titleTip) titleTip.hidden = true;
 					var bar = prompt && document.querySelector('#intro .intro-progress');
 					if (bar) bar.hidden = true;
 				},

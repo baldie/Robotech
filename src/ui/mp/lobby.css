@@ -201,42 +201,10 @@
 	color: var(--ui-amber);
 }
 
-/* The marker: an arrow beside what is selected and a bright edge, not colour alone. */
-.mp-lobby :is(button, input, .mp-lobby-name) {
-	position: relative;
-}
-
-.mp-lobby :is(button, input):focus {
-	outline: none;
-}
-
-.mp-lobby[data-marker] :is(button, input):focus {
-	outline: 3px solid var(--ui-focus);
-	outline-offset: 2px;
-}
-
-.mp-lobby[data-marker] button:focus::after,
-.mp-lobby[data-marker] .mp-lobby-name:focus-within::after,
-.mp-lobby[data-marker] .mp-chat-form:focus-within::before {
-	content: '▶';
-	position: absolute;
-	left: -0.15rem;
-	top: 50%;
-	transform: translate(-50%, -50%);
-	color: var(--ui-focus);
-	font-size: 1rem;
-	line-height: 1;
-	text-shadow: var(--ui-ink-ring);
-	pointer-events: none;
-}
-
+/* The marker's look is ui/intro.css's. Here it also stands by the name and the chat's field. */
 .mp-lobby[data-marker] .mp-chat-form:focus-within::before {
 	position: static;
 	transform: none;
-}
-
-.mp-lobby-holding .mp-join-input {
-	color: var(--ui-amber);
 }
 
 @media (max-width: 720px) and (orientation: portrait) {
