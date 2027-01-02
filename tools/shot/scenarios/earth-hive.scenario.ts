@@ -65,6 +65,27 @@ export default {
 		query: `${ON}&shotcam=-102.6:2.2:-277.2,0,22,6`,
 		frame: 30
 	},
+	// Its earth and its stalks (#4529).
+	'earth-hive-ground': {
+		about: 'Where the hive’s earth gives way to the land, up close (#4529)',
+		query: `${ON}&shotcam=-50:3:-250,0,215,-14`,
+		frame: 30
+	},
+	'earth-hive-above': {
+		about: 'The crater’s edge and its stalks from above, the sand on one side (#4529)',
+		query: `${ON}&shotcam=-48:0:-275,62,290,-52`,
+		frame: 30
+	},
+	'earth-hive-stalks': {
+		about: 'The stalks’ heads up close, from behind and from the side (#4529)',
+		query: `${ON}&shotcam=-46:14:-289,14,0,2`,
+		frame: 30
+	},
+	'earth-hive-hollow': {
+		about: 'A stalk’s face, with its hollow, against the sky (#4529)',
+		query: `${ON}&shotcam=-61:14:-253,12,290,8`,
+		frame: 30
+	},
 	'earth-hive-rising': {
 		about: 'A wave setting out from the crown of the hive (#4365), from down the main street',
 		query: `${ON}&wave=7&shotcam=40:2.5:-60,0,216,9`,

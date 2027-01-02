@@ -38,6 +38,44 @@ describe('the land, drawn (#2891)', () => {
 		}
 	});
 
+	it("draws the hive's own earth only where there is a hive (#4529)", () => {
+		for (const mode of ['off', 'contact', 'full'] as const) {
+			expect(cityFragment(mode)).toContain('hiveAt');
+			expect(without(cityFragment(mode), 'HIVE')).not.toMatch(/hive(At|Off)|heaved/);
+		}
+	});
+
+	it("draws the hive's rim on its solids, whole, level at its foot, and casting (#4529)", () => {
+		const place = townLayout(5, false, true, true, false, true);
+		const crater = place.land!.filter((m) => m.kind === 'crater');
+		expect(crater.length).toBeGreaterThan(15);
+		const alone = { ...place, land: crater };
+		const geo = (layout: typeof place) => buildCity(layout, { lowPower: false }).hold;
+		const [none, all] = [geo({ ...place, land: [] }), geo(alone)];
+		const first = none.vertexCount;
+		const tris = all.triangleCount - none.triangleCount;
+		expect(tris).toBeGreaterThan(300);
+		expect(tris).toBeLessThan(2000);
+		let steps = 0;
+		for (let i = first; i < all.vertexCount; i++) {
+			const [x, y, z] = [0, 1, 2].map((k) => all.positions[i * 3 + k]!) as [number, number, number];
+			const n = [0, 1, 2].map((k) => all.normals[i * 3 + k]!);
+			expect(Math.hypot(...n)).toBeCloseTo(1, 3);
+			if (y < 0.001) expect(n[1]).toBeCloseTo(1, 3);
+			// On the top of a length, or down the step to the next: never over what is walked on.
+			const tops = [-0.02, 0, 0.02].flatMap((u) =>
+				[-0.02, 0, 0.02].map((v) => landTop(alone, x + u, z + v))
+			);
+			expect(y - Math.max(...tops)).toBeLessThan(0.05);
+			if (Math.max(...tops) - y > 0.1) steps++;
+		}
+		// The ends show where the next is lower: without them you see through the rim.
+		expect(steps).toBeGreaterThan(20);
+		const hull = (layout: typeof place) =>
+			shadowHulls(layout).reduce((sum, t) => sum + t.indices.length, 0);
+		expect(hull(alone)).toBeGreaterThan(hull({ ...place, land: [] }));
+	});
+
 	it('has creepers up every facade the houses here have', () => {
 		for (const b of town.buildings)
 			for (const p of b.parts)

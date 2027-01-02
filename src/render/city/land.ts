@@ -22,12 +22,13 @@ import { atFlowers } from '../../core/earth/flowers';
 import { atHangar } from '../../core/earth/alphaHangar';
 import { atGarage, garagePlan, within } from '../../core/earth/garage';
 import { atTruck, truckPlan } from '../../core/earth/trucks';
-import { atHive } from '../../core/earth/hive';
+import { atHive, HIVE } from '../../core/earth/hive';
 import { greenAt, landTop, RINGS, sandAt, type Mound } from '../../core/earth/land';
 import { YARD, YARD_MIDDLE } from '../../core/earth/passage';
 import { rotateVector, type Vec3 } from '../../core/math';
 import { DUST, STORM_MELT } from '../sky/stormEdge';
 import { type FaceStyle, type Geo, IDENTITY, P, rgb, scaleRGB, type V3 } from './geometry';
+import { clipped } from './hiveWays';
 
 const f = (n: number) => n.toFixed(4);
 const vec3Of = (c: readonly number[]) => `vec3(${c.map(f).join(', ')})`;
@@ -42,6 +43,10 @@ export const LAND_COLOURS = {
 	/** Bare concrete. */
 	concrete: '#aaa69c',
 	sand: '#dfd1b3',
+	/** The earth the hive heaved up (#4529): its damp and its dry, and what is burnt by the dome's foot. */
+	hiveDamp: '#5f4432',
+	hiveDry: '#96765a',
+	hiveBurnt: '#4f4047',
 	/** The creepers' leaves, light and dark. */
 	leaf: '#5f8a35',
 	leafDark: '#3f6530'
@@ -51,6 +56,35 @@ export const LAND_COLOURS = {
 export const LAND_DEFINE = '#define LAND';
 /** ...and a town's walls. */
 export const CREEPER_DEFINE = '#define CREEPER';
+
+/** ...and one with an Invid hive on it (#4529). */
+export const HIVE_DEFINE = '#define HIVE';
+
+/** How far off the hive's middle its own earth gives out to the land's (m): all of it short of the first, none past the second. */
+export const HIVE_EDGE = [HIVE.rim.outer - 9, HIVE.rim.outer + 13] as const;
+/** The most the noise moves that (m): past it the shader has nothing to do. */
+const HIVE_STRAYS = 24;
+
+/** The hive's earth, over the land's own `albedo`, out of the same textures: it gives way in patches, so there is no edge to see. */
+const HIVE_SHADE = /* glsl */ `
+#ifdef HIVE
+		float hiveOff = distance(vPos.xz, hiveAt);
+		if (hiveOff < ${f(HIVE_EDGE[1] + HIVE_STRAYS)}) {
+			float strays = 34.0 * (wear - 0.5) + 16.0 * (old.b - 0.5) + 9.0 * (old.a - 0.5) + 5.0 * (grain - 0.5);
+			float heaved = 1.0 - smoothstep(${f(HIVE_EDGE[0])}, ${f(HIVE_EDGE[1])}, hiveOff + clamp(strays, -${f(HIVE_STRAYS)}, ${f(HIVE_STRAYS)}));
+			float dry = clamp(0.5 + 1.6 * (wear - 0.5) + 1.3 * (old.b - 0.5) + 0.9 * (broad - 0.5), 0.0, 1.0);
+			vec3 loam = mix(${vec3(LAND_COLOURS.hiveDamp)}, ${vec3(LAND_COLOURS.hiveDry)}, dry);
+			// Burnt by the dome's foot, and clear of it only in patches.
+			loam = mix(loam, ${vec3(LAND_COLOURS.hiveBurnt)}, 0.7 * (1.0 - smoothstep(${f(HIVE.dome.half)}, ${f(HIVE.rim.inner + 4)}, hiveOff + 0.6 * strays)));
+			// The land's own dust, blown in and lying where it is dry.
+			loam = mix(loam, albedo, 0.45 * smoothstep(0.5, 0.72, old.b + 0.5 * (wear - 0.5)));
+			// Clods, grit, and the cracks of ground that dried out.
+			loam *= 1.0 - 0.2 * smoothstep(0.5, 0.58, old.a) + 0.45 * (grain - 0.5) + 0.3 * (old.a - 0.5);
+			loam *= 1.0 - 0.4 * old.r;
+			albedo = mix(albedo, loam, heaved);
+			landMatt = max(landMatt, heaved);
+		}
+#endif`;
 
 const OUTWARDS = `length(vec2(max(abs(vPos.x) - ${f(RINGS.spine)}, 0.0), vPos.z))`;
 
@@ -91,7 +125,7 @@ export const LAND_SHADE = /* glsl */ `
 		// A dune's slopes, softer than the light's own bands would step them.
 		sand *= 1.0 + 2.4 * clamp(dot(n.xz, key.xz), -0.12, 0.1);
 		albedo = mix(mix(mix(bare, soil, earth), grass, lawn), sand, dune);
-		landMatt = max(max(lawn, 0.7 * earth), dune);
+		landMatt = max(max(lawn, 0.7 * earth), dune);${HIVE_SHADE}
 		landGreen = green;
 		landGrass = grass;
 		// What has blown into the gutters: earth in the green, sand among the ruins.
@@ -105,6 +139,9 @@ export const STORM_EDGE_DECL = /* glsl */ `
 #ifdef LAND
 uniform vec4 stormRise;
 ${STORM_MELT}
+#endif
+#ifdef HIVE
+uniform vec2 hiveAt;
 #endif`;
 
 /** The world's edge (#3445, sky/stormEdge): the sand runs into the horizon, over all else, with no line. */
@@ -237,6 +274,55 @@ function dune(g: Geo, m: Mound, ground: FaceStyle) {
 		normals.set(duneNormal(m.box, [at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!]), i * 3);
 }
 
+/** The rim's slopes are drawn in strips, cut at these heights (m): its light turns between them. */
+const RIM_STRIPS = [0, 0.5, 1.2, 2.4, 4, HIVE.rim.tall + 1] as const;
+
+/**
+ * A length of the hive's rim (#4529), on its very solid, in the ground's own style: level
+ * at its foot, where the land runs up it, and turning with the crater and not length by length.
+ */
+function rim(
+	g: Geo,
+	m: Mound,
+	hive: { readonly x: number; readonly z: number },
+	ground: FaceStyle
+) {
+	const mix = (a: V3, b: V3, k: number): V3 => [
+		a[0] + (b[0] - a[0]) * k,
+		a[1] + (b[1] - a[1]) * k,
+		a[2] + (b[2] - a[2]) * k
+	];
+	const bare = { ...ground, ink: false };
+	for (const { normal, ring } of boxFaces(m.box)) {
+		if (normal.y < -0.5) continue;
+		// Where the next length is lower, this one's end shows: lit as the slope it is a step in.
+		const rise = Math.max(normal.y, 0.6);
+		const { center: c } = m.box;
+		const world = ring.map((p): V3 => [c.x + p.x, c.y + p.y, c.z + p.z]);
+		const flat = Math.hypot(normal.x, normal.z);
+		const start = g.vertexCount;
+		RIM_STRIPS.slice(1).forEach((top, k) => {
+			const over = clipped(world, (p) => RIM_STRIPS[k]! - p[1], mix);
+			const strip = clipped(over, (p) => p[1] - top, mix);
+			if (strip.length > 2) fan(g, strip, [normal.x, normal.y, normal.z], bare);
+		});
+		const { positions: at, normals } = g;
+		for (let i = start; i < g.vertexCount; i++) {
+			const [x, y, z] = [at[i * 3]! - hive.x, at[i * 3 + 1]!, at[i * 3 + 2]! - hive.z];
+			const off = Math.hypot(x, z);
+			const along = (normal.x * x + normal.z * z) / off;
+			// A slope faces straight out or in from where you stand on it; a fallen end, its own way.
+			const round = Math.abs(along) > 0.9 * flat;
+			const [nx, nz] = round
+				? [(Math.sign(along) * flat * x) / off, (Math.sign(along) * flat * z) / off]
+				: [normal.x, normal.z];
+			const up = Math.min(y / 1.2, 1);
+			const l = Math.hypot(nx * up, rise, nz * up);
+			normals.set([(nx * up) / l, rise / l, (nz * up) / l], i * 3);
+		}
+	}
+}
+
 /** How many loose stones lie about the ruins. */
 const STONES = { all: 420, lowPower: 150, heap: 24, heapLow: 9 } as const;
 
@@ -320,7 +406,7 @@ function lumps(layout: CityLayout, m: Mound, g: Geo, n: number) {
 	g.place = IDENTITY;
 }
 
-/** Draws the land's solids: the dunes into the ground's own mesh, in its style, the ruins into the city's tiles. */
+/** Draws the land's solids: the dunes and the hive's rim into the ground's own mesh, in its style, the ruins into the city's tiles. */
 export function drawLand(
 	layout: CityLayout,
 	tile: (x: number, z: number) => Geo,
@@ -331,8 +417,10 @@ export function drawLand(
 	if (!layout.land) return;
 	for (const m of layout.land) {
 		const { center: c } = m.box;
-		// The hive's rim (#4365) is ./hiveView's.
-		if (m.kind === 'crater') continue;
+		if (m.kind === 'crater') {
+			if (layout.hive) rim(hold, m, layout.hive, ground);
+			continue;
+		}
 		if (m.kind === 'dune') {
 			dune(hold, m, ground);
 			continue;

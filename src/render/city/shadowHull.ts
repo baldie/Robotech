@@ -201,9 +201,9 @@ export function shadowHulls(layout: CityLayout, masts = true): HullTile[] {
 	}
 	for (const t of levelsOf(layout).terraces)
 		if (t.kind === 'district') mid(t).prism(rectRing(t.x0, t.x1, t.z0, t.z1), 0, t.y - INSET);
-	// An open place's old rubble (#2891). Its dunes are too low to throw a shadow at any sun it has.
+	// An open place's old rubble (#2891), and the rim round the hive (#4529). Its dunes are too low to throw a shadow at any sun it has.
 	for (const m of layout.land ?? [])
-		if (m.kind === 'heap' || m.kind === 'chunk')
+		if (m.kind === 'heap' || m.kind === 'chunk' || m.kind === 'crater')
 			at(m.box.center.x, m.box.center.z).faces(facesOver(m.box), INSET);
 	return tiles.flatMap((t) => t.tile() ?? []);
 }
