@@ -6,6 +6,8 @@
 // the kinds they stand in for (dressing.ts MODELLED_KINDS), so the frame's
 // cost is the shell's plus the kit instances within reach of the eye; the
 // reaches below are what keep that under the line (kit.test.ts measures it).
+import { HOME_MID_IDS } from '../earth/homePlans';
+import { RUIN_MID_IDS } from '../earth/ruinPlans';
 import type { Placement } from './dressing';
 import { itemTriangles, LAMP_HEAD, LAMP_ITEM, shut, STREET_PROP_KITS, type ItemRef } from './kits';
 
@@ -160,6 +162,22 @@ const LEAFY_STAND_INS: readonly StandInRule[] = [
 	{ suffix: '.far', reach: 480 }
 ];
 
+/** The Earth town's bushes and desert shrubs (#4504): as its trees, each copy nearer as a bush is a quarter their size, out to where the kit was drawn. */
+const BUSH_STAND_INS: readonly StandInRule[] = [
+	{ suffix: '.mid', reach: 55 },
+	{ suffix: '.far', reach: 90 }
+];
+
+/**
+ * The Earth town's pre-built buildings whose far copies lost the most of them (#4504, core/earth
+ * HOME_MID_IDS and RUIN_MID_IDS): a middle one, its casings, shutters, boards and bricks still on
+ * it, between its reach and the far one.
+ */
+const MIDDLE_STAND_INS: readonly StandInRule[] = [
+	{ suffix: '.mid', reach: 320 },
+	{ suffix: '.far', reach: 1400 }
+];
+
 /** Stand-ins by item, ahead of their kit's. */
 const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>> = {
 	'megaprops/lamp': LAMP_STAND_INS,
@@ -194,7 +212,16 @@ const ITEM_STAND_INS: Readonly<Partial<Record<ItemRef, readonly StandInRule[]>>>
 	'nature/birch-a': LEAFY_STAND_INS,
 	'nature/birch-b': LEAFY_STAND_INS,
 	'nature/dead-tree': [{ suffix: '.far', reach: 480 }],
-	'nature/dead-desert-tree': [{ suffix: '.far', reach: 420 }]
+	'nature/dead-desert-tree': [{ suffix: '.far', reach: 420 }],
+	'nature/bush-a': BUSH_STAND_INS,
+	'nature/bush-b': BUSH_STAND_INS,
+	'nature/desert-shrub-a': BUSH_STAND_INS,
+	'nature/desert-shrub-b': BUSH_STAND_INS,
+	...Object.fromEntries(
+		[...HOME_MID_IDS.map((id) => `homes/${id}`), ...RUIN_MID_IDS.map((id) => `ruins/${id}`)].map(
+			(item) => [item, MIDDLE_STAND_INS]
+		)
+	)
 };
 
 /** One stand-in drawn for an item: from `near` metres (where the one before fades) out to `reach`. */
@@ -300,6 +327,11 @@ const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = {
 	'nature/birch-b': 45,
 	'nature/dead-tree': 45,
 	'nature/dead-desert-tree': 45,
+	// Its bushes and desert shrubs (#4504), the same way.
+	'nature/bush-a': 28,
+	'nature/bush-b': 28,
+	'nature/desert-shrub-a': 28,
+	'nature/desert-shrub-b': 28,
 	// Earth town's other tall plants, boulders and desert landmarks (#3407): hold their silhouettes across rings.
 	'nature/joshua-tree': 360,
 	'nature/saguaro-a': 400,

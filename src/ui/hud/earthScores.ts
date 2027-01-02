@@ -8,7 +8,7 @@
  * - inline name entry if the score makes Earth's top 100 (Save or Skip,
  *   keyboard / touch / gamepad, reusing the vulgarity filter and pad letter editor);
  * - Earth's top-10 board from the relay;
- * - "Try again" (#3844), always reachable so the player is never stuck even when
+ * - "Try again" (#3844) and "Return to Title" (#4507), always reachable so the player is never stuck even when
  *   the relay cannot be reached or the board is off.
  *
  * Render only reads: it never touches `Run`.
@@ -158,7 +158,11 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	titleBtn.type = 'button';
 	titleBtn.textContent = 'Try again';
 	titleBtn.dataset['choice'] = 'title';
-	footer.append(titleBtn);
+	const returnBtn = document.createElement('button');
+	returnBtn.type = 'button';
+	returnBtn.textContent = 'Return to Title';
+	returnBtn.dataset['choice'] = 'return';
+	footer.append(titleBtn, returnBtn);
 
 	card.append(stamp, scoreEl, detailEl, speedEl, entryBox, boardBox, footer);
 	screen.append(card);
@@ -167,7 +171,9 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	const targets = (): FocusTarget[] => {
 		if (screen.hidden) return [];
 		const tabs: FocusTarget[] = boardTabs.hidden ? [] : [speedTab, earthTab];
-		return entryBox.hidden ? [...tabs, titleBtn] : [field, saveBtn, skipBtn, ...tabs, titleBtn];
+		return entryBox.hidden
+			? [...tabs, titleBtn, returnBtn]
+			: [field, saveBtn, skipBtn, ...tabs, titleBtn, returnBtn];
 	};
 	const focus = createMenuFocus(targets, () => document.activeElement);
 	const pad = createPadMenu();
@@ -407,6 +413,7 @@ export function createEarthScores(parent: HTMLElement, options: EarthScoresOptio
 	saveBtn.addEventListener('click', () => void trySave());
 	skipBtn.addEventListener('click', skipEntry);
 	titleBtn.addEventListener('click', goTitle);
+	returnBtn.addEventListener('click', goTitle);
 	speedTab.addEventListener('click', () => switchBoard('speed'));
 	earthTab.addEventListener('click', () => switchBoard('earth'));
 	field.addEventListener('input', () => {

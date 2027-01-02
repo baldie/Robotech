@@ -325,6 +325,7 @@ import type { SwingDoorRules } from './earth/swingDoorStep';
 import type { FallenBox } from './worldStep';
 import type { Pumps, PumpsTold } from './earth/gasPumps';
 import type { HiveRun } from './earth/hive';
+import type { PodsTold } from './earth/hivePods';
 import type { HiveRules } from './earth/hiveStep';
 import type { GasPumpRules } from './earth/gasPumpStep';
 import type { AlphaHangar, HangarTold } from './earth/alphaHangar';
@@ -2156,6 +2157,8 @@ export interface RunStep {
 	};
 	/** The gas stations' pumps this step (#4019, earth/gasPumps): each blast is among `mines.blew` too. Absent: nothing. */
 	readonly pumps?: PumpsTold;
+	/** The pods in the Invid hive's wall this step (#4502, earth/hivePods). Absent: nothing. */
+	readonly pods?: PodsTold;
 	/** What happened at the Alpha Fighter's hangar this step (#4362, earth/alphaHangar). Absent: nothing. */
 	readonly alphaHangar?: HangarTold;
 	/** What the Alpha Fighter this pilot flies did this step (#4473, earth/alphaFlight). Absent: nothing. */
@@ -2711,7 +2714,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const shattered = rules.glass ? rules.glass.step(run, fallen, rules) : fallen;
 	// What all of that sets off next (#2901).
 	const mined = minesShaken(shattered, rules);
-	const shaken = rules.pumps?.code.pumpsStruck(mined, rules) ?? mined;
+	const cracked = rules.hive?.code.struck(mined, rules) ?? mined;
+	const shaken = rules.pumps?.code.pumpsStruck(cracked, rules) ?? cracked;
 	// The doors swing off whoever is at one (#3366), everybody standing where the step leaves them.
 	const swung = rules.swingDoors?.code.swung(run, shaken, rules) ?? shaken;
 	// A Shock Trooper under the ground feels every mine and car that went off (#3425).
@@ -10236,7 +10240,8 @@ function thrownOff(
 	const { foot: rider, clock } = run;
 	if (!kit || !foot || !rider || !kit.code.canThrow(d, kit.tuning)) return null;
 	const { code, cars, tuning } = kit;
-	const world = rules.ruins?.open(foot.world, d) ?? foot.world;
+	const built = podded(run, rules, foot.world);
+	const world = rules.ruins?.open(built, d) ?? built;
 	const perched = (at: Pick<Drive, 'x' | 'y' | 'z'>, open: FootSurroundings) =>
 		code.perched({ cls: d.cls, x: at.x, y: at.y, z: at.z }, open, rules);
 	return code.throwOff(
@@ -10297,7 +10302,12 @@ export function sharedCars(run: Run, rules: RunRules, cars: readonly MovedCar[])
 	const d = run.drive;
 	const { foot: pilot } = run;
 	if (d && theirs.has(d.id) && pilot && rules.foot) {
-		const world = kit.code.carsWorld(rules.foot.world, kit.cars, next.cars, d.id);
+		const world = kit.code.carsWorld(
+			podded(run, rules, rules.foot.world),
+			kit.cars,
+			next.cars,
+			d.id
+		);
 		const beside = kit.code.leaveCar(d, kit.cars[d.id]!, world, rules.foot.tuning);
 		const foot = beside ?? { ...pilot, vx: 0, vz: 0 };
 		next = kit.code.leftAloft(run, { ...next, drive: null, foot, footBefore: foot });
@@ -10414,7 +10424,7 @@ function rolledLoose(step: RunStep, rules: RunRules): RunStep {
 			run.cars!,
 			{
 				cars,
-				world: foot.world,
+				world: podded(run, rules, foot.world),
 				fence: kit.fence ?? null,
 				street: {
 					props: kit.props ?? null,
@@ -10445,7 +10455,7 @@ function skidded(step: RunStep, rules: RunRules): RunStep {
 	if (worldDone(step.run)) return step;
 	step = rolledLoose(step, rules);
 	const { run } = step;
-	const cars = slideMoved(run.cars, rules, run.drive?.id ?? null);
+	const cars = slideMoved(run, rules, run.drive?.id ?? null);
 	return cars === run.cars || !cars ? step : { ...step, run: { ...run, cars } };
 }
 
@@ -10470,10 +10480,11 @@ const NEAR_CARS = 12;
 
 /** The shoved cars' skid (#1343, drive/impact `slideCars`), one step on; undefined when none moved. */
 function slideMoved(
-	cars: readonly MovedCar[] | undefined,
+	run: Run,
 	rules: RunRules,
 	driving: number | null
 ): readonly MovedCar[] | undefined {
+	const { cars } = run;
 	const kit = rules.drive;
 	const foot = rules.foot;
 	if (!kit || !foot || !kit.code.sliding(cars)) return cars;
@@ -10481,7 +10492,7 @@ function slideMoved(
 	return kit.code.slideCars(
 		cars,
 		kit.cars,
-		foot.world,
+		podded(run, rules, foot.world),
 		driving,
 		STEP_MS,
 		kit.tuning,
@@ -10722,9 +10733,15 @@ export function streetWorld(run: Run, rules: RunRules): FootSurroundings {
 		: world;
 }
 
-/** The world on foot without its cars, the Alpha Fighter where somebody left it (#4473). */
-const builtWorld = (run: Run, kit: NonNullable<RunRules['foot']>, rules: RunRules) =>
-	rules.alphaHangar?.flight.aroundIt(run, kit.world) ?? kit.world;
+/** The world on foot without its cars, the Alpha Fighter where somebody left it (#4473), and the hive's pods as they are (#4502). */
+function builtWorld(run: Run, kit: NonNullable<RunRules['foot']>, rules: RunRules) {
+	const world = rules.alphaHangar?.flight.aroundIt(run, kit.world) ?? kit.world;
+	return podded(run, rules, world);
+}
+
+/** `world` with the hive's pods in it as they are (#4502): for whatever moves in there, on foot or on wheels. */
+const podded = (run: Run, rules: RunRules, world: FootSurroundings): FootSurroundings =>
+	rules.hive?.code.aroundIt(run, rules, world) ?? world;
 
 /** `world` with the run's broken windows open to go through (#2896), where the rules have it so. */
 export function windowed(world: FootSurroundings, run: Run, rules: RunRules): FootSurroundings {
@@ -10823,7 +10840,7 @@ function drivenStreet(run: Run, rules: RunRules): FootSurroundings {
 	const d = run.drive;
 	const car = d && drive ? drive.cars[d.id] : undefined;
 	if (!kit || !drive || !d || !car) return streetWorld(run, rules);
-	const rest = drive.code.carsWorld(kit.world, drive.cars, run.cars, d.id);
+	const rest = drive.code.carsWorld(podded(run, rules, kit.world), drive.cars, run.cars, d.id);
 	const body = drive.code.carBox(car, d);
 	return {
 		near(x, z, reach, y0, y1) {
@@ -10851,7 +10868,7 @@ function parkedStreet(run: Run, rules: RunRules): FootSurroundings {
 	const drive = rules.drive;
 	const d = run.drive;
 	if (!kit || !drive || !d) return streetWorld(run, rules);
-	return drive.code.carsWorld(kit.world, drive.cars, run.cars, d.id);
+	return drive.code.carsWorld(podded(run, rules, kit.world), drive.cars, run.cars, d.id);
 }
 
 /**

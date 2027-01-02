@@ -6,6 +6,8 @@
 // each limb a tube through the same rings, bent smoothly, its bark ridged, its
 // foot spread. Colours, places and the tree's overall size stay the pack's, so
 // the model is its own far copy: nothing about it moves as the copies hand over.
+// The bushes and desert shrubs (#4504) are the same blobs with no limbs, and
+// take the same leaves.
 //
 // Pure and seeded: the same model gives the same triangles.
 import { seeded } from '../../src/core/breach/random';
@@ -61,6 +63,18 @@ export const MID: Fineness = {
 	trunkRings: 1,
 	limbRings: 1
 };
+/** A bush beside the player: blobs a third of a crown's, so fewer cuts show and more sprigs are needed (#4504). */
+export const BUSH_NEAR: Fineness = {
+	cuts: 3,
+	sprigs: 46,
+	leaves: 3,
+	trunk: 0,
+	limb: 0,
+	trunkRings: 0,
+	limbRings: 0
+};
+/** ...and across the street. */
+export const BUSH_MID: Fineness = { ...BUSH_NEAR, cuts: 2, sprigs: 22, leaves: 2 };
 
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -426,7 +440,7 @@ function sizedAs(tris: readonly Tri[], pack: readonly Tri[]): Tri[] {
 	}));
 }
 
-const isLeaf = (mat: string) => mat.startsWith('NB_Leaf');
+const isLeaf = (mat: string) => mat.startsWith('NB_Leaf') || mat.startsWith('NB_DryBush');
 const isMark = (mat: string) => mat === 'NB_BirchMark';
 
 /** The pack's tree, `pack`, as fine as `fine`. */
