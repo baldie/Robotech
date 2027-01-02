@@ -1,6 +1,7 @@
 import type { MusicMomentId } from '../core/audio/customMusic';
 import {
 	finishMusicOneshot,
+	hiveTakesOver,
 	inBattle,
 	MUSIC_MOMENT_IDLE,
 	resolveMusicPlayback,
@@ -17,6 +18,8 @@ export interface MusicDirector {
 	filesChanged(): void;
 	/** A new run. */
 	reset(): void;
+	/** Whether battle is on, and whether its music should give way to the song at the hive (#4520). */
+	hive(): { readonly battle: boolean; readonly takesOver: boolean };
 }
 
 /**
@@ -81,6 +84,7 @@ export function createMusicDirector(
 		reset() {
 			moment = MUSIC_MOMENT_IDLE;
 			set();
-		}
+		},
+		hive: () => ({ battle: inBattle(moment), takesOver: hiveTakesOver(moment) })
 	};
 }

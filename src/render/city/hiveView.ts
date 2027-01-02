@@ -20,7 +20,8 @@ import { seeded } from '../../core/breach/random';
 import type { CityLayout } from '../../core/city/layout';
 import { boxFaces } from '../../core/collision/cuts';
 import type { Box } from '../../core/collision/proxy';
-import { HIVE, wallAt, type Hive, type HiveRun } from '../../core/earth/hive';
+import { flowerSize } from '../../core/earth/flowerSize';
+import { fromHive, HIVE, wallAt, type Hive, type HiveRun } from '../../core/earth/hive';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
 import type { Vec3 } from '../../core/math';
 import type { Waves } from '../../core/waves/waves';
@@ -456,7 +457,7 @@ export function createHiveView(
 	const patches = (layout.flowers ?? []).filter((p) => p.kind === 'hive');
 	const many = Math.min(HIVE_LOOK.shapes, patches.length);
 	const make = lowPower ? HIVE_LOOK.flowersLow : HIVE_LOOK.flowers;
-	const [turn, unit, matrix] = [new Quaternion(), Vector3.One(), new Matrix()];
+	const [turn, size, matrix] = [new Quaternion(), new Vector3(), new Matrix()];
 	const grown = Array.from({ length: many }, (_, k) => {
 		// The light make of them on any device: there are fifty-odd.
 		const one = patches[k]!;
@@ -472,7 +473,9 @@ export function createHiveView(
 		const at = new Float32Array(mine.length * 16);
 		mine.forEach((p, i) => {
 			Quaternion.RotationYawPitchRollToRef(p.seed * 2 * Math.PI, 0, 0, turn);
-			Matrix.ComposeToRef(unit, turn, new Vector3(p.x, 0, p.z), matrix);
+			// The nearer the dome, the bigger (#4520).
+			size.setAll(flowerSize(fromHive(hive, p)));
+			Matrix.ComposeToRef(size, turn, new Vector3(p.x, 0, p.z), matrix);
 			matrix.copyToArray(at, i * 16);
 		});
 		return [OPEN, SHUT].map((state) => {

@@ -2,7 +2,8 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
-import { HIVE, wallAt } from '../../core/earth/hive';
+import { flowerSize } from '../../core/earth/flowerSize';
+import { fromHive, HIVE, wallAt } from '../../core/earth/hive';
 import { INVID_WAVES } from '../../core/earth/invidWaves';
 import { townLayout } from '../../core/earth/town';
 import type { Waves } from '../../core/waves/waves';
@@ -116,6 +117,21 @@ describe('the Invid hive, drawn (#4365)', () => {
 		expect(few, 'on a weak device').toBeLessThan(50_000);
 		light.dispose();
 		expect(createHiveView(scene, {}, CITY_LOOK, false)).toBeNull();
+	});
+
+	it('draws its flowers bigger the nearer they stand to the dome (#4520)', () => {
+		const scene = new Scene(new NullEngine());
+		const view = createHiveView(scene, layout, CITY_LOOK, false)!;
+		const drawn = view.meshes.filter((m) => m.name.startsWith('Hive flowers'));
+		const all = drawn.flatMap((m) =>
+			m.thinInstanceGetWorldMatrices().map((at) => {
+				const { x, z } = at.getTranslation();
+				return { far: fromHive(hive, { x, z }), size: Math.cbrt(at.determinant()) };
+			})
+		);
+		expect(all.length).toBe(2 * layout.flowers!.filter((p) => p.kind === 'hive').length);
+		for (const { far, size } of all) expect(size).toBeCloseTo(flowerSize(far), 3);
+		view.dispose();
 	});
 
 	it('draws its chamber in two draws and few triangles, and only for who can see in (#4367)', () => {

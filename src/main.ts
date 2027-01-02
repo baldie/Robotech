@@ -7972,10 +7972,14 @@ engine.runRenderLoop(() => {
 			ended: audioEnded,
 			mia: run.death.mia !== null,
 			muted: soundtrack.isMuted(),
-			duck: soundtrack.soundMuted() ? 1 : under
+			duck: soundtrack.soundMuted() ? 1 : under,
+			hive: { ...musicDirector.hive(), playing: soundtrack.playing() }
 		});
 		// The soundtrack dips under it, under Minmei's song near the stereo and under the Regis (#4164): one call a frame for all.
-		soundtrack.duck(Math.min(musicDuck(cassetteHeard), under), musicDuck(heard));
+		soundtrack.duck(
+			Math.min(musicDuck(cassetteHeard), under),
+			Math.min(musicDuck(heard), hallucinationAudio.leaves())
+		);
 		// Real time, paused or not: a fade never hangs half done behind the menu (#4101).
 		soundtrack.frame(Math.min(100, engine.getDeltaTime()));
 	}

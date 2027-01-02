@@ -68,6 +68,8 @@ export interface Music {
 	mia(down: boolean): void;
 	/** Once a frame, paused or not: moves the fades and the quiet interval on (#4101). */
 	frame(dtMs: number): void;
+	/** Whether a track is playing that is not on its way out (#4520). */
+	playing(): boolean;
 	/** Whether the player has muted music (#3713). */
 	isMuted(): boolean;
 	/** Whether the player has muted every other sound (#4164): a voice nobody hears hushes nothing. */
@@ -473,6 +475,7 @@ export function startMusic(
 		setOverride,
 		mia,
 		frame,
+		playing: () => live() && currentVoice(mix) !== null,
 		isMuted: () => mutes.music,
 		soundMuted: () => mutes.sound
 	};
