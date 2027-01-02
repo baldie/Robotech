@@ -62,6 +62,19 @@ const SCREENS: Screen[] = [
 		tabRoot: '#intro'
 	},
 	{
+		name: 'top scores',
+		about: 'The title with Top scores open on the right (#4496)',
+		query: '',
+		reach: async (page) => {
+			await page.waitForSelector('#mp-new:not([disabled])', { timeout: 90_000 });
+			await page.locator('#title-scores-btn').click();
+			await page.waitForSelector('#title-scores:not([hidden]) .title-scores-list li', {
+				timeout: 10_000
+			});
+		},
+		tabRoot: '#intro'
+	},
+	{
 		name: 'new server',
 		about: 'City or Earth for a new multiplayer server (#4495)',
 		query: '',

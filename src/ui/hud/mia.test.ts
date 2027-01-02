@@ -83,9 +83,10 @@ describe('the MIA screen hides the HUD (#1286)', () => {
 						'end-run',
 						'skip-opening',
 						'leave-world',
-						// The title's (#4495), gone before any run.
+						// The title's (#4495, #4496), gone before any run.
 						'campaign',
-						'mp-new'
+						'mp-new',
+						'title-scores-btn'
 					].includes(id!)
 			);
 		const hud = [

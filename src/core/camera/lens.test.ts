@@ -3,8 +3,8 @@ import { begin, openingOf, rulesAt, turned, until } from '../earth/opening.check
 import { openingView } from '../earth/opening';
 import { SHOULDER } from '../onfoot/camera';
 import { CAMERA_NEAR } from '../sdf1';
-import { FOOT_NEAR } from './hull';
-import { lensNear } from './lens';
+import { FOOT_NEAR, HOLD_CLEARANCE } from './hull';
+import { holdClearance, isFootPose, lensNear } from './lens';
 
 describe('how near the lens draws (#4331)', () => {
 	it('is a cut’s own while it plays, then that of whoever the eye is back with', () => {
@@ -31,5 +31,25 @@ describe('how near the lens draws (#4331)', () => {
 		const town = until(ride, (r) => !r.opening, 60 * 60, rules).at(-1)!.run;
 		expect(town.foot).toBeTruthy();
 		expect(near(town)).toBe(FOOT_NEAR);
+	});
+
+	it('uses the watched teammate body for near clip and hold clearance (#4565)', () => {
+		const pilot = { body: 'pilot' as const };
+		const car = { body: 'pilot' as const, car: { key: 1 } };
+		const craft = { body: 'craft' as const };
+
+		expect(isFootPose(pilot)).toBe(true);
+		expect(isFootPose(car)).toBe(true);
+		expect(isFootPose(craft)).toBe(false);
+		expect(isFootPose(null)).toBe(false);
+		expect(isFootPose(undefined)).toBe(false);
+
+		expect(lensNear(null, isFootPose(pilot))).toBe(FOOT_NEAR);
+		expect(lensNear(null, isFootPose(car))).toBe(FOOT_NEAR);
+		expect(lensNear(null, isFootPose(craft))).toBe(CAMERA_NEAR);
+
+		expect(holdClearance(isFootPose(pilot))).toBe(HOLD_CLEARANCE.foot);
+		expect(holdClearance(isFootPose(car))).toBe(HOLD_CLEARANCE.foot);
+		expect(holdClearance(isFootPose(craft))).toBe(HOLD_CLEARANCE.craft);
 	});
 });

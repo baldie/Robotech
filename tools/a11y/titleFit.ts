@@ -18,8 +18,8 @@ const SIZES = [
 	[1920, 1080]
 ] as const;
 
-/** Which of the two are off the screen or under something, in words. */
-const COVERED = `['#campaign', '#mp-new'].flatMap((id) => {
+/** Which of the title's primary buttons are off the screen or under something, in words. */
+const COVERED = `['#campaign', '#mp-new', '#title-scores-btn'].flatMap((id) => {
 	const button = document.querySelector(id);
 	const { left, top, right, bottom } = button.getBoundingClientRect();
 	if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) return [id + ' is off the screen'];

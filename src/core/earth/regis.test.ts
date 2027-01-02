@@ -6,7 +6,16 @@ import type { Vec3 } from '../math';
 import { applyHit, type Run, type RunRules } from '../run';
 import { enforcerAt } from './enforcer';
 import type { Told } from './invidOrders';
-import { busy, chosen, QUIET, REGIS, spoken, type Regis, type RegisHears } from './regis';
+import {
+	busy,
+	chosen,
+	QUIET,
+	REGIS,
+	spoken,
+	type Regis,
+	type RegisHears,
+	type RegisPace
+} from './regis';
 import { handRules, play, stageOf, start, world } from './regis.checks';
 import { cueOf } from './regisLines';
 import { royalAt } from './royal';
@@ -366,4 +375,456 @@ it('she is in one at a time, with a quiet spell between, and the same seed and i
 	const again = busyTown(rules, ticks);
 	expect(again.said).toEqual(got.said);
 	expect(JSON.stringify(again.run.regis)).toBe(JSON.stringify(got.run.regis));
+});
+
+describe('Flowers of Life two-second stationary requirement (#4528)', () => {
+	const flowers = world.layout.flowers!;
+	const patch = flowers[0]!;
+	const spot = (dx = 0, dz = 0, y = 0): Vec3 => ({ x: patch.x + dx, y, z: patch.z + dz });
+	const outside = at(patch.x + 12, patch.z);
+	const watcher = scout(1, patch.x - 12, patch.z);
+	const seesAt = (p: Vec3): Scout => ({
+		...watcher,
+		alert: { ...watcher.alert, state: 'spotted', at: p, sees: true }
+	});
+	const clipOf = (s: { readonly moment: Parameters<typeof cueOf>[0]; readonly line: number }) =>
+		cueOf(s.moment).lines[s.line]!.clip;
+	/** Step `spoken` one tick with only `regis_flower_2` eligible (`shelter` absent and `regis_flower_3` last spoken). */
+	const tickFlower = (regis: Regis, wasPos: Vec3, nowPos: Vec3, wasSeen: boolean, nowSeen = true) =>
+		spoken(
+			{ ...regis, speaks: null, quietMs: 0, restMs: 0, museMs: 60_000 },
+			{
+				was: [wasSeen ? seesAt(wasPos) : watcher],
+				now: [nowSeen ? seesAt(nowPos) : watcher],
+				down: [],
+				ears: [nowPos],
+				wasEars: [wasPos],
+				wave: { ...WAVE, index: -1 },
+				layout: world.layout
+			}
+		);
+	const onlyFlower2Ready = (): Regis => ({
+		...ready,
+		museMs: 60_000,
+		lastClip: 'regis_flower_3'
+	});
+
+	it('never triggers while passing through or creeping across Flowers of Life', () => {
+		let regis = onlyFlower2Ready();
+		let prev = outside;
+		const clips: string[] = [];
+		// Walk continuously across the patch for > 3 seconds.
+		for (let t = 0; t < 220; t++) {
+			const next = spot(-2.5 + t * 0.025, 0);
+			const out = tickFlower(regis, prev, next, t > 0);
+			for (const s of out.said) if (s.kind === 'starts') clips.push(clipOf(s));
+			regis = out.regis;
+			prev = next;
+		}
+		expect(clips).not.toContain('regis_flower_2');
+
+		// Slow creep (0.5 mm/tick = 3 cm/s) also exceeds the stop anchor tolerance and resets.
+		regis = onlyFlower2Ready();
+		prev = spot(0, 0);
+		for (let t = 0; t < 200; t++) {
+			const next = spot((t + 1) * 0.0005, 0);
+			const out = tickFlower(regis, prev, next, true);
+			for (const s of out.said) if (s.kind === 'starts') clips.push(clipOf(s));
+			regis = out.regis;
+			prev = next;
+		}
+		expect(clips).not.toContain('regis_flower_2');
+	});
+
+	it('cannot trigger after stopping for exactly two seconds, and triggers strictly after two seconds', () => {
+		let regis = onlyFlower2Ready();
+		const here = spot(0, 0);
+		// Enter on tick 0 (moved into the patch: 0 ms stationary).
+		let out = tickFlower(regis, outside, here, false, true);
+		expect(out.said.filter((s) => s.kind === 'starts').map(clipOf)).not.toContain('regis_flower_2');
+		regis = out.regis;
+
+		// Stand stationary for exactly 120 ticks (120 * STEP_MS = 2000.0 ms).
+		for (let t = 0; t < 120; t++) {
+			out = tickFlower(regis, here, here, true, true);
+			expect(
+				out.said.filter((s) => s.kind === 'starts').map(clipOf),
+				`stationary tick ${t + 1}`
+			).not.toContain('regis_flower_2');
+			regis = out.regis;
+		}
+
+		// Moving on tick 121 resets the timer and prevents triggering.
+		const moved = tickFlower(regis, here, spot(0.2, 0), true, true);
+		expect(moved.said.filter((s) => s.kind === 'starts').map(clipOf)).not.toContain(
+			'regis_flower_2'
+		);
+
+		// Staying stationary one more tick (121 ticks = 2016.67 ms > 2000 ms) allows it.
+		const pastTwo = tickFlower(regis, here, here, true, true);
+		expect(pastTwo.said.filter((s) => s.kind === 'starts').map(clipOf)).toContain('regis_flower_2');
+	});
+
+	it('resets when moving inside the flowers or leaving, so several shorter stops cannot trigger it', () => {
+		let regis = onlyFlower2Ready();
+		const clips: string[] = [];
+		const record = (out: ReturnType<typeof tickFlower>) => {
+			for (const s of out.said) if (s.kind === 'starts') clips.push(clipOf(s));
+			regis = out.regis;
+		};
+
+		// Three 1.5 s stops separated by small movements inside the same patch.
+		let here = spot(0, 0);
+		record(tickFlower(regis, outside, here, false, true));
+		for (let stop = 0; stop < 3; stop++) {
+			for (let t = 0; t < 90; t++) record(tickFlower(regis, here, here, true, true));
+			const shifted = spot((stop + 1) * 0.25, 0);
+			record(tickFlower(regis, here, shifted, true, true));
+			here = shifted;
+		}
+		expect(clips).not.toContain('regis_flower_2');
+
+		// Two 1.5 s stops at the exact same spot separated by leaving and re-entering the patch.
+		regis = onlyFlower2Ready();
+		here = spot(0, 0);
+		record(tickFlower(regis, outside, here, false, true));
+		for (let t = 0; t < 90; t++) record(tickFlower(regis, here, here, true, true));
+		record(tickFlower(regis, here, outside, true, true));
+		record(tickFlower(regis, outside, here, true, true));
+		for (let t = 0; t < 90; t++) record(tickFlower(regis, here, here, true, true));
+		expect(clips).not.toContain('regis_flower_2');
+	});
+
+	it('requires the seen player to be the one stationary in flowers (co-op) and cancels if they move while waiting', () => {
+		const otherPatch = flowers[1]!;
+		const pA: Vec3 = { x: otherPatch.x, y: 0, z: otherPatch.z };
+		const pB = spot(0, 0);
+		let regis = onlyFlower2Ready();
+		// Player A stands stationary in patch 1 (unseen) for 2.5 s while Player B is outside.
+		for (let t = 0; t < 150; t++) {
+			regis = spoken(
+				{ ...regis, speaks: null, quietMs: 0, restMs: 0, museMs: 60_000 },
+				{
+					was: [watcher],
+					now: [watcher],
+					down: [],
+					ears: [pA, outside],
+					wasEars: [pA, outside],
+					wave: { ...WAVE, index: -1 },
+					layout: world.layout
+				}
+			).regis;
+		}
+		// Player B steps into patch 0 and is seen: Player A's stationary time must not trigger for Player B.
+		const entered = spoken(
+			{ ...regis, speaks: null, quietMs: 0, restMs: 0, museMs: 60_000 },
+			{
+				was: [watcher],
+				now: [seesAt(pB)],
+				down: [],
+				ears: [pA, pB],
+				wasEars: [pA],
+				wave: { ...WAVE, index: -1 },
+				layout: world.layout
+			}
+		);
+		expect(entered.said.filter((s) => s.kind === 'starts').map(clipOf)).not.toContain(
+			'regis_flower_2'
+		);
+		// With `wasEars` carrying only seat 0 (as `stepWorld` passes), seat 1 still tracks stationary time cleanly.
+		let coop = entered.regis;
+		for (let t = 0; t < 120; t++) {
+			const out = spoken(
+				{ ...coop, speaks: null, quietMs: 0, restMs: 0, museMs: 60_000 },
+				{
+					was: [seesAt(pB)],
+					now: [seesAt(pB)],
+					down: [],
+					ears: [pA, pB],
+					wasEars: [pA],
+					wave: { ...WAVE, index: -1 },
+					layout: world.layout
+				}
+			);
+			expect(out.said.filter((s) => s.kind === 'starts').map(clipOf)).not.toContain(
+				'regis_flower_2'
+			);
+			coop = out.regis;
+		}
+		const coopPastTwo = spoken(
+			{ ...coop, speaks: null, quietMs: 0, restMs: 0, museMs: 60_000 },
+			{
+				was: [seesAt(pB)],
+				now: [seesAt(pB)],
+				down: [],
+				ears: [pA, pB],
+				wasEars: [pA],
+				wave: { ...WAVE, index: -1 },
+				layout: world.layout
+			}
+		);
+		expect(coopPastTwo.said.filter((s) => s.kind === 'starts').map(clipOf)).toContain(
+			'regis_flower_2'
+		);
+
+		// If the player moves while Regis waits for a busy host, regis_flower_2 no longer fires.
+		const busySoldier = {
+			...soldier(2, patch.x - 12, patch.z),
+			soldier: {
+				...soldier(2, patch.x - 12, patch.z).soldier!,
+				point: { phase: 'raise' as const, ms: 0, at: pB }
+			}
+		};
+		const freeSoldier = soldier(2, patch.x - 12, patch.z);
+		let r2 = onlyFlower2Ready();
+		for (let t = 0; t < 121; t++) {
+			r2 = spoken(
+				{ ...r2, speaks: null, quietMs: 0, restMs: 0, museMs: 60_000 },
+				{
+					was: [
+						{
+							...busySoldier,
+							alert: { ...busySoldier.alert, state: 'spotted', at: pB, sees: true }
+						}
+					],
+					now: [
+						{
+							...busySoldier,
+							alert: { ...busySoldier.alert, state: 'spotted', at: pB, sees: true }
+						}
+					],
+					down: [],
+					ears: [pB],
+					wasEars: [pB],
+					wave: { ...WAVE, index: -1 },
+					layout: world.layout
+				}
+			).regis;
+		}
+		expect(r2.waits.some((w) => w.moment === 'flowers')).toBe(true);
+		const movedAway = spoken(r2, {
+			was: [
+				{ ...freeSoldier, alert: { ...freeSoldier.alert, state: 'spotted', at: pB, sees: true } }
+			],
+			now: [
+				{
+					...freeSoldier,
+					alert: { ...freeSoldier.alert, state: 'spotted', at: spot(0.5, 0), sees: true }
+				}
+			],
+			down: [],
+			ears: [spot(0.5, 0)],
+			wasEars: [pB],
+			wave: { ...WAVE, index: -1 },
+			layout: world.layout
+		});
+		expect(movedAway.said.filter((s) => s.kind === 'starts').map(clipOf)).not.toContain(
+			'regis_flower_2'
+		);
+	});
+});
+
+describe('no consecutive Regis line repeats (#4528)', () => {
+	const clipOf = (s: { readonly moment: Parameters<typeof cueOf>[0]; readonly line: number }) =>
+		cueOf(s.moment).lines[s.line]!.clip;
+
+	it('skips a repeat when the last spoken line is the only valid choice, and allows it again after another line', () => {
+		const a = scout(1);
+		const big = hears({ was: [a], now: [a], down: [{ at: PLAYER, kind: 'enforcer' }] });
+		const first = spoken(ready, big);
+		expect(first.said).toMatchObject([{ kind: 'starts', moment: 'bigDown' }]);
+		expect(first.regis.lastClip).toBe('regis_loss_5');
+
+		// Immediate second bigDown with no intervening line: skipped.
+		const afterFirst: Regis = { ...first.regis, speaks: null, quietMs: 0, restMs: 0 };
+		const repeat = spoken(afterFirst, big);
+		expect(repeat.said).toEqual([]);
+
+		// Same for other single-choice cues: torn, decoy, trooper.
+		const tornH = hears({ was: [a], now: [a], torn: PLAYER });
+		const t1 = spoken(ready, tornH);
+		expect(t1.said).toMatchObject([{ kind: 'starts', moment: 'torn' }]);
+		expect(spoken({ ...t1.regis, speaks: null, quietMs: 0, restMs: 0 }, tornH).said).toEqual([]);
+
+		// Once any other line speaks, bigDown is valid again.
+		const other = spoken(afterFirst, hears({ was: [a], now: [sees(a)] }));
+		expect(other.said).toMatchObject([{ kind: 'starts', moment: 'spotted' }]);
+		const again = spoken({ ...other.regis, speaks: null, quietMs: 0, restMs: 0 }, big);
+		expect(again.said).toMatchObject([{ kind: 'starts', moment: 'bigDown' }]);
+	});
+
+	it('falls back to another waiting trigger when the highest-priority trigger would repeat lastClip', () => {
+		const a = scout(1);
+		// bigDown has higher priority than spotted, but regis_loss_5 was just spoken.
+		const both = hears({
+			was: [a],
+			now: [sees(a)],
+			down: [{ at: PLAYER, kind: 'enforcer' }]
+		});
+		const out = spoken({ ...ready, lastClip: 'regis_loss_5' }, both);
+		expect(out.said).toMatchObject([{ kind: 'starts', moment: 'spotted' }]);
+		expect(clipOf(out.said[0]!)).not.toBe('regis_loss_5');
+	});
+
+	it('never plays the same line twice in a row across any trigger, including after a cut or opening order', () => {
+		const a = scout(1);
+		// Opening SEARCH_ORDER sets lastClip to regis_lost_2; immediate 'lost' must never pick regis_lost_2.
+		const lostH = hears({ was: [sees(a)], now: [a] });
+		for (let seed = 1; seed <= 40; seed++) {
+			const out = spoken(
+				{ ...ready, lastClip: 'regis_lost_2' },
+				{ ...lostH, wave: { ...WAVE, index: -1, seed } }
+			);
+			expect(out.said).toMatchObject([{ kind: 'starts', moment: 'lost' }]);
+			expect(clipOf(out.said[0]!)).not.toBe('regis_lost_2');
+		}
+		// A line cut short still prevents immediate repeat.
+		const cutRegis: Regis = {
+			...ready,
+			speaks: { who: 1, moment: 'bigDown', line: 0, at: PLAYER, ms: 100, lastsMs: 946 }
+		};
+		const ended = spoken(
+			cutRegis,
+			hears({ was: [{ ...a, knocked: { vx: 1, vz: 0, ms: 200 } }], now: [a] })
+		);
+		expect(ended.regis.lastClip).toBe('regis_loss_5');
+		const next = spoken(
+			{ ...ended.regis, quietMs: 0, restMs: 0 },
+			hears({ was: [a], now: [a], down: [{ at: PLAYER, kind: 'enforcer' }] })
+		);
+		expect(next.said).toEqual([]);
+	});
+});
+
+describe('Regis speech frequency reduction (~15%) and scripted cues (#4528)', () => {
+	const BEFORE_4528: RegisPace = {
+		quietMs: [25_000, 45_000],
+		restMs: 10_000,
+		museMs: 3000,
+		firstMs: 15_000,
+		goneMs: 60_000
+	};
+
+	it('reduces overall spoken line counts by approximately 15% over equivalent play sessions with zero consecutive repeats', () => {
+		const a0 = scout(1, -20, 0);
+		const b0 = soldier(2, -25, 5);
+		const c0 = enforcer(3, -30, -5);
+		const hunts = (s: Scout): Scout => ({
+			...s,
+			alert: { ...s.alert, state: 'heard', at: PLAYER }
+		});
+		const claws = (s: Scout): Scout => ({ ...s, claw: { phase: 'raise', ms: 0 } });
+		const profiles = ['exploration', 'balanced', 'skirmish', 'heavy'] as const;
+		const seeds = [1, 2, 3, 4, 5, 6];
+		const ticks = 6 * 60 * 60; // 6 minutes per session, 24 equivalent sessions total
+
+		let beforeTotal = 0;
+		let afterTotal = 0;
+		let consecutiveRepeats = 0;
+
+		for (const profile of profiles) {
+			for (const seed of seeds) {
+				const rng = seeded(seed * 7919 + profiles.indexOf(profile) * 97 + 13);
+				let oldR: Regis = {
+					...QUIET,
+					quietMs: BEFORE_4528.firstMs,
+					restMs: BEFORE_4528.firstMs,
+					museMs: BEFORE_4528.museMs
+				};
+				let newR: Regis = QUIET;
+				let was = [a0, b0, c0];
+				let state: 'idle' | 'search' | 'spotted' = 'idle';
+				let nextStateTick = Math.floor(rng() * 60 * 15);
+				let nextKillTick = Math.floor((15 + rng() * 35) * 60);
+				let nextWaveTick = 60 * 90;
+				let waveIdx = 0;
+				let lastNewClip: string | null = null;
+
+				for (let t = 0; t < ticks; t++) {
+					if (t >= nextStateTick) {
+						const r = rng();
+						if (profile === 'exploration') {
+							state = r < 0.45 ? 'idle' : r < 0.85 ? 'search' : 'spotted';
+							nextStateTick = t + Math.floor((10 + rng() * 25) * 60);
+						} else if (profile === 'balanced') {
+							state = r < 0.2 ? 'idle' : r < 0.5 ? 'search' : 'spotted';
+							nextStateTick = t + Math.floor((8 + rng() * 20) * 60);
+						} else if (profile === 'skirmish') {
+							state = r < 0.1 ? 'idle' : r < 0.35 ? 'search' : 'spotted';
+							nextStateTick = t + Math.floor((5 + rng() * 14) * 60);
+						} else {
+							state = state === 'spotted' ? 'search' : 'spotted';
+							nextStateTick = t + Math.floor((4 + rng() * 10) * 60);
+						}
+					}
+					if (t >= nextWaveTick) {
+						waveIdx++;
+						nextWaveTick = t + Math.floor((75 + rng() * 30) * 60);
+					}
+					let down: RegisHears['down'] = [];
+					if (t >= nextKillTick) {
+						if (profile !== 'exploration')
+							down = [{ at: PLAYER, kind: rng() < 0.2 ? 'enforcer' : 'scout' }];
+						const gap =
+							profile === 'heavy'
+								? 8 + rng() * 12
+								: profile === 'skirmish'
+									? 14 + rng() * 20
+									: 20 + rng() * 30;
+						nextKillTick = t + Math.floor(gap * 60);
+					}
+					let now = [a0, b0, c0];
+					if (state === 'search') now = [hunts(a0), hunts(b0), c0];
+					else if (state === 'spotted')
+						now = [rng() < 0.015 ? claws(sees(a0)) : sees(a0), sees(b0), c0];
+
+					const h: RegisHears = {
+						was,
+						now,
+						down,
+						ears: [PLAYER],
+						wasEars: [PLAYER],
+						wave: { index: waveIdx, fighting: true, seed },
+						layout: world.layout
+					};
+					const o = spoken(oldR, h, BEFORE_4528);
+					for (const s of o.said) if (s.kind === 'starts') beforeTotal++;
+					oldR = o.regis;
+
+					const n = spoken(newR, h, REGIS);
+					for (const s of n.said) {
+						if (s.kind === 'starts') {
+							afterTotal++;
+							const clip = cueOf(s.moment).lines[s.line]!.clip;
+							if (clip === lastNewClip) consecutiveRepeats++;
+							lastNewClip = clip;
+						}
+					}
+					newR = n.regis;
+					was = now;
+				}
+			}
+		}
+
+		const reduction = (beforeTotal - afterTotal) / beforeTotal;
+		expect(consecutiveRepeats).toBe(0);
+		expect(reduction).toBeGreaterThanOrEqual(0.12);
+		expect(reduction).toBeLessThanOrEqual(0.18);
+	});
+
+	it('preserves immediate fallen cue during normal restMs', () => {
+		const a = scout(1);
+		const fallen = hears({
+			was: [a],
+			now: [a],
+			quarry: { at: PLAYER, hurt: [0.5, 1], fallen: true, alone: true, machine: () => null }
+		});
+		// During normal restMs she still speaks immediately when the player falls.
+		expect(saidOf({ ...ready, restMs: REGIS.restMs }, fallen)).toMatchObject({
+			kind: 'starts',
+			moment: 'fallen'
+		});
+		// Only her goneMs (host shot down) silences it.
+		expect(saidOf({ ...ready, restMs: REGIS.goneMs }, fallen)).toBeUndefined();
+	});
 });
