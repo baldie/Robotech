@@ -3,7 +3,7 @@
  * session, in localStorage, so a tab closed without warning loses at most the
  * time since the last copy. Every failure is silent: play carries on.
  */
-import { isPart, type TimingsPart } from '../core/timings/part';
+import { isPart, type Stretch, type TimingsPart } from '../core/timings/part';
 import { TIMINGS_QUEUE_KEY, TIMINGS_SENT_KEY, type TimingsStore } from '../core/timings/switch';
 
 export const QUEUE = {
@@ -24,6 +24,20 @@ export interface TimingsQueue {
 	/** Drops everything, and whatever is on its way. */
 	stop(): void;
 	readonly waiting: number;
+}
+
+/**
+ * The part as a relay from before `chip` (#4561) takes it. The relay follows the page (#2602), so
+ * for some minutes after a release, or longer if its deploy fails, it holds a part to an older list.
+ */
+function forOlderRelay(part: TimingsPart): TimingsPart | null {
+	if (part.stretches.every((s) => s.chip === undefined)) return null;
+	const stretches = part.stretches.map((s) => {
+		const rest: { -readonly [K in keyof Stretch]: Stretch[K] } = { ...s };
+		delete rest.chip;
+		return rest;
+	});
+	return { ...part, stretches };
 }
 
 const same = (a: TimingsPart, b: TimingsPart) => a.id === b.id && a.part === b.part;
@@ -106,8 +120,12 @@ export function createTimingsQueue(options: {
 						} catch {
 							// The menu says an older day.
 						}
-					} else if (HOPELESS.includes(status)) drop(part);
-					else return;
+					} else if (HOPELESS.includes(status)) {
+						// Kept so on the device too: if the page closes first, the next visit sends it.
+						const older = forOlderRelay(part);
+						if (older) write(read().map((p) => (same(p, part) ? older : p)));
+						else drop(part);
+					} else return;
 				}
 			} catch {
 				// Offline, or called off: what waits goes next time.

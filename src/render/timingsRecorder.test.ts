@@ -225,6 +225,13 @@ describe('the session recorder (#3864)', () => {
 		expect(runs).toBeGreaterThanOrEqual(9);
 		expect(runs).toBeLessThanOrEqual(10);
 		const before = runs;
+		// Asked for, then paused before it was run: not behind the menu.
+		for (let i = 0; i < 70 && !r.wantsChip; i++) r.frame(SMOOTH, 8, 6, NO_GPU);
+		expect(r.wantsChip).toBe(true);
+		r.idle = true;
+		expect(r.wantsChip).toBe(false);
+		r.idle = false;
+		r.chip(0.3);
 		r.idle = true;
 		playTimed(5);
 		r.idle = false;

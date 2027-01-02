@@ -139,12 +139,14 @@ describe('sending a session (#3864)', () => {
 	});
 
 	it('refused without the chip too, it is dropped: nothing is asked for ever (#4561)', async () => {
-		const s = setup(400);
-		const q = s.make();
-		q.keep(part({ stretches: [Object.assign({ ...part().stretches[0]! }, { chip: 0.31 })] }));
-		await q.send();
-		expect(s.fetch).toHaveBeenCalledTimes(2);
-		expect(q.waiting).toBe(0);
+		for (const status of [400, 413]) {
+			const s = setup(status);
+			const q = s.make();
+			q.keep(part({ stretches: [Object.assign({ ...part().stretches[0]! }, { chip: 0.31 })] }));
+			await q.send();
+			expect(s.fetch).toHaveBeenCalledTimes(2);
+			expect(q.waiting).toBe(0);
+		}
 	});
 
 	it('a full, blocked or broken store on the device loses the part and nothing else', async () => {
