@@ -93,7 +93,7 @@ describe('a mine and the armour’s missiles (#3318)', () => {
 		const x = run.drive!.x + 30;
 		const { world } = townOf(5, '&saddlegun=off');
 		const scout = { ...scoutAt(world, { x, z: 0 }, -Math.PI / 2), id: 1 };
-		const mine = { x: x + MINE.near + 0.4, y: 0, z: 0 };
+		const mine = { x: x + MINE.near + 0.05, y: 0, z: 0 };
 		const steps = fired(mined({ ...run, scouts: [scout] }, mine));
 		const hit = reached(steps, mine)!;
 		expect(burstsOf([hit]).every((b) => b.onTarget)).toBe(true);

@@ -73,3 +73,39 @@ it('a reset clears the sky', () => {
 	view.frame(null, 1, STEP, eye, pixel);
 	expect(visible('missile heads')).toBe(false);
 });
+
+it('gives each missile a body ahead of its star with a bright red cap at the front of it (#4532)', () => {
+	const view = createMissileView(scene);
+	const state = createMissiles();
+	stepMissiles(state, true, true, craft, world, STEP);
+	for (let i = 0; i < 20; i++) stepMissiles(state, false, true, craft, world, STEP);
+	view.frame(state, 1, STEP, eye, pixel);
+	const heads = mesh('missile heads');
+	const at = heads.getVerticesData(VertexBuffer.PositionKind)!;
+	const paint = heads.getVerticesData(VertexBuffer.ColorKind)!;
+	const m = state.slots[0] as Missile;
+	const speed = Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z);
+	/** How far ahead of core's missile each red point near it is, and each pale one. */
+	const red: number[] = [];
+	const pale: number[] = [];
+	for (let v = 0; v < at.length / 3; v++) {
+		const off = [0, 1, 2].map(
+			(c) => at[v * 3 + c]! - [m.position.x, m.position.y, m.position.z][c]!
+		);
+		if (Math.hypot(...off) > 6 || Math.hypot(...off) < 1) continue;
+		const ahead =
+			(off[0]! * m.velocity.x + off[1]! * m.velocity.y + off[2]! * m.velocity.z) / speed;
+		const [r, g, b] = [paint[v * 3]!, paint[v * 3 + 1]!, paint[v * 3 + 2]!];
+		if (r > 0.7 && g < 0.1 && b < 0.1) red.push(ahead);
+		else if (b > 0.7) pale.push(ahead);
+	}
+	expect(red.length).toBeGreaterThan(6);
+	expect(Math.max(...red)).toBeCloseTo(MISSILE_LOOK.body.long, 1);
+	expect(Math.min(...red)).toBeGreaterThanOrEqual(Math.max(0, ...pale) - 1e-3);
+	// Two meshes still, whatever flies.
+	expect(scene.meshes).toHaveLength(2);
+	// Gone with its missile.
+	for (const s of state.slots as readonly Missile[]) s.live = false;
+	view.frame(state, 1, STEP, eye, pixel);
+	expect(heads.isEnabled(false)).toBe(false);
+});

@@ -180,6 +180,63 @@ describe('the salvo (#221)', () => {
 		expect(off).toBeGreaterThan(10);
 	});
 
+	/** A whole salvo from `state` at `world`, and every spot each missile was at, by slot. */
+	const flown = (world: MissileWorld) => {
+		const state = createMissiles();
+		if (world.target) lockOn(state, world);
+		const paths = new Map<number, Missile['position'][]>();
+		let hits = 0;
+		for (let i = 0; i < 400; i++) {
+			hits += stepMissiles(state, i === 0, true, craft, world, STEP).hits;
+			state.slots.forEach((m, k) => {
+				if (m.live) paths.set(k, [...(paths.get(k) ?? []), { ...m.position }]);
+			});
+		}
+		return { paths: [...paths.values()], hits };
+	};
+
+	it('fans out high, low and to both sides, crosses over, and comes back in on the target (#4532)', () => {
+		const { paths, hits } = flown(ahead(700));
+		expect(hits).toBe(MISSILE.salvo);
+		const widest = paths.map((p) =>
+			p.reduce((a, b) => (Math.hypot(b.x, b.y) > Math.hypot(a.x, a.y) ? b : a))
+		);
+		for (const w of widest) expect(Math.hypot(w.x, w.y)).toBeGreaterThan(25);
+		for (const way of [widest.map((w) => w.x), widest.map((w) => w.y)]) {
+			expect(Math.max(...way)).toBeGreaterThan(25);
+			expect(Math.min(...way)).toBeLessThan(-25);
+		}
+		for (const p of paths) expect(Math.hypot(p.at(-1)!.x, p.at(-1)!.y)).toBeLessThan(30);
+		const crosses = paths.filter((p) => p.some((a) => a.x > 4) && p.some((a) => a.x < -4));
+		expect(crosses.length).toBeGreaterThanOrEqual(MISSILE.salvo / 3);
+	});
+
+	it('close in it goes straighter and still lands every one, standing or breaking away (#4532)', () => {
+		for (const [z, speed] of [
+			[80, 0],
+			[150, 0],
+			[150, 100],
+			[300, 200]
+		] as const) {
+			const target = { x: 0, y: 0, z };
+			const state = createMissiles();
+			const world = { occluders: null, target };
+			lockOn(state, world);
+			let hits = 0;
+			for (let i = 0; i < 400; i++) {
+				target.x += (speed * STEP) / 1000;
+				hits += stepMissiles(state, i === 0, true, craft, world, STEP).hits;
+			}
+			expect(hits, `${z} m, ${speed} m/s`).toBe(MISSILE.salvo);
+		}
+	});
+
+	it('curls only as wide as the street lets it (#4532)', () => {
+		const walls = [-30, 30].map((x) => box({ x, y: 0, z: 400 }, { x: 5, y: 400, z: 390 }));
+		const { hits } = flown({ occluders: boxOccluders(walls), target: { x: 0, y: 0, z: 700 } });
+		expect(hits).toBe(MISSILE.salvo);
+	});
+
 	it('bursts on a building in the way', () => {
 		const state = createMissiles();
 		const wall = box({ x: 0, y: 0, z: 250 }, { x: 400, y: 400, z: 5 });

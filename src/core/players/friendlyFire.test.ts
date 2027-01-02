@@ -57,6 +57,9 @@ describe('a player’s fire and their teammates (#3033)', () => {
 				on: -1,
 				weaveRate: 0,
 				weavePhase: 0,
+				reach: 0,
+				arc: 0,
+				seen: null,
 				steps: 0
 			};
 			const craft = { ...from.craft, position: { ...at, x: at.x + shooterAway } };
