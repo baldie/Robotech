@@ -1,7 +1,7 @@
 // The inside of the Invid hive (#4367): its one chamber, grown and not built. From David's
 // nine pictures of hives in the show (Canon.md, "Inside a hive"): a web of ribs with light
 // behind the skin between them, hot pink low down and deep blue overhead; blue sparks where
-// the ribs meet; thick trunks up the wall; pods round its foot; comb-faced eyes in heavy lids
+// the ribs meet; thick trunks up the wall; pods round its foot (./hivePods); comb-faced eyes in heavy lids
 // by the ways out; a floor of glowing pools; and the core, a dark globe in a nest of orange
 // eggs, hung in the crown.
 //
@@ -20,8 +20,10 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';
 import { HIVE, wallAt, type Hive } from '../../core/earth/hive';
+import type { Pod } from '../../core/earth/hivePods';
 import { rgb, scaleRGB, type RGB, type V3 } from './geometry';
 import { HAZE_GLSL, HAZE_UNIFORMS, setHaze } from './haze';
+import { podHole } from './hivePods';
 import { clipped, LIP_IN, stepsOf, waysOf } from './hiveWays';
 import type { CityLook } from './looks';
 
@@ -39,9 +41,6 @@ export const CHAMBER_LOOK = {
 	/** The eyes by the ways out: their lids, and the comb in them. Nothing else in here is cyan. */
 	lid: rgb('#6352ac'),
 	comb: rgb('#28c8d8'),
-	/** The pods round its foot. */
-	pod: rgb('#7674e0'),
-	podDark: rgb('#0a0e30'),
 	/** The core overhead: its eggs, its globe, and the lights on it. */
 	egg: rgb('#ff8a3c'),
 	globe: rgb('#1c0e18'),
@@ -66,13 +65,14 @@ const SHAPE = {
 	trunk: 0.026,
 	trunks: 9,
 	tiers: [0.6, 1.02],
-	/** The core's reach, an eye's by each way in with how far aside and how high it is (m), and the pods'. */
+	/** The core's reach, an eye's by each way in with how far aside and how high it is (m). */
 	core: 0.2,
 	eyes: [
 		{ gap: 0, aside: 14.6, up: 6.6, r: 0.066 },
 		{ gap: 1, aside: 4.9, up: 3.2, r: 0.032 }
 	],
-	pods: { many: 70, up: 1.9, r: 0.034 },
+	/** A pod's (#4502, ./hivePods): its reach across, and how far off it the next patch's middle is, as a share of that. */
+	pods: { r: 0.075, clear: 2.2 },
 	/** From the middle of one pool on the floor to the next (m). */
 	pools: 6.8
 } as const;
@@ -154,11 +154,18 @@ interface Site {
 	/** How far off any other is at the least, for one with a shape of its own; and that shape's reach. */
 	readonly clear: number;
 	readonly r: number;
+	readonly pod?: Pod;
 }
 
 /** From the middle of the floor: `a` round, and as high up the wall as `up` is at `out` (m). In the sphere the patches are laid out on. */
 const toward = (a: number, up: number, out: number): V3 =>
 	unit([Math.sin(a), (up / out) * SHAPE.tall, Math.cos(a)]);
+
+/** ...and a spot on the wall, as that sphere has it. */
+const seenAt = (hive: Hive, [x, y, z]: V3): V3 => {
+	const d = unit([x - hive.x, y, z - hive.z]);
+	return unit([d[0], d[1] * SHAPE.tall, d[2]]);
+};
 
 /** Where each patch of the wall has its middle. */
 function sitesOf(hive: Hive, rnd: () => number): Site[] {
@@ -178,20 +185,11 @@ function sitesOf(hive: Hive, rnd: () => number): Site[] {
 			const d = s.clear ? s.clear + extra : from;
 			return 2 - 2 * dot(at, s.at) >= d * d;
 		});
-	const { many, up, r } = SHAPE.pods;
-	const pods: Site[] = [];
-	for (let k = 0; k < many; k++) {
-		const a = hive.turn + ((k + 0.5) / many) * 2 * Math.PI;
-		// None where a way in is, or its lip.
-		const clear = HIVE.doors.every(({ gap, outline }) => {
-			const off = a - hive.gaps[gap]!;
-			const by = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
-			return by > (outline.at(-1)![0] + 2.9) / reach;
-		});
-		const at = toward(a, up, reach);
-		if (clear && far(at, 0, r)) pods.push({ at, kind: 'pod', clear: 2.3 * r, r });
+	const { r, clear } = SHAPE.pods;
+	for (const pod of hive.pods) {
+		const at = seenAt(hive, [pod.at.x, pod.at.y, pod.at.z]);
+		sites.push({ at, kind: 'pod', clear: clear * r, r, pod });
 	}
-	sites.push(...pods);
 	for (let k = 0; k < 4000; k++) {
 		const y = rnd();
 		const a = rnd() * 2 * Math.PI;
@@ -201,6 +199,18 @@ function sitesOf(hive: Hive, rnd: () => number): Site[] {
 		if (far(at, from)) sites.push({ at, kind: 'skin', clear: 0, r: 0 });
 	}
 	return sites;
+}
+
+/** Where `ring`, about the middle, is met the way `d` looks from there. */
+function onRing(ring: readonly Flat[], d: Flat): Flat {
+	for (let k = 0; k < ring.length; k++) {
+		const [p, q] = [ring[k]!, ring[(k + 1) % ring.length]!];
+		const [a, b] = [d[0] * p[1] - d[1] * p[0], d[0] * q[1] - d[1] * q[0]];
+		if (a * b > 0 || a === b) continue;
+		const at = lerp(p, q, a / (a - b));
+		if (at[0] * d[0] + at[1] * d[1] > 0) return at;
+	}
+	return d;
 }
 
 /** What is nearer `i` of `sites` than any other, over the floor: on the flat that touches the sphere at it. */
@@ -346,7 +356,7 @@ function wallShape(hive: Hive): Lit {
 		};
 		const tone = (k: number) => (thick[k] ? L.trunk : L.rib);
 		const own = site.kind !== 'skin';
-		const around = site.kind === 'pod' ? 12 : 20;
+		const around = 20;
 		/** How much nearer the middle the edge's inner side is, as a share. */
 		const share = ring.map((e, k) => {
 			const [p, q] = [points[k]!, points[(k + 1) % n]!];
@@ -356,8 +366,17 @@ function wallShape(hive: Hive): Lit {
 			return Math.min(0.5, wide / Math.max(off, 1e-4));
 		});
 		const shrunk = (q: Flat, k: number): Flat => [q[0] * k, q[1] * k];
+		/** Where the ribs end under a pod's rim. */
+		const hole =
+			site.pod &&
+			podHole(site.pod).map((p): Flat => {
+				const d = seenAt(hive, p);
+				const k = 1 / dot(d, s);
+				return [dot(d, t) * k, dot(d, b) * k];
+			});
 		const round = (q: Flat): Flat => {
 			const l = Math.hypot(...q) || 1;
+			if (hole) return onRing(hole, [q[0] / l, q[1] / l]);
 			return [(q[0] / l) * site.r, (q[1] / l) * site.r];
 		};
 		const up = on(s, 0).p[1] / top;
@@ -375,7 +394,7 @@ function wallShape(hive: Hive): Lit {
 			const crest = (q: Flat, w: number) => corner(q, thick[w] ? -0.2 : -0.12, paint(tone(w)), 0);
 			const inner = (q: Flat, w: number, dark = 1) => {
 				// Tucked behind the edge of a shape of its own.
-				const at = own ? shrunk(round(q), 0.93) : shrunk(q, 1 - share[w]!);
+				const at = own ? shrunk(round(q), hole ? 1 : 0.93) : shrunk(q, 1 - share[w]!);
 				return {
 					at,
 					v: corner(
@@ -475,27 +494,8 @@ function wallShape(hive: Hive): Lit {
 				disc(mid, 0.005, 0.0085, 8, 0.12, paint([1, 1, 0.95], 1), paint(scaleRGB(L.pearl, 0.7), 1));
 			}
 		} else if (site.kind === 'pod') {
-			const lid = (q: number) => paint(scaleRGB(L.pod, q), 0.3);
-			band(1, 0.9, -0.02, -0.2, all(scaleRGB(L.pod, 0.3)), () => lid(0.9), -0.6);
-			band(
-				0.9,
-				0.74,
-				-0.2,
-				-0.02,
-				() => lid(0.9),
-				() => lid(0.4),
-				0.8
-			);
-			band(0.74, 0.7, -0.02, 0.1, all(L.line), all(L.line));
-			fan(0.7, 0.1, [0, -0.35 * site.r], paint(scaleRGB(L.skin[3], 0.5), 1), () =>
-				paint(L.podDark, 1)
-			);
-			// The shine on it.
-			for (const x of [-0.34, -0.22]) {
-				const at = (u: number, v: number) =>
-					corner([(x + u) * site.r, v * site.r], 0.04, paint(L.pod, 0.8));
-				face([at(0, -0.1), at(0.05, -0.1), at(0.12, 0.42), at(0.09, 0.42)]);
-			}
+			// The rest of it is ./hivePods'.
+			return;
 		} else if (site.kind === 'eye') {
 			const lid = (k: number) => paint(scaleRGB(L.lid, k % 2 ? 0.82 : 1), 0.25);
 			band(1, 0.96, -0.02, -0.06, all(L.line), all(L.line));

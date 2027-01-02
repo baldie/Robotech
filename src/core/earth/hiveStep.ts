@@ -25,6 +25,7 @@ import type { Run, RunRules, RunStep } from '../run';
 import type { Pulse } from './feel';
 import { PATCH, type Patch } from './flowers';
 import { cansOf, fromHive, HIVE, inHive, type Hive, type HiveRun } from './hive';
+import { hatches, podsAround, podsStruck, podsWake } from './hivePodStep';
 import type { Spot } from './openGround';
 import { openGroundOf } from './openGround';
 import { scoutAt, scoutUp, type Place, type Scout, type ScoutStep, type ScoutWorld } from './scout';
@@ -268,7 +269,17 @@ function hiveStep(
 	const { run: stocked, thief } = store(step.run, kit);
 	// The first of them is whose step this is: dead, they bring nobody.
 	const alive = stocked.death.mia ? players.slice(1) : players;
-	const run = called(stocked, alive, rules);
+	const calls = called(stocked, alive, rules);
+	// ...and the sleepers in its wall (#4502), who make up for the guards put down in here.
+	const up = (calls.scouts ?? []).filter(scoutUp);
+	const room = Math.min(
+		HIVE.calls.most - up.filter((s) => s.hive).length,
+		HIVE.calls.mostInvid - up.length
+	);
+	step = rules.scouts?.troopers
+		? podsWake({ ...step, run: calls }, kit.at, alive, kit.world, room)
+		: { ...step, run: calls };
+	const { run } = step;
 	const near = (p: Spot, by: number) => fromHive(kit.at, p) < by;
 	// An engine or a shot: never a cracked cell, nor a plant of their own.
 	const loud =
@@ -290,7 +301,7 @@ function hiveStep(
 		run: { ...run, hive: { ...hive, alarm } }
 	});
 	if (at) return tell({ at: { x: at.x, y: at.y, z: at.z }, ms: 0, quietMs: 0 });
-	if (!was) return run === step.run ? step : { ...step, run };
+	if (!was) return step;
 	const about = players.some((p) => near(p, HIVE.away));
 	const quietMs = about ? 0 : was.quietMs + STEP_MS;
 	return tell(quietMs >= HIVE.calmMs ? null : { ...was, ms: was.ms + STEP_MS, quietMs });
@@ -319,9 +330,11 @@ const strays = (rules: RunRules, p: Spot) => fromHive(rules.hive!.at, p) > HIVE.
 
 /**
  * A guard with nobody anywhere near and nothing on its mind: it stands where it is, and
- * costs nothing. Null for any other, whose own mind steps it.
+ * costs nothing. So for one on its way out of a pod (#4502). Null for any other, whose own mind steps it.
  */
 function idles(s: Scout, run: Run, rules: RunRules, players: readonly Vec3[]): ScoutStep | null {
+	const out = hatches(s, rules.hive!.at);
+	if (out) return out;
 	if (!s.hive || !scoutUp(s) || run.hive?.alarm || s.alert.state !== 'unaware') return null;
 	if (s.flight || s.knocked || s.claw || s.health.left < s.health.max) return null;
 	if (s.trooper && s.trooper.phase !== 'under' && s.trooper.phase !== 'up') return null;
@@ -331,11 +344,24 @@ function idles(s: Scout, run: Run, rules: RunRules, players: readonly Vec3[]): S
 	return { scout: still ? s : { ...s, speed: 0, before: { position, heading } } };
 }
 
+/** What the whole step did to the pods in its wall (#4502). */
+const struck = (step: RunStep, rules: RunRules): RunStep => podsStruck(step, rules.hive!.at);
+
+/** What is built, with those pods in it. */
+const aroundIt = (
+	run: Run,
+	rules: RunRules,
+	world: NonNullable<RunRules['foot']>['world']
+): NonNullable<RunRules['foot']>['world'] =>
+	run.hive ? podsAround(run.hive.pods, rules.hive!.at, world) : world;
+
 /** What `RunRules.hive` brings with it, for `stepRun`. */
 export const HIVE_CODE = {
 	begun,
 	hides,
 	hiveStep,
+	struck,
+	aroundIt,
 	guardPulses,
 	untold,
 	strays,

@@ -16,6 +16,7 @@ import { createDiscView, type Ball } from './discView';
 import { createLatePoses, reachOf } from './latePose';
 import { followRegard, mindsNothing, regardOf, type Minding } from './regard';
 import { armsOf, followSays, saysNothing, type Says } from './regisGesture';
+import { wakes } from './hiveSleeper';
 import { createTrooperLegs, type TrooperLegs } from './shockTrooperLegs';
 import { clamp } from './jointedMoves';
 import { liveAt, type TrooperLiving } from './shockTrooperLive';
@@ -278,7 +279,10 @@ export function createShockTrooperView(
 						model,
 						falls
 							? poseAt('down', Math.min(1, fallen / BODY_FALL.shockTrooper.hitMs))
-							: liveAt(living),
+							: s.hatch
+								? // Out of its pod in the hive's wall (#4502).
+									wakes(s.hatch.ms, liveAt(living))
+								: liveAt(living),
 						legs
 					)
 				);
