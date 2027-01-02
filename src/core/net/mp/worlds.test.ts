@@ -100,6 +100,27 @@ describe('an unreachable or slow relay never gets in the way of the title (#2258
 		}
 	});
 
+	it('a page held up by its own drawing still gets an answer that came in time (#4495)', async () => {
+		// Each turn of the page's loop comes two seconds late, and the answer needs three of them.
+		const turns: (() => void)[] = [];
+		vi.stubGlobal('setTimeout', (go: () => void) => turns.push(go));
+		vi.stubGlobal('clearTimeout', () => {});
+		try {
+			let answer: (res: unknown) => void = () => {};
+			const fetchImpl = ((_url: string, init?: RequestInit) =>
+				new Promise((resolve, reject) => {
+					answer = resolve;
+					init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+				})) as unknown as typeof fetch;
+			const pending = fetchWorlds('wss://relay.invalid', { fetchImpl });
+			for (let i = 0; i < 3; i++) turns.shift()?.();
+			answer({ ok: true, json: async () => ({ worlds: [] }) });
+			expect((await pending).ok).toBe(true);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it('an answer is ready, with worlds or with none (#4495)', () => {
 		const world: WorldInfo = {
 			id: 'w',
