@@ -1,6 +1,6 @@
 {
-  "source": "tower-local status line on David's PC",
-  "updated_at": "2027-01-02T09:44:32.257Z",
+  "source": "tower-local: status line, or a headless sweep's rate_limit_event",
+  "updated_at": "2027-01-02T09:45:41.578Z",
   "five_hour": null,
   "seven_day": {
     "used_percentage": 76,
@@ -9,19 +9,19 @@
   "stale_after_minutes": 60,
   "note": "Pushed only while Tower's local Claude Code session is running and a whole-percent value changed, at most every 10 min. Past stale_after_minutes, or a window past its resets_at, do not trust it.",
   "agy": {
-    "updated_at": "2027-01-02T09:15:09.338Z",
+    "updated_at": "2027-01-02T09:45:41.592Z",
     "five_hour": {
-      "remaining_percentage": 61,
+      "remaining_percentage": 57,
       "resets_at": "2027-01-02T10:14:14Z"
     },
     "seven_day": {
-      "remaining_percentage": 78,
+      "remaining_percentage": 77,
       "resets_at": "2027-01-02T23:00:24Z"
     },
     "claude_models": {
       "five_hour": {
         "remaining_percentage": 100,
-        "resets_at": "2027-01-02T14:15:11Z"
+        "resets_at": "2027-01-02T14:45:44Z"
       },
       "seven_day": {
         "remaining_percentage": 3,
@@ -34,14 +34,14 @@
     "scope": "Local Claude Code sessions on David's PC only (Tower, its local builders, reviewers and helper subagents). Cloud scheduled runs (Keel, Mach, Lark, bug loop, cloud builders and reviewers) are not counted: their run logs carry no token usage.",
     "hour_buckets_utc": true,
     "last_24h": {
-      "since": "2027-01-01T09:44:32.584Z",
+      "since": "2027-01-01T09:45:44.595Z",
       "by_agent": {
         "tower": {
-          "input": 1958,
-          "output": 590633,
-          "cache_write": 6686298,
-          "cache_read": 111061191,
-          "messages": 864
+          "input": 1974,
+          "output": 594238,
+          "cache_write": 6723826,
+          "cache_read": 111887018,
+          "messages": 872
         }
       }
     },
@@ -50,11 +50,11 @@
       "basis": "plan week (seven_day.resets_at minus 7 days)",
       "by_agent": {
         "tower": {
-          "input": 11060,
-          "output": 3970131,
-          "cache_write": 39567297,
-          "cache_read": 696381736,
-          "messages": 4891
+          "input": 11076,
+          "output": 3973736,
+          "cache_write": 39604825,
+          "cache_read": 697207563,
+          "messages": 4899
         }
       }
     }
