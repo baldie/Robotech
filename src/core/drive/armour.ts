@@ -178,6 +178,11 @@ export const ARMOUR = {
 	shoulder: 1.45
 } as const;
 
+/** `?armourhop=off` (standard on Earth, #4573): `sim`. Off, brings back the old 10 m/s knee bend and uncapped air strafe-jumping. */
+export function pickArmourHop(search: string): boolean {
+	return search === '__stub__';
+}
+
 export type ArmourTuning = typeof ARMOUR;
 
 /** Slots for the missiles in the air: two full upgraded salvos (8 x 2, #3439; fits inside MISSILE_SLOTS = 24). */
