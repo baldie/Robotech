@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMarker } from '../marker';
 import { FakeDoc, firstPaint, type El } from './fakePage.checks';
 import { enterBehind } from './enterWorld';
-import { mountTitleJoin, type JoinedWorld } from './titleJoin';
+import { leaveWorld, mountTitleJoin, type JoinedWorld } from './titleJoin';
 import { leaveWayBack, takeWayBack } from './turnedAway';
 
 class FakeSocket {
@@ -73,13 +73,14 @@ describe('the title’s way into a lobby (#4494)', () => {
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
 	});
+	/** `'link'` leaves the world to the address bar, as a page just opened does. */
 	const mount = async (initialWorld: string | null = null) => {
 		mountTitleJoin({
 			serverUrl: 'ws://localhost:1',
 			introRoot: intro as never,
 			marker: createMarker(doc as never, true),
 			storage: { getItem: (k) => kept.get(k) ?? null, setItem: () => {} },
-			initialWorld,
+			...(initialWorld === 'link' ? {} : { initialWorld }),
 			shared: true,
 			waves: true,
 			onJoining: (on) => said.push(on),
@@ -135,6 +136,59 @@ describe('the title’s way into a lobby (#4494)', () => {
 		expect(dialog().open).toBe(false);
 		expect(said).toEqual([true]);
 		expect(hello()).toMatchObject({ world: 'w1' });
+	});
+
+	describe('the link’s own word, in the address bar (#4563)', () => {
+		let bar: URL;
+		beforeEach(() => {
+			bar = new URL('https://game.test/?world=w1');
+			vi.stubGlobal('location', {
+				get href() {
+					return bar.href;
+				},
+				get search() {
+					return bar.search;
+				}
+			});
+			vi.stubGlobal('history', {
+				state: null,
+				replaceState: (_: unknown, __: string, url: string | URL) => {
+					bar = new URL(url, bar);
+				}
+			});
+		});
+		const lobby = { host: 1, loaded: [], start: [] };
+
+		it('opened fresh it joins; left, the next title stays on its list', async () => {
+			await mount('link');
+			expect(hello()).toMatchObject({ world: 'w1' });
+			FakeSocket.made.at(-1)!.emit('message', { ...welcome(lobby), world: 'w1' });
+			expect(joins).toHaveLength(1);
+			// Still there while in the world: a dropped connection comes back to it.
+			expect(bar.search).toBe('?world=w1');
+
+			leaveWorld(joins[0]!.client, () => {});
+			said = [];
+			doc = new FakeDoc();
+			intro = firstPaint(doc);
+			vi.stubGlobal('document', doc);
+			await mount('link');
+			expect(said).toEqual([]);
+			expect(dialog().open).toBe(false);
+		});
+
+		it('another world joined instead: a dropped connection does not lead to the link’s', async () => {
+			bar = new URL('https://game.test/?world=w2&scores=off');
+			await mount('link');
+			// The link's world has started, so it asks the name first. Back, and a new server.
+			expect(dialog().open).toBe(true);
+			dialog().button('Back')!.click();
+			startNew();
+			expect(hello()).toMatchObject({ create: 'city' });
+			FakeSocket.made.at(-1)!.emit('message', { ...welcome(lobby), world: 'w3' });
+			expect(joins).toHaveLength(1);
+			expect(bar.search).toBe('?scores=off');
+		});
 	});
 
 	it('with every server busy it says so on the row, and the title is there again', async () => {
