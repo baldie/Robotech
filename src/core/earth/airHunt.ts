@@ -666,9 +666,10 @@ function huntOf(run: Run, quarry: ScoutQuarry): Hunt | null {
 	const mine: AirTarget = airborne(run.alphaFlight) ? { ...quarry, flying: true } : quarry;
 	const others = (run.others?.around ?? [])
 		.filter((a) => !a.safe)
-		.map(({ id, flies, quarry: { position, afoot } }): AirTarget => ({
+		.map(({ id, flies, armoured, quarry: { position, afoot } }): AirTarget => ({
 			...{ id, position, afoot },
-			...(flies ? { flying: true as const } : {})
+			...(flies ? { flying: true as const } : {}),
+			...(armoured ? { armoured } : {})
 		}));
 	// There is only the one jet.
 	const jet = [mine, ...others].find((p) => p.flying);
