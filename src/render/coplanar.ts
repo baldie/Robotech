@@ -108,7 +108,7 @@ export const OVERLAYS = {
 		slope: 2
 	},
 	hiveFloor: {
-		about: "The burnt earth of the Invid hive's crater, on the ground",
+		about: "The floor of the Invid hive's chamber, on the ground",
 		issue: 4365,
 		on: [],
 		slope: 2
