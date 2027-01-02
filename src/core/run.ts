@@ -1628,6 +1628,8 @@ export interface Around {
 	readonly safe?: true;
 	/** Up in the air in the Alpha Fighter (#4364, earth/airborne). */
 	readonly flies?: true;
+	/** In the Cyclone's armour (#4574): a Scout leads only wheels. */
+	readonly armoured?: true;
 }
 
 /** What the foes fired this step: where it goes, whoever it reaches (#3031). To the players after the first, the barrage's rounds are in it (#3033). */

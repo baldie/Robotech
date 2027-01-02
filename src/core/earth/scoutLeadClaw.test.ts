@@ -7,8 +7,9 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/hands.checks';
-import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
+import { aroundOf, createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { pilotInvincible, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import { AIR_CODE } from './airHunt';
 import { armoured, go } from './armourJump.checks';
 import { SCOUT, scoutAt, stepScout, withEdge, type Scout } from './scout';
 import { dataOf, townOf } from './scout.checks';
@@ -364,6 +365,19 @@ describe('Scout early lead claw against a speeding Cyclone (#4574)', () => {
 			}
 		// The same speed on its wheels is led.
 		expect(leads(ridingWith(-50, 0, EAST, 16, []), (run) => cruiseInput(run, 16)).lead).toBe(true);
+	});
+
+	it('knows a teammate in armour from one on wheels while a jet is up', () => {
+		const told = (mate: Run) => {
+			const w = joinWorld(createWorld(begin(), SOLO), 'ben', mate);
+			const around = aroundOf(w, rules).filter((a) => a.id === 'ben');
+			expect(around).toHaveLength(1);
+			const run = { ...begin(), others: { ...begin().others!, around } };
+			const jet = { position: { x: 0, y: 60, z: 0 }, afoot: false, flying: true as const };
+			return AIR_CODE.huntOf(run, jet)!.others[0]!.armoured;
+		};
+		expect(told(armoured(rules, -50, 0, EAST))).toBe(true);
+		expect(told(ridingWith(-50, 0, EAST, 16, []))).toBeUndefined();
 	});
 
 	it('drops its stand to get clear of a house coming down', () => {
