@@ -459,6 +459,8 @@ describe('Victory and Run over screens disable gameplay HUD controls, Use prompt
 			'graphics-reload',
 			'experiments-lock',
 			'start-biome',
+			'start-alpha',
+			'title-scores-btn',
 			'perf-capture',
 			'dev-reload',
 			'build',
