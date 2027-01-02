@@ -2,6 +2,8 @@
 // through `stepRun`, in the saddle, folding it into armour and back.
 import { describe, expect, it } from 'vitest';
 import { driveCues } from '../audio/drive';
+import { officePlanned } from '../city/office';
+import { shopFitPlanned } from '../city/shopFit';
 import { citySim } from '../city/simCity';
 import { TIERS, VERITECH } from '../combat/damage';
 import { CAR_FIRE, distanceToCar, DRIVE, forwardSpeed, type Drive, type MovedCar } from '../drive';
@@ -13,6 +15,7 @@ import { startRun } from '../net/start';
 import * as onFoot from '../onfoot';
 import { SHOULDER } from '../onfoot/camera';
 import { placePilot } from '../onfoot/placePilot';
+import type { FootWorld } from '../onfoot/world';
 import { heardBy } from '../players/events';
 import { code, hands, rules as macross, start, use } from '../players/stepWorld.checks';
 import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
@@ -981,5 +984,27 @@ describe('everywhere else (#2915)', () => {
 		const { classes } = DRIVE;
 		expect([classes.car, classes.sedan, classes.van].some((c) => c.armour)).toBe(false);
 		expect(stepRun(start(macross), change, macross).armour).toBeUndefined();
+	});
+});
+
+describe('a salvo past houses nobody has looked into (#4661)', () => {
+	it('plans none of their furniture while it works out its curls', () => {
+		// Its own rules, so its own town: no other test has looked into a house of it.
+		const fresh = buildCityRules(data, code, { sim });
+		const run = facing(armoured(Math.PI / 2, -60), 60, 63, 66, 69);
+		const end = after(after(run, 2, MISSILES, fresh), 128, STILL, fresh);
+		expect(end.drive!.armour!.missiles.launched).toBe(4);
+		expect(end.drive!.armour!.missiles.hits).toBe(4);
+		const { interiors, layout } = fresh.foot!.world as FootWorld;
+		const planned = layout.buildings.flatMap((_, id) =>
+			(interiors.peek(id)?.floors ?? [])
+				.map((_floor, k) => k)
+				.filter((k) => {
+					const inside = interiors.peek(id)!;
+					return officePlanned(inside, k) || shopFitPlanned(inside, k);
+				})
+				.map((k) => `${id}:${k}`)
+		);
+		expect(planned).toEqual([]);
 	});
 });
