@@ -909,7 +909,15 @@ export function bodyBetween(before: Drive | null | undefined, after: Drive, alph
 			: {}),
 		// How far through its change (#3298): at twice the speed, a step of it shows.
 		...(after.armour
-			? { armour: { ...after.armour, k: mix(before.armour?.k ?? 0, after.armour.k) } }
+			? {
+					armour: {
+						...after.armour,
+						k: mix(before.armour?.k ?? 0, after.armour.k),
+						...(before.armour?.aloft || after.armour.aloft
+							? { aloft: mix(before.armour?.aloft ?? 0, after.armour.aloft ?? 0) }
+							: {})
+					}
+				}
 			: {})
 	};
 }
