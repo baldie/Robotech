@@ -3,6 +3,7 @@
 // seconds (#130). Shared by the boot check, the audio check and game cards.
 import type { Page } from 'playwright';
 import { PROBE_TIMEOUT_MS, type IntroProgress, introWait, withTimeout } from './intro-wait.ts';
+import { type PageTrace, shortStall } from './stall.ts';
 
 /** What src/ui/ready.ts puts on window; restated because tools have no DOM types. */
 interface ReadyFlags {
@@ -23,11 +24,16 @@ export function frameCount(page: Page): Promise<number> {
 	);
 }
 
-/** Waits until the game reports `min` drawn frames; returns why it gave up, or null. */
+/**
+ * Waits until the game reports `min` drawn frames; returns why it gave up, or null.
+ * With a `trace` (#4499) the reason also says where the page was stuck; it
+ * never changes what passes.
+ */
 export async function waitForFrames(
 	page: Page,
 	min: number,
-	timeoutMs: number
+	timeoutMs: number,
+	trace?: PageTrace
 ): Promise<string | null> {
 	try {
 		await page.waitForFunction(
@@ -44,10 +50,14 @@ export async function waitForFrames(
 			.locator('#loading')
 			.textContent()
 			.catch(() => null);
-		return (
+		const where = trace ? `. Where it was: ${shortStall(await trace.report())}` : '';
+		const reason =
 			`The game did not report ${min} rendered frames within ${timeoutMs / 1000}s` +
-			(status ? ` (loading line: "${status}")` : '')
-		);
+			(status ? ` (loading line: "${status}")` : '') +
+			where;
+		// The job log gets it too; the result line is one JSON object on stdout.
+		if (where) console.error(reason);
+		return reason;
 	}
 }
 
