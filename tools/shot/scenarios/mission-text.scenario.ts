@@ -18,16 +18,16 @@ const ROUND: Step[] = [
 const frameMs = 100;
 
 /**
- * In the yard on Earth (#3830), from a press that skips the landing. They have
- * their canisters already (#4330); the Cyclone is across the yard.
+ * In the yard on Earth (#3830), from a press that skips the landing. The canisters
+ * lie near the Cyclone, across the yard (#4505).
  */
 const yard = `${EARTH}&at=opening`;
 /** A pilot at a spot, looking at another. */
 const pilot = (at: { x: number; z: number }, to: { x: number; z: number }) =>
 	`${yard}&shotpilot=${at.x.toFixed(2)}:0:${at.z.toFixed(2)}:${((Math.atan2(to.x - at.x, to.z - at.z) * 180) / Math.PI).toFixed(1)}`;
 const bike = openingBike();
-/** Across the yard from the Cyclone, looking at it. */
-const fetched = pilot({ x: bike.x + 4.3, z: bike.z + 24.5 }, bike);
+/** Across the yard from the Cyclone, looking at it, a canister on the way. */
+const fetched = pilot({ x: bike.x - 4, z: bike.z + 24.5 }, bike);
 /** Out from behind the crates, the Cyclone ahead. */
 const out = pilot({ x: openingStart().x + 1.6, z: openingStart().z - 1.9 }, bike);
 const SKIP: Step[] = [
@@ -39,18 +39,23 @@ const POUR: Step[] = [...FETCH, { frame: 64, down: ['KeyF'] }, { frame: 75, up: 
 /** A press that is no hold: they get on it dry (#4095). */
 const TRY: Step[] = [...FETCH, { frame: 130, down: ['KeyF'] }, { frame: 131, up: ['KeyF'] }];
 const YARD: Record<string, Scenario> = {
-	refuel: {
-		about:
-			'Mission text on Earth (#3830): "Refuel the Cyclone" and how (#4330), from the hiding place',
+	fuel: {
+		about: 'Mission text on Earth (#3830): "Find fuel" and how (#4505), from the hiding place',
 		query: out,
 		frame: 45,
 		steps: SKIP
 	},
+	refuel: {
+		about: '"Refuel the Cyclone" and how (#4330), as they pick one up (#4505)',
+		query: fetched,
+		frame: 56,
+		steps: [...SKIP, { frame: 14, down: ['KeyW'] }, { frame: 54, up: ['KeyW'] }]
+	},
 	'refuel-again': {
 		about: 'The same come back after a while (#3830), the Cyclone marked',
 		query: fetched,
-		frame: 390,
-		steps: [...SKIP, { frame: 14, down: ['KeyW'] }, { frame: 24, up: ['KeyW'] }]
+		frame: 440,
+		steps: [...SKIP, { frame: 14, down: ['KeyW'] }, { frame: 54, up: ['KeyW'] }]
 	},
 	'refuel-dry': {
 		about: 'The same at once, at a press on the dry Cyclone (#3830)',
