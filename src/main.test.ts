@@ -29,6 +29,9 @@ import { riseOf, SPARE } from './core/spare/spare';
 import { streetView } from './core/guardian/view';
 import { length, sub } from './core/math';
 import { WAVES } from './core/waves/waves';
+import { isFootPose } from './core/camera/lens';
+import type { Pose } from './core/net/mp/messages';
+import { interiorFocusOf, type StreamPoint } from './render/city/interiorFocus';
 import { createCassetteAudio, type SongElement } from './ui/cassetteAudio';
 import { runSoundEnded } from './ui/soundWire';
 import source from './main.ts?raw';
@@ -552,6 +555,191 @@ describe('down and watching a teammate (#3193)', () => {
 		);
 		expect(source).toContain('watchEye && seen === watchEye && watchFoot');
 		expect(source).toContain('cityCast(joinedCity, true)');
+	});
+
+	it('streams interiors and street doors round the watched teammate in every local/remote body combination (#4566)', () => {
+		const loop = source.slice(source.indexOf('engine.runRenderLoop('));
+		const slice = (from: string, to: string, includeFrom = false) => {
+			const start = loop.indexOf(from);
+			const end = loop.indexOf(to, start);
+			if (start < 0 || end < 0) throw new Error(`main.ts no longer holds "${from}" … "${to}"`);
+			return loop.slice(includeFrom ? start : start + from.length, end);
+		};
+		const afterBattloid = loop.indexOf('}', loop.indexOf('modeNow = playerMode;')) + 1;
+		const stageEnd = loop.indexOf("// The Cyclone's armour lost off", afterBattloid);
+		if (afterBattloid <= 0 || stageEnd < 0)
+			throw new Error('main.ts no longer holds the footStage init block');
+		const stageInit = loop.slice(afterBattloid, stageEnd);
+		const footCall = slice('climbs = null;', '// On foot too, the shoulder camera');
+		const aroundBlock = slice(
+			'// Every building inside (#629): round the Veritech too',
+			'// Every building inside (#629): what is drawn and held',
+			true
+		);
+		const js = transpileModule(`${stageInit}\n${footCall}\n${aroundBlock}\nreturn { footStage };`, {
+			compilerOptions: { target: ScriptTarget.ES2022 }
+		}).outputText;
+
+		const runFrame = (opts: {
+			localFoot: boolean;
+			watched: Pose | null;
+			deadCraftPos?: { x: number; y: number; z: number };
+			existingStage?: boolean;
+			withAround?: boolean;
+		}) => {
+			const aroundCalls: { x: number; y: number; z: number }[] = [];
+			const focusCalls: { x: number; z: number }[] = [];
+			const stageCalls: {
+				pilot: unknown;
+				streamAt: StreamPoint | null | undefined;
+			}[] = [];
+			let stageCreated = 0;
+			const makeStage = () => ({
+				frame(
+					pilot: unknown,
+					_dt: number,
+					_zoom: unknown,
+					_ownEyes: unknown,
+					streamAt?: StreamPoint | null
+				) {
+					stageCalls.push({ pilot, streamAt });
+					return null;
+				}
+			});
+			const deadCraftPos = opts.deadCraftPos ?? { x: 0, y: 200, z: 0 };
+			const localPilot = opts.localFoot ? onFoot.createPilot({ x: 10, y: 0, z: 20 }, 0) : null;
+			const watchEye = opts.watched
+				? {
+						eye: { x: opts.watched.x - 5, y: opts.watched.y + 3, z: opts.watched.z },
+						target: { x: opts.watched.x, y: opts.watched.y, z: opts.watched.z },
+						up: { x: 0, y: 1, z: 0 }
+					}
+				: null;
+			const cityNow = {
+				foot: {
+					stage: () => {
+						stageCreated++;
+						return makeStage();
+					},
+					...(opts.withAround !== false
+						? {
+								around: {
+									frame(x: number, y: number, z: number) {
+										aroundCalls.push({ x, y, z });
+									}
+								}
+							}
+						: {}),
+					world: {
+						interiors: {
+							focus(x: number, z: number) {
+								focusCalls.push({ x, z });
+							},
+							step: () => {}
+						}
+					}
+				}
+			};
+			const out = new Function(
+				'run',
+				'rules',
+				'cityNow',
+				'pose',
+				'pilotNow',
+				'fell',
+				'watchEye',
+				'downed',
+				'dt',
+				'camZoom',
+				'ownEyes',
+				'ownLivery',
+				'lowered',
+				'isFootPose',
+				'interiorFocusOf',
+				'footStage',
+				js
+			)(
+				{ foot: localPilot, mode: { form: 'fighter', grounded: false } },
+				{ foot: { tuning: onFoot.PILOT } },
+				cityNow,
+				{ position: deadCraftPos },
+				localPilot,
+				null,
+				watchEye,
+				opts.watched ? { who: { id: 2, pose: opts.watched } } : null,
+				16,
+				undefined,
+				false,
+				'red',
+				(p: unknown) => p,
+				isFootPose,
+				interiorFocusOf,
+				opts.existingStage ? makeStage() : null
+			) as { footStage: unknown };
+			return { aroundCalls, focusCalls, stageCalls, stageCreated, footStage: out.footStage };
+		};
+
+		const teammateBase: Pose = {
+			tick: 1,
+			body: 'craft',
+			form: 'battloid',
+			progress: 1,
+			stand: 1,
+			park: 0,
+			x: 600,
+			y: 12,
+			z: 400,
+			qx: 0,
+			qy: 0,
+			qz: 0,
+			qw: 1
+		};
+		const teammateCraft = teammateBase;
+		const teammateFoot: Pose = { ...teammateBase, body: 'pilot', y: 0 };
+
+		// 1. Local died in Veritech (> ALL_HIGH), watching teammate in Veritech across town.
+		const craftWatchesCraft = runFrame({ localFoot: false, watched: teammateCraft });
+		expect(craftWatchesCraft.aroundCalls).toEqual([{ x: 600, y: 12, z: 400 }]);
+
+		// 2. Local died in Veritech (never got out on foot), watching teammate on foot across town.
+		const craftWatchesFoot = runFrame({ localFoot: false, watched: teammateFoot });
+		expect(craftWatchesFoot.stageCreated).toBe(1);
+		expect(craftWatchesFoot.stageCalls).toHaveLength(1);
+		expect(craftWatchesFoot.stageCalls[0]!.pilot).toBeNull();
+		expect(craftWatchesFoot.stageCalls[0]!.streamAt).toMatchObject({ x: 600, y: 0, z: 400 });
+		expect(craftWatchesFoot.aroundCalls).toEqual([]);
+
+		// 3. Local died on foot, watching teammate on foot across town.
+		const footWatchesFoot = runFrame({
+			localFoot: true,
+			existingStage: true,
+			watched: teammateFoot
+		});
+		expect(footWatchesFoot.stageCalls).toHaveLength(1);
+		expect(footWatchesFoot.stageCalls[0]!.pilot).not.toBeNull();
+		expect(footWatchesFoot.stageCalls[0]!.streamAt).toMatchObject({ x: 600, y: 0, z: 400 });
+		expect(footWatchesFoot.aroundCalls).toEqual([]);
+
+		// 4. Local died on foot, watching teammate in Veritech across town.
+		const footWatchesCraft = runFrame({
+			localFoot: true,
+			existingStage: true,
+			watched: teammateCraft
+		});
+		expect(footWatchesCraft.stageCalls).toHaveLength(1);
+		expect(footWatchesCraft.stageCalls[0]!.streamAt).toBeNull();
+		expect(footWatchesCraft.aroundCalls).toEqual([{ x: 600, y: 12, z: 400 }]);
+
+		// 5. Fallback when `all` is off (`around` absent): grounded Battloid teammate still focuses interior stream.
+		const fallback = runFrame({
+			localFoot: false,
+			watched: teammateCraft,
+			withAround: false
+		});
+		expect(fallback.focusCalls).toEqual([{ x: 600, z: 400 }]);
+
+		// 6. Lift chimes pan from listener.ear (not footView, which is null/corpse while watching).
+		expect(source).toContain('alarmVoice(chime.at, listener.ear).pan');
 	});
 });
 
