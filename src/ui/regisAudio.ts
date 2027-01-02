@@ -98,6 +98,7 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 	let quietAt = -Infinity;
 
 	async function fetchThese(left: RegisClip[]) {
+		if (!left.length) return;
 		const vorbis = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
 		const get = async (url: string) => {
 			const response = await fetch(url);

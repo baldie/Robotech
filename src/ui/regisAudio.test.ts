@@ -61,6 +61,7 @@ describe('createRegisAudio (#3917)', () => {
 	const [voice, lastWord] = [new Node(), new Node()];
 	let sources: Source[];
 	let fetched: string[];
+	let audios: number;
 	let vorbis: string;
 	let missing: string;
 	const ctx = {
@@ -106,6 +107,28 @@ describe('createRegisAudio (#3917)', () => {
 		expect(new Set(fetched).size).toBe(71);
 	});
 
+	it('makes no Audio element when warm() or warm(true) has nothing left to fetch (#4543)', async () => {
+		const opening = make();
+		await opening.warm(true);
+		await settle();
+		audios = 0;
+		await opening.warm(true);
+		await settle();
+		expect(audios).toBe(0);
+
+		const audio = make();
+		const first = audio.warm();
+		audios = 0;
+		await audio.warm();
+		await audio.warm(true);
+		expect(audios).toBe(0);
+		await first;
+		await audio.warm();
+		await audio.warm(true);
+		await settle();
+		expect(audios).toBe(0);
+	});
+
 	/** What a source ends up playing into. */
 	const into = (s: Source): Node => {
 		let n: Node = s;
@@ -121,6 +144,7 @@ describe('createRegisAudio (#3917)', () => {
 	beforeEach(() => {
 		sources = [];
 		fetched = [];
+		audios = 0;
 		vorbis = 'probably';
 		missing = '-';
 		ctx.currentTime = 0;
@@ -129,6 +153,9 @@ describe('createRegisAudio (#3917)', () => {
 		vi.stubGlobal(
 			'Audio',
 			class {
+				constructor() {
+					audios++;
+				}
 				canPlayType() {
 					return vorbis;
 				}
