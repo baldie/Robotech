@@ -174,9 +174,14 @@ describe('clipBoom', () => {
 
 	it('stops the eye in front of the first wall, the margin short of it', () => {
 		const clip = clipBoom(seat, from, wall, null, 16);
-		expect(clip.view.eye.z).toBeCloseTo(-(12 - BOOM_CLIP.margin));
+		const wantZ = -(12 - BOOM_CLIP.margin);
+		expect(clip.view.eye.z).toBeCloseTo(wantZ);
 		expect(clip.view.eye.x).toBeCloseTo(0);
-		expect(clip.view.target).toEqual(seat.target);
+		// Target shifts by the same offset as eye (#4578) so the view direction stays unchanged.
+		expect(clip.view.target.x).toBeCloseTo(seat.target.x);
+		expect(clip.view.target.y).toBeCloseTo(seat.target.y);
+		expect(clip.view.target.z).toBeCloseTo(seat.target.z + (wantZ - seat.eye.z));
+		expect(clip.view.pivot).toEqual(from);
 		expect(clip.reach).toBeCloseTo(12 - BOOM_CLIP.margin);
 	});
 

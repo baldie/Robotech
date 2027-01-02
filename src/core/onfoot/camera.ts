@@ -13,6 +13,7 @@
 import type { ChaseView } from '../camera/chase';
 import { fpOf, type CameraZoom } from '../camera/zoom';
 import type { Partition } from '../city/interior';
+import { floorBelow } from '../collision/floor';
 import type { Box } from '../collision/proxy';
 import { approach, rotateVector, type Vec3 } from '../math';
 import { lookFrom, rightOf, type Pilot, type PilotTuning } from './pilot';
@@ -48,7 +49,9 @@ export function footReach(tuning: PilotTuning, zoom?: CameraZoom, further = 0) {
 	return {
 		reach: Math.hypot(back, SHOULDER.right) + SHOULDER.clear,
 		// The eased floor may stand a step over the feet.
-		up: tuning.height + tuning.stepUp + SHOULDER.up + back + SHOULDER.clear
+		up: tuning.height + tuning.stepUp + SHOULDER.up + back + SHOULDER.clear,
+		// Looking steeply up in the air, the boom swings below the feet (#4578).
+		down: Math.max(2, back + SHOULDER.clear + SHOULDER.floorClear)
 	};
 }
 
@@ -198,16 +201,24 @@ export function footCamera(
 	const held = within(from, doorways, SHOULDER.clear) ? out : (previous?.door ?? door);
 	const doorOut = approach(door < out ? out : Math.min(door, held), door, dtMs, SHOULDER.doorLag);
 	const t = Math.min(wall, doorOut);
+	const rawX = from.x + (want.x - from.x) * t;
+	const rawY = from.y + (want.y - from.y) * t;
+	const rawZ = from.z + (want.z - from.z) * t;
+	// Looking steeply up (#397), the boom swings under the shoulder: keep it over
+	// the floor when standing, or over whatever solid lies underneath mid-air (#4578).
+	const ground = pilot.grounded ? floor : floorBelow(boxes, rawX, from.y, rawZ);
 	const eye = {
-		x: from.x + (want.x - from.x) * t,
-		// Looking steeply up (#397), the boom swings under the shoulder: never into the ground.
-		y: Math.max(floor + SHOULDER.floorClear, from.y + (want.y - from.y) * t),
-		z: from.z + (want.z - from.z) * t
+		x: rawX,
+		y: Math.max(ground + SHOULDER.floorClear, rawY),
+		z: rawZ
 	};
+	// Shift the aim point with the eye (#4578), so wall pull-in or floor lift moves
+	// the camera closer without swinging the view off `dir`.
+	const aimSpan = SHOULDER.aim + back;
 	const target = {
-		x: shoulder.x + dir.x * SHOULDER.aim,
-		y: shoulder.y + dir.y * SHOULDER.aim,
-		z: shoulder.z + dir.z * SHOULDER.aim
+		x: eye.x + dir.x * aimSpan,
+		y: eye.y + dir.y * aimSpan,
+		z: eye.z + dir.z * aimSpan
 	};
 	const third: FootView = {
 		eye,

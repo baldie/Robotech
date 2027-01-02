@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { controlRows } from '../../core/input/bindings';
-import { armourHint, controlsHint, driveHint, footHint, takeoffHint } from './controls';
+import {
+	armourHint,
+	controlsHint,
+	deadDriveHint,
+	driveHint,
+	footHint,
+	takeoffHint
+} from './controls';
 
 describe('controlsHint', () => {
 	it('keeps the desktop (#123, #3396) and pad lines', () => {
@@ -189,5 +196,15 @@ describe('controlsHint on legs (#4002)', () => {
 	});
 	it('keeps the fighter line for the fighter', () => {
 		expect(controlsHint('mouse', 'drag', false, true, true, false, 'fighter')).toMatch(/roll/);
+	});
+});
+
+describe('deadDriveHint (#4575)', () => {
+	it('names the brake and steering on every device, with no accelerate or reverse', () => {
+		expect(deadDriveHint('mouse')).toBe('S brake · A/D steer · Mouse look');
+		expect(deadDriveHint('gamepad')).toBe(
+			'Left stick back brake · sideways steer · Right stick look'
+		);
+		expect(deadDriveHint('touch')).toBe('Left thumb steers, down brakes · right thumb look');
 	});
 });
