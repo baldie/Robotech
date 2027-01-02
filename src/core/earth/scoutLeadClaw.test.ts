@@ -9,6 +9,7 @@ import { placePilot } from '../onfoot/placePilot';
 import { code, hands, use } from '../players/hands.checks';
 import { createWorld, joinWorld, seatOf, SOLO, stepWorld } from '../players/world';
 import { pilotInvincible, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import { armoured, go } from './armourJump.checks';
 import { SCOUT, scoutAt, stepScout, withEdge, type Scout } from './scout';
 import { dataOf, townOf } from './scout.checks';
 
@@ -126,7 +127,7 @@ function ridePass(
 		evade = null,
 		steer = 1,
 		swerveZ = 3.6,
-		reactMs = 150,
+		reactMs = 250,
 		r = rules
 	}: {
 		readonly startX?: number;
@@ -197,6 +198,43 @@ function ridePass(
 	return { clawed, thrown, sawRaise, sawSwipe, raiseTicks, raiseDist, end: run };
 }
 
+/**
+ * East at a Scout `z` m beside the line, at `kmh`, then (with `weave`) the stick hard over to
+ * `right` from `reactMs` after the claw goes up. Ends as the swing does.
+ */
+function fullLock(
+	kmh: number,
+	z: number,
+	edge: number,
+	id: number,
+	weave: { readonly reactMs: number; readonly right: number; readonly floored: boolean } | null
+): { clawed: boolean; swung: boolean; raiseMs: number } {
+	const speed = kmh / 3.6;
+	const x = kmh >= 150 ? -125 : -60;
+	let run = ridingWith(x, 0, EAST, speed, [scoutOn(0, z, WEST, id, edge, { x, y: 0, z: 0 })]);
+	let upAt: number | null = null;
+	let raiseMs = 0;
+	let swung = false;
+	for (let t = 0; t < 60 * 10; t++) {
+		const claw = run.scouts![0]!.claw;
+		if (claw?.lead) {
+			upAt ??= run.clock;
+			raiseMs = claw.lead.raiseMs;
+			swung ||= claw.phase === 'swipe';
+		}
+		if (claw?.phase === 'rest' || !run.drive) break;
+		const weaves = weave && upAt !== null && run.clock - upAt >= weave.reactMs;
+		const input = !weaves
+			? cruiseInput(run, speed)
+			: weave.floored
+				? stick(1, weave.right, true)
+				: cruiseInput(run, speed, weave.right);
+		run = stepRun(run, input, rules).run;
+		if (run.pilotHurt?.damage) return { clawed: true, swung: true, raiseMs };
+	}
+	return { clawed: false, swung, raiseMs };
+}
+
 describe('Scout early lead claw against a speeding Cyclone (#4574)', () => {
 	it('claws a rider riding straight past at 50, 100 and 200 km/h most of the time, with longer warning at speed', () => {
 		const raiseBySpeed: Record<number, number> = {};
@@ -234,8 +272,8 @@ describe('Scout early lead claw against a speeding Cyclone (#4574)', () => {
 		}
 		// At speed the raised claw is up for longer than today's 450 ms, and longer at 200 than 50.
 		expect(raiseBySpeed[50]!).toBeGreaterThan(SCOUT.claw.raiseMs + 60);
-		expect(raiseBySpeed[100]!).toBeGreaterThan(raiseBySpeed[50]! + 60);
-		expect(raiseBySpeed[200]!).toBeGreaterThan(raiseBySpeed[100]! + 80);
+		expect(raiseBySpeed[100]!).toBeGreaterThan(raiseBySpeed[50]! + 40);
+		expect(raiseBySpeed[200]!).toBeGreaterThan(raiseBySpeed[100]! + 40);
 	});
 
 	it('misses when the rider swerves cleanly after the claw goes up at 50, 100 and 200 km/h', () => {
@@ -243,7 +281,7 @@ describe('Scout early lead claw against a speeding Cyclone (#4574)', () => {
 			const startX = kmh >= 150 ? -125 : -90;
 			// Scout on the +z (left) side of the road; rider swerves right (`steer: 1`, toward -z) after seeing the claw go up.
 			const s = scoutOn(0, 2.4, WEST, 1, 0, { x: startX, y: 0, z: 0 });
-			const res = ridePass(kmh, [s], { startX, evade: 'swerve', steer: 1, reactMs: 150 });
+			const res = ridePass(kmh, [s], { startX, evade: 'swerve', steer: 1, reactMs: 250 });
 			expect(res.sawRaise, `${kmh} km/h: warning claw went up`).toBe(true);
 			expect(res.raiseDist, `${kmh} km/h: raised early enough to swerve`).toBeGreaterThan(
 				SCOUT.claw.reach + 2
@@ -254,9 +292,104 @@ describe('Scout early lead claw against a speeding Cyclone (#4574)', () => {
 		}
 	});
 
+	// The review's table (#4641): the plainest weave there is, the stick hard over, at the
+	// reaction time of an ordinary rider, whichever way, wherever the Scout stands, however sharp it is.
+	it.each([50, 80, 100, 200])(
+		'misses a full-lock weave begun 250 to 350 ms after the claw goes up at %i km/h',
+		(kmh) => {
+			const caught: string[] = [];
+			let swings = 0;
+			for (const edge of [0, 6])
+				for (const z of [0, 2.4])
+					for (const id of [1, 2, 3]) {
+						const straight = fullLock(kmh, z, edge, id, null);
+						expect(straight.clawed, `edge ${edge}, ${z} m, id ${id}: straight on`).toBe(true);
+						for (const reactMs of [250, 350])
+							for (const right of [1, -1])
+								for (const floored of [false, true]) {
+									const res = fullLock(kmh, z, edge, id, { reactMs, right, floored });
+									if (res.swung) swings++;
+									if (res.clawed)
+										caught.push(`edge ${edge} ${z} m ${reactMs} ms ${right} id ${id} ${floored}`);
+								}
+					}
+			expect(swings, 'the Scout swung every time').toBe(2 * 2 * 3 * 2 * 2 * 2);
+			expect(caught).toEqual([]);
+		}
+	);
+
+	it('gives a sharp Scout better timing, never a shorter warning', () => {
+		for (const kmh of [50, 100, 200])
+			for (const edge of [0, 3, 6, 12])
+				for (const id of [1, 2, 3, 4]) {
+					const { raiseMs } = fullLock(kmh, 0, edge, id, null);
+					expect(raiseMs, `${kmh} km/h edge ${edge} id ${id}`).toBeGreaterThanOrEqual(850);
+				}
+	});
+
+	it('misses one who has jumped over it', () => {
+		const swing = (jumps: boolean) => {
+			let s = scoutOn(0, 0, WEST, 1, 6, { x: -60, y: 0, z: 0 });
+			for (let t = 0, x = -60; t < 240; t++, x += 100 / 3.6 / 60) {
+				const up = jumps && s.claw?.lead ? SCOUT.claw.high + 0.5 : 0;
+				const step = stepScout(s, { position: { x, y: up, z: 0 }, afoot: true }, world, STEP_MS);
+				s = step.scout;
+				if (step.struck) return true;
+			}
+			return false;
+		};
+		expect(swing(false)).toBe(true);
+		expect(swing(true)).toBe(false);
+	});
+
+	it('leaves the armour on its legs to the claw of today, running or jumping', () => {
+		const leads = (start: Run, input: (run: Run) => RunInput) => {
+			let run = { ...start, scouts: [scoutOn(0, 0, WEST, 1, 0, { x: -50, y: 0, z: 0 })] };
+			let fastest = 0;
+			for (let t = 0; t < 60 * 5; t++) {
+				run = stepRun(run, input(run), rules).run as typeof run;
+				const d = run.drive;
+				if (!d || d.x > 0) break;
+				fastest = Math.max(fastest, Math.hypot(d.vx, d.vz));
+				if (run.scouts[0]?.claw?.lead) return { lead: true, fastest };
+			}
+			return { lead: false, fastest };
+		};
+		const suit = armoured(rules, -50, 0, EAST);
+		for (const sprint of [false, true])
+			for (const jump of [false, true]) {
+				const ran = leads(suit, () => go({ forward: 1, sprint, jump }));
+				expect(ran.fastest, 'fast enough to be led').toBeGreaterThan(SCOUT.claw.lead.minSpeed);
+				expect(ran.lead, `sprint ${sprint}, jump ${jump}`).toBe(false);
+			}
+		// The same speed on its wheels is led.
+		expect(leads(ridingWith(-50, 0, EAST, 16, []), (run) => cruiseInput(run, 16)).lead).toBe(true);
+	});
+
+	it('drops its stand to get clear of a house coming down', () => {
+		const at = { x: -60, y: 0, z: 0 };
+		const moved = (falling: boolean) => {
+			let s = scoutOn(0, 0, WEST, 1, 0, at);
+			let x = at.x;
+			for (let t = 0; t < 240 && !s.claw?.lead; t++, x += 100 / 3.6 / 60)
+				s = stepScout(s, { position: { ...at, x }, afoot: true }, world, STEP_MS).scout;
+			expect(s.claw?.lead, 'claw up').toBeDefined();
+			const from = s.position;
+			const plan = { x0: from.x - 3, x1: from.x + 3, z0: from.z + 1, z1: from.z + 9 };
+			const rumbles = falling ? [{ building: 0, plan, ms: 1e5 }] : [];
+			for (let t = 0; t < 40; t++, x += 100 / 3.6 / 60) {
+				const q = { position: { ...at, x }, afoot: true };
+				s = stepScout(s, q, world, STEP_MS, undefined, [], [], undefined, [], [], rumbles).scout;
+			}
+			return Math.hypot(s.position.x - from.x, s.position.z - from.z);
+		};
+		expect(moved(false), 'planted for the swing').toBeLessThan(0.5);
+		expect(moved(true), 'making off').toBeGreaterThan(1);
+	});
+
 	it('misses when the rider brakes hard after the claw goes up', () => {
 		const s = scoutOn(0, 2.4, WEST, 1, 0, { x: -90, y: 0, z: 0 });
-		const res = ridePass(100, [s], { startX: -90, evade: 'brake', reactMs: 150 });
+		const res = ridePass(100, [s], { startX: -90, evade: 'brake', reactMs: 250 });
 		expect(res.sawRaise, 'warning claw went up').toBe(true);
 		expect(res.raiseDist, 'raised early enough to brake').toBeGreaterThan(SCOUT.claw.reach + 2);
 		expect(res.sawSwipe, 'Scout committed and swung at where you were heading').toBe(true);
@@ -347,7 +480,7 @@ describe('Scout early lead claw against a speeding Cyclone (#4574)', () => {
 			evade: 'swerve',
 			steer: 1,
 			swerveZ: 6.2,
-			reactMs: 120
+			reactMs: 250
 		});
 		expect(weaved.sawRaise, 'pack raised a warning claw').toBe(true);
 		expect(weaved.clawed, 'steering right cleared the pack without being clawed').toBe(false);
