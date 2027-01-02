@@ -2,6 +2,19 @@ import { ScriptTarget, transpileModule } from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { garageDoorGain, tailgateGain } from './core/audio/earthDoors';
 import { spareBaySample } from './core/audio/liftDeck';
+import { boxCaster, CHASE_BOOM, chaseCamera, clipBoom, type ChaseView } from './core/camera/chase';
+import {
+	cityHold,
+	HOLD_CLEARANCE,
+	holdVolume,
+	hullCast,
+	keepInHull,
+	nearestCast,
+	type HullVolume
+} from './core/camera/hull';
+import { nearCorners } from './core/camera/hull.checks';
+import { holdClearance } from './core/camera/lens';
+import { boomReach as miaBoom, clearTurn, MIA_CLEAR, turnToKiller } from './core/camera/miaTurn';
 import { CASSETTE, createCassette, playDisc, songOn, takeDisc } from './core/cassette/cassette';
 import type { CassetteSites, Shop } from './core/cassette/sites';
 import {
@@ -13,11 +26,12 @@ import {
 } from './core/city/collapseShake';
 import { footprintOf } from './core/city/ruin';
 import { defaultGrazeTuning } from './core/collision/graze';
-import { box } from './core/collision/proxy';
+import { box, type Box } from './core/collision/proxy';
 import { createShake, kick, settle } from './core/collision/shake';
 import { garageFront } from './core/earth/garage';
-import { townLayout, townSpawn } from './core/earth/town';
+import { EARTH_TOWN, townLayout, townSpawn } from './core/earth/town';
 import { truckTail } from './core/earth/trucks';
+import type { FlightState } from './core/flight/model';
 import { STEP_MS } from './core/loop';
 import { gunner, SMALL } from './core/net/mp/coop.checks';
 import { record } from './core/net/mp/script.checks';
@@ -25,7 +39,9 @@ import { createSharedRoom } from './core/net/mp/sharedRoom.checks';
 import * as onFoot from './core/onfoot';
 import { worldJolt } from './core/onfoot/footShake';
 import { clockHeld, endlessRun, quitRun, type Run, type RunRules } from './core/run';
+import { CAMERA_NEAR } from './core/sdf1';
 import { riseOf, SPARE } from './core/spare/spare';
+import { TAKEOFF } from './core/spare/takeoff';
 import { streetView } from './core/guardian/view';
 import { length, sub } from './core/math';
 import { WAVES } from './core/waves/waves';
@@ -1398,5 +1414,258 @@ describe('collapse shake stops under Victory, Run over, and pause (#4564)', () =
 			"if (import.meta.env.MODE !== 'production') {"
 		);
 		expect(ruinBlock).toContain('!audioEnded');
+	});
+});
+
+describe('Earth Alpha Fighter camera floor clamp past 900 m (#4567)', () => {
+	function cut(from: string, to: string): string {
+		const start = source.indexOf(from);
+		const end = source.indexOf(to, start);
+		if (start < 0 || end < 0) throw new Error(`main.ts no longer holds "${from}" … "${to}"`);
+		return source.slice(start, end);
+	}
+
+	function runMainCamera(opts: {
+		pose: FlightState;
+		shaken?: ChaseView;
+		inAlpha?: boolean;
+		solids?: readonly Box[];
+		mia?: {
+			progress: number;
+			at: { x: number; y: number; z: number };
+			from: { x: number; y: number; z: number } | null;
+		};
+		watchEye?: ChaseView | null;
+		watchFoot?: boolean;
+	}): { view: ChaseView; gated: ChaseView } {
+		const castSlice = cut('let boomCast:', "/** The player's Veritech is not drawn:");
+		const openHoldLine = source.includes('const openGroundHold:')
+			? cut('const openGroundHold:', "/** The city's solids filed for the boom's cast")
+			: '';
+		const clipsLine = source.includes('const CLIPS_WITHIN =')
+			? cut('const CLIPS_WITHIN =', '/** How much further one sees')
+			: '';
+		const chaseSlice = cut('let view = shaken;', '// Riding the U.N. Spacy hangar');
+		const miaSlice = cut('const miaHold =', "// The draw's own clocks");
+		const gateSlice = cut('const miaSeat = footDrawn && seen === footDrawn', '// After a hit-stop');
+		const code = `
+			${openHoldLine}
+			${castSlice}
+			${clipsLine}
+			let boomReach = null;
+			${chaseSlice}
+			${miaSlice}
+			const seen = watchEye ?? view;
+			${gateSlice}
+			return { view, gated };
+		`;
+		const js = transpileModule(code, {
+			compilerOptions: { target: ScriptTarget.ES2022 }
+		}).outputText;
+
+		const earthHold = holdVolume(cityHold(0, EARTH_TOWN));
+		const cityNow = { solid: opts.solids ?? [], holdVolume: earthHold };
+		const holdOf = (c: { readonly holdVolume: HullVolume } | null | undefined) =>
+			c?.holdVolume ?? earthHold;
+		const shaken = opts.shaken ?? chaseCamera(opts.pose, null, STEP_MS, 0.2);
+		const floorVolumeStub = (floor = 0): HullVolume => ({ depth: (p) => p.y - floor });
+		const run = {
+			arrival: null,
+			intro: null,
+			drive: null,
+			death: {
+				mia: opts.mia
+					? { atMs: 0, afoot: false, at: opts.mia.at, from: opts.mia.from, wave: 0 }
+					: null
+			}
+		};
+
+		const fn = new Function(
+			'boxCaster',
+			'nearestCast',
+			'hullCast',
+			'floorVolume',
+			'holdOf',
+			'HOLD_CLEARANCE',
+			'holdClearance',
+			'inAlphaNow',
+			'pose',
+			'shaken',
+			'camClipOn',
+			'cityNow',
+			'arrivalOver',
+			'run',
+			'caps',
+			'clipBoom',
+			'fxDt',
+			'keepInHull',
+			'miaProgress',
+			'footStage',
+			'wallReach',
+			'miaBoom',
+			'clearTurn',
+			'turnToKiller',
+			'MIA_CLEAR',
+			'footDrawn',
+			'watchEye',
+			'watchFoot',
+			'freeEye',
+			'openingEye',
+			'regisEye',
+			js
+		);
+
+		return fn(
+			boxCaster,
+			nearestCast,
+			hullCast,
+			floorVolumeStub,
+			holdOf,
+			HOLD_CLEARANCE,
+			holdClearance,
+			() => opts.inAlpha ?? true,
+			opts.pose,
+			shaken,
+			true,
+			cityNow,
+			() => true,
+			run,
+			{ observer: 'chase' },
+			clipBoom,
+			STEP_MS,
+			keepInHull,
+			opts.mia?.progress ?? 0,
+			null,
+			() => null,
+			miaBoom,
+			clearTurn,
+			turnToKiller,
+			MIA_CLEAR,
+			null,
+			opts.watchEye ?? null,
+			opts.watchFoot ?? false,
+			null,
+			null,
+			null
+		) as { view: ChaseView; gated: ChaseView };
+	}
+
+	const noseUp = (deg: number) => {
+		const rad = (deg * Math.PI) / 180;
+		return { x: -Math.sin(rad / 2), y: 0, z: 0, w: Math.cos(rad / 2) };
+	};
+
+	it('keeps the chase camera above the ground plane when flying low past 900 m pitched nose-up', () => {
+		const pose: FlightState = {
+			position: { x: 920, y: 6, z: 0 },
+			orientation: noseUp(30),
+			speed: 80
+		};
+		const shaken = chaseCamera(pose, null, STEP_MS, 0.2);
+		expect(shaken.eye.y).toBeLessThan(0);
+
+		const { gated } = runMainCamera({ pose, shaken });
+		expect(gated.eye.y).toBeGreaterThanOrEqual(HOLD_CLEARANCE.craft - 1e-3);
+		for (const corner of nearCorners(gated, CAMERA_NEAR)) expect(corner.y).toBeGreaterThan(0);
+	});
+
+	it('keeps the chase camera above the ground plane when rolled inverted or zoomed out past 900 m', () => {
+		const inverted: FlightState = {
+			position: { x: 920, y: 6, z: 0 },
+			orientation: { x: 0, y: 0, z: 1, w: 0 },
+			speed: 80
+		};
+		const invShaken = chaseCamera(inverted, null, STEP_MS, 0.2);
+		expect(invShaken.eye.y).toBeLessThan(0);
+		expect(runMainCamera({ pose: inverted, shaken: invShaken }).gated.eye.y).toBeGreaterThanOrEqual(
+			HOLD_CLEARANCE.craft - 1e-3
+		);
+
+		const zoomedPose: FlightState = {
+			position: { x: 920, y: 12, z: 0 },
+			orientation: noseUp(30),
+			speed: 80
+		};
+		const zoomedShaken = chaseCamera(zoomedPose, null, STEP_MS, 0.2, {
+			scale: 1.5,
+			firstPerson: false
+		});
+		expect(zoomedShaken.eye.y).toBeLessThan(0);
+		expect(
+			runMainCamera({ pose: zoomedPose, shaken: zoomedShaken }).gated.eye.y
+		).toBeGreaterThanOrEqual(HOLD_CLEARANCE.craft - 1e-3);
+	});
+
+	it('keeps the camera above ground past EARTH_TOWN.ground without clamping horizontally to x1 = 1175', () => {
+		const lowFar: FlightState = {
+			position: { x: 1500, y: 6, z: 0 },
+			orientation: noseUp(30),
+			speed: 85
+		};
+		const low = runMainCamera({ pose: lowFar }).gated;
+		expect(low.eye.y).toBeGreaterThanOrEqual(HOLD_CLEARANCE.craft - 1e-3);
+		expect(low.eye.x).toBeGreaterThan(1450);
+
+		const highFar: FlightState = {
+			position: { x: 1500, y: 200, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			speed: 85
+		};
+		const high = runMainCamera({ pose: highFar }).gated;
+		expect(high.eye.x).toBeCloseTo(1500, 3);
+		expect(high.eye.y).toBeCloseTo(200 + CHASE_BOOM.up, 3);
+
+		// Landed on wheels out in the desert keeps the full chase boom behind and above.
+		const landed: FlightState = {
+			position: { x: 1500, y: TAKEOFF.rideHeight, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			speed: 0
+		};
+		const wheels = runMainCamera({ pose: landed }).gated;
+		expect(wheels.eye.y).toBeGreaterThanOrEqual(TAKEOFF.rideHeight + CHASE_BOOM.up - 1e-3);
+		expect(wheels.eye.x).toBeCloseTo(1500, 3);
+	});
+
+	it('clips against solid terrain past 900 m (such as the mesa) and clamps MIA turns above ground', () => {
+		const mesaPose: FlightState = {
+			position: { x: -920, y: 20, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			speed: 80
+		};
+		const mesaRock = box({ x: -920, y: 18, z: -18 }, { x: 20, y: 18, z: 6 });
+		const byMesa = runMainCamera({ pose: mesaPose, solids: [mesaRock] }).gated;
+		// Without solid clipping the eye sits at z = -32 (past the rock at z = -12..-24).
+		expect(byMesa.eye.z).toBeGreaterThan(-12);
+
+		const miaPose: FlightState = {
+			position: { x: 920, y: 6, z: 0 },
+			orientation: noseUp(30),
+			speed: 0
+		};
+		const miaGated = runMainCamera({
+			pose: miaPose,
+			mia: { progress: 0.6, at: miaPose.position, from: { x: 950, y: 2, z: 20 } }
+		}).gated;
+		expect(miaGated.eye.y).toBeGreaterThanOrEqual(HOLD_CLEARANCE.craft - 1e-3);
+	});
+
+	it('still uses holdOf(cityNow) for non-Alpha craft and co-op watchEye', () => {
+		const outsideWall: ChaseView = {
+			eye: { x: EARTH_TOWN.ground.x1 + 20, y: 12, z: 0 },
+			target: { x: EARTH_TOWN.ground.x1 - 10, y: 12, z: 0 },
+			up: { x: 0, y: 1, z: 0 },
+			boomOrientation: { x: 0, y: 0, z: 0, w: 1 }
+		};
+		const watched = runMainCamera({
+			pose: {
+				position: { x: 2500, y: 100, z: 0 },
+				orientation: { x: 0, y: 0, z: 0, w: 1 },
+				speed: 0
+			},
+			inAlpha: true,
+			watchEye: outsideWall,
+			watchFoot: false
+		}).gated;
+		expect(watched.eye.x).toBeLessThanOrEqual(EARTH_TOWN.ground.x1 - HOLD_CLEARANCE.craft + 1e-3);
 	});
 });
