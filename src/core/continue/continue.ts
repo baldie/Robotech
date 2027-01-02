@@ -131,10 +131,10 @@ export function consumeContinue(store: Store | null | undefined): Carried | null
 }
 
 /** Words that stage a start: the link's are for the level it named, not the next. */
-const STAGED = /^(wave|interior|shot.*)$/;
+const STAGED = /^(wave|startalpha|interior|shot.*)$/;
 
 /** Words stripped when returning from Earth's ending to a fresh title visit (#3411). */
-const TITLE_STRIP = /^(biome|at|wave|intro|interior|kit|shot.*)$/;
+const TITLE_STRIP = /^(biome|at|wave|startalpha|intro|interior|kit|shot.*)$/;
 
 /**
  * The query the next level boots with: Earth's opening (#2913, core/earth/opening),

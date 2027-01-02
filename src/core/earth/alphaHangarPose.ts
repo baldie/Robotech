@@ -12,6 +12,7 @@
  * In the Alpha (#4473), the Cyclone left where it is: `apron`, out before the doorway on its wheels; `flown`, low over the
  * ruins on its way home, a landing offered; `over`, above the roofs looking across the town at the hangar; `high`, as
  * high as the climb goes; `far`, too far out, told to come back.
+ * `apron` is the Dev section's Start with Alpha Fighter too (#4509, core/startAlpha): the one of these that is played.
  */
 import { drop } from '../hand/hand';
 import { placePilot } from '../onfoot/placePilot';
@@ -153,7 +154,9 @@ function flownPose(run: Run, rules: RunRules, state: HangarState): Run {
 		clock: run.clock,
 		craft,
 		craftBefore: craft,
-		...(out ? { wheels: null, gear: { down: false, extension: 0 } } : {}),
+		// On its wheels too: its first step takes the throttle as it finds it, and opened past that it goes (#4509).
+		wheels: null,
+		...(out ? { gear: { down: false, extension: 0 } } : {}),
 		alphaFlight: { phase: out ? 'fly' : 'wheels' },
 		alphaHangar: {
 			...aboard.alphaHangar!,
