@@ -556,9 +556,9 @@ function launch(
 /** How far down a missile falls off its rail, as a share of the fan. */
 const DROPS = 0.15;
 /** The curls one tries as it leaves (`widest`), widest first. */
-const ARCS = [1, 0.7, 0.45, 0.25, 0.1] as const;
-/** A rehearsal's steps (ms), the run's own, and how many go by between looks for a wall. */
-const REHEARSE = { ms: STEP_MS, look: 6 } as const;
+const ARCS = [1, 0.6, 0.3, 0.1] as const;
+/** A rehearsal's steps (ms), two of the run's, and how many go by between looks for a wall. */
+const REHEARSE = { ms: 2 * STEP_MS, look: 4 } as const;
 
 /**
  * Sends `m` off on the widest curl that lands it (#4532): each is flown through
@@ -634,6 +634,20 @@ function lands(
 		best = Math.min(best, far);
 	}
 	return !foe;
+}
+
+/** How often (steps) one in the air looks where it is going, how far on (ms), and how much of its curl a wall there leaves it. */
+const LOOKS = { every: 6, ms: 400, keeps: 0.35 } as const;
+
+/** Straightens `m` at `target` where its curl is taking it into something solid (#4532): its foe has moved since it left. */
+function clears(m: Missile, target: Vec3, world: MissileWorld, t: MissileTuning): void {
+	if (m.age <= t.dropMs || m.arc < 0.05 || m.steps % LOOKS.every) return;
+	if (!world.occluders && !world.way) return;
+	copyInto(want, m.velocity);
+	const speed = Math.hypot(want.x, want.y, want.z);
+	const off = between(m.position, target);
+	const far = Math.min((speed * LOOKS.ms) / 1000, Math.hypot(off.x, off.y, off.z) - t.fuse);
+	if (far > 1 && unit(want) && stopped(world, m.position, want, far) !== null) m.arc *= LOOKS.keeps;
 }
 
 /** Whether `m` has come to `spot`, or gone by it. */
@@ -863,7 +877,10 @@ function fly(
 		m.velocity.x = m.course.x * speed;
 		m.velocity.y = m.course.y * speed;
 		m.velocity.z = m.course.z * speed;
-	} else steer(m, target, dtMs, t);
+	} else {
+		if (target) clears(m, target, world, t);
+		steer(m, target, dtMs, t);
+	}
 	m.position.x += m.velocity.x * dt;
 	m.position.y += m.velocity.y * dt;
 	m.position.z += m.velocity.z * dt;

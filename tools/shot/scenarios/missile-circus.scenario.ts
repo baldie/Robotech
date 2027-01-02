@@ -26,14 +26,14 @@ export default {
 	'missile-circus-caps': armour(
 		'Their red nose caps, loaded in its open panels',
 		126,
-		'pilot,2.6,~20,-24'
+		'pilot,2.6,~160,-34'
 	),
 	'missile-circus-fighter': {
 		about: 'The fighter’s twelve, let go down the street with nothing locked (#4532)',
 		query: `${SHOT_CITY}&at=chase&waves=off`,
 		steps: [
-			{ frame: 20, down: ['KeyX'] },
-			{ frame: 23, up: ['KeyX'] }
+			{ frame: 20, down: ['KeyZ'] },
+			{ frame: 23, up: ['KeyZ'] }
 		],
 		frame: 62
 	}
