@@ -182,21 +182,27 @@ export const SCOUT = {
 		knock: { foot: 12, bike: 10, car: 6 },
 		/**
 		 * Early lead swipe at a fast oncoming quarry (#4574): above `minSpeed` (m/s,
-		 * ~29 km/h), raises its claw early with up to `extraRaiseMs` extra warning at
-		 * flat-out speed, lifts to full height in `liftMs`, commits to `aim`, and
+		 * ~32 km/h), raises its claw at least `warnMs` early, and up to `extraRaiseMs` more at
+		 * flat-out speed (less if it only just saw them), lifts to full height in `liftMs`, commits to `aim`, and
 		 * yields to any neighbor's active lead claw within `packApart` m or `packGapS` s.
 		 * `errMs` is its base timing spread (±ms), tightening with `edge`.
+		 *
+		 * The warning is the rider's time to react and weave, so it is the same at
+		 * every `edge`: a sharper Scout times it better, never shorter. It comes down
+		 * along the line they were on, `wide` m either side, so a Cyclone at full lock
+		 * 350 ms after the claw goes up is clear of it.
 		 */
 		lead: {
 			minSpeed: 9,
 			topSpeed: 200 / 3.6,
-			baseExtraMs: 180,
+			warnMs: 850,
 			extraRaiseMs: 260,
 			liftMs: 220,
 			minSeeMs: 100,
 			aheadCos: 0.82,
 			clearBody: 2.15,
 			frontReach: 3.2,
+			wide: 1.1,
 			packApart: 8,
 			packGapS: 0.45,
 			errMs: 120
@@ -409,6 +415,8 @@ export interface ClawLead {
 	readonly raiseMs: number;
 	/** The committed strike spot where the quarry was heading when the claw went up. */
 	readonly aim: Spot;
+	/** Which way they were heading then, a unit long: the line it comes down along. */
+	readonly line: Spot;
 	/** Set once this downward swipe has landed its one hit. */
 	readonly hit?: true;
 }
@@ -583,6 +591,8 @@ export interface ScoutQuarry {
 	readonly aloft?: true;
 	/** Up in the air in a jet (#4364): `position` is the jet's middle. Absent: on the ground, or not in one. */
 	readonly flying?: true;
+	/** On the legs of the Cyclone's armour, or folding into it (#4574): a Scout leads only wheels. */
+	readonly armoured?: true;
 	/** Which way they face (radians), for one that sees them and would know (#3432). */
 	readonly facing?: number;
 }
@@ -1044,7 +1054,7 @@ function leadClawPlan(
 ): ClawLead | null {
 	const { lead, reach, high, swipeMs } = SCOUT.claw;
 	if (w.leadClaw === false) return null;
-	if (quarry.flying || quarry.aloft) return null;
+	if (quarry.flying || quarry.aloft || quarry.armoured) return null;
 	if (alert.glass || !alert.at || alert.seeMs < lead.minSeeMs) return null;
 	if (!mind.fled) return null;
 	const a = moved.position;
@@ -1071,9 +1081,9 @@ function leadClawPlan(
 	const aim: Spot = { x: b.x + dx * sHit, z: b.z + dz * sHit };
 	const up = (p: Spot, by: number): Vec3 => ({ x: p.x, y: a.y + by, z: p.z });
 	if (![1.2, SCOUT.size.y].some((from) => !solidBetween(w, up(a, from), up(aim, 1.2)))) return null;
-	const { raiseMs: baseRaiseMs, leadErrMs } = scoutEdgeClaw(edge);
+	const { leadErrMs } = scoutEdgeClaw(edge);
 	const fast = clamp((speed - lead.minSpeed) / (lead.topSpeed - lead.minSpeed), 0, 1);
-	const idealRaiseMs = Math.round(baseRaiseMs + lead.baseExtraMs + lead.extraRaiseMs * fast);
+	const idealRaiseMs = Math.round(lead.warnMs + lead.extraRaiseMs * fast);
 	const tArriveMs = (sHit / speed) * 1000;
 	const wantLeadMs = idealRaiseMs + swipeMs * 0.5;
 	if (tArriveMs > wantLeadMs || tArriveMs < idealRaiseMs * 0.5) return null;
@@ -1105,7 +1115,15 @@ function leadClawPlan(
 	const rnd = seeded(((moved.id * 0x9e3779b1) ^ Math.round(mind.ms) ^ 0x4574) >>> 0);
 	// Triangular error distribution centered on 0, tightening with skill (`edge`).
 	const offset = (rnd() + rnd() - 1) * leadErrMs;
-	return { raiseMs: Math.max(baseRaiseMs + 100, Math.round(idealRaiseMs + offset)), aim };
+	// One it saw late, at speed, leaves it less than it would like; never less warning than `warnMs`.
+	const timed = Math.min(idealRaiseMs, tArriveMs - swipeMs * 0.5) + offset;
+	return { raiseMs: Math.max(lead.warnMs, Math.round(timed)), aim, line: { x: dx, z: dz } };
+}
+
+/** Whether `q` is still on the line a lead swing was committed to (#4574): one that has weaved off it is missed. */
+function onLine({ aim, line }: ClawLead, q: ScoutQuarry): boolean {
+	const off = (q.position.x - aim.x) * line.z - (q.position.z - aim.z) * line.x;
+	return Math.abs(off) <= SCOUT.claw.lead.wide;
 }
 
 /** Where its claw comes down: straight ahead, as far as it reaches. */
@@ -1610,7 +1628,8 @@ export function stepScout(
 	const { fled } = mind;
 	// Hysteresis at the shelter edge so neighbor shoves do not make waiting Scouts twitch.
 	const edgeGap = waitingEdge && was.speed < 0.2 ? 0.3 : 0;
-	const leadSwing = was.claw && was.claw.phase !== 'rest' ? was.claw.lead : undefined;
+	// Planted for a lead swing (#4574), but never under a falling house.
+	const leadSwing = was.claw && was.claw.phase !== 'rest' && !flees ? was.claw.lead : undefined;
 	const going =
 		!was.flight &&
 		!scoutFiring(was) &&
@@ -1735,6 +1754,7 @@ export function stepScout(
 			claw.lead &&
 			!claw.lead.hit &&
 			quarry &&
+			onLine(claw.lead, quarry) &&
 			inReach(moved, quarry, w, SCOUT.claw.slack, floorY)
 		) {
 			struck = true;

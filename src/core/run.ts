@@ -6977,6 +6977,7 @@ function scouted(step: RunStep, rules: RunRules, stood: Vec3): RunStep {
 	const body = {
 		position: bodyAt(run),
 		afoot: capsOf(run).body === 'pilot',
+		...(rules.drive?.code.inArmour(run.drive) ? { armoured: true as const } : {}),
 		// A jump is their own, and may well be up on a roof.
 		...(foot && !run.drive && !foot.grounded && (foot.tossed || foot.tumble)
 			? { aloft: true as const }
