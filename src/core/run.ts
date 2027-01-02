@@ -1628,6 +1628,8 @@ export interface Around {
 	readonly safe?: true;
 	/** Up in the air in the Alpha Fighter (#4364, earth/airborne). */
 	readonly flies?: true;
+	/** In the Cyclone's armour (#4574): a Scout leads only wheels. */
+	readonly armoured?: true;
 }
 
 /** What the foes fired this step: where it goes, whoever it reaches (#3031). To the players after the first, the barrage's rounds are in it (#3033). */
@@ -6977,6 +6979,7 @@ function scouted(step: RunStep, rules: RunRules, stood: Vec3): RunStep {
 	const body = {
 		position: bodyAt(run),
 		afoot: capsOf(run).body === 'pilot',
+		...(rules.drive?.code.inArmour(run.drive) ? { armoured: true as const } : {}),
 		// A jump is their own, and may well be up on a roof.
 		...(foot && !run.drive && !foot.grounded && (foot.tossed || foot.tumble)
 			? { aloft: true as const }
