@@ -22,6 +22,7 @@ import { fighterAim } from '../gun/gun';
 import { playArea, type PlayArea } from '../gun/reticleDepth';
 import { heldSight } from '../gun/sight';
 import { footLook, type LookTravel } from '../input/foot';
+import { defaultTouchTuning, touchCommands } from '../input/touch';
 import { PILOT } from '../onfoot/pilot';
 import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from './guardian';
 import { LOOK, lookLimits } from './look';
@@ -194,9 +195,51 @@ describe.each(MODES)('$name: look answers the same up and down (#1025)', (mode) 
 			}
 		});
 
-		it('touch: no look in the machine, so none either way', () => {
-			// Touch never aims (no cursor) and has no tilt control in the machine.
-			expect(play(mode.run, input(0, null), STEPS, r).look ?? 0).toBe(0);
+		it('touch: the right thumb up or down tilts the same, and lifting holds the view (#4580)', () => {
+			const R = 60;
+			for (const frac of [0.3, 0.7, 1]) {
+				const dy = R * frac;
+				const upCmd = touchCommands(
+					{
+						scheme: 'drag',
+						fingers: [{ dx: 0, dy: -dy, role: 'right' }],
+						radius: R,
+						tilt: null,
+						throttle: 0.5,
+						fighter: false
+					},
+					defaultTouchTuning
+				);
+				const downCmd = touchCommands(
+					{
+						scheme: 'drag',
+						fingers: [{ dx: 0, dy, role: 'right' }],
+						radius: R,
+						tilt: null,
+						throttle: 0.5,
+						fighter: false
+					},
+					defaultTouchTuning
+				);
+				const up = play(mode.run, input(upCmd.aimPitch ?? 0, null), STEPS, r);
+				const down = play(mode.run, input(downCmd.aimPitch ?? 0, null), STEPS, r);
+				expect(up.look).toBeGreaterThan(0);
+				expect(down.look).toBeCloseTo(-up.look!, 9);
+				// Lifting the thumb (no fingers down) leaves aimPitch at 0 and holds the view.
+				const liftCmd = touchCommands(
+					{
+						scheme: 'drag',
+						fingers: [],
+						radius: R,
+						tilt: null,
+						throttle: 0.5,
+						fighter: false
+					},
+					defaultTouchTuning
+				);
+				expect(liftCmd.aimPitch).toBe(0);
+				expect(play(up, input(liftCmd.aimPitch ?? 0, null), STEPS, r).look).toBe(up.look);
+			}
 		});
 	});
 

@@ -125,7 +125,8 @@ export function createInstruments(elements: {
 			// Plain text: the segment numerals follow it (segments.ts, Decisions/0011).
 			show(speed, String(Math.round(now.speed)));
 			show(throttle, Math.round(now.throttle * 100) + '%');
-			const pad = now.device === 'gamepad';
+			const walker = now.form === 'guardian' || now.form === 'battloid';
+			const pad = now.device === 'gamepad' && !walker;
 			const noReticle = pad || !!now.foot || !!now.worldReticle;
 			if (reticle.hidden !== noReticle) reticle.hidden = noReticle;
 			if (!noReticle) {
