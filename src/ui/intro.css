@@ -138,10 +138,12 @@
 	display: none;
 }
 
-/* The two ways to play (#4495), in the first paint: the campaign, then Multiplayer and
-   its servers. Sizes and places are guesses (ui), cheap to change. */
+/* The two ways to play (#4495) and Top scores (#4496), in the first paint: the campaign,
+   Multiplayer and its servers, and Top scores under them. Sizes and places are guesses (ui),
+   cheap to change. */
 #campaign,
-.mp-world-btn {
+.mp-world-btn,
+#title-scores-btn {
 	flex: none;
 	box-sizing: border-box;
 	position: relative;
@@ -163,8 +165,18 @@
 	border-color: var(--ui-amber);
 	color: var(--ui-amber);
 }
+#title-scores-btn {
+	width: min(26rem, 86vw);
+}
+#title-scores-btn[aria-expanded='true'] {
+	background: var(--ui-fill-hover);
+	border-color: var(--ui-amber);
+	color: var(--ui-amber);
+}
 .mp-world-btn:hover:not(:disabled),
-#campaign:hover {
+#campaign:hover,
+#title-scores-btn:hover,
+#title-scores button:hover {
 	background: var(--ui-fill-hover);
 	border-color: var(--ui-amber);
 }
@@ -276,11 +288,196 @@
 	}
 }
 @media (max-height: 600px) {
+	#intro {
+		gap: var(--ui-space-1);
+		padding: var(--ui-space-2) var(--ui-space-4);
+		padding-bottom: max(var(--ui-space-2), env(safe-area-inset-bottom));
+	}
+	#intro h1 {
+		font-size: clamp(1.75rem, 6vw, 3.2rem);
+	}
+	#campaign {
+		min-height: var(--ui-target);
+		margin-top: var(--ui-space-1);
+	}
+	.intro-progress {
+		margin: 0 0 var(--ui-space-1);
+	}
 	.mp-row {
 		--mp-seen: 1;
+		gap: var(--ui-space-1);
+		min-height: calc(1.6rem + var(--mp-list) + var(--ui-target) + 2 * var(--ui-space-1));
 	}
 }
-/* A phone on its side: single player on the left, the servers on the right. */
+/* Top scores panel (#4496): beside the title on desktop, keeping the title still and playable;
+   slides over the title on an upright phone, and takes the right half on a sideways phone. */
+#title-scores {
+	position: fixed;
+	top: max(var(--ui-space-4), env(safe-area-inset-top));
+	right: max(var(--ui-space-4), env(safe-area-inset-right));
+	bottom: max(4.5rem, calc(3.8rem + env(safe-area-inset-bottom)));
+	z-index: 3;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-3);
+	width: clamp(19rem, calc(50vw - 14.5rem), 26rem);
+	padding: var(--ui-space-4);
+	border: var(--ui-line) solid var(--ui-frame);
+	background: var(--ui-fill);
+	color: var(--ui-phos);
+	text-align: left;
+}
+#title-scores[hidden],
+.title-scores-loading[hidden],
+.title-scores-status[hidden],
+.title-scores-best[hidden],
+.title-scores-list[hidden] {
+	display: none;
+}
+.title-scores-head {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-2);
+}
+#title-scores-heading {
+	margin: 0;
+	font-size: var(--ui-step-1);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--ui-amber);
+}
+#title-scores-close {
+	flex: none;
+	position: relative;
+	box-sizing: border-box;
+	min-height: var(--ui-target);
+	min-width: var(--ui-target);
+	padding: 0 var(--ui-space-3);
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+	cursor: pointer;
+}
+.title-scores-tabs {
+	flex: none;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--ui-space-2);
+}
+.title-scores-tabs button {
+	position: relative;
+	box-sizing: border-box;
+	min-height: var(--ui-target);
+	min-width: var(--ui-target);
+	padding: 0.35rem 0.5rem;
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--ui-phos);
+	cursor: pointer;
+}
+.title-scores-tabs button[aria-selected='true'] {
+	border-color: var(--ui-amber);
+	color: var(--ui-amber);
+	background: var(--ui-fill-hover);
+}
+#title-scores-panel {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden auto;
+	padding-top: var(--ui-space-1);
+}
+.title-scores-best {
+	margin: 0 0 var(--ui-space-2);
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+	font-size: var(--ui-step--1);
+	font-variant-numeric: tabular-nums;
+}
+.title-scores-loading {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--ui-space-5) 0;
+}
+.title-scores-status {
+	margin: var(--ui-space-2) 0 0;
+	color: var(--ui-amber);
+	font-size: var(--ui-step--1);
+}
+.title-scores-list {
+	margin: 0;
+	padding-left: 2.2em;
+}
+.title-scores-list li {
+	padding: var(--ui-space-1) 0;
+}
+.title-scores-list b {
+	float: right;
+	font-variant-numeric: tabular-nums;
+	color: var(--ui-amber);
+}
+.title-scores-list small {
+	display: block;
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+	text-transform: none;
+}
+.title-scores-list .hiscore-name {
+	text-transform: none;
+	overflow-wrap: anywhere;
+}
+.title-scores-list li.mine {
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+}
+/* Upright phone / narrow portrait: Top scores slides over the title from the right, on twos. */
+@media (max-width: 959px) and (min-height: 501px), (max-width: 559px) {
+	#title-scores {
+		top: 0;
+		right: 0;
+		bottom: 0;
+		left: auto;
+		width: min(26rem, 100vw);
+		border-width: 0;
+		border-left: var(--ui-line) solid var(--ui-frame);
+		padding: max(var(--ui-space-4), env(safe-area-inset-top))
+			max(var(--ui-space-4), env(safe-area-inset-right))
+			max(var(--ui-space-4), env(safe-area-inset-bottom))
+			max(var(--ui-space-4), env(safe-area-inset-left));
+		animation: title-scores-slide 240ms steps(4, end) both;
+	}
+}
+@media (max-width: 559px) {
+	#title-scores {
+		left: 0;
+		width: auto;
+		border-left: 0;
+	}
+}
+@keyframes title-scores-slide {
+	from {
+		transform: translateX(100%);
+	}
+	to {
+		transform: translateX(0);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#title-scores {
+		animation: none;
+	}
+}
+/* A phone on its side: single player on the left, the servers and Top scores on the right. */
 @media (max-height: 500px) and (min-width: 560px) {
 	#intro {
 		display: grid;
@@ -295,7 +492,7 @@
 	#intro::before {
 		content: none;
 	}
-	#intro > :not(.mp-row, .intro-notice) {
+	#intro > :not(.mp-row, #title-scores-btn, #title-scores, .intro-notice) {
 		grid-column: 1;
 	}
 	#intro > .intro-eyebrow {
@@ -321,13 +518,37 @@
 		--mp-seen: 2;
 	}
 	#campaign,
-	.mp-row {
+	.mp-row,
+	#title-scores-btn {
 		width: min(26rem, 100%);
 	}
 	.mp-row {
 		grid-column: 2;
-		grid-row: 1 / 9;
-		align-self: center;
+		grid-row: 1 / 7;
+		align-self: end;
+	}
+	#title-scores-btn {
+		grid-column: 2;
+		grid-row: 7 / 9;
+		align-self: start;
+		margin-top: var(--ui-space-1);
+	}
+	#intro.scores-open > .mp-row,
+	#intro.scores-open > #title-scores-btn {
+		visibility: hidden;
+		pointer-events: none;
+	}
+	#intro.scores-open > .intro-notice {
+		grid-column: 1;
+	}
+	#title-scores {
+		top: max(var(--ui-space-2), env(safe-area-inset-top));
+		right: max(var(--ui-space-3), env(safe-area-inset-right));
+		bottom: max(var(--ui-space-2), env(safe-area-inset-bottom));
+		left: 50%;
+		width: auto;
+		padding: var(--ui-space-3);
+		gap: var(--ui-space-2);
 	}
 	.intro-notice {
 		grid-column: 1 / -1;
@@ -370,6 +591,9 @@
 /* On the title it has the room to be read from a couch. */
 [data-marker] #intro button:focus::after {
 	font-size: 1.5rem;
+}
+[data-marker] #title-scores button:focus::after {
+	font-size: 1rem;
 }
 .name-holding .mp-join-input {
 	color: var(--ui-amber);
