@@ -6,7 +6,9 @@
 //
 //   1. Plan: each open `issue-*` PR, oldest first, whose mergeable_state is
 //      `behind` or `dirty` (or `unstable` with every red check `cancelled`,
-//      #1443), that does not already hold main's head, has no live
+//      #1443; or one ready `clean` PR when main's newest `ci` run was killed
+//      with its parts cancelled and none failed, #4535), that does not already
+//      hold main's head, has no live
 //      follow-up builder on it (#1182), was not already tried at this PR head
 //      and this main head, and whose `ci` and `visual` are not still running
 //      (#3805: a push would cancel them). At most MAX_PER_RUN a run.
@@ -39,16 +41,20 @@ import { pathToFileURL } from 'node:url';
 import { npmSpawn } from '../npm-spawn.ts';
 import { DAVID_ID } from './agent-comment.ts';
 import { ensureDeps } from './deps-stamp.ts';
+import { HELD_LABEL } from './labels.ts';
 import {
+	checksGreen,
 	githubDeps,
 	isAgentPr,
+	isRed,
 	LONG_WAIT_MS,
 	onlyCancelledRed,
 	REQUIRED_CHECKS,
+	STUCK_LABEL,
 	type CheckRun,
 	type OpenPr
 } from './merge-sweep.ts';
-import { settledRun } from './merge-batch.ts';
+import { culpritShas, isCulprit, settledRun } from './merge-batch.ts';
 import { countCalls, plainFetch, type Send } from './github-calls.ts';
 import { patientFetch } from './rate-limit.ts';
 import { checkOutBranch, mergeMain, pushBranch, Stop } from './refresh-merge.ts';
@@ -122,6 +128,32 @@ export function runningCheck(runs: readonly CheckRun[], now: Date): string | nul
 	return null;
 }
 
+/**
+ * Whether main's newest `ci` run on its head completed with no result (at least
+ * one `ci` check or part was `cancelled`, none is still running or green, and no
+ * `ci` or `visual` check or part really failed, #4535). When true, `mainAllows`
+ * holds every stale-base PR until something else merges or batches, so the
+ * refresh brings one ready PR onto main for its own CI to test.
+ */
+export function mainCiKilled(runs: readonly CheckRun[]): boolean {
+	const newest = new Map<string, CheckRun>();
+	for (const r of runs) {
+		const seen = newest.get(r.name);
+		if (!seen || r.id > seen.id) newest.set(r.name, r);
+	}
+	const latest = [...newest.values()].map(settledRun);
+	const isCi = (name: string) => name === 'ci' || name.startsWith('ci ');
+	const isVisual = (name: string) => name === 'visual' || name.startsWith('visual ');
+	const ciRuns = latest.filter((r) => isCi(r.name));
+	if (ciRuns.length === 0) return false;
+	const ci = ciRuns.find((r) => r.name === 'ci');
+	if (ci?.status === 'completed' && ci.conclusion === 'success') return false;
+	const workflowRuns = latest.filter((r) => isCi(r.name) || isVisual(r.name));
+	if (workflowRuns.some((r) => r.status !== 'completed')) return false;
+	if (workflowRuns.some((r) => isRed(r) && r.conclusion !== 'cancelled')) return false;
+	return ciRuns.some((r) => r.conclusion === 'cancelled');
+}
+
 export type RefreshPlan = { kind: 'refresh'; reason: string } | { kind: 'skip'; reason: string };
 
 /** Whether the sweep should refresh one PR now. */
@@ -144,14 +176,39 @@ export function decideRefresh(input: {
 	cancelledOnly?: boolean;
 	/** The required check still running on the head (`runningCheck`, #3805). */
 	running?: string | null;
+	/**
+	 * Main's newest `ci` run on `mainSha` completed with no result (parts
+	 * cancelled, none failed, #4535): a ready `clean` PR behind main is
+	 * refreshed so its own CI tests the combination.
+	 */
+	mainCiKilled?: boolean;
+	/** Whether the PR's required checks (`ci` and `visual`) are green (#4535). */
+	checksGreen?: boolean;
+	/** Labels on the PR now; falls back to `pr.labels`. */
+	labels?: readonly string[];
+	/** Named culprit of a red merge batch at `headSha` (#1776). */
+	culprit?: boolean;
 }): RefreshPlan {
 	if (!isAgentPr(input.pr, input.repo) || input.draft) {
 		return { kind: 'skip', reason: 'not an agent PR' };
 	}
 	if (input.headSha !== input.pr.headSha) return { kind: 'skip', reason: 'head moved' };
 	const unstableCancelled = input.mergeableState === 'unstable' && input.cancelledOnly === true;
-	if (!unstableCancelled && !(REFRESH_STATES as readonly string[]).includes(input.mergeableState)) {
+	const cleanOnKilledMain = input.mergeableState === 'clean' && input.mainCiKilled === true;
+	if (
+		!unstableCancelled &&
+		!cleanOnKilledMain &&
+		!(REFRESH_STATES as readonly string[]).includes(input.mergeableState)
+	) {
 		return { kind: 'skip', reason: `mergeable_state ${input.mergeableState}` };
+	}
+	if (cleanOnKilledMain) {
+		const labels = input.labels ?? input.pr.labels ?? [];
+		if (labels.includes(HELD_LABEL)) return { kind: 'skip', reason: 'held' };
+		if (labels.includes(STUCK_LABEL)) return { kind: 'skip', reason: 'stuck' };
+		if (input.culprit) return { kind: 'skip', reason: 'named culprit of a red merge batch' };
+		if (input.checksGreen !== true)
+			return { kind: 'skip', reason: 'required checks are not green' };
 	}
 	if (input.behindBy <= 0) return { kind: 'skip', reason: "already holds main's head" };
 	if (input.followUp) return { kind: 'skip', reason: 'a follow-up builder is on it' };
@@ -165,6 +222,12 @@ export function decideRefresh(input: {
 		return {
 			kind: 'refresh',
 			reason: 'its only red checks were cancelled; a merge of main runs them again'
+		};
+	}
+	if (cleanOnKilledMain) {
+		return {
+			kind: 'refresh',
+			reason: `main's ci run was killed (parts cancelled, none failed); behind main by ${input.behindBy}`
 		};
 	}
 	return input.mergeableState === 'behind'
@@ -233,11 +296,17 @@ export interface RefreshDeps {
 	now(): Date;
 	log(line: string): void;
 	listOpenPrs(): Promise<OpenPr[]>;
-	getPr(n: number): Promise<{ headSha: string; mergeableState: string; draft: boolean }>;
+	getPr(
+		n: number
+	): Promise<{ headSha: string; mergeableState: string; draft: boolean; labels?: string[] }>;
 	mainSha(): Promise<string>;
 	behindBy(sha: string): Promise<number>;
 	prComments(n: number): Promise<PrComment[]>;
-	/** The head's check runs, read only for an `unstable` PR (#1443) or one to refresh (#3805). */
+	/**
+	 * Check runs for a commit: read for an `unstable` PR (#1443), a PR to refresh
+	 * (#3805), and `mainSha` once when a `clean` PR could unstick a killed main
+	 * (#4535).
+	 */
 	checkRuns(sha: string): Promise<CheckRun[]>;
 	ensureLabel(): Promise<void>;
 	addLabel(n: number): Promise<void>;
@@ -267,13 +336,36 @@ export async function runRefreshPass(
 		.filter((pr) => isAgentPr(pr, deps.repo))
 		.sort((a, b) => a.number - b.number);
 	const picked: { pr: OpenPr; headSha: string; reason: string }[] = [];
+	let mainKilled: boolean | null = null;
+	const isMainKilled = async (): Promise<boolean> => {
+		if (mainKilled !== null) return mainKilled;
+		try {
+			mainKilled = mainCiKilled(await deps.checkRuns(mainSha));
+		} catch (e) {
+			deps.log(`main ${mainSha.slice(0, 7)}: could not read check runs, ${(e as Error).message}`);
+			mainKilled = false;
+		}
+		return mainKilled;
+	};
+	let killedMainPicked = false;
 	for (const pr of prs) {
 		if (picked.length >= max) break;
 		try {
 			const fresh = await deps.getPr(pr.number);
+			const labels = fresh.labels ?? pr.labels ?? [];
 			// The cheap reads first: most PRs are neither behind nor dirty.
 			let runs = fresh.mergeableState === 'unstable' ? await deps.checkRuns(fresh.headSha) : null;
 			const cancelledOnly = runs !== null && onlyCancelledRed(runs);
+			const tryKilledMain =
+				fresh.mergeableState === 'clean' &&
+				!fresh.draft &&
+				fresh.headSha === pr.headSha &&
+				!labels.includes(HELD_LABEL) &&
+				!labels.includes(STUCK_LABEL) &&
+				!killedMainPicked &&
+				(await isMainKilled());
+			if (tryKilledMain) runs = await deps.checkRuns(fresh.headSha);
+			const green = runs !== null && checksGreen(runs).green;
 			const quick = decideRefresh({
 				pr,
 				repo: deps.repo,
@@ -284,11 +376,16 @@ export async function runRefreshPass(
 				behindBy: 1,
 				marks: [],
 				followUp: false,
-				cancelledOnly
+				cancelledOnly,
+				mainCiKilled: tryKilledMain,
+				checksGreen: green,
+				labels
 			});
 			if (quick.kind === 'skip') continue;
 			runs ??= await deps.checkRuns(fresh.headSha);
 			const comments = await deps.prComments(pr.number);
+			const culprit =
+				tryKilledMain && isCulprit(fresh.headSha, culpritShas(comments.filter((c) => c.trusted)));
 			const plan = decideRefresh({
 				pr,
 				repo: deps.repo,
@@ -300,12 +397,17 @@ export async function runRefreshPass(
 				marks: refreshMarks(comments),
 				followUp: followUpLive(comments, now),
 				cancelledOnly,
-				running: runningCheck(runs, now)
+				running: runningCheck(runs, now),
+				mainCiKilled: tryKilledMain,
+				checksGreen: green,
+				labels,
+				culprit
 			});
 			if (plan.kind === 'skip') {
 				deps.log(`#${pr.number}: no refresh, ${plan.reason}`);
 				continue;
 			}
+			if (tryKilledMain) killedMainPicked = true;
 			picked.push({ pr, headSha: fresh.headSha, reason: plan.reason });
 		} catch (e) {
 			deps.log(`#${pr.number}: refresh check failed, ${(e as Error).message}`);
