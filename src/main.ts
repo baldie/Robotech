@@ -5425,7 +5425,7 @@ function liveCameraZoom(): CameraZoom | undefined {
 }
 function headTarget(at: { x: number; y: number }): Vec3 | null {
 	if (!guardianCode || !run.mode) return null;
-	const point = input.device === 'gamepad' ? null : screenToAim(at, lens());
+	const point = input.device === 'mouse' ? screenToAim(at, lens()) : null;
 	const line = guardianCode.view.gunAim(
 		run.craft,
 		run.mode.stand,
@@ -7399,7 +7399,25 @@ engine.runRenderLoop(() => {
 	bodyYaw = bodyYawToward(bodyYaw, pitching ? null : (sight?.point ?? null), dt);
 	// The reticle (#983): where the HUD would put it, inside the play area, in
 	// the world behind the craft where the craft is nearer, in every form.
-	const reticleAt = inPlay(sight ? aimToScreen(sight.point, lens()) : input.reticle, playNow());
+	// On touch and gamepad in Guardian/Battloid (#4580), draw it on the gun's
+	// real line so the mark and rounds agree at level, up, down and turning.
+	const walkerLine =
+		!sight && input.device !== 'mouse' && caps.input.map === 'walker' && run.mode && guardianCode
+			? guardianCode.view.gunLineAim(
+					pose,
+					run.mode.stand,
+					lookBefore + ((run.look ?? 0) - lookBefore) * alpha,
+					camZoom
+				)
+			: null;
+	const reticleAt = inPlay(
+		sight
+			? aimToScreen(sight.point, lens())
+			: walkerLine
+				? aimToScreen(walkerLine, lens())
+				: input.reticle,
+		playNow()
+	);
 	const reticleHow = reticleDraw({
 		mode: playerMode,
 		device: input.device,

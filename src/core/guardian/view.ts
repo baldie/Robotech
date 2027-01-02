@@ -5,7 +5,7 @@
 import type { ChaseView } from '../camera/chase';
 import { CAMERA_ZOOM, type CameraZoom } from '../camera/zoom';
 import type { FlightState } from '../flight/model';
-import { aimRay, type AimPoint, type Gunner } from '../gun/aim';
+import { aimRay, rayAim, type AimPoint, type Gunner } from '../gun/aim';
 import type { Aim } from '../gun/gun';
 import { clamp, rotateVector, smoothstep, type Vec3 } from '../math';
 import type { GuardianTuning } from './guardian';
@@ -180,6 +180,17 @@ export function gunAim(
 		muzzle,
 		pivot
 	};
+}
+
+/**
+ * Where the walker's gun line (`gunAim` with no cursor) sits on its street
+ * seat's aim plane (#4580): for touch and gamepad, so the reticle is drawn
+ * where the rounds actually land at every tilt, stand and zoom.
+ */
+export function gunLineAim(pose: FlightState, stand = 0, tilt = 0, zoom?: CameraZoom): AimPoint {
+	const { eye, target } = seatAt(pose, stand, tilt, zoom);
+	const { direction } = gunAim(pose, stand, null, tilt, zoom);
+	return rayAim(eye, target, direction) ?? { x: 0, y: 0 };
 }
 
 /**
