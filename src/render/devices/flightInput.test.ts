@@ -2669,8 +2669,10 @@ describe('the mouse’s two buttons on foot (#3376)', () => {
 		biome(true);
 		lock(false);
 		button('pointerdown', 0, 1);
+		expect(input.firing).toBe(false);
 		button('pointerup', 0, 0);
 		button('pointerdown', 2, 2);
+		expect(input.consumeMissile()).toBe(false);
 		button('pointerup', 2, 0);
 		expect(input.consumeShoot()).toBe(false);
 		expect(input.sampleFoot(16)).toMatchObject({ radar: false, use: false });
