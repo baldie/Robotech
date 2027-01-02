@@ -1,9 +1,9 @@
 {
-  "changed_at": "2027-01-01T23:21:28Z",
-  "reason": "AGY 0 to 1: its pause was for both allowances being low, and Gemini has read 100% of the week left since 22:47Z (3% before; it still resets 2027-01-02T23:00Z). AGY back to 0 if the reading was wrong or both are low again. Claude stays 3: 67% used, 13 points in 24 h, the week lands at about 91.8%, first run under 92%; back to 4 if the next run is under 92% too, or after the week resets 2027-01-03T21:00Z. Crew pace stays slowed: Mach 2/3, Lark 3/3, bug loop 1/2. Reviewers 2.",
+  "changed_at": "2027-01-02T02:23:26Z",
+  "reason": "Claude 3 to 2, and Mach and the bug loop to every 3 h: 72% of the Claude week used at 02:14Z, 4 points in the last hour and 17 in 24 h, which would pass 100% (about 102%) before the reset 2027-01-03T21:00Z. No paid overage, so slow down early. Only low-priority bugs are queued. Claude back to 3 when the 24 h projection is under 94% two runs in a row, or after the reset. AGY stays 1 (Gemini 96% of its week left at 01:49Z). Reviewers 2.",
   "agents": {
     "mach": {
-      "day_hours": 2,
+      "day_hours": 3,
       "night_hours": 3
     },
     "lark": {
@@ -11,12 +11,12 @@
       "night_hours": 3
     },
     "bugloop": {
-      "day_hours": 1,
-      "night_hours": 2
+      "day_hours": 3,
+      "night_hours": 3
     }
   },
   "workers": {
-    "claude": 3,
+    "claude": 2,
     "agy": 1,
     "review": 2
   }
