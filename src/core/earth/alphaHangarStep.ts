@@ -25,6 +25,8 @@ import type { AIR_CODE } from './airHunt';
 import type { ALPHA_FLIGHT_CODE } from './alphaFlightStep';
 import { NO_ALPHA_LEVELS, pileCans } from './alphaPile';
 import { benchAt, broughtHome, canTaken, partNow, pileNow } from './alphaPileStep';
+import { hangarDoorState, hangarRaidAlert } from './hangarRaid';
+import { raidStep, stepThief } from './hangarRaidStep';
 import { CELLS, withCells } from './cells';
 import { spotFrom } from './garage';
 import type { ScrapTold } from './scrapStep';
@@ -250,6 +252,7 @@ function hangarStep(step: RunStep, rules: RunRules): RunStep {
 		const run = kit.flight.filled(step.run);
 		if (run !== step.run) step = { ...step, run };
 	}
+	step = raidStep(step, rules);
 	const { alphaHangar: h, foot: pilot, clock } = step.run;
 	if (!kit || !h || !pilot || step.run.drive || step.run.death.mia) return step;
 	const { beta } = hangarSolids(kit.at);
@@ -264,9 +267,14 @@ function hangarStep(step: RunStep, rules: RunRules): RunStep {
 		alphaHangar: { ...step.alphaHangar, at: { x: at.x, y: 1.2, z: at.z }, stirred: true }
 	};
 }
-/** Where the hangar is, for the radar: nowhere until the cloth has come off. */
-function hangarOnRadar({ alphaHangar: h }: Run, { alphaHangar: kit }: RunRules): Vec3 | null {
-	return kit && h?.uncoveredAt !== undefined ? { x: kit.at.x, y: 0, z: kit.at.z } : null;
+/** Where the hangar is, for the radar: nowhere until the cloth has come off; `alert` while under Invid raid (#4369). */
+function hangarOnRadar(
+	{ alphaHangar: h }: Run,
+	{ alphaHangar: kit }: RunRules
+): (Vec3 & { readonly alert?: true }) | null {
+	return kit && h?.uncoveredAt !== undefined
+		? { x: kit.at.x, y: 0, z: kit.at.z, ...(h.raid ? { alert: true as const } : {}) }
+		: null;
 }
 
 /** What `RunRules.alphaHangar` brings with it, for `stepRun` and the page. */
@@ -282,5 +290,8 @@ export const ALPHA_HANGAR_CODE = {
 	hangarOnRadar,
 	hangarAtHand,
 	partNow,
-	pileCans
+	pileCans,
+	stepThief,
+	hangarRaidAlert,
+	hangarDoorState
 } as const;

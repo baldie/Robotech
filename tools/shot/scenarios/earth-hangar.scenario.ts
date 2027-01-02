@@ -144,5 +144,20 @@ export default {
 		'guns',
 		'At its guns on a phone, enough stored: Get in, Upgrade guns (#4368)',
 		{ hud: true, device: 'phone' }
+	),
+	'earth-raid-warn': at(
+		'raidwarn',
+		'Hangar under attack: shut doors, three Invid pounding outside, warning banner and flashing radar (#4369)',
+		{ query: `${EARTH}&alphahives=on&shothangar=raidwarn`, hud: true, frame: 10 }
+	),
+	'earth-raid-breach': at(
+		'raidbreach',
+		'Hangar breached: smashed doors knocked off the rail and a thief escaping with a glowing canister (#4369)',
+		{ query: `${EARTH}&alphahives=on&shothangar=raidbreach`, hud: true, frame: 10 }
+	),
+	'earth-raid-thief': at(
+		'raidthief',
+		'Invid thief running off down the street clutching a stolen protoculture canister in plain sight (#4369)',
+		{ query: `${EARTH}&alphahives=on&shothangar=raidthief`, frame: 10 }
 	)
 } satisfies Record<string, Scenario>;

@@ -681,8 +681,8 @@ function huntOf(run: Run, quarry: ScoutQuarry): Hunt | null {
 	const nearest = (s: Scout, all: readonly AirTarget[]) =>
 		all.reduce((a, b) => (gap(b.position, s.position) < gap(a.position, s.position) ? b : a));
 	const of = (s: Scout): AirTarget => {
-		// The hive's own (#4365) are not for this.
-		if (s.hive) return mine.flying ? quarry : mine;
+		// The hive's own (#4365) and hangar thieves (#4369) are not for this.
+		if (s.hive || s.thief) return mine.flying ? quarry : mine;
 		if (!down.length) return jet;
 		if (s.royal) return jet;
 		if (s.kind === 'soldier' || s.kind === 'enforcer') return nearest(s, [jet, ...down]);
@@ -692,7 +692,7 @@ function huntOf(run: Run, quarry: ScoutQuarry): Hunt | null {
 	return {
 		...{ mine, of, others, step: stepOne },
 		feels: (s, pulses) => {
-			if (s.hive) return pulses;
+			if (s.hive || s.thief) return pulses;
 			const rest = pulses.filter((p) => !isJet(p));
 			if (!of(s).flying) return rest;
 			// One that flies by itself feels it now and then, as the rest up there do.
@@ -726,7 +726,7 @@ function stepOne(
 	w: ScoutWorld,
 	usual: (s: Scout) => ScoutStep
 ): ScoutStep | null {
-	if (s.hive || s.flight?.sky || (s.kind && !s.trooper)) return null;
+	if (s.hive || s.thief || s.flight?.sky || (s.kind && !s.trooper)) return null;
 	const engine = quarry.flying ? quarry.position : null;
 	if (!engine && !s.wing) return null;
 	const senses: AirSenses = {

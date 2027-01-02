@@ -131,6 +131,8 @@ export interface Contact {
 	 * pips are dim, and steady: a kind always shown (#998, loot ALWAYS_SHOWN).
 	 */
 	readonly held: boolean;
+	/** Under attack: flashes urgently on the scope and its edge (#4369, Alpha hangar raid). */
+	readonly alert?: true;
 }
 
 export interface RadarFrame {
@@ -180,8 +182,8 @@ export interface Radar {
 		range?: number,
 		/** Salvage points still to take (#4098, Earth): each a contact of kind `salvage`, within the rim only. */
 		salvage?: readonly FoeAt[],
-		/** The hangar with the Alpha Fighter in it, once its cloth is off (#4362, Earth): held on the edge however far. */
-		alpha?: FoeAt | null
+		/** The hangar with the Alpha Fighter in it, once its cloth is off (#4362, Earth): held on the edge however far; `alert` while raided (#4369). */
+		alpha?: (FoeAt & { readonly alert?: true }) | null
 	): RadarFrame;
 	/**
 	 * The streets and buildings under the scope (#1236, ./radarPlan), in scope
@@ -516,7 +518,8 @@ export function createRadar(
 					kind,
 					held: still,
 					...(spareIt && spare?.shape ? { shape: spare.shape } : {}),
-					...(spareIt && spare?.colour ? { colour: spare.colour } : {})
+					...(spareIt && spare?.colour ? { colour: spare.colour } : {}),
+					...(kind === 'alpha' && alpha?.alert ? { alert: true as const } : {})
 				});
 			}
 			for (const id of [...since.keys()]) if (!seen.has(id)) since.delete(id);

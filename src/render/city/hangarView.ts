@@ -27,6 +27,12 @@ import {
 	type HangarPlace
 } from '../../core/earth/alphaHangar';
 import type { HangarHold } from '../../core/earth/alphaHangarStep';
+import {
+	atHangarDoors,
+	HANGAR_RAID,
+	hangarDoorState,
+	type HangarDoorState
+} from '../../core/earth/hangarRaid';
 import { spotFrom } from '../../core/earth/garage';
 import { HOLDS } from '../../core/hold/hold';
 import { clamp, smoothstep, type Quat, type Vec3 } from '../../core/math';
@@ -87,13 +93,14 @@ const PILOT_LIGHT = 0.42;
 
 export interface HangarView {
 	readonly meshes: readonly Mesh[];
-	/** `clock`: the run's (ms); `hold`: the player's own pull at the cloth; `flown`: the jet out of its stall (#4473). */
+	/** `clock`: the run's (ms); `hold`: the player's own pull at the cloth; `flown`: the jet out of its stall (#4473); `player`: local player's position for the sliding doors (#4369). */
 	frame(
 		h: AlphaHangar | undefined,
 		hold: HangarHold | undefined,
 		clock: number,
 		eye: Vec3,
-		flown?: FlownJet | null
+		flown?: FlownJet | null,
+		player?: Vec3 | null
 	): void;
 	dispose(): void;
 }
@@ -244,17 +251,8 @@ function shed(h: HangarPlace): Geometry {
 		[d - wall - 0.05, d + 0.1],
 		LOOK.frame
 	);
-	// The doors, run right back and left there for good, each of two leaves.
-	for (const s of [-1, 1]) {
-		const [near, far] = [s * (gap + 0.14), s * (w - 0.06)];
-		const leaf = (k: number) => near + ((far - near) * k) / 4;
-		for (let k = 0; k < 4; k++) {
-			const [a, b] = [leaf(k), leaf(k + 1)].sort((p, q) => p - q) as [number, number];
-			slab([a, b], [0.1, eaves - 1.5], [d + 0.06, d + 0.2], k % 2 ? LOOK.doorA : LOOK.doorB);
-		}
-		const [a, b] = [near, far].sort((p, q) => p - q) as [number, number];
-		slab([a, b], [eaves - 1.5, eaves - 1.34], [d + 0.04, d + 0.24], LOOK.frame);
-	}
+	// The overhead rail the sliding doors hang from (#4362, #4369): spans the full front so the doors slide shut across the doorway.
+	slab([-w + 0.06, w - 0.06], [eaves - 1.5, eaves - 1.34], [d + 0.04, d + 0.44], LOOK.frame);
 
 	// The roof: its flats in bays, a row of them skylights gone milky, and its ribs inside.
 	const bays = 9;
@@ -604,7 +602,64 @@ export function createHangarView(
 		m.parent = alphaStand;
 		return m;
 	});
-	castShadow(scene, [walls, alpha.mesh, beta.mesh, ...small, ...upgrades.meshes]);
+	// The sliding doors (#4369): two telescoping steel leaves on each side of the doorway.
+	// Open they stack beside the jambs; shut they meet across the opening; smashed they lie knocked off their rail.
+	const doorRoot = new TransformNode('Hangar: doors', scene);
+	doorRoot.position.set(place.x, 0, place.z);
+	doorRoot.rotation.y = place.yaw;
+	const { deep: hDeep, door: hDoor, eaves: hEaves } = ALPHA_HANGAR;
+	const dFront = hDeep / 2;
+	const leafWide = hDoor.wide / 4;
+	const leafTall = hEaves - 1.62;
+	const makeLeaf = (name: string, side: -1 | 1, inner: boolean) => {
+		const g = geometry();
+		const hw = leafWide / 2;
+		// Two ribbed vertical panels per leaf, separated cleanly in local space.
+		g.box([-hw / 2, leafTall / 2, 0], [hw / 2 - 0.01, leafTall / 2, 0.06], LOOK.doorA);
+		g.box([hw / 2, leafTall / 2, 0], [hw / 2 - 0.01, leafTall / 2, 0.06], LOOK.doorB);
+		const m = mesh(name, g);
+		m.parent = doorRoot;
+		return { mesh: m, side, inner };
+	};
+	const slideDoors = [
+		makeLeaf('Hangar: door L outer', -1, false),
+		makeLeaf('Hangar: door L inner', -1, true),
+		makeLeaf('Hangar: door R outer', 1, false),
+		makeLeaf('Hangar: door R inner', 1, true)
+	] as const;
+	const doorMeshes = slideDoors.map((d) => d.mesh);
+	let lastDoorPose = '';
+	const poseDoors = (state: HangarDoorState, shudder: number) => {
+		const key = `${state}:${shudder.toFixed(2)}`;
+		if (key === lastDoorPose) return;
+		lastDoorPose = key;
+		const gapHalf = hDoor.wide / 2;
+		for (const { mesh: m, side, inner } of slideDoors) {
+			const zTrack = dFront + (inner ? 0.34 : 0.18);
+			if (state === 'open') {
+				const x = side * (gapHalf + 0.2 + leafWide / 2 + (inner ? 0 : 1.15));
+				m.position.set(x, 0.1, zTrack);
+				m.rotation.set(0, 0, 0);
+			} else if (state === 'shut') {
+				const x = side * (inner ? leafWide / 2 + 0.03 : leafWide * 1.5 + 0.05);
+				m.position.set(x, 0.1, zTrack + shudder);
+				m.rotation.set(0, 0, 0);
+			} else {
+				// Smashed off the rail: outer leaves blasted outward crooked beside the jambs,
+				// inner leaves blown flat forward onto the concrete apron, leaving the doorway ripped wide open.
+				if (inner) {
+					m.position.set(side * (gapHalf - 0.9), 0.14, dFront + 1.1);
+					m.rotation.set(1.48, side * 0.32, 0);
+				} else {
+					m.position.set(side * (gapHalf + 1.65), 0.12, dFront + 0.55);
+					m.rotation.set(0.22, -side * 0.58, -side * 0.14);
+				}
+			}
+		}
+	};
+	poseDoors('open', 0);
+
+	castShadow(scene, [walls, alpha.mesh, beta.mesh, ...small, ...upgrades.meshes, ...doorMeshes]);
 	const pile = createHangarPile(scene, place);
 
 	let jet: Jet | null = null;
@@ -640,8 +695,8 @@ export function createHangarView(
 		alphaStand.position.set(p.x - under.x, p.y - under.y, p.z - under.z);
 	};
 	return {
-		meshes: [walls, alpha.mesh, beta.mesh, ...small, ...upgrades.meshes],
-		frame(h, hold, clock, eye, flown = null) {
+		meshes: [walls, alpha.mesh, beta.mesh, ...small, ...upgrades.meshes, ...doorMeshes],
+		frame(h, hold, clock, eye, flown = null, player = null) {
 			eyeAt.set(eye.x, eye.y, eye.z);
 			mat.setVector3('eye', eyeAt);
 			const off = Math.hypot(eye.x - place.x, eye.z - place.z);
@@ -660,6 +715,21 @@ export function createHangarView(
 			alphaStand.setEnabled(near || !!flown);
 			clothStand.setEnabled(near);
 			betaStand.setEnabled(near);
+			doorRoot.setEnabled(near);
+			if (near) {
+				const ref = player ?? eye;
+				const nearPlayer =
+					Math.hypot(ref.x - place.x, ref.z - place.z) < HANGAR_RAID.doorOpenDist + hDeep / 2 ||
+					!!flown;
+				const atDoors =
+					atHangarDoors(place, ref) || (!!flown && atHangarDoors(place, flown.position));
+				const state = hangarDoorState(h, nearPlayer, atDoors);
+				const shudder =
+					state === 'shut' && h?.raid?.phase === 'warn'
+						? Math.round(Math.sin(clock * 0.045) * 3) * 0.015
+						: 0;
+				poseDoors(state, shudder);
+			}
 			put(flown);
 			if (off < NEAR.load) pile.load();
 			pile.show(near ? pileCans(h) : 0);
@@ -691,8 +761,9 @@ export function createHangarView(
 			disposed = true;
 			jet?.dispose();
 			pile.dispose();
-			for (const m of [walls, alpha.mesh, beta.mesh, ...small, ...upgrades.meshes]) m.dispose();
-			for (const n of [alphaStand, clothStand, betaStand, ...panels]) n.dispose();
+			for (const m of [walls, alpha.mesh, beta.mesh, ...small, ...upgrades.meshes, ...doorMeshes])
+				m.dispose();
+			for (const n of [alphaStand, clothStand, betaStand, doorRoot, ...panels]) n.dispose();
 			mat.dispose();
 		}
 	};

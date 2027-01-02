@@ -22,6 +22,8 @@ import { ALPHA_FLIGHT } from './alphaFlight';
 import { ALPHA_HANGAR, HANGAR_BENCH } from './alphaHangar';
 import { CELLS } from './cells';
 import { spotFrom } from './garage';
+import { doorBefore, HANGAR_RAID, hangarDoorAt } from './hangarRaid';
+import { scoutAt, type Scout } from './scout';
 
 const STATES = [
 	'street',
@@ -48,7 +50,10 @@ const STATES = [
 	'flown',
 	'over',
 	'high',
-	'far'
+	'far',
+	'raidwarn',
+	'raidbreach',
+	'raidthief'
 ] as const;
 export type HangarState = (typeof STATES)[number];
 export interface HangarStage {
@@ -78,7 +83,10 @@ const DONE: Partial<Record<HangarState, number>> = {
 	shields: 3,
 	poor: 3,
 	half: 3,
-	full: 3
+	full: 3,
+	raidwarn: 3,
+	raidbreach: 3,
+	raidthief: 3
 };
 /** How many canisters are on the bench in each, and how good all of the jet is. */
 const STORED: Partial<Record<HangarState, number>> = {
@@ -89,7 +97,10 @@ const STORED: Partial<Record<HangarState, number>> = {
 	shields: 7,
 	poor: 2,
 	half: 3,
-	full: 40
+	full: 40,
+	raidwarn: 6,
+	raidbreach: 5,
+	raidthief: 5
 };
 const LEVEL: Partial<Record<HangarState, number>> = { half: 1, full: 2, fullflown: 2 };
 const levelled = (state: HangarState) => {
@@ -185,6 +196,33 @@ export function hangarPose(run: Run, rules: RunRules, { state }: HangarStage): R
 	const stage = DONE[state];
 	const { clock } = run;
 	const ago = state === 'reveal' ? clock : clock - LONG_AGO;
+	const raid =
+		state === 'raidwarn'
+			? {
+					raid: {
+						wave: 1,
+						phase: 'warn' as const,
+						startedAt: clock - 8000,
+						breachAt: clock + 22_000,
+						stolen: 0,
+						banked: 0
+					},
+					raidedWave: 1
+				}
+			: state === 'raidbreach' || state === 'raidthief'
+				? {
+						raid: {
+							wave: 1,
+							phase: 'breach' as const,
+							startedAt: clock - 34_000,
+							breachAt: clock - 4000,
+							stolen: 1,
+							banked: 0
+						},
+						raidedWave: 1,
+						doorSmashedAt: clock - 4000
+					}
+				: {};
 	const alphaHangar =
 		stage === undefined
 			? run.alphaHangar
@@ -194,29 +232,72 @@ export function hangarPose(run: Run, rules: RunRules, { state }: HangarStage): R
 					uncoveredAt: ago,
 					...(stage ? { stageAt: ago } : {}),
 					...(STORED[state] ? { pile: STORED[state] * CELLS.cell } : {}),
-					...levelled(state)
+					...levelled(state),
+					...raid
 				};
+	const raidScouts = (): Scout[] => {
+		if (!rules.scouts) return [];
+		const world = rules.scouts.world;
+		const door = hangarDoorAt(kit.at);
+		if (state === 'raidwarn') {
+			return [-2.4, 0, 2.4].map((side, k): Scout => {
+				const p = doorBefore(kit.at, 3.6 + (k === 1 ? 0 : 0.8), side);
+				const h = Math.atan2(door.x - p.x, door.z - p.z);
+				return {
+					...scoutAt(world, p, h, 900 + k),
+					guest: true,
+					claw: k === 1 ? { phase: 'raise', ms: 320 } : null,
+					thief: { phase: 'approach' }
+				};
+			});
+		}
+		if (state === 'raidbreach' || state === 'raidthief') {
+			const p = doorBefore(
+				kit.at,
+				state === 'raidthief' ? 11 : 6.5,
+				state === 'raidthief' ? -1.5 : 0.6
+			);
+			const h = kit.at.yaw + (state === 'raidthief' ? 0.45 : 0.15);
+			return [
+				{
+					...scoutAt(world, p, h, 901),
+					guest: true,
+					speed: HANGAR_RAID.fleeSpeed,
+					thief: { phase: 'flee', carries: true }
+				}
+			];
+		}
+		return [];
+	};
 	const posed: Run = {
 		...run,
 		alphaHangar,
+		...(state === 'raidwarn' || state === 'raidbreach' || state === 'raidthief'
+			? { scouts: raidScouts() }
+			: {}),
 		...(run.scrap ? { scrap: { ...run.scrap, have: state === 'short' ? 0 : 40 } } : {}),
 		...(state === 'short' || state === 'lying' ? bikeBy(run, rules) : {}),
 		...(state === 'lying' ? kitBy(run, rules) : {})
 	};
 	const spot =
-		state === 'street'
-			? { right: 0, out: deep / 2 + 16 }
-			: state === 'door' || state === 'pile'
-				? { right: 0, out: deep / 2 + 1 }
-				: state === 'beta'
-					? { right: 5.9, out: beta }
-					: state === 'bench'
-						? { right: -6.35, out: HANGAR_BENCH.out[1] + 0.7 }
-						: state === 'missiles' || state === 'shields'
-							? { right: 3.2, out: alpha + (state === 'shields' ? 1.8 : 0.2) }
-							: { right: 0, out: alpha + 5.13 + 0.9 };
+		state === 'street' || state === 'raidwarn' || state === 'raidbreach'
+			? { right: 0, out: deep / 2 + 18 }
+			: state === 'raidthief'
+				? { right: 4.5, out: deep / 2 + 19 }
+				: state === 'door' || state === 'pile'
+					? { right: 0, out: deep / 2 + 1 }
+					: state === 'beta'
+						? { right: 5.9, out: beta }
+						: state === 'bench'
+							? { right: -6.35, out: HANGAR_BENCH.out[1] + 0.7 }
+							: state === 'missiles' || state === 'shields'
+								? { right: 3.2, out: alpha + (state === 'shields' ? 1.8 : 0.2) }
+								: { right: 0, out: alpha + 5.13 + 0.9 };
 	const { x, z } = spotFrom(kit.at, spot.right, spot.out);
 	const side = state === 'beta' || state === 'missiles' || state === 'shields';
-	const yaw = kit.at.yaw + (side ? -Math.PI / 2 : Math.PI);
+	const yaw =
+		state === 'raidthief'
+			? Math.atan2(doorBefore(kit.at, 12, 0.4).x - x, doorBefore(kit.at, 12, 0.4).z - z)
+			: kit.at.yaw + (side ? -Math.PI / 2 : Math.PI);
 	return placePilot(posed, rules, { x, y: 0, z }, yaw);
 }

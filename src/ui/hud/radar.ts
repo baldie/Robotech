@@ -616,27 +616,27 @@ export function drawRadar(
 	g.fill();
 
 	// The contacts, in their kind's colour: its shape on the pilot's storey, a chevron over or under.
+	const flash = Math.floor(frame.phase * 4) % 2 === 0;
 	for (const k of frame.contacts) {
-		const colour = colourOf(k, p, kinds);
+		const alerting = !!k.alert;
+		const colour = alerting ? (flash ? '#ff5a6e' : '#ffb43c') : colourOf(k, p, kinds);
 		if (k.rim) {
 			// A pip on the edge, pointing out.
 			const a = Math.atan2(-k.ahead, k.right);
 			const x = c + Math.cos(a) * (r - 6 * u),
 				y = c + Math.sin(a) * (r - 6 * u);
 			const spare = k.held;
-			if (spare)
+			if (spare) {
+				const mx = c + Math.cos(a) * (r - 17 * u);
+				const my = c + Math.sin(a) * (r - 17 * u);
+				if (alerting && flash) {
+					g.beginPath();
+					g.arc(mx, my, 9.5 * u, 0, Math.PI * 2);
+					inked(g, p, 2 * u, '#ff5a6e');
+				}
 				// The spare (#676), the disc and the stereo (#690): the mark just inside its pip, both solid.
-				mark(
-					g,
-					p,
-					k.kind,
-					c + Math.cos(a) * (r - 17 * u),
-					c + Math.sin(a) * (r - 17 * u),
-					u,
-					u,
-					colour,
-					k.shape
-				);
+				mark(g, p, k.kind, mx, my, u, u, colour, k.shape);
+			}
 			g.globalAlpha = spare ? 1 : 0.7;
 			g.beginPath();
 			g.moveTo(x + Math.cos(a) * 5 * u, y + Math.sin(a) * 5 * u);
@@ -653,10 +653,15 @@ export function drawRadar(
 		}
 		const x = c + Math.max(-1, Math.min(1, k.right)) * reach;
 		const y = c - Math.max(-1, Math.min(1, k.ahead)) * reach;
+		if (alerting && flash) {
+			g.beginPath();
+			g.arc(x, y, 10 * u, 0, Math.PI * 2);
+			inked(g, p, 2 * u, '#ff5a6e');
+		}
 		// Lit in thirds, on twos: bright as the ping finds it, then settling.
 		const lit = Math.ceil(k.lit * 3) / 3;
-		g.globalAlpha = 0.5 + 0.5 * lit;
-		const s = (1 + 0.35 * lit) * u;
+		g.globalAlpha = alerting ? 1 : 0.5 + 0.5 * lit;
+		const s = (alerting && flash ? 1.35 : 1 + 0.35 * lit) * u;
 		if (k.level === 0) mark(g, p, kinds || own(k) ? k.kind : null, x, y, s, u, colour, k.shape);
 		else {
 			const d = k.level; // 1 up, -1 down
@@ -704,8 +709,8 @@ export interface RadarHud {
 		names?: boolean,
 		/** Salvage points still to take (#4098): Earth's scrap spots that shine. */
 		salvage?: readonly FoeAt[],
-		/** The Alpha Fighter's hangar on Earth, once found (#4362). */
-		alpha?: FoeAt | null
+		/** The Alpha Fighter's hangar on Earth, once found (#4362); `alert` while raided (#4369). */
+		alpha?: (FoeAt & { readonly alert?: true }) | null
 	): void;
 }
 
@@ -821,7 +826,7 @@ export function createRadarHud(
 			frame.contacts
 				.map(
 					(k) =>
-						`${k.kind},${k.shape ?? ''},${k.colour ?? ''},${k.right.toFixed(2)},${k.ahead.toFixed(2)},${k.level},${k.rim ? 1 : 0},${Math.ceil(k.lit * 3)}`
+						`${k.kind},${k.shape ?? ''},${k.colour ?? ''},${k.alert ? 1 : 0},${k.right.toFixed(2)},${k.ahead.toFixed(2)},${k.level},${k.rim ? 1 : 0},${Math.ceil(k.lit * 3)}`
 				)
 				.join(';') +
 			'|' +
