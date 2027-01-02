@@ -81,8 +81,8 @@ export const REGIS = {
 	goneMs: 70_000,
 	/** Continuous stationary time inside a Flower of Life before "You dare hide among the flowers?" may play (ms, strictly greater, #4528). */
 	flowerHideMs: 2000,
-	/** Maximum displacement (m) from a stop anchor while still counted as stationary inside a Flower of Life (#4528). */
-	flowerStillEps: 1e-3,
+	/** As far from where they stopped (m) as still counts as stationary in a Flower of Life (#4528): rounding only. The last tick of a slow stop can move under a millimetre. */
+	flowerStillEps: 1e-6,
 	/** With a Soldier about, how often she takes a Shock Trooper or an Enforcer all the same. */
 	rare: 0.15,
 	/** A house is by where she speaks of within this (m), and one of hers is told by another within this. */
