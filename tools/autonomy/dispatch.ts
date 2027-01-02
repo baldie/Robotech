@@ -120,7 +120,15 @@ import {
 	type TicketView
 } from './status.ts';
 import { HELD_LABEL, REPRO_FAILED } from './labels.ts';
-import { PACE_BRANCH, PACE_FILE, codeWorkers, readWorkers, type Workers } from './workers.ts';
+import {
+	PACE_BRANCH,
+	PACE_FILE,
+	USAGE_FILE,
+	codeWorkers,
+	readWorkers,
+	withAgyUsage,
+	type Workers
+} from './workers.ts';
 import { factoryStop, isCrewOwn, shutdownLine, type Stop } from './shutdown.ts';
 import {
 	failedTestsIn,
@@ -1568,6 +1576,20 @@ export async function readGithub(
 
 	/** Keel's worker numbers (#3487); a failed read never stops dispatch. */
 	async function paceWorkers(): Promise<Workers> {
+		return withAgyUsage(await paceFile(), await usageText(), now);
+	}
+
+	/** Tower's usage.json on keel-data (#4512); null when it cannot be read. */
+	async function usageText(): Promise<string | null> {
+		try {
+			const file = await get<{ content?: string }>(`/contents/${USAGE_FILE}?ref=${PACE_BRANCH}`);
+			return Buffer.from(file.content ?? '', 'base64').toString('utf8');
+		} catch {
+			return null;
+		}
+	}
+
+	async function paceFile(): Promise<Workers> {
 		const code = { claude: CAP, agy: AGY_CAP, review: REVIEW_CAP };
 		try {
 			const file = await get<{ content?: string }>(`/contents/${PACE_FILE}?ref=${PACE_BRANCH}`);
