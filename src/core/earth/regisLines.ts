@@ -189,3 +189,9 @@ export const REGIS_WORDS: readonly RegisWords[] = MOMENTS.flatMap((m) => cueOf(m
  * rest of it: "They are hiding. Keep searching." A guess at which line (taste:audio).
  */
 export const SEARCH_ORDER = { moment: 'lost', line: 1, ...CUES.lost.lines[1]! } as const;
+
+/**
+ * ...and as the Cyclone the player has filled starts, and they all turn to it (#4505):
+ * "There! Protoculture!" The ticket says only "the Protoculture line"; which is a guess (taste:audio).
+ */
+export const ALARM = { moment: 'decoy', line: 0, ...CUES.decoy.lines[0]! } as const;

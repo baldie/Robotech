@@ -15,7 +15,7 @@ import {
 } from '../core/audio/regisVoice';
 import type { Ear } from '../core/audio/intruder';
 import type { RegisSaid } from '../core/earth/regis';
-import { cueOf, REGIS_WORDS, SEARCH_ORDER } from '../core/earth/regisLines';
+import { ALARM, cueOf, REGIS_WORDS, SEARCH_ORDER } from '../core/earth/regisLines';
 import type { Vec3 } from '../core/math';
 import type { EngineAudio } from './engineAudio';
 
@@ -51,8 +51,9 @@ const AT_ONCE = 3;
 export interface RegisAudio {
 	/**
 	 * Fetches the lines once there is a bus: from the first press to play. The opening's `order`
-	 * alone (#4330) needs none: it is fetched behind the loading card (#4500). Settles when
-	 * what it asked for is in, or has failed.
+	 * alone (#4330) needs none: it is fetched behind the loading card (#4500), and her cry in the
+	 * opening (#4505) after it, which nothing waits for. Settles when the rest of what it asked
+	 * for is in, or has failed.
 	 */
 	warm(order?: boolean): Promise<void>;
 	/** What a step had her start, end and cut short. */
@@ -214,12 +215,13 @@ export function createRegisAudio(engine: Pick<EngineAudio, 'bus'>): RegisAudio {
 		async warm(order = false) {
 			if (!order && !engine.bus()) return;
 			// The most pressing first: on a slow line the rest may not be here in time.
-			const left = (order ? [SEARCH_ORDER.clip as RegisClip] : EVERY).filter(
-				(clip) => !asked.has(clip)
-			);
-			if (!left.length) return;
-			for (const clip of left) asked.add(clip);
-			await fetchThese(left);
+			const fresh = (clips: readonly RegisClip[]) => {
+				const left = clips.filter((clip) => !asked.has(clip));
+				for (const clip of left) asked.add(clip);
+				return left;
+			};
+			await fetchThese(fresh(order ? [SEARCH_ORDER.clip as RegisClip] : EVERY));
+			if (order) void fetchThese(fresh([ALARM.clip as RegisClip]));
 		},
 		step(said, ear) {
 			for (const it of said) {

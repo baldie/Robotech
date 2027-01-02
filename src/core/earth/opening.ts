@@ -1,9 +1,9 @@
 /**
  * The opening on Earth (#2913; the design is #2734, beats 1 to 5): hidden
  * behind crates in the yard beyond the mesa while the Invid patrol past its
- * board fence, the player fills an empty Cyclone from the two canisters they
- * carry (#4330), and starts it. Then every one of them turns, at the same
- * moment. Nobody says why.
+ * board fence, the player picks up one of the two canisters lying near an empty
+ * Cyclone (#4505), fills it (#4330), and starts it. Then every one of them turns,
+ * at the same moment, and the Regis, through one of them, says what she felt.
  *
  * David: "The player can have a lot of time." So the yard is safe for as long
  * as they like: the patrol walks set rounds (`posesAt`) and finds nobody, and
@@ -19,7 +19,7 @@
  * - `yard`: the player's, till the engine catches.
  * - `start`: close on the engine, running.
  * - `turn`: the Invid, walking, and then not. A cut, so they are where the
- *   picture wants them (`MARKS`).
+ *   picture wants them (`MARKS`). As they come round the Regis cries out (#4505).
  * - `ride`: out through the mesa and over the sand (#2914, ./ride).
  *
  * Engine-free, nothing random. Every number is the builder's guess
@@ -73,9 +73,7 @@ export const OPENING = {
 	beatMs: 500,
 	aboutMs: 420,
 	/** How many there are. */
-	patrol: 5,
-	/** Canisters on the player's belt as it starts (#4330). */
-	cans: 2
+	patrol: 5
 } as const;
 
 /** A spot in the yard or round it: so far west of its mouth, so far north. */
@@ -101,6 +99,15 @@ export const openingBike = (): Vec3 & { heading: number } => ({
 	y: 0,
 	heading: EAST
 });
+
+/**
+ * The canisters for it (#4505), on the open ground between the hiding place and the
+ * Cyclone: the first on the straight way there, the second a few steps off it, so one is
+ * picked up at a time. Neither so near the Cyclone that it flies into the tank of
+ * whoever only gets on it (./pickups `PICKUP.ride`): filling it is the player's to do.
+ */
+export const openingCans = (): Vec3[] =>
+	[yardAt(31.8, -2.3), yardAt(28.9, -0.6)].map((at) => ({ ...at, y: 0 }));
 
 /** The crates the player hides behind, two high with a gap to look through: how far west, north and up. */
 const HIDE: readonly (readonly [number, number, number])[] = [
@@ -282,6 +289,10 @@ function turning([west, north, heading]: (typeof MARKS)[number], ms: number): Po
 		sees: ms >= OPENING.beatMs
 	};
 }
+
+/** Whether the Regis cries out between two moments of the turn (#4505, ./regisLines `ALARM`): as they all begin to come round. */
+export const criesOut = (from: number, to: number): boolean =>
+	from < OPENING.beatMs && to >= OPENING.beatMs;
 
 /** Every one of them at a moment, the one that lands first. */
 export function posesAt({ phase, ms, walkMs }: Pick<Opening, 'phase' | 'ms' | 'walkMs'>): Pose[] {

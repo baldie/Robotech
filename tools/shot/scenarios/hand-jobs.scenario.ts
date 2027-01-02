@@ -41,8 +41,8 @@ const thrown: Step[] = [
 	{ frame: F, down: ['KeyF'] }
 ];
 const bike = openingBike();
-/** In the yard as a run opens, across from the dry Cyclone, a canister in hand (#4330): a press skips the landing, then over to it. */
-const from = { x: bike.x + 4.1, z: bike.z + 21.3 };
+/** In the yard as a run opens, across from the dry Cyclone, a canister on the way (#4505): a press skips the landing, then over to it. */
+const from = { x: bike.x - 4.1, z: bike.z + 21.3 };
 const yaw = (Math.atan2(bike.x - from.x, bike.z + 1 - from.z) * 180) / Math.PI;
 const POUR = `${EARTH}&at=opening&shotpilot=${from.x.toFixed(2)}:0:${from.z.toFixed(2)}:${yaw.toFixed(1)}`;
 const pours: Step[] = [
