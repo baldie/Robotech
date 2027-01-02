@@ -1,6 +1,6 @@
 // What every shot scenario file (`*.scenario.ts`, #1810) shares: the cities
 // they are of, the `Scenario` shape, and the input runs several use.
-import type { Servers } from '../../release/relay.ts';
+import type { Scores, Servers } from '../../release/relay.ts';
 import type { Step } from '../../visual/capture.ts';
 
 /** The city every scenario is of, as the visual check's (tools/visual/shots.ts). */
@@ -39,6 +39,8 @@ export interface Scenario {
 	loading?: string;
 	/** What the title's server list is told (#4495): no servers by default. */
 	servers?: Servers;
+	/** What the title's Top scores panel is told (#4496): sample rows by default. */
+	scores?: Scores;
 	/** True drops the reduced-motion preference, for effects it turns off (wingtip trails, #2277). */
 	motion?: boolean;
 }

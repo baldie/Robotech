@@ -18,8 +18,8 @@ const TAPPED: Step[] = [
 ];
 const PHONE = { device: 'phone', steps: TAPPED } as const;
 const SIDEWAYS = { device: 'phone-landscape', steps: TAPPED } as const;
-/** Up from the campaign is the last thing in the list, Start a new server. */
-const CHOOSE: Step[] = [{ frame: 12, press: ['ArrowUp', 'Enter'] }];
+/** Two ups from the campaign passes Top scores onto Start a new server. */
+const CHOOSE: Step[] = [{ frame: 12, press: ['ArrowUp', 'ArrowUp', 'Enter'] }];
 
 export default {
 	'title-loading': title('loading, the servers still looked for', { loading: '#intro .intro-tip' }),
@@ -47,5 +47,27 @@ export default {
 	'title-servers-phone-landscape': title('servers found, on a phone held sideways', {
 		servers: 'many',
 		...SIDEWAYS
+	}),
+	'title-scores': title('Top scores open on the right on a PC (#4496)', {
+		servers: 'some',
+		scores: 'sample',
+		steps: [{ frame: 12, click: '#title-scores-btn' }]
+	}),
+	'title-scores-phone': title('Top scores slid over the title on a phone upright (#4496)', {
+		device: 'phone',
+		servers: 'some',
+		scores: 'sample',
+		steps: [{ frame: 12, tap: '#title-scores-btn' }]
+	}),
+	'title-scores-phone-landscape': title('Top scores on a phone held sideways (#4496)', {
+		device: 'phone-landscape',
+		servers: 'some',
+		scores: 'sample',
+		steps: [{ frame: 12, tap: '#title-scores-btn' }]
+	}),
+	'title-scores-down': title('Top scores open when scores cannot be reached (#4496)', {
+		servers: 'some',
+		scores: 'down',
+		steps: [{ frame: 12, click: '#title-scores-btn' }]
 	})
 } satisfies Record<string, Scenario>;

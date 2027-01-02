@@ -61,6 +61,7 @@ try {
 			hud: args.hud,
 			...(scenario.loading ? { loading: scenario.loading } : {}),
 			...(scenario.servers ? { servers: scenario.servers } : {}),
+			...(scenario.scores ? { scores: scenario.scores } : {}),
 			...(scenario.viewport ? { viewport: scenario.viewport } : {}),
 			...(args.motion || scenario.motion ? { motion: true } : {})
 		}
