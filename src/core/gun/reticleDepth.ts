@@ -155,16 +155,15 @@ export function pickReticleDepth(search: string): boolean {
  * where the craft is nearer; `overlay`, the HUD's 2D mark over everything
  * (the kill switch, or a screen with no stencil); `none`. The HUD shows one
  * in every mode whose `reticle` row says so (#971 S5, core/playerMode: not on
- * foot, where the use pointer is it); a gamepad shows it in Guardian and
- * Battloid (#4580), not in Fighter (ui/hud/instruments), so every mode that
- * shows one draws it in the world: one rule, not one view's.
+ * foot, where the use pointer is it), on mouse, touch and gamepad alike
+ * (#4580, #4581), so every mode that shows one draws it in the world: one rule,
+ * not one view's.
  */
 export function reticleDraw(now: {
 	readonly mode: PlayerMode;
 	readonly device: 'mouse' | 'gamepad' | 'touch';
 	readonly depth: boolean;
 }): 'world' | 'overlay' | 'none' {
-	if (!MODE_CAPS[now.mode].reticle || (now.device === 'gamepad' && now.mode === 'fighter'))
-		return 'none';
+	if (!MODE_CAPS[now.mode].reticle) return 'none';
 	return now.depth ? 'world' : 'overlay';
 }

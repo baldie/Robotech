@@ -76,13 +76,25 @@ describe('the flight instruments', () => {
 		expect(parts.controls.textContent).toBe(controlsHint('mouse', 'drag'));
 	});
 
-	it('hides the reticle and swaps the controls line for a pad in Fighter', () => {
-		const { parts } = elements();
+	it('shows the 2D fallback reticle and swaps the controls line for a pad in Fighter (#4581)', () => {
+		const { parts, style } = elements();
 		const hud = createInstruments(parts);
 		hud.update(flying);
-		hud.update({ ...flying, device: 'gamepad' });
-		expect(parts.reticle.hidden).toBe(true);
+		hud.update({ ...flying, device: 'gamepad', worldReticle: false });
+		expect(parts.reticle.hidden).toBe(false);
+		expect(style).toEqual({ left: '50%', top: '25%' });
 		expect(parts.controls.textContent).toBe(controlsHint('gamepad', 'drag'));
+		hud.update({ ...flying, device: 'gamepad', worldReticle: true });
+		expect(parts.reticle.hidden).toBe(true);
+	});
+
+	it('hides the 2D fallback reticle when the gun line is behind the camera (#4581)', () => {
+		const { parts } = elements();
+		const hud = createInstruments(parts);
+		hud.update({ ...flying, worldReticle: false, hideReticle: true });
+		expect(parts.reticle.hidden).toBe(true);
+		hud.update({ ...flying, worldReticle: false, hideReticle: false });
+		expect(parts.reticle.hidden).toBe(false);
 	});
 
 	it('shows the 2D fallback reticle for a pad in Guardian and Battloid when not drawn in the world (#4580)', () => {

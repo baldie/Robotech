@@ -26,6 +26,8 @@ export interface Readings {
 	reticle: { x: number; y: number };
 	/** The reticle is drawn in the world this frame (#983, render/reticle): the 2D mark hides. */
 	worldReticle?: boolean;
+	/** The gun line is behind the camera this frame (#4581): hide the 2D fallback mark. */
+	hideReticle?: boolean;
 	/** Guardian mode is on (#218): the hint names the transform. */
 	guardian?: boolean;
 	/** The pilot is out on foot (#222): the hint is the on-foot one, and no reticle. */
@@ -125,9 +127,7 @@ export function createInstruments(elements: {
 			// Plain text: the segment numerals follow it (segments.ts, Decisions/0011).
 			show(speed, String(Math.round(now.speed)));
 			show(throttle, Math.round(now.throttle * 100) + '%');
-			const walker = now.form === 'guardian' || now.form === 'battloid';
-			const pad = now.device === 'gamepad' && !walker;
-			const noReticle = pad || !!now.foot || !!now.worldReticle;
+			const noReticle = !!now.foot || !!now.worldReticle || !!now.hideReticle;
 			if (reticle.hidden !== noReticle) reticle.hidden = noReticle;
 			if (!noReticle) {
 				const left = (now.reticle.x + 1) * 50 + '%';

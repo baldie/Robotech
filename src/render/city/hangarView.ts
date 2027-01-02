@@ -38,6 +38,7 @@ import { HOLDS } from '../../core/hold/hold';
 import { clamp, smoothstep, type Quat, type Vec3 } from '../../core/math';
 import { TAKEOFF } from '../../core/spare/takeoff';
 import { WORLD_GROUP } from '../groups';
+import { markCraft } from '../reticle';
 import { castShadow } from '../shadowPolicy';
 import { engines } from './alphaPreview';
 import { createAlphaUpgrades } from './alphaUpgrades';
@@ -460,6 +461,8 @@ async function loadJet(
 ): Promise<Jet> {
 	const file = await loadAlpha(scene, PAINT);
 	const model: AlphaModel = createAlphaModel(scene, file, PAINT);
+	// Write CRAFT_BIT on the Alpha's opaque meshes so the world reticle obeys depth against it too (#4581).
+	markCraft(model.meshes);
 	model.root.parent = stand;
 	const body = model.meshes.find((m) => m.name.endsWith('body'))!;
 	const paints = [
