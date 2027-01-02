@@ -1946,6 +1946,76 @@ describe('the right stick looks up and down in the machine (#546)', () => {
 		input.pollFrame();
 		expect(input.lookTilt).toBe(0);
 	});
+
+	it('switches device to gamepad when the right stick tilts vertically in Guardian or Battloid (#4580)', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+		input.setMode('battloid');
+		emit(canvas, 'pointermove', { pointerType: 'mouse', clientX: 120, clientY: 60 });
+		expect(input.device).toBe('mouse');
+		expect(input.cursor).not.toBeNull();
+		pads = [rightStick(-1)];
+		input.pollFrame();
+		expect(input.device).toBe('gamepad');
+		expect(input.cursor).toBeNull();
+		expect(input.lookTilt).toBeCloseTo(1, 9);
+		// A stationary held right stick does not steal control back from a mouse click/move.
+		emit(canvas, 'mousemove');
+		expect(input.device).toBe('mouse');
+		input.pollFrame();
+		expect(input.device).toBe('mouse');
+	});
+
+	it('touch right thumb tilts look up and down in Guardian and Battloid, and holds when lifted (#4580)', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+		for (const mode of ['guardian', 'battloid'] as const) {
+			input.setMode(mode);
+			// Canvas is left=20, width=200 (mid=120), height=100 (radius=15).
+			emit(canvas, 'pointerdown', {
+				pointerType: 'touch',
+				pointerId: 10,
+				clientX: 180,
+				clientY: 80
+			});
+			emit(canvas, 'pointermove', {
+				pointerType: 'touch',
+				pointerId: 10,
+				clientX: 180,
+				clientY: 65
+			});
+			input.sampleStep(16);
+			const up = input.lookTilt;
+			expect(up).toBeGreaterThan(0.9);
+			emit(canvas, 'pointermove', {
+				pointerType: 'touch',
+				pointerId: 10,
+				clientX: 180,
+				clientY: 95
+			});
+			input.sampleStep(16);
+			expect(input.lookTilt).toBeCloseTo(-up, 9);
+			// Lifting the right thumb immediately returns tilt rate to 0 so the view stays put.
+			emit(canvas, 'pointerup', { pointerType: 'touch', pointerId: 10, clientX: 180, clientY: 95 });
+			expect(input.lookTilt).toBe(0);
+			input.sampleStep(16);
+			expect(input.lookTilt).toBe(0);
+		}
+		// In Fighter, on foot, or without Guardian, touch does not drive lookTilt.
+		input.setMode('fighter');
+		emit(canvas, 'pointerdown', { pointerType: 'touch', pointerId: 11, clientX: 180, clientY: 80 });
+		emit(canvas, 'pointermove', { pointerType: 'touch', pointerId: 11, clientX: 180, clientY: 60 });
+		input.sampleStep(16);
+		expect(input.lookTilt).toBe(0);
+		emit(canvas, 'pointerup', { pointerType: 'touch', pointerId: 11, clientX: 180, clientY: 60 });
+		input.setMode('battloid');
+		input.setGuardian(false);
+		emit(canvas, 'pointerdown', { pointerType: 'touch', pointerId: 12, clientX: 180, clientY: 80 });
+		emit(canvas, 'pointermove', { pointerType: 'touch', pointerId: 12, clientX: 180, clientY: 60 });
+		input.sampleStep(16);
+		expect(input.lookTilt).toBe(0);
+		emit(canvas, 'pointerup', { pointerType: 'touch', pointerId: 12, clientX: 180, clientY: 60 });
+	});
 });
 
 describe('strafing on the ground (#657)', () => {
