@@ -1,6 +1,6 @@
 {
-  "changed_at": "2027-01-02T02:23:26Z",
-  "reason": "Claude 3 to 2, and Mach and the bug loop to every 3 h: 72% of the Claude week used at 02:14Z, 4 points in the last hour and 17 in 24 h, which would pass 100% (about 102%) before the reset 2027-01-03T21:00Z. No paid overage, so slow down early. Only low-priority bugs are queued. Claude back to 3 when the 24 h projection is under 94% two runs in a row, or after the reset. AGY stays 1 (Gemini 96% of its week left at 01:49Z). Reviewers 2.",
+  "changed_at": "2027-01-02T04:23:35Z",
+  "reason": "Claude 2 to 1 and AGY 1 to 2, still 3 builders: 74% of the Claude week used at 04:14Z, about 1 point an hour since the last cut, when 0.6 an hour is what is left until the reset 2027-01-03T21:00Z (no paid overage). Gemini has 90% of its week left and loses it at 2027-01-02T23:00Z. Claude back to 2 when its rise is under 0.6 points an hour over three hours, or at once if the follow-up queue backs up, or after the reset. AGY looked at again at the first run after 23:00Z. Mach, Lark and the bug loop stay at every 3 h. Reviewers 2.",
   "agents": {
     "mach": {
       "day_hours": 3,
@@ -16,8 +16,8 @@
     }
   },
   "workers": {
-    "claude": 2,
-    "agy": 1,
+    "claude": 1,
+    "agy": 2,
     "review": 2
   }
 }
