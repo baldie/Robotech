@@ -47,6 +47,9 @@ export class El {
 		readonly ownerDocument: FakeDoc,
 		readonly tagName: string
 	) {}
+	get parentElement(): El | null {
+		return this.parent;
+	}
 	get classList() {
 		const now = () => this.className.split(' ').filter(Boolean);
 		const has = (c: string) => now().includes(c);
@@ -59,8 +62,9 @@ export class El {
 			toggle: (c: string, on = !has(c)) => void set(c, on)
 		};
 	}
-	append(...kids: El[]) {
+	append(...kids: (El | string)[]) {
 		for (const k of kids) {
+			if (typeof k === 'string') continue;
 			k.remove();
 			k.parent = this;
 			this.children.push(k);
@@ -70,7 +74,19 @@ export class El {
 		for (const k of kids) k.parent = this;
 		this.children.unshift(...kids);
 	}
-	replaceChildren(...kids: El[]) {
+	after(...kids: El[]) {
+		if (!this.parent) return;
+		const at = this.parent.children.indexOf(this);
+		if (at < 0) return;
+		let offset = 1;
+		for (const k of kids) {
+			k.remove();
+			k.parent = this.parent;
+			this.parent.children.splice(at + offset, 0, k);
+			offset++;
+		}
+	}
+	replaceChildren(...kids: (El | string)[]) {
 		for (const c of this.children) c.parent = null;
 		this.children = [];
 		this.append(...kids);
@@ -236,6 +252,7 @@ export function firstPaint(doc: FakeDoc): El {
 				if (name === 'class') el.className = value!;
 				if (name === 'id') el.id = value!;
 				if (name === 'hidden' || name === 'disabled') el[name] = true;
+				if (name!.startsWith('data-')) el.dataset[name!.slice(5)] = value ?? '';
 			}
 			at.append(el);
 			at = el;

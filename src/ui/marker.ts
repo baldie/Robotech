@@ -40,11 +40,13 @@ export interface MarkerLayer {
 	/** What can be selected now, row by row. With nothing, every press but `back` is swallowed. */
 	rows(): readonly (readonly HTMLElement[])[];
 	/** B and Esc. Without one, Start presses what is selected, as A does. */
-	back?(): void;
+	readonly back?: (() => void) | undefined;
 	/** Enter in its text field. */
 	enter?(): void;
 	/** A name field in it that a pad's A takes hold of. */
 	readonly name?: NameHold;
+	/** Called when arrow or pad navigation moves selection to `to` in `way` from `from`. */
+	moved?(to: HTMLElement, way: Way, from: HTMLElement | null): void;
 }
 
 export interface Marker {
@@ -109,6 +111,7 @@ export function createMarker(page: Document, shown: boolean): Marker {
 		focus(o, !past && o.at && all.includes(o.at) ? o.at : (all[0] ?? null));
 	};
 	const move = (o: Open, way: Way) => {
+		const from = o.at;
 		const rows = o.layer.rows();
 		const row = rows.findIndex((r) => r.includes(o.at!));
 		const to = stepSpot(
@@ -116,7 +119,11 @@ export function createMarker(page: Document, shown: boolean): Marker {
 			row < 0 ? null : { row, col: rows[row]!.indexOf(o.at!) },
 			way
 		);
-		if (to) focus(o, rows[to.row]![to.col]!);
+		if (to) {
+			const el = rows[to.row]![to.col]!;
+			focus(o, el);
+			o.layer.moved?.(el, way, from);
+		}
 	};
 	const close = (o: Open) => {
 		const i = layers.indexOf(o);

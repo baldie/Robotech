@@ -333,10 +333,10 @@ function armFallback(nodes: {
 		listener!({ target, ...extra });
 }
 
-describe('the title’s first paint offers both ways to play (#4495)', () => {
+describe('the title’s first paint offers both ways to play and Top scores (#4495, #4496)', () => {
 	const section = /<section id="intro"[\s\S]*?\n\t\t<\/section>/.exec(html)![0];
 
-	it('has the campaign button, Multiplayer and its spinner in the page itself, no script run', () => {
+	it('has the campaign button, Multiplayer and its spinner, and Top scores in the page itself, no script run', () => {
 		expect(section).toMatch(
 			/<button[^>]*id="campaign"[^>]*>\s*Single player campaign\s*<\/button>/
 		);
@@ -344,13 +344,21 @@ describe('the title’s first paint offers both ways to play (#4495)', () => {
 		// Turning from the start: nothing has to come in for it to show.
 		expect(section).toMatch(/<span class="mp-spinner"(?![^>]*hidden)/);
 		expect(section).toMatch(/<button[^>]*id="mp-new"[^>]*\sdisabled[\s\S]*?Start a new server/);
+		expect(section).toMatch(/<button[^>]*id="title-scores-btn"[^>]*>\s*Top scores\s*<\/button>/);
 		expect(section).not.toContain('<script');
 		expect(section.indexOf('id="campaign"')).toBeLessThan(section.indexOf('mp-row-label'));
+		expect(section.indexOf('id="mp-new"')).toBeLessThan(section.indexOf('id="title-scores-btn"'));
 	});
 
 	it('styles them in the stylesheet the first paint waits for', () => {
 		const css = readFileSync(new URL('./ui/intro.css', import.meta.url), 'utf-8');
-		for (const rule of ['#campaign', '.mp-spinner', '.mp-row', '.mp-world-btn'])
+		for (const rule of [
+			'#campaign',
+			'.mp-spinner',
+			'.mp-row',
+			'.mp-world-btn',
+			'#title-scores-btn'
+		])
 			expect(css, rule).toMatch(new RegExp(`^${rule.replace(/[.#]/, '\\$&')}[ ,{]`, 'm'));
 		expect(readFileSync(new URL('./style.css', import.meta.url), 'utf-8')).toContain(
 			"@import './ui/intro.css'"
@@ -360,11 +368,12 @@ describe('the title’s first paint offers both ways to play (#4495)', () => {
 		expect(css).toMatch(/:has\(\.intro-progress\[hidden\]\) \.mp-spinner/);
 	});
 
-	it('with JavaScript off it offers neither', () => {
+	it('with JavaScript off it offers none of them', () => {
 		const head = html.slice(0, html.indexOf('</head>'));
 		const off = /<noscript>\s*<style>([\s\S]*?)<\/style>/.exec(head)![1];
 		expect(off).toContain('#intro > #campaign');
 		expect(off).toContain('#intro > .mp-row');
+		expect(off).toContain('#intro > #title-scores-btn');
 	});
 });
 
