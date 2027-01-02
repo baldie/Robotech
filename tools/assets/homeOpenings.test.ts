@@ -8,6 +8,7 @@ import { glazingOf, intoWindow } from '../../src/core/city/windowSight';
 import { homesOf } from '../../src/core/earth/homes.checks';
 import {
 	HOME_IDS,
+	HOME_MID_IDS,
 	HOME_PLANS,
 	kindOf,
 	type HomeHole,
@@ -73,5 +74,15 @@ describe('the Earth homes’ windows, as their models are drawn (#3496)', () => 
 				if (paint !== want) bad.push(`${id} ${w.join(':')}: ${paint}, not ${want}`);
 			}
 		expect(bad).toEqual([]);
+	});
+
+	it('are shut from the middle distance, boards or dark, so no home shows hollow there (#4504)', async () => {
+		const models = await kitTriangles('homes', '.mid');
+		const open = HOME_MID_IDS.flatMap((id) =>
+			windowsOf(id)
+				.filter((w) => openShare(models.get(`${id}.mid`)!, inModel(id, w)) > 0)
+				.map((w) => `${id} ${w.join(':')}`)
+		);
+		expect(open).toEqual([]);
 	});
 });

@@ -15,8 +15,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Document, type Primitive } from '@gltf-transform/core';
-import { RUIN_IDS, type RuinId } from '../../src/core/earth/ruinPlans';
+import { RUIN_IDS, RUIN_MID_IDS, type RuinId } from '../../src/core/earth/ruinPlans';
 import { EH98_PACKS } from './eh98';
+import { middling } from './middling';
 import { createIO } from './run';
 
 type V3 = [number, number, number];
@@ -470,6 +471,11 @@ async function main() {
 		const far = coarse(id, worn);
 		await writeFile(join(out, `${id}.glb`), await io.writeBinary(write(id, worn)));
 		await writeFile(join(out, `${id}.far.glb`), await io.writeBinary(write(`${id}.far`, far)));
+		if (RUIN_MID_IDS.includes(id)) {
+			const mid = middling(worn, { thick: 0.15, least: 0.045 });
+			await writeFile(join(out, `${id}.mid.glb`), await io.writeBinary(write(`${id}.mid`, mid)));
+			console.log(`${id}.mid: ${mid.length} tris`);
+		}
 		const b = boundsOf(worn);
 		console.log(
 			`${id}: ${source.length} tris in, ${worn.length} out, ${far.length} far | x:[${b.min[0].toFixed(2)},${b.max[0].toFixed(2)}] y:[${b.min[1].toFixed(2)},${b.max[1].toFixed(2)}] z:[${b.min[2].toFixed(2)},${b.max[2].toFixed(2)}]`

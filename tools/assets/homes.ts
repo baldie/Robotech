@@ -28,6 +28,7 @@ import { seeded } from '../../src/core/breach/random';
 import {
 	HOME_HOLES,
 	HOME_IDS,
+	HOME_MID_IDS,
 	CAPE_TREE,
 	FARMHOUSE_TIN,
 	HOME_PLANS,
@@ -42,6 +43,7 @@ import {
 	type YardId
 } from '../../src/core/earth/homePlans';
 import { EH98_PACKS } from './eh98';
+import { middling } from './middling';
 import { createIO } from './run';
 
 type V3 = [number, number, number];
@@ -419,29 +421,73 @@ function wearWindow(m: Mesh, plan: HomePlan, id: HomeId, w: HomeHole, rnd: Rnd) 
 		);
 }
 
-/** Shutters either side of a window: both, one, one by its last hinge, or neither. */
-function shutters(m: Mesh, plan: HomePlan, w: HomeHole, c: string, rnd: Rnd) {
+/** The pack's own shutters (#4504), a panel with rails across it each, by the piece. */
+const shutterPieces = (source: readonly Tri[]) =>
+	pieces(source.filter((t) => /Shutter/.test(t.mat))).map((tris) => ({
+		tris,
+		...boundsOf(tris)
+	}));
+
+/** Shutters either side of a window, the pack's own: both, one, one by its last hinge, or neither. */
+function shutters(
+	m: Mesh,
+	plan: HomePlan,
+	w: HomeHole,
+	c: string,
+	rnd: Rnd,
+	pack: ReturnType<typeof shutterPieces>
+) {
 	const [side, u0, u1, y0, y1] = w;
 	const wide = 0.36,
 		tall = y1 - y0 + 0.1;
+	const [along, off] = side[0] === 'z' ? ([0, 2] as const) : ([2, 0] as const);
+	const out = side[1] === '1' ? 1 : -1;
+	/** The leaf the pack hung on this side of the window: its panel and rails. */
+	const leafAt = (s: number) =>
+		pack.filter(({ min, max }) => {
+			const u = (min[along] + max[along]) / 2,
+				y = (min[1] + max[1]) / 2;
+			return (
+				Math.abs((min[off] + max[off]) / 2 - plan.body[side]) < 0.2 &&
+				y > y0 - 0.1 &&
+				y < y1 + 0.1 &&
+				(s < 0 ? u < u0 && u > u0 - 0.8 : u > u1 && u < u1 + 0.8)
+			);
+		});
 	for (const s of [-1, 1]) {
-		const roll = rnd();
-		if (roll < 0.38) continue;
-		const hangs = roll < 0.55;
+		const fate = rnd();
+		if (fate < 0.38) continue;
+		const hangs = fate < 0.55;
 		const u = (s < 0 ? u0 : u1) + s * (0.14 + wide / 2);
-		plank(
-			m,
-			plan,
-			side,
-			u + (hangs ? s * 0.1 : 0),
-			(y0 + y1) / 2 - (hangs ? 0.14 : 0),
-			wide,
-			tall,
-			hangs ? s * range(rnd, 0.14, 0.28) : 0,
-			0.11,
-			shade(c, range(rnd, 0.9, 1.08)),
-			0.05
-		);
+		const roll = hangs ? s * range(rnd, 0.14, 0.28) : 0;
+		const paint = shade(c, range(rnd, 0.9, 1.08));
+		const [toU, toY] = [u + (hangs ? s * 0.1 : 0), (y0 + y1) / 2 - (hangs ? 0.14 : 0)];
+		const leaf = leafAt(s);
+		if (!leaf.length) {
+			plank(m, plan, side, toU, toY, wide, tall, roll, 0.11, paint, 0.05);
+			continue;
+		}
+		const whole = boundsOf(leaf.flatMap((l) => l.tris));
+		const [midU, midY] = [
+			(whole.min[along] + whole.max[along]) / 2,
+			(whole.min[1] + whole.max[1]) / 2
+		];
+		const back = out > 0 ? whole.min[off] : whole.max[off];
+		const [cos, sin] = [Math.cos(roll), Math.sin(roll)];
+		for (const t of leaf.flatMap((l) => l.tris).filter((q) => normal(q)[off] * out > -0.9))
+			m.tris.push({
+				p: t.p.map((v): V3 => {
+					const [du, dy] = [v[along] - midU, v[1] - midY];
+					const at: V3 = [0, toY + du * sin + dy * cos, 0];
+					at[along] = toU + du * cos - dy * sin;
+					// Its back just proud of the wall's wear.
+					at[off] = plan.body[side] + out * 0.085 + (v[off] - back);
+					return at;
+				}) as Tri['p'],
+				node: '',
+				mat: '',
+				c: paint
+			});
 	}
 }
 
@@ -1063,9 +1109,10 @@ function wearHouse(id: Exclude<HomeId, 'ruin'>, source: readonly Tri[]): Tri[] {
 		hurt?.region ?? null
 	);
 	weather(m, plan, id, c.wall, rnd);
+	const pack = shutterPieces(source);
 	for (const w of windows) {
 		wearWindow(m, plan, id, w, rnd);
-		if (source.some((t) => /Shutter/.test(t.mat))) shutters(m, plan, w, c.shutter, rnd);
+		if (pack.length) shutters(m, plan, w, c.shutter, rnd, pack);
 	}
 	const fates = [
 		['open', 'gone'],
@@ -1241,6 +1288,58 @@ function coarse(id: HomeId, tris: readonly Tri[]): Tri[] {
 	});
 	return [...big.map((t) => ({ ...t })), ...m.tris];
 }
+
+/** ...and from down the street (#4504): its casings, shutters, boards and ivy still on it, its openings dark. */
+function middle(id: HomeId, tris: readonly Tri[]): Tri[] {
+	const plan = HOME_PLANS[kindOf(id)];
+	const { body, wall } = plan;
+	const top = plan.storeys.at(-1)!.ceiling;
+	const m = new Mesh();
+	for (const [side, u0, u1, y0, y1] of [...plan.storeys.flatMap((s) => s.windows), ...plan.doors])
+		patch(
+			m,
+			plan,
+			side,
+			[
+				[u0, y0],
+				[u1, y0],
+				[u1, y1],
+				[u0, y1]
+			],
+			-0.02,
+			DARK
+		);
+	// Its rooms' side of the walls: nobody sees past the dark, but where the roof is open.
+	const indoors = (t: Tri) =>
+		t.p.every(
+			([x, y, z]) =>
+				y < top &&
+				x > body.x0 + wall / 2 &&
+				x < body.x1 - wall / 2 &&
+				z > body.z0 + wall / 2 &&
+				z < body.z1 - wall / 2
+		);
+	// Ivy and broken glass are all single leaves and shards: every other leaf, half as big again in
+	// area, holds the same green; the glass goes with the dark behind it.
+	const leaves = tris.filter((t) => (IVY as readonly string[]).includes(t.c));
+	const ivy: Tri[] = [];
+	for (let k = 0; k + 1 < leaves.length; k += 4) {
+		const leaf = [leaves[k]!, leaves[k + 1]!];
+		const foot = leaf[0]!.p[0];
+		for (const t of leaf)
+			ivy.push({ ...t, p: t.p.map((v) => lerp(foot, v, MIDDLE.leaf)) as Tri['p'] });
+	}
+	const hurt = id.endsWith('-hurt');
+	const rest = tris.filter(
+		(t) =>
+			!(IVY as readonly string[]).includes(t.c) &&
+			t.c !== GLASS &&
+			(!indoors(t) || (hurt && area(t) > MIDDLE.indoors))
+	);
+	return [...middling(rest, MIDDLE), ...ivy, ...m.tris];
+}
+/** What a middle copy keeps (./middling), how much its leaves grow, and the least of a room's triangles drawn (m²). */
+const MIDDLE = { thick: 0.1, least: 0.03, leaf: 1.35, indoors: 0.12 } as const;
 
 // ---------------------------------------------------------------- the yards
 
@@ -1426,6 +1525,11 @@ async function main() {
 		const far = coarse(id, worn);
 		await writeFile(join(out, `${id}.glb`), await io.writeBinary(write(id, worn)));
 		await writeFile(join(out, `${id}.far.glb`), await io.writeBinary(write(`${id}.far`, far)));
+		if (HOME_MID_IDS.includes(id)) {
+			const mid = middle(id, worn);
+			await writeFile(join(out, `${id}.mid.glb`), await io.writeBinary(write(`${id}.mid`, mid)));
+			console.log(`${id}.mid: ${mid.length} triangles`);
+		}
 		console.log(`${id}: ${source.length} triangles in, ${worn.length} out, ${far.length} far off`);
 	}
 	for (const id of YARD_IDS) {

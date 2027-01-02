@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	BARE,
 	ball,
+	BUSH_MID,
+	BUSH_NEAR,
 	finerTree,
 	MID,
 	NEAR,
@@ -53,6 +55,10 @@ const oak = [
 const birch = [...blob([0, 5, 0], 1.3), ...limb(0, -0.02, 5, 6, 6, BIRCH)];
 const dead = [...limb(0, -0.02, 4, 6, 5), ...limb(0.3, 3, 2, 5, 3)];
 
+/** A bush (#4504): blobs on the ground and no wood; a desert shrub's are of the pack's dry brush. */
+const bush = [...blob([0, 0.3, 0], 0.5), ...blob([0.3, 0.25, 0.3], 0.45)];
+const shrub = bush.map((t) => ({ ...t, mat: 'NB_DryBush', c: '#a6965c' }));
+
 const bounds = (tris: readonly Tri[]) =>
 	[0, 1, 2].flatMap((i) => {
 		const at = tris.flatMap((t) => t.p.map((p) => p[i]!));
@@ -64,7 +70,10 @@ const cases: [string, Tri[], Fineness][] = [
 	['an oak, mid', oak, MID],
 	['a birch, near', birch, NEAR],
 	['a birch, mid', birch, MID],
-	['a dead tree', dead, BARE]
+	['a dead tree', dead, BARE],
+	['a bush, near', bush, BUSH_NEAR],
+	['a bush, mid', bush, BUSH_MID],
+	['a desert shrub, near', shrub, BUSH_NEAR]
 ];
 
 describe('finer Earth trees (#4294)', () => {
