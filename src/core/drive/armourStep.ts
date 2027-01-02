@@ -29,6 +29,7 @@ import {
 	type MissileTuning
 } from '../missile/missile';
 import type { BlasterShot, BlasterTuning } from '../onfoot/blaster';
+import { SHOULDER } from '../onfoot/camera';
 import type { FootSurroundings } from '../onfoot/exit';
 import {
 	ahead,
@@ -52,6 +53,7 @@ import { reachOf } from '../collision/reach';
 import { bodyTarget, exposure } from '../world/occlusion';
 import { bladeTarget, stepSlash, type ArmBladeTuning, type BladeTarget } from './armBlade';
 import {
+	alofting,
 	armourBusy,
 	burning,
 	changingIntent,
@@ -63,6 +65,7 @@ import {
 	legsOf,
 	lookAhead,
 	standsArmoured,
+	stepAloft,
 	stepChange,
 	unbending,
 	unskidded,
@@ -419,7 +422,10 @@ export function moveArmour(
 	// Folding, its thrusters go out, and it forgets a jump kept for its knees (#3387).
 	const kept = stands
 		? changed
-		: dropping(hovering(unbending(burning(changed, 0), STEP_MS), false), false);
+		: alofting(
+				dropping(hovering(unbending(burning(changed, 0), STEP_MS), false), false),
+				changed.k <= 0 && !changed.up ? 0 : stepAloft(changed.aloft, !!(flung ?? d).air, STEP_MS)
+			);
 	const fast = change === 'up' && skid && Math.abs(speed) > t.standUnder;
 	const armour = fast ? { ...kept, skid: {} } : kept.up ? kept : unskidded(kept);
 	const drive = armour === d.armour ? d : { ...(flung ?? d), armour };
@@ -537,9 +543,12 @@ export function moveArmour(
 		!slide &&
 		!way &&
 		hovers(!!armour.hover, { forward, right, sprint }, Math.hypot(vx, vz), t);
-	const burnt = dropping(
-		hovering({ ...burning(ready, rises ? left : 0), ...knees, ...skids }, glides),
-		!!drop && !grounded && !bent && dropsOnto(step.pilot, t.legs.gravity, run.scouts ?? [], drop)
+	const burnt = alofting(
+		dropping(
+			hovering({ ...burning(ready, rises ? left : 0), ...knees, ...skids }, glides),
+			!!drop && !grounded && !bent && dropsOnto(step.pilot, t.legs.gravity, run.scouts ?? [], drop)
+		),
+		stepAloft(armour.aloft, !grounded, STEP_MS)
 	);
 	// Skidding or gliding, its feet take no steps.
 	const steps = !slide && !glides;
@@ -790,6 +799,7 @@ export function armourFires(
 	// Pressed while the next salvo loads (#3470): once per press, never mid-ripple or out of armour.
 	const empty = launch && ready && d.armour.missiles.reloadMs > 0;
 	const bodies = scoutTargets((run.scouts ?? []).filter(scoutUp));
+	const further = (d.armour.aloft ?? 0) * SHOULDER.aloft;
 	const shot =
 		fires || (ready && (launch || missiles.queued > 0))
 			? kit.code.traceBlaster(
@@ -802,7 +812,8 @@ export function armourFires(
 					1,
 					guns,
 					kit.world.doorways?.(pilot.position.x, pilot.position.z),
-					zoom
+					zoom,
+					further
 				)
 			: null;
 	const aim = shot?.to ?? lookAhead(pilot, t.gun.range, t);
