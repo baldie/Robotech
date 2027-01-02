@@ -9,6 +9,8 @@ import type { Refusal, SeatId, WorldBiome } from './messages';
 
 export const NAME_STORAGE_KEY = 'robotech.name';
 export const WORLDS_TIMEOUT_MS = 2000;
+/** The limit is waited out in this many parts (`fetchWorlds`). */
+const TIMEOUT_WAITS = 10;
 /** A world nobody is in closes after 60 s (§5), its lobby or its game. */
 export const EMPTY_CLOSE_MS = 60_000;
 
@@ -247,7 +249,7 @@ function offerOf(x: unknown): WorldOffer[] {
 	return [{ biome, ...(create === 'city' ? { create } : {}) }];
 }
 
-/** Fetches `GET /worlds` with a 2 s limit, never throwing. */
+/** Fetches `GET /worlds` with a 2 s limit (longer on a page too slow to read it), never throwing. */
 export async function fetchWorlds(
 	wsUrl: string,
 	options: FetchWorldsOptions = {}
@@ -257,10 +259,16 @@ export async function fetchWorlds(
 	const now = options.now ?? (() => 0);
 	const controller = new AbortController();
 	let timedOut = false;
-	const timer = setTimeout(() => {
+	// Counted in short waits, not one: a page that draws a frame a second gets to read an
+	// answer that has come before it gives up on it. On any other page they are the limit.
+	let waits = TIMEOUT_WAITS;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const wait = () => {
+		if (waits-- > 0) return void (timer = setTimeout(wait, timeoutMs / TIMEOUT_WAITS));
 		timedOut = true;
 		controller.abort();
-	}, timeoutMs);
+	};
+	wait();
 	const start = now();
 	// `lobby` (#4494): this page knows what a lobby is. One from before is listed something to be told of the new version by.
 	const query = !options.shared ? '' : options.waves ? '?shared=1&waves=1&lobby=1' : '?shared=1';

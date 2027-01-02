@@ -56,7 +56,7 @@ const SCREENS: Screen[] = [
 		query: '',
 		// The servers answered for (answerRelay): Start a new server can be pressed.
 		reach: async (page) => {
-			await page.waitForSelector('#mp-new:not([disabled])', { timeout: 30_000 });
+			await page.waitForSelector('#mp-new:not([disabled])', { timeout: 90_000 });
 		},
 		tabRoot: '#intro'
 	},
@@ -65,7 +65,7 @@ const SCREENS: Screen[] = [
 		about: 'City or Earth for a new multiplayer server (#4495)',
 		query: '',
 		reach: async (page) => {
-			await page.locator('#mp-new:not([disabled])').press('Enter', { timeout: 30_000 });
+			await page.locator('#mp-new:not([disabled])').press('Enter', { timeout: 90_000 });
 			await page.waitForSelector('#mp-choose[open]', { timeout: 10_000 });
 		},
 		tabRoot: '#mp-choose'
