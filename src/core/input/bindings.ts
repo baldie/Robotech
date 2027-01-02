@@ -80,9 +80,7 @@ export const KEYS = {
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
 	/** Try again, once the run has ended (#3683): the action button, the Use key's own (F; G under `?usekey=old`). */
-	replay: ['KeyF'],
-	/** Launch from the title. */
-	launch: ['Space', 'Enter']
+	replay: ['KeyF']
 } as const satisfies Record<string, readonly string[]>;
 
 export type KeyAction = keyof typeof KEYS;
@@ -219,8 +217,7 @@ export const PAD = {
 	buy: [15],
 	/** Ready (#1687): Back, idle everywhere else, ends the countdown, as N does. */
 	ready: [8],
-	replay: [0, 9],
-	launch: [0, 9]
+	replay: [0, 9]
 } as const satisfies Record<string, readonly number[]>;
 
 export type PadAction = keyof typeof PAD;

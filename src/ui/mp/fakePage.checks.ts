@@ -1,10 +1,13 @@
 /**
- * As much of a browser's page as the lobby needs (#4494), for tests in node:
+ * As much of a browser's page as the title (#4495) and the lobby (#4494) need, for tests in node:
  * elements that hold focus, bubble events and answer simple selectors, and the
  * three ways a player has in: keys, a pad and a finger. A key does what a
  * browser does with it: Enter or Space presses the focused button, a letter goes
  * into the focused field.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 type Listener = (event: FakeEvent) => void;
 
 export interface FakeEvent {
@@ -12,6 +15,9 @@ export interface FakeEvent {
 	readonly target: El;
 	readonly key?: string;
 	readonly code?: string;
+	readonly repeat?: boolean;
+	readonly pointerType?: string;
+	readonly movementX?: number;
 	readonly relatedTarget?: El | null;
 	defaultPrevented: boolean;
 	stopped: boolean;
@@ -86,9 +92,17 @@ export class El {
 	removeAttribute(name: string) {
 		this.attrs.delete(name);
 	}
+	toggleAttribute(name: string, on: boolean) {
+		if (on) this.attrs.set(name, '');
+		else this.attrs.delete(name);
+	}
+	get firstElementChild(): El | null {
+		return this.children[0] ?? null;
+	}
 	matches(selector: string): boolean {
 		return selector.split(',').some((s) => {
 			const one = s.trim();
+			if (one === 'dialog[open]') return this.tagName === 'dialog' && this.open;
 			if (one.startsWith('.')) return this.classList.contains(one.slice(1));
 			if (one.startsWith('#')) return this.id === one.slice(1);
 			return this.tagName === one;
@@ -202,6 +216,34 @@ export class FakeDoc extends El {
 	}
 }
 
+/** index.html's title as the page first paints it, before any script: in `doc`'s body, and returned. */
+export function firstPaint(doc: FakeDoc): El {
+	const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8');
+	const section = /<section id="intro"[\s\S]*?\n\t\t<\/section>/.exec(html)![0];
+	const plain = section
+		.replace(/<!--[\s\S]*?-->/g, '')
+		.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
+	let at: El = doc.body;
+	for (const [, close, tag, attrs, text] of plain.matchAll(/<(\/?)(\w+)([^>]*)>|([^<]+)/g)) {
+		if (text !== undefined) {
+			const said = text.replace(/\s+/g, ' ').trim();
+			if (said) at.textContent = `${at.textContent} ${said}`.trim();
+		} else if (close) at = at.parent!;
+		else {
+			const el = doc.createElement(tag!);
+			for (const [, name, value] of attrs!.matchAll(/([\w-]+)(?:="([^"]*)")?/g)) {
+				el.setAttribute(name!, value ?? '');
+				if (name === 'class') el.className = value!;
+				if (name === 'id') el.id = value!;
+				if (name === 'hidden' || name === 'disabled') el[name] = true;
+			}
+			at.append(el);
+			at = el;
+		}
+	}
+	return doc.body.querySelector('#intro')!;
+}
+
 /** A key pressed and let go at whatever has the focus. */
 export function key(doc: FakeDoc, name: string, code = name) {
 	const at = doc.activeElement ?? doc.body;
@@ -223,8 +265,8 @@ export function tap(el: El) {
 	el.click();
 }
 
-/** Its standard buttons: A, B and X, and the D-pad. */
-const BUTTON = { A: 0, B: 1, X: 2, up: 12, down: 13, left: 14, right: 15 } as const;
+/** Its standard buttons: A, B, X and Start, and the D-pad. */
+const BUTTON = { A: 0, B: 1, X: 2, start: 9, up: 12, down: 13, left: 14, right: 15 } as const;
 export type PadButton = keyof typeof BUTTON;
 
 /** One pad, and what is held on it. */

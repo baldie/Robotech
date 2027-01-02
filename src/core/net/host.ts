@@ -32,3 +32,6 @@ export function pickMpHost(search: string, prod: boolean): string | null {
 	const other = params.get('mpserver')?.trim() ?? '';
 	return /^wss?:\/\/[^\s/]+/i.test(other) ? other : mpServerUrl(prod);
 }
+
+/** What the title says for Multiplayer while the server cannot be reached (#4495). */
+export const MULTIPLAYER_OFFLINE = 'Multiplayer offline';

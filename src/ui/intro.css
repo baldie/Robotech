@@ -7,17 +7,22 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: center;
 	gap: var(--ui-space-2);
 	padding: var(--ui-space-4);
+	padding-bottom: max(var(--ui-space-4), env(safe-area-inset-bottom));
+	/* A screen shorter than any the title was fitted to: nothing is out of reach. */
+	overflow: hidden auto;
 	background:
 		repeating-linear-gradient(0deg, rgb(0 0 0 / 0.3) 0 2px, transparent 2px 4px),
 		radial-gradient(ellipse at 50% 45%, #06210f 0%, var(--ui-backdrop) 70%);
 	text-align: center;
 	cursor: default;
 }
-#intro.ready {
-	cursor: pointer;
+/* The room over the title, as much as the notice's under it while there is any: centred,
+   and moved up rather than under the notice once there is not (#4495). */
+#intro::before {
+	content: '';
+	flex: 1 1 0;
 }
 #intro.gone {
 	opacity: 0;
@@ -52,24 +57,15 @@
 }
 /* The fan-project notice (#2161): small and quiet, but legible, at the foot. */
 .intro-notice {
-	position: absolute;
-	left: 50%;
-	bottom: max(var(--ui-space-4), env(safe-area-inset-bottom));
-	transform: translateX(-50%);
-	width: min(40rem, calc(100% - 2 * var(--ui-space-4)));
+	flex: 1 0 0;
+	min-height: min-content;
+	align-content: end;
+	width: min(40rem, 100%);
 	margin: 0;
 	font-size: var(--ui-step--1);
 	line-height: 1.4;
 	color: var(--ui-phos-dim);
 	text-wrap: balance;
-}
-/* A short screen (a phone on its side): in the flow, so it never meets the prompt. */
-@media (max-height: 440px) {
-	.intro-notice {
-		position: static;
-		transform: none;
-		margin-top: var(--ui-space-2);
-	}
 }
 .intro-eyebrow,
 .intro-sub {
@@ -97,7 +93,7 @@
 .intro-progress {
 	width: min(18rem, 70vw);
 	height: 0.55rem;
-	margin-top: var(--ui-space-5);
+	margin: var(--ui-space-1) 0 var(--ui-space-3);
 	background: var(--ui-ghost);
 	-webkit-mask: repeating-linear-gradient(90deg, #000 0 0.55rem, transparent 0.55rem 0.75rem);
 	mask: repeating-linear-gradient(90deg, #000 0 0.55rem, transparent 0.55rem 0.75rem);
@@ -118,15 +114,15 @@
 	min-height: 1.5em;
 	/* A failed join says why on a line of its own (#2512). */
 	white-space: pre-line;
-	margin: var(--ui-space-3) 0 0;
+	margin: var(--ui-space-1) 0 0;
 	font-size: var(--ui-step-1);
 	font-weight: var(--ui-weight);
 	text-transform: uppercase;
 	letter-spacing: 0.14em;
 	color: var(--ui-amber);
 }
-/* The tip while it loads (#4202): under the prompt, and no room of its own (the
-   margin takes back its flex gap), so nothing moves as it comes or goes. */
+/* The tip while it loads (#4202): where the servers will be, and no room of its own
+   (the margin takes back its flex gap), so nothing moves as it comes or goes. */
 .intro-tip {
 	width: min(34rem, 100%);
 	height: 0;
@@ -141,23 +137,245 @@
 .intro-tip[hidden] {
 	display: none;
 }
-/* A short screen has no room between the prompt and the notice: the tip takes
-   the place of "Loading…", straight under the bar, which says it anyway. */
-@media (max-height: 600px) {
-	.intro-tip {
-		position: relative;
-		/* Up over the prompt: its one line and the margin above it. */
-		top: calc(-1.5 * var(--ui-step-1) - var(--ui-space-3));
-		width: min(46rem, 100%);
-	}
-	.intro-tip > span {
-		padding-top: 0;
-	}
-	#intro.tipped .intro-prompt {
-		opacity: 0;
+
+/* The two ways to play (#4495), in the first paint: the campaign, then Multiplayer and
+   its servers. Sizes and places are guesses (ui), cheap to change. */
+#campaign,
+.mp-world-btn {
+	flex: none;
+	box-sizing: border-box;
+	position: relative;
+	width: 100%;
+	min-height: var(--ui-target);
+	padding: 0.4rem 1rem;
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+	cursor: pointer;
+}
+#campaign {
+	width: min(26rem, 86vw);
+	min-height: calc(var(--ui-target) + 0.4rem);
+	margin-top: var(--ui-space-4);
+	font-size: var(--ui-step-1);
+	border-color: var(--ui-amber);
+	color: var(--ui-amber);
+}
+.mp-world-btn:hover:not(:disabled),
+#campaign:hover {
+	background: var(--ui-fill-hover);
+	border-color: var(--ui-amber);
+}
+.mp-world-btn:disabled,
+#campaign[aria-disabled='true'] {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+/* As tall as it gets, empty or full, so a server coming in moves nothing above it. */
+.mp-row {
+	/* Servers in sight at once; the rest scroll, the next one's edge showing that there are more. */
+	--mp-seen: 4;
+	--mp-list: calc(var(--mp-seen) * (var(--ui-target) + var(--ui-space-2)) + 0.9rem);
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--ui-space-2);
+	width: min(26rem, 86vw);
+	min-height: calc(1.6rem + var(--mp-list) + var(--ui-target) + 2 * var(--ui-space-2));
+}
+.mp-row-heading {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--ui-space-2);
+	height: 1.6rem;
+}
+.mp-row-label {
+	margin: 0;
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	letter-spacing: 0.2em;
+	text-transform: uppercase;
+	color: var(--ui-phos);
+}
+/* A ring of LED blocks going round on twos. Turned by a transform, so it goes on while
+   the game's own loading holds the page up. */
+.mp-spinner {
+	display: inline-block;
+	box-sizing: border-box;
+	width: 1.15rem;
+	height: 1.15rem;
+	border: 0.2rem solid var(--ui-ghost);
+	border-top-color: var(--ui-amber);
+	border-right-color: var(--ui-amber);
+	border-radius: 50%;
+	overflow: hidden;
+	text-indent: 200%;
+	white-space: nowrap;
+	animation: mp-spin 1.2s steps(12, end) infinite;
+}
+@keyframes mp-spin {
+	to {
+		transform: rotate(1turn);
 	}
 }
-/* Waiting for the launch press: the cockpit's block caret, not a pulse. */
+.mp-spinner[hidden],
+/* The game did not load: nothing is being looked for. */
+#intro:has(.intro-progress[hidden]) .mp-spinner {
+	display: none;
+}
+/* Nothing turns with reduced motion: it says it in words. */
+@media (prefers-reduced-motion: reduce) {
+	.mp-spinner {
+		width: auto;
+		height: auto;
+		border: 0;
+		border-radius: 0;
+		text-indent: 0;
+		font-size: var(--ui-step--1);
+		color: var(--ui-amber);
+	}
+}
+.mp-row-list {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-2);
+	box-sizing: content-box;
+	width: 100%;
+	max-height: var(--mp-list);
+	/* Room for the marker, which stands out past a button's edge. */
+	margin: -0.35rem -1rem;
+	padding: 0.35rem 1rem;
+	overflow: hidden auto;
+}
+.mp-row-list:empty {
+	display: none;
+}
+/* Why a join came to nothing (#4494): no room taken while there is nothing to say. */
+.mp-row-status {
+	margin: 0;
+	font-size: var(--ui-step--1);
+	color: var(--ui-amber);
+}
+.mp-row-status:empty {
+	display: none;
+}
+/* Shorter windows and phones show fewer servers, and keep room under them. */
+@media (max-height: 860px) {
+	.mp-row {
+		--mp-seen: 3;
+	}
+}
+@media (max-height: 700px) {
+	.mp-row {
+		--mp-seen: 2;
+	}
+}
+@media (max-height: 600px) {
+	.mp-row {
+		--mp-seen: 1;
+	}
+}
+/* A phone on its side: single player on the left, the servers on the right. */
+@media (max-height: 500px) and (min-width: 560px) {
+	#intro {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		grid-template-rows: 1fr repeat(6, auto) 1fr auto;
+		justify-items: center;
+		column-gap: var(--ui-space-5);
+		row-gap: var(--ui-space-1);
+		padding: var(--ui-space-3) max(var(--ui-space-4), env(safe-area-inset-right)) var(--ui-space-2)
+			max(var(--ui-space-4), env(safe-area-inset-left));
+	}
+	#intro::before {
+		content: none;
+	}
+	#intro > :not(.mp-row, .intro-notice) {
+		grid-column: 1;
+	}
+	#intro > .intro-eyebrow {
+		grid-row: 2;
+	}
+	#intro h1 {
+		grid-row: 3;
+		font-size: clamp(1.5rem, 4.4vw, 3rem);
+	}
+	#intro > .intro-sub {
+		grid-row: 4;
+	}
+	#campaign {
+		grid-row: 5;
+	}
+	#intro > .intro-prompt {
+		grid-row: 6;
+	}
+	#intro > .intro-progress {
+		grid-row: 7;
+	}
+	.mp-row {
+		--mp-seen: 2;
+	}
+	#campaign,
+	.mp-row {
+		width: min(26rem, 100%);
+	}
+	.mp-row {
+		grid-column: 2;
+		grid-row: 1 / 9;
+		align-self: center;
+	}
+	.intro-notice {
+		grid-column: 1 / -1;
+		grid-row: 9;
+		width: 100%;
+	}
+}
+
+/* The marker (#4495, src/ui/marker.ts; the lobby's, #4494): an arrow beside what is
+   selected and a bright edge, not colour alone. Out while the mouse or a finger is in use. */
+:is(#intro, #mp-join, #mp-choose, .mp-lobby) :is(button, input):focus {
+	outline: none;
+}
+[data-marker] :is(#mp-join, #mp-choose) button,
+.mp-lobby :is(button, input),
+.name-field {
+	position: relative;
+}
+[data-marker] :is(#intro, #mp-join, #mp-choose) :is(button, input):focus,
+.mp-lobby[data-marker] :is(button, input):focus {
+	outline: 3px solid var(--ui-focus);
+	outline-offset: 2px;
+}
+[data-marker] :is(#intro, #mp-join, #mp-choose) button:focus::after,
+[data-marker] #mp-join .name-field:focus-within::after,
+.mp-lobby[data-marker] button:focus::after,
+.mp-lobby[data-marker] .name-field:focus-within::after,
+.mp-lobby[data-marker] .mp-chat-form:focus-within::before {
+	content: '▶';
+	position: absolute;
+	left: -0.15rem;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	color: var(--ui-focus);
+	font-size: 1rem;
+	line-height: 1;
+	text-shadow: var(--ui-ink-ring);
+	pointer-events: none;
+}
+/* On the title it has the room to be read from a couch. */
+[data-marker] #intro button:focus::after {
+	font-size: 1.5rem;
+}
+.name-holding .mp-join-input {
+	color: var(--ui-amber);
+}
+
+/* The steering hint, or why a join failed: the cockpit's block caret, not a pulse. */
 #intro.ready .intro-prompt:not(:empty)::after {
 	content: '';
 	display: inline-block;

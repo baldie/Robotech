@@ -1,74 +1,9 @@
-/* Multiplayer phase 2, slice 1 (#2213): title world row and join window.
- * Uses Decision 0011's Cel cockpit tokens from src/ui/theme.css. */
+/* The title's windows (#2213, #4495): joining a game that is on, and where a new
+ * server is to be. The title's own list and the marker are in ui/intro.css, which
+ * the first paint has. Decision 0011's Cel cockpit tokens (src/ui/theme.css). */
 
-.mp-row {
-	margin-top: var(--ui-space-4);
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--ui-space-2);
-	max-width: min(46rem, 94vw);
-	cursor: default;
-}
-
-/* Hidden until the relay answers, and while it cannot be reached (#2258). */
-.mp-row[hidden] {
-	display: none;
-}
-
-.mp-row-heading {
-	margin: 0;
-	font-size: var(--ui-step--1);
-	font-weight: var(--ui-weight);
-	letter-spacing: 0.2em;
-	text-transform: uppercase;
-	color: var(--ui-phos-dim);
-}
-
-.mp-row-list {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: var(--ui-space-2);
-	max-height: 14rem;
-	overflow-y: auto;
-}
-
-.mp-world-btn {
-	min-height: 44px;
-	min-width: 44px;
-	padding: 0.55rem 1rem;
-	border: 2px solid var(--ui-frame);
-	background: var(--ui-panel);
-	color: var(--ui-paper);
-	font: inherit;
-	font-size: var(--ui-step-0);
-	font-weight: var(--ui-weight);
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	cursor: pointer;
-}
-
-.mp-world-btn:hover:not(:disabled),
-.mp-world-btn:focus-visible {
-	border-color: var(--ui-amber);
-	color: var(--ui-amber);
-	outline: 2px solid var(--ui-amber);
-	outline-offset: 2px;
-}
-
-.mp-world-btn:disabled {
-	opacity: 0.55;
-	cursor: not-allowed;
-}
-
-/* Why a lobby could not be gone into (#4494): no room taken while there is nothing to say. */
-.mp-row .mp-join-status:empty {
-	display: none;
-}
-
-/* Join window (<dialog id="mp-join">) */
-#mp-join {
+#mp-join,
+#mp-choose {
 	width: min(32rem, 92vw);
 	padding: var(--ui-space-4);
 	border: 2px solid var(--ui-frame);
@@ -77,8 +12,9 @@
 	font-family: inherit;
 }
 
-#mp-join::backdrop {
-	/* Dim the title (logo, launch prompt) so the panel reads on its own (#2342). */
+#mp-join::backdrop,
+#mp-choose::backdrop {
+	/* Dim the title (logo, servers) so the panel reads on its own (#2342). */
 	background: rgb(0 0 0 / 0.9);
 	backdrop-filter: blur(3px);
 }
@@ -90,6 +26,17 @@
 	letter-spacing: 0.16em;
 	text-transform: uppercase;
 	color: var(--ui-amber);
+}
+
+/* Where a new server is to be: one button a place, then Back. */
+#mp-choose {
+	width: min(24rem, 92vw);
+}
+
+#mp-choose[open] {
+	display: flex;
+	flex-direction: column;
+	gap: var(--ui-space-2);
 }
 
 .mp-join-field {
@@ -184,6 +131,13 @@
 	font-size: var(--ui-step--1);
 	color: var(--ui-amber);
 	text-align: left;
+}
+
+.mp-join-hint {
+	min-height: 1.4em;
+	margin: 0;
+	font-size: var(--ui-step--1);
+	color: var(--ui-amber);
 }
 
 .mp-join-actions {

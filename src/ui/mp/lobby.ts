@@ -17,9 +17,11 @@ import type { MpClient } from '../../core/net/mp/client';
 import { SEAT_COLOURS } from '../../core/net/mp/colour';
 import { NAME_MAX } from '../../core/net/mp/names';
 import { loadSavedName, saveName } from '../../core/net/mp/worlds';
-import { createPadEdits, padEdit, type NameEditAct } from '../hud/nameEdit';
+import { createPadEdits } from '../hud/nameEdit';
+import { createNameHold } from '../hud/nameHold';
 import { mountChat, type ChatPanel } from './chat';
-import { lobbyLine, playerRows, startLabel, stepSpot, type Way } from './lobbyView';
+import { stepSpot, type Way } from '../marker';
+import { lobbyLine, playerRows, startLabel } from './lobbyView';
 
 /** What the lobby reads of the page's client, and asks of it. */
 export type LobbyClient = Pick<
@@ -107,7 +109,7 @@ export function openLobby(options: LobbyOptions): LobbyPage {
 	const players = make('ul', 'mp-lobby-players');
 	players.setAttribute('aria-label', 'Players');
 
-	const nameField = make('div', 'mp-join-field mp-lobby-name');
+	const nameField = make('div', 'mp-join-field name-field');
 	const nameLabel = make('label', 'mp-join-label-row', 'Your name');
 	nameLabel.htmlFor = 'mp-lobby-name';
 	const name = make('input', 'mp-join-input');
@@ -160,8 +162,6 @@ export function openLobby(options: LobbyOptions): LobbyPage {
 	/** A name typed and not sent yet, and when to. */
 	let nameDue: number | null = null;
 	let nameSaid = name.value.trim();
-	/** A pad has hold of the name: up and down turn its letters. */
-	let holding = false;
 	let drawn = '';
 
 	const sendName = () => {
@@ -181,14 +181,14 @@ export function openLobby(options: LobbyOptions): LobbyPage {
 		if (on) dialog.dataset['marker'] = 'on';
 		else delete dialog.dataset['marker'];
 	};
-	const hold = (on: boolean) => {
-		if (holding === on) return;
-		holding = on;
-		nameField.classList.toggle('mp-lobby-holding', on);
-		nameHint.textContent = on ? 'Up and down turn the letter, X takes one out, A is done' : '';
-		if (on) name.setSelectionRange(name.value.length, name.value.length);
-		else sendName();
-	};
+	/** A pad has hold of the name: up and down turn its letters. */
+	const held = createNameHold({
+		input: name,
+		field: nameField,
+		hint: nameHint,
+		edited: () => void (nameDue = now + NAME_PAUSE_MS),
+		done: sendName
+	});
 
 	/** What the marker can be on, row by row; `typed` with the chat's field, which a pad has no use for. */
 	const rows = (typed: boolean): HTMLElement[][] => [
@@ -236,7 +236,7 @@ export function openLobby(options: LobbyOptions): LobbyPage {
 		(event) => {
 			marker(true);
 			here();
-			hold(false);
+			held.hold(false);
 			const target = event.target as HTMLElement;
 			const typing = target.tagName.toLowerCase() === 'input';
 			const way = WAYS[event.key];
@@ -259,7 +259,7 @@ export function openLobby(options: LobbyOptions): LobbyPage {
 		dialog.addEventListener(type, (event) => event.stopPropagation());
 	dialog.addEventListener('pointerdown', () => {
 		marker(false);
-		hold(false);
+		held.hold(false);
 		here();
 	});
 	name.addEventListener('input', () => {
@@ -267,7 +267,7 @@ export function openLobby(options: LobbyOptions): LobbyPage {
 		here();
 	});
 	name.addEventListener('focusout', () => {
-		hold(false);
+		held.hold(false);
 		sendName();
 	});
 	start.addEventListener('click', () => client.start());
@@ -281,15 +281,6 @@ export function openLobby(options: LobbyOptions): LobbyPage {
 
 	const pad = createPadMenu();
 	const padEdits = createPadEdits();
-	const edit = (act: NameEditAct) => {
-		const next = padEdit(
-			{ text: name.value, caret: name.selectionStart ?? name.value.length },
-			act
-		);
-		name.value = next.text;
-		name.setSelectionRange(next.caret, next.caret + (next.caret < next.text.length ? 1 : 0));
-		nameDue = now + NAME_PAUSE_MS;
-	};
 	const pollPads = () => {
 		const pads = options.pads();
 		chat?.pollPads(pads);
@@ -299,11 +290,9 @@ export function openLobby(options: LobbyOptions): LobbyPage {
 		marker(true);
 		here();
 		for (const press of presses) {
-			if (holding) {
-				if (press === 'confirm' || press === 'back') hold(false);
-				else if (press !== 'menu') edit(press);
-			} else if (press === 'confirm') {
-				if (doc.activeElement === name) hold(true);
+			if (held.on) held.press(press);
+			else if (press === 'confirm') {
+				if (doc.activeElement === name) held.hold(true);
 				else if (spotOf(rows(false))) (doc.activeElement as HTMLElement).click();
 				else rest();
 			} else if (press === 'back') leave.focus();
